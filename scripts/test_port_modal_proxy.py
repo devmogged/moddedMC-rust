@@ -104,6 +104,87 @@ class ModalProxyAndRouterTests(unittest.TestCase):
                     self.assertIn(f'{hashlib.sha256(body).hexdigest()}  {row["path"]}\n'.encode(),
                                   packed["checksums"])
 
+    def test_public_check_uses_original_tree_membership_and_checkout_context(self):
+        from test_port_fast_tooling import PackModTests
+
+        PackModTests()._with_isolated_git_fixture(self._exercise_public_tree_context)
+
+    def _exercise_public_tree_context(self, root):
+        repo, plan = _public_check_plan(root)
+        data_sha = port_delta._public_rows_sha([r for r in plan["rows"] if r["path"].endswith(".json")])
+        path = "mods/demo/src/lib.rs"
+
+        def raw(*args):
+            return subprocess.check_output(["git", *args], cwd=repo).decode("ascii").strip()
+
+        public_tree = plan["rootTree"]
+        original = port_delta.pack_public_check(repo, plan, compile_data_sha=data_sha)
+        self.assertEqual(original["tree"], public_tree)
+        # These are invented bytes in an owned fixture, not other repository
+        # content. The shadow tree is not the selected public commit's tree.
+        (repo / path).write_bytes(b"// inert shadow fixture source\n")
+        _git(repo, "add", path)
+        _git(repo, "commit", "-m", "owned shadow tree")
+        shadow_tree = raw("rev-parse", "HEAD^{tree}")
+        self.assertNotEqual(shadow_tree, public_tree)
+        _git(repo, "replace", public_tree, shadow_tree)
+        # Raw Git still reports the original root tree identity, but its
+        # membership lookup traverses the local replacement.
+        self.assertEqual(raw("rev-parse", f'{plan["head"]}^{{tree}}'), public_tree)
+        reported, found = raw("ls-tree", "-l", plan["head"], "--", path).split("\t")
+        mode, kind, blob, size = reported.split()
+        self.assertEqual((found, mode, kind), (path, "100644", "blob"))
+        row = next(r for r in plan["rows"] if r["path"] == path)
+        self.assertNotEqual(blob, row["git_blob"])
+        wrong_rows = [dict(r, git_blob=blob, bytes=int(size)) if r["path"] == path else dict(r)
+                      for r in plan["rows"]]
+        wrong = dict(plan, rows=wrong_rows, rowsSHA=port_delta._public_rows_sha(wrong_rows))
+        with self.assertRaisesRegex(ValueError, "disagree with the pinned Git tree"):
+            port_delta.pack_public_check(repo, wrong, compile_data_sha=data_sha)
+
+        # The checked reader still packages the original authorized fixture,
+        # never the shadow tree even before the local replacement is removed.
+        self.assertEqual(port_delta.pack_public_check(repo, plan, compile_data_sha=data_sha), original)
+        _git(repo, "replace", "-d", public_tree)
+        with self.assertRaisesRegex(ValueError, "selected root"):
+            port_delta.pack_public_check(repo / "mods/demo", plan, compile_data_sha=data_sha)
+
+        # A separate owned caller repository is provided by the sentinel
+        # helper. All mutating commands above ran outside the hostile context.
+        caller = root.parent / "caller"
+        hostile = {
+            "GIT_DIR": str(caller / ".git"),
+            "GIT_WORK_TREE": str(repo),
+            "GIT_INDEX_FILE": str(caller / ".git/index"),
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "core.worktree",
+            "GIT_CONFIG_VALUE_0": str(repo),
+            "GIT_CONFIG_NOSYSTEM": "0",
+            "GIT_CONFIG_GLOBAL": str(caller / ".git/config"),
+            "GIT_NO_REPLACE_OBJECTS": "0",
+            "git_no_lazy_fetch": "0",
+            "GIT_ALLOW_PROTOCOL": "file",
+        }
+        with (mock.patch.dict(os.environ, hostile),
+              mock.patch.object(port_delta.subprocess, "run", wraps=port_delta.subprocess.run) as calls):
+            self.assertEqual(port_delta.pack_public_check(repo, plan, compile_data_sha=data_sha), original)
+        self.assertTrue(calls.call_args_list)
+        overrides = {
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_NO_REPLACE_OBJECTS": "1",
+            "GIT_NO_LAZY_FETCH": "1",
+            "GIT_ALLOW_PROTOCOL": "",
+            "GIT_OPTIONAL_LOCKS": "0",
+            "GIT_TERMINAL_PROMPT": "0",
+        }
+        redirected = {key.upper() for key in hostile} - set(overrides)
+        for call in calls.call_args_list:
+            self.assertIn("--no-replace-objects", call.args[0])
+            env = call.kwargs["env"]
+            self.assertFalse(redirected & {key.upper() for key in env})
+            self.assertEqual({key: env[key] for key in overrides}, overrides)
+
     def test_public_check_refuses_unreviewed_data_and_non_public_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo, plan = _public_check_plan(Path(tmp))
