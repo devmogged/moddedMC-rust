@@ -189,3 +189,76 @@ pub(super) fn offset_position(pos: [i32; 3], offset: Vec3) -> Option<[i32; 3]> {
         pos[2].checked_add(offset.z.floor() as i32)?,
     ])
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Gauge, Vec3, curve_placement};
+    use crate::trains::{item, track::TrackShape};
+    use moddedmc_api::Pos;
+
+    #[test]
+    fn handcar_junction_camera_curve_anchors_twelve_standard_spans() {
+        // Exact signed looks from the two original client track selections.
+        let west = Vec3 {
+            x: -1.0,
+            y: 0.0,
+            z: 0.0,
+        };
+        let south = Vec3 {
+            x: 0.0,
+            y: 0.0,
+            z: 1.0,
+        };
+        let north = Vec3 {
+            x: 0.0,
+            y: 0.0,
+            z: -1.0,
+        };
+        let first = item::select(
+            Pos {
+                x: 25,
+                y: 149,
+                z: 8,
+            },
+            TrackShape::XOrtho,
+            west,
+        )
+        .unwrap();
+        let second = item::select(
+            Pos {
+                x: 17,
+                y: 149,
+                z: 16,
+            },
+            TrackShape::ZOrtho,
+            south,
+        )
+        .unwrap();
+        // Default placement range, ordinary non-sprinting connection.
+        let plan = curve_placement(first, second, Gauge::Standard, 32, false).unwrap();
+        assert_eq!(plan.extents, [0, 0]);
+        assert!(plan.curve.primary);
+        assert_eq!(plan.curve.block_positions, [[25, 149, 8], [17, 149, 16]]);
+        assert_eq!(plan.curve.axes, [west, north]);
+        assert_eq!(
+            plan.curve.starts,
+            [
+                Vec3 {
+                    x: 25.0,
+                    y: 149.0,
+                    z: 8.5,
+                },
+                Vec3 {
+                    x: 17.5,
+                    y: 149.0,
+                    z: 16.0,
+                },
+            ]
+        );
+        // The existing standard visual groups two half-intervals per carrier,
+        // including the final single interval. No runtime draw is proven here.
+        let geometry = plan.curve.geometry().unwrap();
+        assert_eq!(geometry.segment_count(), 23);
+        assert_eq!(geometry.track_item_cost(), 12);
+    }
+}
