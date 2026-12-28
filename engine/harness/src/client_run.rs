@@ -895,8 +895,8 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn hardlinked_receipts_are_not_verified_or_collected()
-    -> Result<(), Box<dyn std::error::Error>> {
+    fn hardlinked_receipts_are_not_verified_or_collected() -> Result<(), Box<dyn std::error::Error>>
+    {
         let root = tempfile::tempdir()?;
         let active = root.path().join("active-client");
         let report = root.path().join("report");
@@ -946,7 +946,10 @@ mod tests {
             artifacts.collect_client_from(&active)?,
             vec![PathBuf::from("client").join(BUNDLE_RECEIPT)]
         );
-        assert_eq!(fs::read(report.join("client").join(BUNDLE_RECEIPT))?, bundle);
+        assert_eq!(
+            fs::read(report.join("client").join(BUNDLE_RECEIPT))?,
+            bundle
+        );
 
         let build = br#"{"schema":1,"origin":"synthetic-build"}"#;
         let outside_build = root.path().join("outside-build.json");
