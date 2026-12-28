@@ -994,7 +994,10 @@ mod tests {
         fs::create_dir_all(active.join("game/logs"))?;
         fs::create_dir_all(report.join("client/game"))?;
         fs::create_dir(&outside)?;
-        fs::write(active.join("game/logs/latest.log"), b"synthetic retained text")?;
+        fs::write(
+            active.join("game/logs/latest.log"),
+            b"synthetic retained text",
+        )?;
         let outside_file = outside.join("latest.log");
         fs::write(&outside_file, b"unrelated synthetic text")?;
         let artifacts = RunArtifacts {
@@ -1006,7 +1009,11 @@ mod tests {
         std::os::unix::fs::symlink(&outside, &linked_parent)?;
         assert!(artifacts.collect_client_from(&active).is_err());
         assert_eq!(fs::read(&outside_file)?, b"unrelated synthetic text");
-        assert!(fs::symlink_metadata(&linked_parent)?.file_type().is_symlink());
+        assert!(
+            fs::symlink_metadata(&linked_parent)?
+                .file_type()
+                .is_symlink()
+        );
         fs::remove_file(&linked_parent)?;
         fs::create_dir(&linked_parent)?;
 
