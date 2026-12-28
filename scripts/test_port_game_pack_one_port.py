@@ -223,6 +223,17 @@ class OnePortReceiptTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 checker.verify_log(bad)
 
+    def test_native_stop_failure_refuses_otherwise_complete_receipt(self):
+        good = log()
+        checker.verify_log(good)
+        for marker in (
+            "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
+        ):
+            with self.subTest(marker=marker), self.assertRaisesRegex(
+                ValueError, "Native boot log reports save or flush failure"
+            ):
+                checker.verify_log(good + f"12:31:04 ERROR {marker}: synthetic stop failure\n")
+
     def test_manifest_hash_exact_size_identity_bound_and_full_totals(self):
         args = metadata(fixture())
         total = payload(len(args[0])) + 12 + (39 + 12) + (65537 + 24)

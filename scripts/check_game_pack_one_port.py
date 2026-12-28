@@ -10,7 +10,7 @@ from pathlib import Path
 from check_prebuilt_stock_smoke import (
     MAX_LOG, MAX_MANIFEST, HEX64, SERVER_INFO, SERVER_MODS, SERVER_PACK,
     SERVER_READY, hex_value, normalized, owned_file, parse_json, read_owned, require,
-    steps_from, verify_epochs,
+    require_clean_native_stop, steps_from, verify_epochs,
 )
 
 SCENE = Path(__file__).resolve().parents[1] / "tests/client/game-pack-one-port.txt"
@@ -103,6 +103,7 @@ def verify_report(report, scenario, run_name):
 
 
 def verify_log(server):
+    require_clean_native_stop(server)
     lines = normalized(server)
     ready = [i for i, line in enumerate(lines) if SERVER_READY.match(line)]
     offer = [(i, int(m[1]), m[2]) for i, line in enumerate(lines) if (m := SERVER_PACK.fullmatch(line))]
