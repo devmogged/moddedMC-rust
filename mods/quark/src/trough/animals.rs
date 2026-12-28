@@ -472,16 +472,15 @@ fn trough_complete_census_counts_late_animals_and_includes_the_limit() {
 
 #[test]
 fn trough_crowd_bounds_keep_the_inflated_cell_and_reject_invalid_range() {
-    let pos = Pos {
-        x: -2,
-        y: 64,
-        z: 9,
-    };
+    let pos = Pos { x: -2, y: 64, z: 9 };
     assert_eq!(
         crowd_bounds(pos, 10.),
         Some(([-12., 54., -1.], [9., 75., 20.]))
     );
-    assert_eq!(crowd_bounds(pos, 0.), Some(([-2., 64., 9.], [-1., 65., 10.])));
+    assert_eq!(
+        crowd_bounds(pos, 0.),
+        Some(([-2., 64., 9.], [-1., 65., 10.]))
+    );
     for invalid in [f64::NAN, f64::INFINITY, -1.] {
         assert!(crowd_bounds(pos, invalid).is_none());
     }
