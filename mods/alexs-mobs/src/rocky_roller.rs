@@ -6,7 +6,7 @@ use moddedmc_api::{
     effects::{self, EffectCategory},
     entities::{self, Entity, EntityChange},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
-    mobs::{self, Mob, MobsExtension, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
+    mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     tags,
 };
 
@@ -237,7 +237,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     });
     if s.limit > 0 && s.cooldown == 0 {
         ai.stop(mob);
-        if angry && s.earthquake == 0 && m.movement_collided(mob) == Some(true) {
+        if angry && s.earthquake == 0 && mob.horizontal_collision() == Some(true) {
             s.earthquake = s.limit;
             quake(world, mob, v, body);
         }
@@ -486,7 +486,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     ] {
         c.require_extension(e)?;
     }
-    mobs::require()?.require_extension(MobsExtension::MovementCollision)?;
     mobs::require_loot()?.require_select_default()?;
     mobs::require_lifecycle()?;
     mobs::require_presentation()?;
