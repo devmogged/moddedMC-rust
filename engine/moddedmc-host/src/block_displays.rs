@@ -72,6 +72,17 @@ struct DisplayState {
     visual_spin: crate::display_spin::SpinTracker,
 }
 
+impl DisplayState {
+    fn discard_visual(&mut self, world: &World) {
+        if let Some(old) = self.visual.take() {
+            self.visual_spin.retire(old.get_entity().entity_id);
+            world.remove_entity(old.as_ref());
+        } else {
+            self.visual_spin = crate::display_spin::SpinTracker::default();
+        }
+    }
+}
+
 struct TrackedDisplay {
     block: Arc<BlockDisplayEntity>,
     state: Mutex<DisplayState>,
@@ -87,17 +98,15 @@ impl TrackedDisplay {
         world: &Arc<World>,
         block: BlockStateId,
         display: &abi::BlockDisplay,
-        visual: &mut Option<Arc<ItemDisplayEntity>>,
+        state: &mut DisplayState,
     ) {
-        if let Some(old) = visual.take() {
-            world.remove_entity(old.as_ref());
-        }
+        state.discard_visual(world);
         let position = self.position();
         if let Some(item) = moving_block_overlay(world, BlockPos::floored_v(position), block) {
             item.get_entity().set_pos(position);
             apply(&item.display, display);
             world.spawn_entity_non_save(item.clone());
-            *visual = Some(item);
+            state.visual = Some(item);
         }
         self.block.set_block_state(block.as_u32() as i32);
     }
@@ -108,10 +117,7 @@ impl TrackedDisplay {
         if !self.block.get_entity().removed.load(Ordering::Relaxed) {
             world.remove_entity(self.block.as_ref());
         }
-        if let Some(item) = state.visual.take() {
-            crate::display_spin::remove_entity(item.get_entity().entity_id);
-            world.remove_entity(item.as_ref());
-        }
+        state.discard_visual(world);
     }
 }
 
@@ -195,6 +201,18 @@ fn current_pose(entity: &DisplayEntity, position: Vector3<f64>) -> abi::BlockDis
     }
 }
 
+fn pose_for_replacement(
+    primary_offloaded: bool,
+    requested: abi::BlockDisplay,
+    physical: impl FnOnce() -> abi::BlockDisplay,
+) -> abi::BlockDisplay {
+    if primary_offloaded {
+        requested
+    } else {
+        physical()
+    }
+}
+
 fn live(id: i32) -> Option<Arc<TrackedDisplay>> {
     let mut displays = lock(&DISPLAYS);
     let display = displays.get(&id)?.clone();
@@ -233,7 +251,7 @@ unsafe extern "C" fn spawn(raw: WorldRef, block: u32, shown: *const abi::BlockDi
             visual_spin: crate::display_spin::SpinTracker::default(),
         }),
     });
-    display.draw(&world, block, &shown, &mut lock(&display.state).visual);
+    display.draw(&world, block, &shown, &mut lock(&display.state));
     world.spawn_entity_non_save(primary);
     lock(&DISPLAYS).insert(id, display);
     id
@@ -288,11 +306,12 @@ unsafe extern "C" fn update(raw: WorldRef, id: i32, shown: *const abi::BlockDisp
     }
     if let Some(item) = state.visual.as_ref() {
         if item.get_entity().removed.load(Ordering::Relaxed) {
-            state.visual_spin = crate::display_spin::SpinTracker::default();
             if let Some(block) =
                 BlockStateId::from_runtime_id(entity.block.get_block_state() as u32)
             {
-                entity.draw(&world, block, &shown, &mut state.visual);
+                entity.draw(&world, block, &shown, &mut state);
+            } else {
+                state.discard_visual(&world);
             }
         } else if !same_pose || state.visual_spin.is_streaming() {
             let item_id = item.get_entity().entity_id;
@@ -335,8 +354,15 @@ unsafe extern "C" fn set_state(raw: WorldRef, id: i32, block: u32) -> bool {
         return false;
     }
     if display.block.get_block_state() as u32 != block.as_u32() {
-        let pose = current_pose(&display.block.display, display.position());
-        display.draw(&world, block, &pose, &mut state.visual);
+        // Offloaded primary rotations deliberately leave its metadata at the
+        // last transmitted pose. Initialize the replacement at the latest
+        // requested pose while the primary's existing spin continues.
+        let pose = pose_for_replacement(
+            state.block_spin.is_streaming(),
+            state.last_pose,
+            || current_pose(&display.block.display, display.position()),
+        );
+        display.draw(&world, block, &pose, &mut state);
         state.last_pose = pose;
     }
     true
@@ -493,3 +519,42 @@ pub static BLOCK_DISPLAYS: abi::BlockDisplaysV1Offset = abi::BlockDisplaysV1Offs
     },
     set_static_offset: crate::content::set_static_display_offset,
 };
+
+#[cfg(test)]
+mod tests {
+    use super::{abi, pose_eq, pose_for_replacement};
+
+    #[test]
+    fn replacing_overlay_uses_requested_pose_only_for_offloaded_primary() {
+        let physical = abi::BlockDisplay {
+            position: [7.0, 8.0, 9.0],
+            translation: [1.0, 0.0, 0.0],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            scale: [1.0; 3],
+            transform_interpolation: 4,
+            position_interpolation: 0,
+            brightness: -1,
+        };
+        let requested = abi::BlockDisplay {
+            translation: [0.0, 0.0, -1.0],
+            rotation: [
+                0.0,
+                std::f32::consts::FRAC_1_SQRT_2,
+                0.0,
+                std::f32::consts::FRAC_1_SQRT_2,
+            ],
+            ..physical
+        };
+        let read = std::cell::Cell::new(false);
+        let choose = |offloaded| {
+            pose_for_replacement(offloaded, requested, || {
+                read.set(true);
+                physical
+            })
+        };
+        assert!(pose_eq(choose(true), requested));
+        assert!(!read.get());
+        assert!(pose_eq(choose(false), physical));
+        assert!(read.get());
+    }
+}

@@ -82,6 +82,13 @@ impl SpinTracker {
         self.active.is_some()
     }
 
+    /// Retire a discarded display ID and forget its trajectory. The caller
+    /// removes that entity, so no stop packet or pose restoration is needed.
+    pub fn retire(&mut self, entity_id: i32) {
+        remove_active(entity_id);
+        *self = Self::default();
+    }
+
     /// Observe a display pose update.
     pub fn observe(
         &mut self,
@@ -407,8 +414,52 @@ fn f64_eq(a: [f64; 3], b: [f64; 3]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        ActiveSpin, detect_rigid_rotation, quat_from_axis_angle, rotate_vec, trajectory_matches,
+        ACTIVE_SPINS, ActiveSpin, SpinTracker, detect_rigid_rotation, insert_active,
+        quat_from_axis_angle, remove_active, rotate_vec, trajectory_matches,
     };
+
+    #[test]
+    fn retiring_replaced_display_forgets_only_its_trajectory() {
+        // These synthetic IDs never belong to an actual display.
+        let old_id = i32::MIN;
+        let primary_id = i32::MIN + 1;
+        let spin = ActiveSpin {
+            axis: [0.0, 1.0, 0.0],
+            rad_per_tick: 0.05,
+            start_q: [0.0, 0.0, 0.0, 1.0],
+            start_trans: [1.0, 0.0, 0.0],
+            start_tick: 10,
+        };
+        let mut old = SpinTracker {
+            has_prev: true,
+            candidate: Some((spin.axis, spin.rad_per_tick)),
+            active: Some(spin),
+            ..SpinTracker::default()
+        };
+        let primary = SpinTracker {
+            active: Some(spin),
+            ..SpinTracker::default()
+        };
+        insert_active(old_id, spin);
+        insert_active(primary_id, spin);
+        old.retire(old_id);
+        let (old_removed, primary_preserved) = {
+            let active = ACTIVE_SPINS
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            (
+                !active.contains_key(&old_id),
+                active.contains_key(&primary_id),
+            )
+        };
+        remove_active(primary_id);
+        assert!(old_removed);
+        assert!(primary_preserved);
+        assert!(primary.is_streaming());
+        assert!(!old.is_streaming());
+        assert!(!old.has_prev);
+        assert!(old.candidate.is_none());
+    }
 
     #[test]
     fn detects_constant_windmill_rotation_around_y() -> Result<(), &'static str> {
