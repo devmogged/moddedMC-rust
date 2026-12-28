@@ -655,7 +655,10 @@ mod tests {
         let observed = [8, 15, 15, 15, 15, 15];
         let masked = configured_strengths(&bindings, observed).unwrap();
         assert_eq!(masked, [8, 0, 0, 0, 0, 0]);
-        assert_eq!(remote_direction(masked), remote_direction([8, 0, 0, 0, 0, 0]));
+        assert_eq!(
+            remote_direction(masked),
+            remote_direction([8, 0, 0, 0, 0, 0])
+        );
     }
 
     #[test]
