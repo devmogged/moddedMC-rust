@@ -2331,7 +2331,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Conductor's Cap
 - [ ] Conductor entities
   - The [wireless conductor](../tests/scenarios/railways-seated-wireless-conductor.txt) drives and brakes in both directions, takes a junction after restart and yields to a player or an active schedule.
+- [ ] A grounded default Redstone Operator Conductor selects and remembers a reachable ordinary vanilla redstone control, operates its lever or button once when the single nearby Survival player starts looking at it with unobstructed eyes, and preserves that selected control across cold reload.
+- [ ] An ordinary unmounted default Conductor takes the released ten points of incoming damage before armour from a direct Survival Wrench strike; a normal punch or offhand Wrench does not trigger that override. Paid Andesite Casing restores its health and normal cold loading retains the same actor and held tool.
 - [ ] Paint and connected textures
+- [ ] A real ordinary Survival player can repaint an owned material on a supported stationary Railways Copycat Headstock or Vent with a direct paid Brush. Same-color and unmaterialized controls do not consume the held items; real Wrench refunds retain the exact repainted material and paid warm/cold custody.
 - [ ] Additional gauges
 - [ ] Rolling stock and schedules
   - [Folding Locometal doors](../tests/scenarios/railways-mounted-folding-doors.txt) move together, preserve the open state across restart and return both halves on disassembly.
