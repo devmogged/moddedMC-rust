@@ -823,9 +823,11 @@ fn answering_eyes(
     phase: MessengerPhase,
     seconds: u16,
     recipient: [u8; 16],
+    vehicle: impl FnOnce() -> Option<i32>,
     observe: impl FnOnce() -> Option<([u8; 16], [f64; 3], f64)>,
 ) -> Option<[f64; 3]> {
-    if phase != MessengerPhase::Answering || seconds <= 1 {
+    // The host's look control can also turn a mob vehicle steered by its rider.
+    if phase != MessengerPhase::Answering || seconds <= 1 || vehicle().is_some() {
         return None;
     }
     let (uuid, mut position, height) = observe()?;
@@ -900,20 +902,28 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
                         "Messenger is returning: the recipient did not open the delivery."
                     };
                     notify_player(world, owner, notice);
-                } else if let Some(eyes) = answering_eyes(phase, seconds, recipient, || {
-                    entities
-                        .with_entity(world, target_id?, |player| {
-                            if player.flags() & ENTITY_ALIVE == 0 || player.as_player().is_none() {
-                                return None;
-                            }
-                            Some((
-                                mobs.uuid(player)?,
-                                player.view()?.position,
-                                player.eye_height()?,
-                            ))
-                        })
-                        .flatten()
-                }) {
+                } else if let Some(eyes) = answering_eyes(
+                    phase,
+                    seconds,
+                    recipient,
+                    || mob.vehicle(),
+                    || {
+                        entities
+                            .with_entity(world, target_id?, |player| {
+                                if player.flags() & ENTITY_ALIVE == 0
+                                    || player.as_player().is_none()
+                                {
+                                    return None;
+                                }
+                                Some((
+                                    mobs.uuid(player)?,
+                                    player.view()?.position,
+                                    player.eye_height()?,
+                                ))
+                            })
+                            .flatten()
+                    },
+                ) {
                     ai.look_at(mob, eyes);
                 }
                 return;
@@ -1104,7 +1114,7 @@ mod messenger_gaze_tests {
         let observe = || Some((recipient, [3.25, 5.5, -4.0], 1.5));
         let expected = [3.25_f64, 7.0, -4.0].map(f64::to_bits);
         assert_eq!(
-            answering_eyes(MessengerPhase::Answering, 2, recipient, observe)
+            answering_eyes(MessengerPhase::Answering, 2, recipient, || None, observe)
                 .map(|p| p.map(f64::to_bits)),
             Some(expected)
         );
@@ -1113,29 +1123,70 @@ mod messenger_gaze_tests {
             lookups.set(lookups.get() + 1);
             observe()
         };
+        let vehicle_lookups = std::cell::Cell::new(0);
+        let unexpected_vehicle = || {
+            vehicle_lookups.set(vehicle_lookups.get() + 1);
+            None
+        };
         for phase in [
             MessengerPhase::Waiting,
             MessengerPhase::Outbound,
             MessengerPhase::Returning,
         ] {
-            assert!(answering_eyes(phase, 100, recipient, unexpected).is_none());
+            assert!(
+                answering_eyes(phase, 100, recipient, unexpected_vehicle, unexpected).is_none()
+            );
         }
         for seconds in [0, 1] {
             assert!(
-                answering_eyes(MessengerPhase::Answering, seconds, recipient, unexpected).is_none()
+                answering_eyes(
+                    MessengerPhase::Answering,
+                    seconds,
+                    recipient,
+                    unexpected_vehicle,
+                    unexpected,
+                )
+                .is_none()
             );
         }
+        assert_eq!(lookups.get(), 0);
+        assert_eq!(vehicle_lookups.get(), 0);
+    }
+
+    #[test]
+    fn mounted_answering_messenger_skips_recipient_observation() {
+        let recipient = [7; 16];
+        let lookups = std::cell::Cell::new(0);
+        assert!(
+            answering_eyes(
+                MessengerPhase::Answering,
+                100,
+                recipient,
+                || Some(17),
+                || {
+                    lookups.set(lookups.get() + 1);
+                    Some((recipient, [0.0; 3], 1.5))
+                },
+            )
+            .is_none()
+        );
         assert_eq!(lookups.get(), 0);
     }
 
     #[test]
     fn answering_gaze_rejects_unavailable_wrong_identity_and_invalid_poses() {
         let recipient = [7; 16];
-        assert!(answering_eyes(MessengerPhase::Answering, 100, recipient, || None).is_none());
         assert!(
-            answering_eyes(MessengerPhase::Answering, 100, recipient, || Some((
-                [8; 16], [0.0; 3], 1.5
-            )))
+            answering_eyes(MessengerPhase::Answering, 100, recipient, || None, || None).is_none()
+        );
+        assert!(
+            answering_eyes(
+                MessengerPhase::Answering,
+                100,
+                recipient,
+                || None,
+                || Some(([8; 16], [0.0; 3], 1.5)),
+            )
             .is_none()
         );
         for (position, height) in [
@@ -1145,9 +1196,13 @@ mod messenger_gaze_tests {
             ([0.0, f64::MAX, 0.0], f64::MAX),
         ] {
             assert!(
-                answering_eyes(MessengerPhase::Answering, 100, recipient, || Some((
-                    recipient, position, height
-                )))
+                answering_eyes(
+                    MessengerPhase::Answering,
+                    100,
+                    recipient,
+                    || None,
+                    || Some((recipient, position, height)),
+                )
                 .is_none()
             );
         }
