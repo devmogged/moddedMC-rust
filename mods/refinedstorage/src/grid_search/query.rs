@@ -40,6 +40,27 @@ impl Query {
     }
 }
 
+// OpenJDK jdk-21+35 Character.isDigit(char) / UnicodeData.txt
+// ea963a7162ce6e913a9f5a98e940b52181ac68dd (Unicode 15.0): precisely the
+// 37 complete BMP decimal-digit ranges. Java's char lexer does not admit
+// supplementary digits; other numeric symbols are not decimal digits.
+const JAVA_BMP_DECIMAL_ZEROES: [u32; 37] = [
+    0x0030, 0x0660, 0x06f0, 0x07c0, 0x0966, 0x09e6, 0x0a66, 0x0ae6, 0x0b66, 0x0be6, 0x0c66,
+    0x0ce6, 0x0d66, 0x0de6, 0x0e50, 0x0ed0, 0x0f20, 0x1040, 0x1090, 0x17e0, 0x1810, 0x1946,
+    0x19d0, 0x1a80, 0x1a90, 0x1b50, 0x1bb0, 0x1c40, 0x1c50, 0xa620, 0xa8d0, 0xa900, 0xa9d0,
+    0xa9f0, 0xaa50, 0xabf0, 0xff10,
+];
+
+fn java_decimal_digit(character: char) -> Option<u32> {
+    if character.is_ascii_digit() {
+        return character.to_digit(10);
+    }
+    let code = u32::from(character);
+    JAVA_BMP_DECIMAL_ZEROES
+        .iter()
+        .find_map(|&zero| code.checked_sub(zero).filter(|&digit| digit < 10))
+}
+
 struct Parser<'a>(&'a str);
 
 impl<'a> Parser<'a> {
@@ -92,13 +113,7 @@ impl<'a> Parser<'a> {
             ("=", Ordering::Equal),
         ] {
             if self.take(operator) {
-                let (value, integer) = self.literal()?;
-                let count = integer.then(|| value.parse::<i64>().ok())??;
-                return Some(Query::Count(
-                    order,
-                    operator.len() == 2,
-                    u64::try_from(count).ok()?,
-                ));
+                return Some(Query::Count(order, operator.len() == 2, self.count()?));
             }
         }
         let field = if self.take("@") {
@@ -111,6 +126,30 @@ impl<'a> Parser<'a> {
             Field::Name
         };
         Some(Query::Text(field, self.literal()?.0.trim().to_lowercase()))
+    }
+
+    // Count operators require a whole unquoted integer token, just as the
+    // released lexer + Long.parseLong do. Leave ordinary text lexing alone.
+    fn count(&mut self) -> Option<u64> {
+        let input = self.0;
+        let rest = input.trim_start_matches(|c| java_decimal_digit(c).is_some());
+        let length = input.len() - rest.len();
+        if length == 0
+            || rest.starts_with('.')
+            || rest
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '/'))
+        {
+            return None;
+        }
+        let count = input[..length].chars().try_fold(0_i64, |count, digit| {
+            count
+                .checked_mul(10)?
+                .checked_add(i64::from(java_decimal_digit(digit)?))
+        })?;
+        self.0 = rest.trim_start();
+        u64::try_from(count).ok()
     }
 
     fn literal(&mut self) -> Option<(&'a str, bool)> {
@@ -160,6 +199,55 @@ mod tests {
         assert!(found(">=12 && <=12 =12"));
         assert!(!found(">12 || <12"));
         assert!(found("  "));
+    }
+
+    #[test]
+    fn count_operators_accept_each_java_bmp_decimal_alphabet() {
+        for zero in JAVA_BMP_DECIMAL_ZEROES {
+            let one = char::from_u32(zero + 1).unwrap();
+            let two = char::from_u32(zero + 2).unwrap();
+            assert!(found(&format!("={one}{two}")));
+            assert!(found(&format!(">={one}{two} && <=12")));
+            assert!(!found(&format!(">{one}{two}")));
+            for digit in 0..10 {
+                let character = char::from_u32(zero + digit).unwrap();
+                assert_eq!(java_decimal_digit(character), Some(digit));
+            }
+        }
+        assert!(found(">=١2 && <=１２ =१२"));
+        assert!(found("=000١٢"));
+        let max = Query::parse("=٩٢٢٣٣٧٢٠٣٦٨٥٤٧٧٥٨٠٧").unwrap();
+        assert!(max.matches(i64::MAX as u64, &mut |_, _| false));
+        assert!(!max.matches(i64::MAX as u64 + 1, &mut |_, _| false));
+    }
+
+    #[test]
+    fn localized_count_rejects_noninteger_out_of_range_or_non_bmp_input() {
+        for invalid in [
+            ">=١٢.٠",
+            ">=１２a",
+            ">=١2_",
+            ">=१२/3",
+            ">=+١٢",
+            ">=-١٢",
+            "=\"١٢\"",
+            ">=𝟙𝟚",
+            ">=Ⅻ",
+            ">=²",
+            ">=⑫",
+            ">=½",
+            "=٩٢٢٣٣٧٢٠٣٦٨٥٤٧٧٥٨٠٨",
+        ] {
+            assert!(Query::parse(invalid).is_none(), "{invalid}");
+        }
+        // Ordinary text still sees the authored localized literal, not a
+        // converted integer or a normalized ASCII search term.
+        for text in ["١٢", "\"١٢\""] {
+            let query = Query::parse(text).unwrap();
+            assert!(query.matches(0, &mut |field, value| {
+                field == Field::Name && value == "١٢"
+            }));
+        }
     }
 
     #[test]
