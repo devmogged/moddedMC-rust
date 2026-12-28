@@ -681,6 +681,55 @@ const SHINGLES: [BlockSpec; 17] = [
     ),
 ];
 
+const INDUSTRIAL_CONFIG: &str = "industrial-palette.json";
+const INDUSTRIAL_PLATE_RECIPE_FILES: [&str; 21] = [
+    "quark:advancement/recipes/building_blocks/building/crafting/vertslabs/iron_plate_vertical_slab.json",
+    "quark:advancement/recipes/building_blocks/building/crafting/vertslabs/iron_plate_vertical_slab_revert.json",
+    "quark:advancement/recipes/building_blocks/building/crafting/vertslabs/rusty_iron_plate_vertical_slab.json",
+    "quark:advancement/recipes/building_blocks/building/crafting/vertslabs/rusty_iron_plate_vertical_slab_revert.json",
+    "quark:recipe/building/crafting/iron_pillar.json",
+    "quark:recipe/building/crafting/iron_plate.json",
+    "quark:recipe/building/crafting/rusty_iron_plate.json",
+    "quark:recipe/building/crafting/rusty_iron_plate_from_iron_plate.json",
+    "quark:recipe/building/crafting/slabs/iron_plate_slab.json",
+    "quark:recipe/building/crafting/slabs/rusty_iron_plate_slab.json",
+    "quark:recipe/building/crafting/stairs/iron_plate_stairs.json",
+    "quark:recipe/building/crafting/stairs/rusty_iron_plate_stairs.json",
+    "quark:recipe/building/crafting/vertslabs/iron_plate_vertical_slab.json",
+    "quark:recipe/building/crafting/vertslabs/iron_plate_vertical_slab_revert.json",
+    "quark:recipe/building/crafting/vertslabs/rusty_iron_plate_vertical_slab.json",
+    "quark:recipe/building/crafting/vertslabs/rusty_iron_plate_vertical_slab_revert.json",
+    "quark:recipe/building/stonecutting/iron_pillar_stonecutter.json",
+    "quark:recipe/building/stonecutting/slabs/iron_plate_slab_stonecutter.json",
+    "quark:recipe/building/stonecutting/slabs/rusty_iron_plate_slab_stonecutter.json",
+    "quark:recipe/building/stonecutting/stairs/iron_plate_stairs_stonecutter.json",
+    "quark:recipe/building/stonecutting/stairs/rusty_iron_plate_stairs_stonecutter.json",
+];
+
+fn industrial_plate_recipes_enabled(module_enabled: bool, options: &serde_json::Value) -> bool {
+    module_enabled
+        && options
+            .get("enableIronPlates")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(true)
+}
+
+fn gate_industrial_plate_recipes(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let options = fs::read_to_string(moddedmc_api::data_dir().join(INDUSTRIAL_CONFIG))
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .unwrap_or_default();
+    if !industrial_plate_recipes_enabled(module_enabled(INDUSTRIAL_CONFIG), &options) {
+        let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        // Gate only the explicit iron_plates flag. Both release vertical-only
+        // stonecutter recipes stay outside this list; existing blocks remain registered.
+        for file in INDUSTRIAL_PLATE_RECIPE_FILES {
+            resources.disable_pack_resource(registry, file)?;
+        }
+    }
+    Ok(())
+}
+
 // IndustrialPaletteModule copies the vanilla iron block for all plate variants.
 const IRON_PLATES: [BlockSpec; 2] = [
     raw_metal("iron_plate", "Iron Plate", "minecraft:iron_block", "metal"),
@@ -960,6 +1009,7 @@ pub(crate) fn register(
             register_wall(content, physics, registry, &shape)?;
         }
     }
+    gate_industrial_plate_recipes(registry)?;
     for spec in SHINGLES.iter().chain(&IRON_PLATES) {
         let double_model = format!("quark:block/{}", spec.path);
         let shape = ShapeBase {
@@ -1402,4 +1452,70 @@ fn register_wall(
         .map(|(props, physical)| state(props, physical, &post, 0, 0))
         .collect();
     register_shape(content, physics, registry, shape, "wall", "Wall", &states)
+}
+
+#[cfg(test)]
+mod industrial_recipe_tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    fn recipe_conditions(id: &str) -> Value {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("resources/data/quark")
+            .join(id.strip_prefix("quark:").unwrap());
+        let data: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+        data["neoforge:conditions"].clone()
+    }
+
+    #[test]
+    fn industrial_plate_recipes_require_module_and_independent_flag() {
+        for options in [
+            json!(null),
+            json!({}),
+            json!({"enableIronPlates": true}),
+            json!({"enableIronLadder": false}),
+            json!({"enableIronPlates": "false"}),
+        ] {
+            assert!(industrial_plate_recipes_enabled(true, &options));
+            assert!(!industrial_plate_recipes_enabled(false, &options));
+        }
+        let off = json!({"enableIronPlates": false, "enableIronLadder": true});
+        assert!(!industrial_plate_recipes_enabled(true, &off));
+        assert!(!industrial_plate_recipes_enabled(false, &off));
+    }
+
+    #[test]
+    fn explicit_plate_flag_list_does_not_exclude_vertical_only_stonecutters() {
+        let direct = json!([{"type": "zeta:flag", "flag": "iron_plates"}]);
+        let combined = json!([{
+            "type": "neoforge:and",
+            "values": [
+                {"type": "zeta:flag", "flag": "vertical_slabs"},
+                {"type": "zeta:flag", "flag": "iron_plates"}
+            ]
+        }]);
+        let mut seen = std::collections::BTreeSet::new();
+        let mut counts = [0, 0];
+        for id in INDUSTRIAL_PLATE_RECIPE_FILES {
+            assert!(seen.insert(id));
+            let conditions = recipe_conditions(id);
+            if conditions == direct {
+                counts[0] += 1;
+            } else {
+                assert_eq!(conditions, combined, "{id}");
+                counts[1] += 1;
+            }
+        }
+        assert_eq!(counts, [13, 8]);
+        for id in [
+            "quark:recipe/building/stonecutting/vertslabs/iron_plate_vertical_slab_stonecutter.json",
+            "quark:recipe/building/stonecutting/vertslabs/rusty_iron_plate_vertical_slab_stonecutter.json",
+        ] {
+            assert!(!seen.contains(id));
+            assert_eq!(
+                recipe_conditions(id),
+                json!([{"type": "zeta:flag", "flag": "vertical_slabs"}])
+            );
+        }
+    }
 }
