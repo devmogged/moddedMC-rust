@@ -1266,11 +1266,7 @@ mod special_decor_physics_tests {
                         .unwrap()
                         .is_none()
                 );
-                assert!(
-                    actual
-                        .insert(format!("create:{path}"), profile)
-                        .is_none()
-                );
+                assert!(actual.insert(format!("create:{path}"), profile).is_none());
             }
         }
         for &(path, _, physical, ..) in data::PILLARS {
@@ -1320,8 +1316,7 @@ mod special_decor_physics_tests {
                 .is_err()
         );
         assert!(
-            special_decor_physics_override("rose_quartz_block", "minecraft:deepslate")
-                .is_err()
+            special_decor_physics_override("rose_quartz_block", "minecraft:deepslate").is_err()
         );
     }
 }
