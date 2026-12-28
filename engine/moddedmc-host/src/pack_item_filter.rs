@@ -655,8 +655,10 @@ mod tests {
             write_file(&source, Path::new(relative), bytes)?;
             let destination = dir.path().join(format!("rejected-{index}"));
             fs::create_dir(&destination)?;
-            let error = write_pack(&source, &destination, &BTreeSet::new(), &excluded, LIMIT)
-                .expect_err("filtered JSON length must be checked");
+            let Err(error) = write_pack(&source, &destination, &BTreeSet::new(), &excluded, LIMIT)
+            else {
+                return Err(io::Error::other("filtered JSON length must be checked"));
+            };
             assert!(
                 error
                     .to_string()
