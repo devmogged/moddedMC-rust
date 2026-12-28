@@ -101,7 +101,20 @@ def digest(root, path, expected, *, host):
     return actual
 
 
+def package_identity(value):
+    # Match the manifest's typed fields without Python's bool/int/float
+    # equality or an unhandled non-object .get().
+    if not isinstance(value, dict):
+        raise ValueError("package identity must be a JSON object")
+    ident = (value.get("id"), value.get("version"), value.get("abi"))
+    if (not isinstance(ident[0], str) or not isinstance(ident[1], str)
+            or type(ident[2]) is not int or not 0 <= ident[2] <= 0xFFFFFFFF):
+        raise ValueError("package id/version/ABI must be strings and an unsigned 32-bit integer")
+    return ident
+
+
 def archive_receipt(path, pkg):
+    want = package_identity(pkg)
     with path.open("rb") as stream:
         actual = hashlib.file_digest(stream, "sha256").hexdigest()
         if actual != pkg["sha256"].lower():
@@ -112,8 +125,7 @@ def archive_receipt(path, pkg):
             if len(names) != len(set(names)):
                 raise ValueError(f"duplicate archive member: {path}")
             meta = json.loads(archive.read("mod.json"), object_pairs_hook=unique_fields)
-            want = (pkg["id"], pkg["version"], pkg["abi"])
-            got = (meta.get("id"), meta.get("version"), meta.get("abi"))
+            got = package_identity(meta)
             if got != want:
                 raise ValueError(f"package id/version/ABI mismatch for {path}: {got}")
             with archive.open("windows-x86_64.dll") as dll:
