@@ -165,7 +165,7 @@ fn run(world: World<'_>, index: usize) {
                 && !wild_near(world, spawner, pos)
         })
         .collect();
-    let Some(&center) = eligible.get(random(eligible.len() as u64) as usize) else {
+    let Some(center) = eligible_center(&eligible, random) else {
         return;
     };
     let cluster = (
@@ -201,6 +201,14 @@ fn run(world: World<'_>, index: usize) {
             .clusters[index]
             .insert(cluster);
     }
+}
+
+// Each original custom spawner returns before the selection draw if no player qualifies.
+fn eligible_center(eligible: &[Pos], draw: impl FnOnce(u64) -> u64) -> Option<Pos> {
+    if eligible.is_empty() {
+        return None;
+    }
+    eligible.get(draw(eligible.len() as u64) as usize).copied()
 }
 
 fn players(world: World<'_>) -> Vec<Player> {
@@ -491,5 +499,42 @@ fn spawn_rotation(roll: u64) -> EntityChange {
         body_yaw: yaw,
         head_yaw: yaw,
         ..EntityChange::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_eligible_player_does_not_consume_a_selection_draw() {
+        assert_eq!(eligible_center(&[], |_| panic!("empty draw")), None);
+    }
+
+    #[test]
+    fn eligible_selection_keeps_the_existing_bound_and_order() {
+        let a = Pos { x: 1, y: 2, z: 3 };
+        let b = Pos { x: 4, y: 5, z: 6 };
+        assert_eq!(
+            eligible_center(&[a], |bound| {
+                assert_eq!(bound, 1);
+                0
+            }),
+            Some(a)
+        );
+        assert_eq!(
+            eligible_center(&[a, b], |bound| {
+                assert_eq!(bound, 2);
+                0
+            }),
+            Some(a)
+        );
+        assert_eq!(
+            eligible_center(&[a, b], |bound| {
+                assert_eq!(bound, 2);
+                1
+            }),
+            Some(b)
+        );
     }
 }
