@@ -105,7 +105,7 @@ impl Config {
             if name.is_empty()
                 || !name
                     .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b))
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-/".contains(&b))
             {
                 return None;
             }
@@ -240,4 +240,51 @@ pub(super) fn group_limits() -> [usize; 10] {
 
 pub(super) fn permits_counts(old: &[Stack], new: &[Stack]) -> bool {
     config().permits_counts(old, new)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn released_nested_upgrade_paths_preserve_other_storage_settings() {
+        let input: Input = serde_json::from_str(
+            r#"{
+                "maxUpgradesPerStorage": ["nested/foo_bar-2.1|0", "stack_upgrades|1"],
+                "disallowedItems": ["minecraft:dirt"],
+                "noInteractionBlocks": ["minecraft:chest"],
+                "containerItemsDisallowed": true,
+                "canBePlacedInContainerItems": true,
+                "allowOpeningOtherPlayerBackpacks": true
+            }"#,
+        )
+        .unwrap();
+        let config = Config::parse(input).unwrap();
+        assert_eq!(config.limit("nested/foo_bar-2.1"), 0);
+        assert_eq!(config.limit("stack_upgrades"), 1);
+        assert_eq!(config.limit("unconfigured"), usize::MAX);
+        assert!(!config.allows("minecraft:dirt", || panic!("already disallowed")));
+        assert!(!config.allows("minecraft:stone", || true));
+        assert!(config.no_interaction_blocks.contains("minecraft:chest"));
+        assert!(config.can_be_placed_in_container_items);
+        assert!(config.allow_opening_other_player_backpacks);
+    }
+
+    #[test]
+    fn invalid_upgrade_limit_names_and_values_still_refuse() {
+        for entry in [
+            "nested path|2",
+            "Nested/path|2",
+            "mod:nested/path|2",
+            "nested/path|-1",
+            "nested/path|2147483648",
+            "nested/path|x",
+        ] {
+            let input = Input {
+                max_upgrades_per_storage: vec![entry.into()],
+                ..Default::default()
+            };
+            assert!(Config::parse(input).is_none(), "accepted {entry}");
+        }
+    }
 }
