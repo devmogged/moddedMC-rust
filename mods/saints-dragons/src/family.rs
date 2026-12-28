@@ -208,6 +208,26 @@ pub(crate) fn last_damager(world: World<'_>, baby: Entity<'_>) -> Option<(i32, i
         .or_else(|| mobs.last_hurt_by_mob(baby))
 }
 
+// The released mother lookup queries the baby's full anisotropic body box.
+// Validate the raw and expanded bounds before admitting a complete typed page.
+fn mother_candidates(
+    min: [f64; 3],
+    max: [f64; 3],
+    baby: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    if (0..3).any(|i| !min[i].is_finite() || !max[i].is_finite() || min[i] > max[i]) {
+        return Vec::new();
+    }
+    let extent = [12.0, 6.0, 12.0];
+    let min = std::array::from_fn(|i| min[i] - extent[i]);
+    let max = std::array::from_fn(|i| max[i] + extent[i]);
+    if min.iter().chain(&max).any(|v| !v.is_finite()) {
+        return Vec::new();
+    }
+    query(min, max, baby, moddedmc_api::abi::ENTITY_NON_LIVING)
+}
+
 /// Assign an unclaimed juvenile to the nearest living female within the released
 /// 12 x 6 x 12 inflated body search. Keep the same persisted link as parent following.
 pub(crate) fn mother(world: World<'_>, baby: Entity<'_>) -> Option<[u8; 16]> {
@@ -217,14 +237,13 @@ pub(crate) fn mother(world: World<'_>, baby: Entity<'_>) -> Option<[u8; 16]> {
     }
     let (entities, mobs, body, view) = (ENTITIES.get()?, MOBS.get()?, baby.body()?, baby.view()?);
     let kind = mobs.kind(baby)?;
-    let extent = [12.0, 6.0, 12.0];
-    let nearest = entities
-        .entities_in(
-            world,
-            std::array::from_fn(|i| body.min[i] - extent[i]),
-            std::array::from_fn(|i| body.max[i] + extent[i]),
-            baby.id(),
-        )
+    let candidates = mother_candidates(
+        body.min,
+        body.max,
+        baby.id(),
+        |min, max, except, exclude| entities.entities_matching(world, min, max, except, exclude),
+    );
+    let nearest = candidates
         .into_iter()
         .filter_map(|id| {
             entities
@@ -534,6 +553,46 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod mother_query_tests {
+    use super::mother_candidates;
+
+    #[test]
+    fn mother_query_preserves_anisotropic_bounds_and_all_returned_candidates() {
+        let ids = mother_candidates(
+            [10.0, 20.0, 30.0],
+            [14.0, 24.0, 34.0],
+            701,
+            |min, max, except, exclude| {
+                assert_eq!(min, [-2.0, 14.0, 18.0]);
+                assert_eq!(max, [26.0, 30.0, 46.0]);
+                assert_eq!(except, 701);
+                assert_eq!(exclude, moddedmc_api::abi::ENTITY_NON_LIVING);
+                (1..=300).collect()
+            },
+        );
+        assert_eq!(ids, (1..=300).collect::<Vec<_>>());
+        assert_eq!(ids.last(), Some(&300));
+    }
+
+    #[test]
+    fn mother_query_rejects_malformed_bounds_before_sampling() {
+        for (min, max) in [
+            ([f64::NAN, 0.0, 0.0], [1.0; 3]),
+            ([0.0; 3], [1.0, f64::INFINITY, 1.0]),
+            ([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3]),
+            ([0.0, 2.0, 0.0], [1.0; 3]),
+        ] {
+            assert!(
+                mother_candidates(min, max, 701, |_, _, _, _| {
+                    panic!("invalid bounds must not query")
+                })
+                .is_empty()
+            );
         }
     }
 }
