@@ -5486,7 +5486,7 @@ impl Pack {
                 }),
             );
         }
-        let mut out = String::with_capacity(64 + model.len() + usize::from(last + 1) * 44);
+        let mut out = String::with_capacity(64 + model.len() + (usize::from(last) + 1) * 44);
         out.push_str(r#"{"model":{"type":"minecraft:model","model":""#);
         out.push_str(model);
         out.push_str(r#"","tints":["#);
@@ -7358,6 +7358,47 @@ fn item_and_tinted_item_json_match_serde_json_byte_for_byte() -> io::Result<()> 
             .get("assets/demo/items/tinted.json")
             .map(Vec::as_slice),
         Some(expected_tinted.as_slice()),
+    );
+    Ok(())
+}
+
+#[test]
+fn tinted_item_keeps_all_layers_at_the_highest_u8_index() -> io::Result<()> {
+    let mut pack = Pack::default();
+    let tints = BTreeMap::from([(
+        u8::MAX,
+        ModelTint {
+            kind: 0,
+            rgb: 0x12_3456,
+            item_rgb: 0x12_3456,
+            position_noise: None,
+        },
+    )]);
+    let path = "assets/demo/items/highest_tint.json";
+    let id = "minecraft:item/stick";
+    pack.tinted_item(path, id, &tints)?;
+
+    // The pre-optimization serializer expands every layer, including holes.
+    let colors = tint_layers(&tints);
+    assert_eq!(colors.len(), 256);
+    assert_eq!(
+        colors[0],
+        json!({"type": "minecraft:constant", "value": 0xFF_FFFF})
+    );
+    assert_eq!(
+        colors[254],
+        json!({"type": "minecraft:constant", "value": 0xFF_FFFF})
+    );
+    assert_eq!(
+        colors[255],
+        json!({"type": "minecraft:constant", "value": 0x12_3456})
+    );
+    let expected = serde_json::to_vec(&json!({
+        "model": {"type": "minecraft:model", "model": id, "tints": colors}
+    }))?;
+    assert_eq!(
+        pack.files.get(path).map(Vec::as_slice),
+        Some(expected.as_slice()),
     );
     Ok(())
 }
