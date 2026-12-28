@@ -19,6 +19,7 @@ gameplay failures separately. No fetching, launching, or runtime claim.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -44,7 +45,16 @@ AUDITED_AUXILIARY_PATHS = {
 
 
 def git(root, *args):
-    return subprocess.check_output(["git", *args], cwd=root).decode("utf-8")
+    # A digest receipt must read this checkout's actual Git objects, not
+    # ambient repository/config overrides or a local replacement view.
+    env = {key: value for key, value in os.environ.items()
+           if not key.upper().startswith("GIT_")}
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_NO_REPLACE_OBJECTS="1", GIT_NO_LAZY_FETCH="1",
+               GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0",
+               GIT_ALLOW_PROTOCOL="")
+    return subprocess.check_output(["git", "--no-replace-objects", *args],
+                                   cwd=root, env=env).decode("utf-8")
 
 
 def note_changes(paths, *, host):
@@ -145,7 +155,7 @@ def recorded_commit(root, ref):
 
 
 def scope(root, old, new, *, host):
-    paths = git(root, "diff", "--name-only", "-z", "--no-renames", old, new, "--")
+    paths = git(root, "diff", "--name-only", "-z", "--no-renames", "--ignore-submodules=none", old, new, "--")
     return note_changes(filter(None, paths.split("\0")), host=host)
 
 

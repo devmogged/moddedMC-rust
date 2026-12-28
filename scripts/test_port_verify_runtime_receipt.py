@@ -1,7 +1,9 @@
 """Deterministic tests; no build, service, or real artifact is needed."""
 import hashlib
 from io import BytesIO
+import os
 from pathlib import Path
+import subprocess
 import unittest
 from unittest.mock import patch
 import warnings
@@ -11,6 +13,93 @@ import verify_runtime_receipt as verifier
 
 
 class ReceiptTest(unittest.TestCase):
+    def test_git_read_command_ignores_ambient_git_environment(self):
+        inherited = {"git_dir": "redirected", "GiT_Work_Tree": "redirected",
+                     "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.worktree",
+                     "GIT_CONFIG_VALUE_0": "redirected", "GIT_NO_REPLACE_OBJECTS": "0",
+                     "git_no_lazy_fetch": "0", "GIT_OPTIONAL_LOCKS": "1",
+                     "PATH": "synthetic path", "GITHUB_TOKEN": "inert"}
+        with (patch.object(verifier.os, "environ", inherited),
+              patch.object(verifier.subprocess, "check_output", return_value=b"fixture\n") as run):
+            self.assertEqual(verifier.git(Path("."), "rev-parse", "HEAD"), "fixture\n")
+        args, kwargs = run.call_args
+        self.assertEqual(args, (["git", "--no-replace-objects", "rev-parse", "HEAD"],))
+        self.assertEqual(kwargs["cwd"], Path("."))
+        self.assertEqual(kwargs["env"], {
+            "PATH": "synthetic path", "GITHUB_TOKEN": "inert",
+            "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_NO_REPLACE_OBJECTS": "1", "GIT_NO_LAZY_FETCH": "1",
+            "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0",
+            "GIT_ALLOW_PROTOCOL": "",
+        })
+
+    def test_git_receipt_scope_reads_real_tree_not_replacement_or_caller(self):
+        from test_port_fast_tooling import PackModTests
+
+        PackModTests()._with_isolated_git_fixture(self._exercise_git_receipt_scope)
+
+    def _exercise_git_receipt_scope(self, root):
+        def raw_git(*args):
+            return subprocess.check_output(["git", *args], cwd=root).decode("utf-8").strip()
+
+        raw_git("init")
+        raw_git("config", "user.name", "Fixture Test")
+        raw_git("config", "user.email", "fixture@example.invalid")
+        raw_git("config", "core.autocrlf", "false")
+        path = root / "engine" / "host_fixture.rs"
+        path.parent.mkdir()
+        path.write_bytes(b"old host input\n")
+        raw_git("add", ".")
+        raw_git("commit", "-m", "old owned host fixture")
+        old = raw_git("rev-parse", "HEAD")
+        path.write_bytes(b"new host input\n")
+        raw_git("add", ".")
+        raw_git("commit", "-m", "changed owned host fixture")
+        new = raw_git("rev-parse", "HEAD")
+        self.assertNotEqual(old, new)
+        expected = verifier.note_changes(["engine/host_fixture.rs"], host=True)
+        self.assertEqual(verifier.scope(root, old, new, host=True), expected)
+
+        # The unguarded Git diff sees the replacement's old tree, which
+        # would hide the host input change from the compatibility receipt.
+        raw_git("replace", new, old)
+        self.assertEqual(raw_git("diff", "--name-only", old, new, "--"), "")
+        self.assertEqual(verifier.scope(root, old, new, host=True), expected)
+
+        # Both paths are owned temporary repositories from the sentinel
+        # helper. Never point a test's Git variables at the real caller.
+        caller = root.parent / "caller"
+        with patch.dict(os.environ, {
+            "GIT_DIR": str(caller / ".git"),
+            "GIT_WORK_TREE": str(caller),
+            "GIT_INDEX_FILE": str(caller / ".git/index"),
+            "GIT_OBJECT_DIRECTORY": str(caller / ".git/objects"),
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "core.worktree",
+            "GIT_CONFIG_VALUE_0": str(caller),
+            "GIT_NO_REPLACE_OBJECTS": "0",
+        }):
+            self.assertEqual(verifier.object_id(root, "HEAD"), new)
+            self.assertEqual(Path(verifier.git(root, "rev-parse", "--show-toplevel").strip()).resolve(),
+                             root)
+            self.assertEqual(verifier.scope(root, old, new, host=True), expected)
+
+        # Local diff preferences must not hide a changed engine gitlink.
+        # Use existing owned commit IDs as inert gitlink targets; no nested
+        # repository or external source is opened.
+        raw_git("replace", "-d", new)
+        raw_git("update-index", "--add", "--cacheinfo", f"160000,{old},engine/pumpkin")
+        raw_git("commit", "-m", "old owned engine pin")
+        before = raw_git("rev-parse", "HEAD")
+        raw_git("update-index", "--add", "--cacheinfo", f"160000,{new},engine/pumpkin")
+        raw_git("commit", "-m", "new owned engine pin")
+        after = raw_git("rev-parse", "HEAD")
+        expected_pin = verifier.note_changes(["engine/pumpkin"], host=True)
+        self.assertEqual(verifier.scope(root, before, after, host=True), expected_pin)
+        raw_git("config", "diff.ignoreSubmodules", "all")
+        self.assertEqual(raw_git("diff", "--name-only", before, after, "--"), "")
+        self.assertEqual(verifier.scope(root, before, after, host=True), expected_pin)
+
     def test_docs_only_vs_known_and_unclassified_input(self):
         self.assertEqual(verifier.note_changes(
             ["README.md", "docs/changes.md"], host=True)["runtime_or_unclassified"], [])
