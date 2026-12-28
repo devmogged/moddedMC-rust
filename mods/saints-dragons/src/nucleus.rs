@@ -565,7 +565,9 @@ pub fn tick(world: World<'_>, _time: u64, events: &[ContentEvent]) {
     };
     for pos in positions {
         let _mutation = MUTATIONS.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut data = load(world, pos);
+        let Some(mut data) = load_current_nucleus_encounter(world, pos) else {
+            continue;
+        };
         let now = game_time(world);
         let migrated = data.migrate_timers(now);
         animate(world, pos, data.encounter_active());
@@ -793,7 +795,7 @@ fn with_current_nucleus<T>(
     (state != UNLOADED_STATE && [locked, open].contains(&state)).then(load_encounter)
 }
 
-fn load_controller_encounter(world: World<'_>, pos: Pos) -> Option<Encounter> {
+fn load_current_nucleus_encounter(world: World<'_>, pos: Pos) -> Option<Encounter> {
     with_current_nucleus(
         states(),
         || {
@@ -830,7 +832,7 @@ fn change_encounters(world: World<'_>, player: Entity<'_>, sneaking: bool) -> bo
     let mut changed = false;
     let now = game_time(world);
     for pos in &nearby {
-        let Some(mut data) = load_controller_encounter(world, *pos) else {
+        let Some(mut data) = load_current_nucleus_encounter(world, *pos) else {
             continue;
         };
         if data.owner != Some(owner) || data.wave == 0 || data.complete {
@@ -865,7 +867,7 @@ fn change_encounters(world: World<'_>, player: Entity<'_>, sneaking: bool) -> bo
         return changed;
     }
     for pos in nearby {
-        let Some(mut data) = load_controller_encounter(world, pos) else {
+        let Some(mut data) = load_current_nucleus_encounter(world, pos) else {
             continue;
         };
         let migrated = data.migrate_timers(now);
@@ -1194,5 +1196,37 @@ mod controller_state_tests {
             assert_eq!(reads.get(), 1);
             assert_eq!(loads.get(), 1);
         }
+    }
+}
+
+#[cfg(test)]
+mod tick_state_tests {
+    use super::*;
+
+    #[test]
+    fn cached_tick_candidates_load_only_current_nuclei_in_order() {
+        let mut loaded = Vec::new();
+        let mut admitted = Vec::new();
+        for (candidate, state) in [
+            (1, Some(71)),
+            (2, Some(70)),
+            (3, None),
+            (4, Some(UNLOADED_STATE)),
+            (5, Some(72)),
+        ] {
+            let Some(value) = with_current_nucleus(
+                Some((71, 72)),
+                || state,
+                || {
+                    loaded.push(candidate);
+                    candidate
+                },
+            ) else {
+                continue;
+            };
+            admitted.push(value);
+        }
+        assert_eq!(loaded, [1, 5]);
+        assert_eq!(admitted, loaded);
     }
 }
