@@ -249,14 +249,39 @@ fn better(candidate: Member, current: Member) -> bool {
             })
 }
 
-fn capacity(candidate: Member, me: Member, others: &[Member]) -> bool {
-    let followers = others
-        .iter()
-        .filter(|m| m.uuid != candidate.uuid && m.leader == Some(candidate.uuid));
+// DragonPackFollowBehaviour.hasCapacity counts followers around the candidate,
+// not around the dragon seeking a leader.
+fn capacity(
+    candidate: Member,
+    me: Member,
+    bounds: Option<([f64; 3], [f64; 3])>,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+    mut sample: impl FnMut(i32) -> Option<Member>,
+) -> bool {
+    let Some((min, max)) = bounds else {
+        return false;
+    };
+    let mut followers = 0;
+    let mut rank = 0;
+    for id in query(
+        min.map(|v| v - PACK_RADIUS),
+        max.map(|v| v + PACK_RADIUS),
+        candidate.id,
+        moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
+    ) {
+        let Some(follower) = sample(id) else {
+            continue;
+        };
+        if follower.uuid != candidate.uuid && follower.leader == Some(candidate.uuid) {
+            followers += 1;
+            // Lexicographic unsigned bytes match Java's unsigned UUID comparison.
+            rank += usize::from(follower.uuid != me.uuid && follower.uuid < me.uuid);
+        }
+    }
     if me.leader == Some(candidate.uuid) {
-        followers.filter(|m| m.uuid < me.uuid).count() < PACK_CAPACITY - 1
+        followers <= PACK_CAPACITY - 1 || rank < PACK_CAPACITY - 1
     } else {
-        followers.count() < PACK_CAPACITY - 1
+        followers < PACK_CAPACITY - 1
     }
 }
 
@@ -270,7 +295,24 @@ fn find_leader(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
         .filter_map(|id| entities.with_entity(world, id, member).flatten())
         .collect();
     let usable = |m: Member| {
-        !m.female && m.leader.is_none_or(|uuid| uuid == m.uuid) && capacity(m, me, &others)
+        !m.female
+            && m.leader.is_none_or(|uuid| uuid == m.uuid)
+            && capacity(
+                m,
+                me,
+                entities
+                    .with_entity(world, m.id, |candidate| {
+                        if MOBS.get()?.uuid(candidate)? != m.uuid {
+                            return None;
+                        }
+                        candidate.body().map(|body| (body.min, body.max))
+                    })
+                    .flatten(),
+                |min, max, except, exclude| {
+                    entities.entities_matching(world, min, max, except, exclude)
+                },
+                |id| entities.with_entity(world, id, member).flatten(),
+            )
     };
     let selected = me
         .leader
