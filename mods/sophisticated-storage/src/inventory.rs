@@ -717,8 +717,7 @@ impl Inventory {
                 if group.total == 0 {
                     break;
                 }
-                if planned.is_some()
-                    || !crate::memory::allows(&self.entity, index, &group.template)
+                if planned.is_some() || !crate::memory::allows(&self.entity, index, &group.template)
                 {
                     continue;
                 }
