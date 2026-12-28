@@ -1,6 +1,6 @@
 use super::{
-    Network, Opened, Player, Pos, Role, Runtime, WirelessSite, World, blocks, bridge, energy, graph,
-    monitor, raw_graph, security_manager, wireless,
+    Network, Opened, Player, Pos, Role, Runtime, WirelessSite, World, blocks, bridge, energy,
+    graph, monitor, raw_graph, security_manager, wireless,
 };
 
 /// Refined 3.2.1 resolves the item's saved network device in its own world,
