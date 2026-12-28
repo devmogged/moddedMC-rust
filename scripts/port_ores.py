@@ -13,6 +13,7 @@ from port_crafting import item
 from port_jar import Release, canonical, decode, local_data, safe_path, write_files
 
 ROOT = "neoforge/biome_modifier/"
+MAX_NATIVE_WORLDGEN_JSON = 8 << 20
 BIOMES = {"#minecraft:is_overworld", "#minecraft:is_nether", "#minecraft:is_end"}
 # Pinned native generation_step accepts these steps in addition to underground_ores.
 NON_ORE_STEPS = ("raw_generation", "lakes", "local_modifications", "underground_structures",
@@ -311,6 +312,54 @@ def non_ore_dependencies(release):
     return paths
 
 
+def local_only_placed_owners(local, after, before):
+    """Recognize direct qualified holders in independently authored local modifiers."""
+    class ObjectPairs(list):
+        pass
+
+    def holders(value):
+        if isinstance(value, str):
+            return [value]
+        if type(value) is list and all(isinstance(item_id, str) for item_id in value):
+            return value
+        return []
+
+    owners = {}
+    for root, local_path in sorted(local.items()):
+        if (not root.partition("/")[2].startswith(ROOT)
+                or root in after.data or root in after.issues
+                or before is not None and (root in before.data or root in before.issues)):
+            continue
+        path = safe_path(local_path)
+        with path.open("rb") as handle:
+            raw = handle.read(MAX_NATIVE_WORLDGEN_JSON + 1)
+        if len(raw) > MAX_NATIVE_WORLDGEN_JSON:
+            continue
+        try:
+            value, _ = decode(raw, root, ObjectPairs)
+        except ValueError:
+            continue
+        if not isinstance(value, ObjectPairs):
+            continue
+        # Native reads a JSON value, using the final value of duplicate
+        # object keys. Only these effective literal holder fields matter.
+        modifier = dict(value)
+        if (modifier.get("type") != "neoforge:add_features"
+                or modifier.get("step") not in ("underground_ores", *NON_ORE_STEPS)
+                or not holders(modifier.get("biomes"))):
+            continue
+        for reference in holders(modifier.get("features")):
+            if ":" not in reference:
+                continue
+            try:
+                owner = item(reference).split(":")[0]
+                placed = path_for(owner, "placed_feature", reference)
+            except ValueError:
+                continue
+            owners.setdefault(placed, root)
+    return owners
+
+
 def compare(after, before, port, patterns=(), filters=()):
     # Compare the entire three-file chain even when only the leaf changed.
     # Retired members can still affect existing worlds and need a decision.
@@ -342,6 +391,7 @@ def compare(after, before, port, patterns=(), filters=()):
     non_ore_shared = non_ore_dependencies(after)
     if before:
         non_ore_shared.update(non_ore_dependencies(before))
+    local_owners = None
     for row in selected:
         if "review" in row:
             continue
@@ -372,6 +422,13 @@ def compare(after, before, port, patterns=(), filters=()):
                 status[target] = "local edit" if current else "local omission"
                 row["review"] = f"review {target} before replacing this feature"
             else:
+                if target.partition("/")[2].startswith("worldgen/placed_feature/"):
+                    if local_owners is None:
+                        local_owners = local_only_placed_owners(local, after, before)
+                    if target in local_owners:
+                        status[target] = "shared"
+                        row["review"] = f"review local biome modifier {local_owners[target]} using {target}"
+                        continue
                 status[target] = "update" if current else "add"
                 pending[path] = (json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode()
     return selected, pending

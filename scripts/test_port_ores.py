@@ -456,6 +456,68 @@ class OreImportTest(unittest.TestCase):
         self.assertFalse((self.output / other).exists())
         self.assertFalse((self.output / other_placed).exists())
 
+    def test_local_only_qualified_modifier_protects_changed_direct_placed_leaf(self):
+        old = self.jar("before-local-only-modifier.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 3)
+        other = ROOT.replace("demo/", "foreign/", 1).replace("metal", "local_plants")
+        other_path = self.output / other
+        other_path.parent.mkdir(parents=True)
+        other_path.write_text(json.dumps(dict(self.modifier, step="vegetal_decoration",
+                                               features="demo:metal")), encoding="utf-8")
+        paths = [self.output / key for key in (ROOT, PLACED, TARGET)] + [other_path]
+        previous = [path.read_bytes() for path in paths]
+        self.assertEqual(self.run_import("--check")["pending"], 0)
+        self.assertEqual([path.read_bytes() for path in paths], previous)
+
+        # A direct local declaration is not a configured-chain read. Keep
+        # this guard limited to a changed selected placed leaf.
+        self.config["size"] = 12
+        report = self.run_import("--check", "--against", old, select=ROOT, status=1)
+        self.assertNotIn("review", report["ores"][0])
+        self.assertEqual(report["ores"][0]["status"][TARGET], "update")
+        self.config["size"] = 5
+
+        self.steps[0]["count"] = 4
+        self.modifier["biomes"] = "#minecraft:is_nether"
+        for step in ("underground_ores", "vegetal_decoration"):
+            with self.subTest(step=step):
+                # Native deserializes the final value of duplicate object keys.
+                raw = ('{"type":"neoforge:add_features","biomes":"#minecraft:is_overworld",'
+                       '"features":"demo:unrelated","features":["demo:metal"],'
+                       f'"step":"{step}","note":1,"note":2}}').encode()
+                other_path.write_bytes(raw)
+                before = [path.read_bytes() for path in paths]
+                report = self.run_import("--write", "--against", old, select=ROOT, status=1)
+                self.assertEqual([row["root"] for row in report["ores"]], [ROOT])
+                self.assertEqual(report["ores"][0]["status"][PLACED], "shared")
+                self.assertIn("review local biome modifier", report["ores"][0]["review"])
+                self.assertIn(other, report["ores"][0]["review"])
+                self.assertEqual(report["ores"][0]["status"][ROOT], "update")
+                self.assertEqual([path.read_bytes() for path in paths], before)
+
+        # Only the effective explicit qualified holder of a recognized
+        # modifier is protected, not unrelated or invalid holder shapes.
+        cases = [
+            b'{"type":"neoforge:add_features","biomes":"#minecraft:is_overworld","step":"unknown_step","features":"demo:metal"}',
+            b'{"type":"neoforge:add_features","biomes":"#minecraft:is_overworld","step":"vegetal_decoration","features":["demo:metal",null]}',
+            b'{"type":"neoforge:add_features","biomes":[],"step":"vegetal_decoration","features":"demo:metal"}',
+            b'{"type":"neoforge:add_features","biomes":"#minecraft:is_overworld","step":"vegetal_decoration","features":"#demo:metal"}',
+            b'{"type":"neoforge:add_features","biomes":"#minecraft:is_overworld","step":"vegetal_decoration","features":"metal"}',
+            b'{"type":"neoforge:add_features","biomes":"#minecraft:is_overworld","step":"vegetal_decoration","features":"demo:metal"}'
+            + b" " * (8 << 20),
+            b'{"type":"neoforge:add_features","biomes":"#minecraft:is_overworld","step":"vegetal_decoration","features":"demo:metal","features":"demo:unrelated"}',
+        ]
+        for raw in cases:
+            other_path.write_bytes(raw)
+            report = self.run_import("--check", "--against", old, select=ROOT, status=1)
+            self.assertNotIn("review", report["ores"][0])
+            self.assertEqual(report["ores"][0]["status"][PLACED], "update")
+            self.assertEqual(other_path.read_bytes(), raw)
+        unrelated = other_path.read_bytes()
+        report = self.run_import("--write", "--against", old, select=ROOT)
+        self.assertEqual(report["pending"], 2)
+        self.assertEqual(other_path.read_bytes(), unrelated)
+
     def test_absolute_trapezoid_ore_height_stages_exact_provider_and_updates(self):
         interval = self.steps[2]["height"]
         interval["type"] = "minecraft:trapezoid"
