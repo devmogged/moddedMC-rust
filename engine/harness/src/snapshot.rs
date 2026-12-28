@@ -233,13 +233,18 @@ fn validate_terrain_chunk(data: &NbtCompound, x: i32, z: i32) -> Result<(), Stri
     if data.get_int("xPos") != Some(x) || data.get_int("zPos") != Some(z) {
         return Err("stored coordinates do not match the region slot".into());
     }
-    if !data
-        .get_string("Status")
-        .is_some_and(|state| matches!(state, "minecraft:full" | "full"))
+    // 26.4 renamed Status to status; the native Anvil writer still uses
+    // Status. A valid spelling must not mask an invalid conflicting field.
+    let current = data.get("status");
+    let legacy = data.get("Status");
+    if current.or(legacy).is_none()
+        || ["status", "Status"].into_iter().any(|key| {
+            data.get(key).is_some()
+                && !matches!(data.get_string(key), Some("minecraft:full" | "full"))
+        })
     {
         return Err(format!(
-            "expected a full chunk, got {:?}",
-            data.get("Status")
+            "expected a full chunk, got status={current:?}, Status={legacy:?}"
         ));
     }
     Ok(())
@@ -464,5 +469,86 @@ fn compound(tag: &NbtTag) -> Result<&NbtCompound, String> {
     match tag {
         NbtTag::Compound(data) => Ok(data),
         _ => Err("expected an NBT compound".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const AREA: Area = Area {
+        min: [-16, 0, 32],
+        max: [-16, 0, 32],
+    };
+
+    fn chunk(current: Option<NbtTag>, legacy: Option<NbtTag>) -> NbtCompound {
+        let mut data = NbtCompound::new();
+        data.put_int("xPos", -1);
+        data.put_int("zPos", 2);
+        if let Some(status) = current {
+            data.put("status", status);
+        }
+        if let Some(status) = legacy {
+            data.put("Status", status);
+        }
+        let mut states = NbtCompound::new();
+        states.put_list("palette", vec![NbtTag::String("minecraft:stone".into())]);
+        let mut section = NbtCompound::new();
+        section.put_byte("Y", 0);
+        section.put_compound("block_states", states);
+        data.put_list("sections", vec![NbtTag::Compound(section)]);
+        data
+    }
+
+    fn text(value: &str) -> NbtTag {
+        NbtTag::String(value.into())
+    }
+
+    #[test]
+    fn reads_full_legacy_and_current_terrain_status() -> Result<(), String> {
+        for (current, legacy) in [
+            (None, Some(text("minecraft:full"))),
+            (None, Some(text("full"))),
+            (Some(text("minecraft:full")), None),
+            (Some(text("full")), None),
+            (Some(text("full")), Some(text("minecraft:full"))),
+        ] {
+            let data = chunk(current, legacy);
+            let mut blocks = BTreeMap::new();
+            collect_block_states(&data, &mut blocks, AREA, -1, 2)?;
+            assert_eq!(
+                blocks,
+                BTreeMap::from([([-16, 0, 32], String::from("minecraft:stone"))])
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_missing_partial_conflicting_and_malformed_terrain_status() {
+        for (current, legacy) in [
+            (None, None),
+            (Some(text("minecraft:noise_biomes")), None),
+            (None, Some(text("minecraft:spawn"))),
+            (Some(text("minecraft:full")), Some(text("minecraft:empty"))),
+            (Some(text("minecraft:spawn")), Some(text("minecraft:full"))),
+            (Some(NbtTag::Int(1)), Some(text("full"))),
+            (Some(text("minecraft:full")), Some(NbtTag::Int(1))),
+            (Some(text("other:full")), None),
+        ] {
+            let data = chunk(current, legacy);
+            let mut blocks = BTreeMap::new();
+            assert!(collect_block_states(&data, &mut blocks, AREA, -1, 2).is_err());
+            assert!(blocks.is_empty());
+        }
+
+        let mut data = chunk(Some(text("minecraft:noise_biomes")), None);
+        let mut retrogen = NbtCompound::new();
+        retrogen.put_string("target_status", "minecraft:full".into());
+        data.put_compound("retrogen", retrogen);
+        assert!(validate_terrain_chunk(&data, -1, 2).is_err());
+
+        let data = chunk(Some(text("full")), None);
+        assert!(validate_terrain_chunk(&data, 0, 2).is_err());
     }
 }
