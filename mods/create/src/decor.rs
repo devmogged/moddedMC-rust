@@ -997,7 +997,11 @@ mod palette_hardness_tests {
         for &(path, _, physical, _) in data::BLOCKS {
             if let Some(properties) = full_palette_hardness_override(path, physical).unwrap() {
                 blocks += 1;
-                assert!(actual.insert(format!("create:{path}"), properties).is_none());
+                assert!(
+                    actual
+                        .insert(format!("create:{path}"), properties)
+                        .is_none()
+                );
             }
         }
         for &(path, _, physical, ..) in data::PILLARS {
