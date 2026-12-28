@@ -541,31 +541,56 @@ fn tempting(player: Entity<'_>) -> bool {
             })
 }
 
+// Temptation searches every player intersecting the expanded body, including
+// those after the first native query page.
+fn tempting_candidates(
+    min: [f64; 3],
+    max: [f64; 3],
+    source: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    let radius = 32.0;
+    if min.into_iter().zip(max).any(|(lo, hi)| {
+        !lo.is_finite()
+            || !hi.is_finite()
+            || lo > hi
+            || !(lo - radius).is_finite()
+            || !(hi + radius).is_finite()
+    }) {
+        return Vec::new();
+    }
+    query(
+        min.map(|v| v - radius),
+        max.map(|v| v + radius),
+        source,
+        moddedmc_api::abi::ENTITY_NON_LIVING,
+    )
+}
+
 fn tempting_player(world: World<'_>, mob: Entity<'_>) -> Option<Uuid> {
     let (entities, mobs, view, body) = (ENTITIES.get()?, MOBS.get()?, mob.view()?, mob.body()?);
-    entities
-        .entities_in(
-            world,
-            body.min.map(|x| x - 32.0),
-            body.max.map(|x| x + 32.0),
-            mob.id(),
-        )
-        .into_iter()
-        .filter_map(|id| {
-            entities
-                .with_entity(world, id, |p| {
-                    if !tempting(p) {
-                        return None;
-                    }
-                    Some((
-                        mobs.uuid(p)?,
-                        length_squared(offset(p.view()?.position, view.position)),
-                    ))
-                })
-                .flatten()
-        })
-        .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(player, _)| player)
+    tempting_candidates(
+        body.min,
+        body.max,
+        mob.id(),
+        |min, max, except, exclude| entities.entities_matching(world, min, max, except, exclude),
+    )
+    .into_iter()
+    .filter_map(|id| {
+        entities
+            .with_entity(world, id, |p| {
+                if !tempting(p) {
+                    return None;
+                }
+                Some((
+                    mobs.uuid(p)?,
+                    length_squared(offset(p.view()?.position, view.position)),
+                ))
+            })
+            .flatten()
+    })
+    .min_by(|a, b| a.1.total_cmp(&b.1))
+    .map(|(player, _)| player)
 }
 
 pub fn tempt(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
