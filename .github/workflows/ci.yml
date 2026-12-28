@@ -408,6 +408,8 @@ jobs:
             docs
             engine/pumpkin
             engine/moddedmc-bot/src
+            mods/sophisticated-backpacks/resources/data/sophisticated-backpacks/recipe
+            tests/client
             mods/create/src
             mods/create-new-age/src
             mods/createaddition/src
