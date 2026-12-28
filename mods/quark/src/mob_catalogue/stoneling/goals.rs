@@ -10,7 +10,7 @@ use moddedmc_api::{
     abi::{NavigationQuery, NavigationRoute, Vec3},
     content::World,
     effects::SOUND_NEUTRAL,
-    entities::{ENTITY_ALIVE, ENTITY_PLAYER, ENTITY_SNEAKING, Entity},
+    entities::{ENTITY_ALIVE, ENTITY_NON_LIVING, ENTITY_PLAYER, ENTITY_SNEAKING, Entity, EntityBody},
     mob_ai::{Goal, goal_control, goal_phase, native_goal_kind},
 };
 
@@ -118,13 +118,39 @@ pub(in crate::mob_catalogue) fn goal(
     result
 }
 
-fn nearby(host: &Host, world: World<'_>, mob: Entity<'_>, radius: [f64; 3]) -> Vec<i32> {
-    let Some(body) = mob.body() else {
+/// Both source goals query the complete Player class in the inflated actor
+/// box. Keep the actual player predicate in each caller: nonliving actors
+/// cannot match either, but players and all other living candidates remain.
+fn player_candidates(
+    body: Option<EntityBody>,
+    radius: [f64; 3],
+    query: impl FnOnce([f64; 3], [f64; 3], u32) -> Vec<i32>,
+) -> Vec<i32> {
+    let Some(body) = body else {
         return Vec::new();
     };
-    let min = std::array::from_fn(|i| body.min[i] - radius[i]);
-    let max = std::array::from_fn(|i| body.max[i] + radius[i]);
-    host.entities.entities_in(world, min, max, mob.id())
+    if !(0..3).all(|i| {
+        body.min[i].is_finite()
+            && body.max[i].is_finite()
+            && body.min[i] <= body.max[i]
+            && radius[i].is_finite()
+            && radius[i] >= 0.
+    }) {
+        return Vec::new();
+    }
+    let min: [f64; 3] = std::array::from_fn(|i| body.min[i] - radius[i]);
+    let max: [f64; 3] = std::array::from_fn(|i| body.max[i] + radius[i]);
+    if !(0..3).all(|i| min[i].is_finite() && max[i].is_finite() && min[i] < max[i]) {
+        return Vec::new();
+    }
+    query(min, max, ENTITY_NON_LIVING)
+}
+
+fn nearby(host: &Host, world: World<'_>, mob: Entity<'_>, radius: [f64; 3]) -> Vec<i32> {
+    player_candidates(mob.body(), radius, |min, max, exclude| {
+        host.entities
+            .entities_matching(world, min, max, mob.id(), exclude)
+    })
 }
 
 impl Behavior {
@@ -475,5 +501,58 @@ mod tests {
                 (-1, -1)
             ]
         );
+    }
+}
+
+#[test]
+fn stoneling_player_candidates_keep_both_boxes_and_the_late_player() {
+    let body = EntityBody {
+        min: [-2., 63., 8.],
+        max: [-1., 64., 9.],
+        input: [0.; 3],
+    };
+    for (radius, min, max) in [
+        ([6.; 3], [-8., 57., 2.], [5., 70., 15.]),
+        ([4., 3., 4.], [-6., 60., 4.], [3., 67., 13.]),
+    ] {
+        let candidates = player_candidates(Some(body), radius, |low, high, exclude| {
+            assert_eq!(low, min);
+            assert_eq!(high, max);
+            assert_eq!(exclude, ENTITY_NON_LIVING);
+            (0..300).collect()
+        });
+        assert_eq!(candidates.len(), 300);
+        // The mock last actor is the only Player accepted by the caller.
+        assert_eq!(candidates.into_iter().find(|&id| id == 299), Some(299));
+    }
+}
+
+#[test]
+fn stoneling_player_candidates_refuse_missing_or_invalid_bounds() {
+    let body = EntityBody {
+        min: [0.; 3],
+        max: [1.; 3],
+        input: [0.; 3],
+    };
+    for (body, radius) in [
+        (None, [6.; 3]),
+        (Some(body), [6., -1., 6.]),
+        (Some(body), [f64::NAN, 6., 6.]),
+        (
+            Some(EntityBody {
+                min: [2.; 3],
+                ..body
+            }),
+            [6.; 3],
+        ),
+        (
+            Some(EntityBody {
+                max: [f64::INFINITY; 3],
+                ..body
+            }),
+            [6.; 3],
+        ),
+    ] {
+        assert!(player_candidates(body, radius, |_, _, _| panic!("invalid query")).is_empty());
     }
 }
