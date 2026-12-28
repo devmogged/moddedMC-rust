@@ -144,6 +144,19 @@ bot hotbar 0
 await 25 ^\[bot\] did: hotbar 0$
 bot look 0 25
 await 25 ^\[bot\] did: look 0 25$
+bot physics-tick 2
+await 25 ^\[bot\] did: physics-tick 2$
+bot expect pos 1031.5 150 1031.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+await-cmd 30 \bINK_PRIMARY_DIRECT_ACTUAL_GROUND_READY$ && execute if data entity ink_keeper {OnGround:1b,fall_distance:0d,Pos:[1031.5d,150d,1031.5d],Health:20f,DeathTime:0s} run say INK_PRIMARY_DIRECT_ACTUAL_GROUND_READY
+await-cmd 30 ink_keeper has the following entity data: 1b$ && data get entity ink_keeper OnGround
+await-cmd 30 ink_keeper has the following entity data: 0(?:\.0)?d$ && data get entity ink_keeper fall_distance
+await-cmd 30 ink_keeper has the following entity data: \[1031\.5d, 150(?:\.0)?d, 1031\.5d\]$ && data get entity ink_keeper Pos
+probe ink_ground_primary_direct_motion_fence execute if entity @a[name=ink_keeper,gamemode=survival]
+expect ^\[probe\] ink_ground_primary_direct_motion_fence=1$
+await-cmd 30 ink_keeper has the following entity data: \[0(?:\.0)?d, -?\d+(?:\.\d+)?d, 0(?:\.0)?d\]$ && data get entity ink_keeper Motion
+await-cmd 45 ^Completed overworld game time 9844901: 3 tick\(s\)$ && tick query completed 9844901
+await-cmd 30 ^The game time is 3 tick\(s\)$ && time query gametime
 await-cmd 30 \bINK_DIRECT_PRE$ && execute if data entity @e[type=minecraft:cow,tag=ink_direct,limit=1] {Health:10f,DeathTime:0s} if data entity @e[type=minecraft:cow,tag=ink_direct,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity @e[type=minecraft:cow,tag=ink_direct,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:cow,tag=ink_direct,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ink_direct,limit=1] active_effects[{id:"minecraft:glowing"}] unless data entity @e[type=minecraft:cow,tag=ink_direct,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:cow,tag=ink_direct,limit=1] last_hurt_by_mob_game_time unless data entity @e[type=minecraft:cow,tag=ink_direct,limit=1] invulnerable_time if data entity ink_keeper {Health:20f,DeathTime:0s} if data entity ink_keeper Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:3,components:{"minecraft:custom_data":{InkReactionPaid:90101}}}] if data entity ink_keeper Inventory[{Slot:1b,id:"alexscaves:glow_ink_bomb",count:3,components:{"minecraft:custom_data":{InkReactionPaid:90102}}}] unless data entity ink_keeper Inventory[{components:{"minecraft:custom_data":{InkReactionPaid:90103}}}] unless data entity ink_keeper Inventory[{components:{"minecraft:custom_data":{InkReactionPaid:90104}}}] unless data entity ink_keeper Inventory[{components:{"minecraft:custom_data":{InkReactionPaid:90105}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90101}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90102}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90103}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90104}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90105}}}}] unless entity @e[type=minecraft:snowball] run say INK_DIRECT_PRE
 await-cmd 30 ink_keeper has the following entity data: \[-?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d\]$ && data get entity ink_keeper Motion
 await-cmd 30 following entity data: \[-?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d\]$ && data get entity @e[type=minecraft:cow,tag=ink_direct,limit=1] Pos
@@ -181,6 +194,19 @@ bot hotbar 1
 await 25 ^\[bot\] did: hotbar 1$
 bot look 0 17
 await 25 ^\[bot\] did: look 0 17$
+bot physics-tick 2
+await 25 ^\[bot\] did: physics-tick 2$
+bot expect pos 1031.5 150 1031.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+await-cmd 30 \bINK_COOLDOWN_GLOW_ACTUAL_GROUND_READY$ && execute if data entity ink_keeper {OnGround:1b,fall_distance:0d,Pos:[1031.5d,150d,1031.5d],Health:20f,DeathTime:0s} run say INK_COOLDOWN_GLOW_ACTUAL_GROUND_READY
+await-cmd 30 ink_keeper has the following entity data: 1b$ && data get entity ink_keeper OnGround
+await-cmd 30 ink_keeper has the following entity data: 0(?:\.0)?d$ && data get entity ink_keeper fall_distance
+await-cmd 30 ink_keeper has the following entity data: \[1031\.5d, 150(?:\.0)?d, 1031\.5d\]$ && data get entity ink_keeper Pos
+probe ink_ground_cooldown_glow_motion_fence execute if entity @a[name=ink_keeper,gamemode=survival]
+expect ^\[probe\] ink_ground_cooldown_glow_motion_fence=1$
+await-cmd 30 ink_keeper has the following entity data: \[0(?:\.0)?d, -?\d+(?:\.\d+)?d, 0(?:\.0)?d\]$ && data get entity ink_keeper Motion
+await-cmd 45 ^Completed overworld game time 9844902: 9 tick\(s\)$ && tick query completed 9844902
+await-cmd 30 ^The game time is 9 tick\(s\)$ && time query gametime
 await-cmd 30 \bINK_COOLDOWN_GLOW_DIRECT_PRE$ && execute if data entity @e[type=minecraft:cow,tag=ink_direct,limit=1] {Health:10f,DeathTime:0s} if data entity @e[type=minecraft:cow,tag=ink_direct,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:cow,tag=ink_direct,limit=1] last_hurt_by_mob_game_time if data entity @e[type=minecraft:cow,tag=ink_direct,limit=1] invulnerable_time if data entity @e[type=minecraft:cow,tag=ink_direct,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ink_direct,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity @e[type=minecraft:cow,tag=ink_direct,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:cow,tag=ink_direct,limit=1] active_effects[{id:"minecraft:glowing"}] if data entity ink_keeper Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:2,components:{"minecraft:custom_data":{InkReactionPaid:90101}}}] if data entity ink_keeper Inventory[{Slot:1b,id:"alexscaves:glow_ink_bomb",count:3,components:{"minecraft:custom_data":{InkReactionPaid:90102}}}] unless data entity ink_keeper Inventory[{components:{"minecraft:custom_data":{InkReactionPaid:90103}}}] unless data entity ink_keeper Inventory[{components:{"minecraft:custom_data":{InkReactionPaid:90104}}}] unless data entity ink_keeper Inventory[{components:{"minecraft:custom_data":{InkReactionPaid:90105}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90101}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90102}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90103}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90104}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90105}}}}] unless entity @e[type=minecraft:snowball] run say INK_COOLDOWN_GLOW_DIRECT_PRE
 bot use-item main
 await 25 ^\[bot\] did: use-item main$
@@ -230,6 +256,19 @@ bot hotbar 1
 await 25 ^\[bot\] did: hotbar 1$
 bot look 0 53
 await 25 ^\[bot\] did: look 0 53$
+bot physics-tick 2
+await 25 ^\[bot\] did: physics-tick 2$
+bot expect pos 1040.5 150 1031.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+await-cmd 30 \bINK_BLOCK_CLOUD_ACTUAL_GROUND_READY$ && execute if data entity ink_keeper {OnGround:1b,fall_distance:0d,Pos:[1040.5d,150d,1031.5d],Health:20f,DeathTime:0s} run say INK_BLOCK_CLOUD_ACTUAL_GROUND_READY
+await-cmd 30 ink_keeper has the following entity data: 1b$ && data get entity ink_keeper OnGround
+await-cmd 30 ink_keeper has the following entity data: 0(?:\.0)?d$ && data get entity ink_keeper fall_distance
+await-cmd 30 ink_keeper has the following entity data: \[1040\.5d, 150(?:\.0)?d, 1031\.5d\]$ && data get entity ink_keeper Pos
+probe ink_ground_block_cloud_motion_fence execute if entity @a[name=ink_keeper,gamemode=survival]
+expect ^\[probe\] ink_ground_block_cloud_motion_fence=1$
+await-cmd 30 ink_keeper has the following entity data: \[0(?:\.0)?d, -?\d+(?:\.\d+)?d, 0(?:\.0)?d\]$ && data get entity ink_keeper Motion
+await-cmd 45 ^Completed overworld game time 9844903: 21 tick\(s\)$ && tick query completed 9844903
+await-cmd 30 ^The game time is 21 tick\(s\)$ && time query gametime
 await-cmd 30 \bINK_CLOUD_MISS_PRE$ && execute if data entity @e[type=minecraft:cow,tag=ink_cloud,limit=1] {Health:10f,DeathTime:0s} if data entity @e[type=minecraft:cow,tag=ink_cloud,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity @e[type=minecraft:cow,tag=ink_cloud,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:cow,tag=ink_cloud,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ink_cloud,limit=1] active_effects[{id:"minecraft:glowing"}] unless data entity @e[type=minecraft:cow,tag=ink_cloud,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:cow,tag=ink_cloud,limit=1] last_hurt_by_mob_game_time unless data entity @e[type=minecraft:cow,tag=ink_cloud,limit=1] invulnerable_time if data entity ink_keeper Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:2,components:{"minecraft:custom_data":{InkReactionPaid:90101}}}] if data entity ink_keeper Inventory[{Slot:1b,id:"alexscaves:glow_ink_bomb",count:2,components:{"minecraft:custom_data":{InkReactionPaid:90102}}}] unless data entity ink_keeper Inventory[{components:{"minecraft:custom_data":{InkReactionPaid:90103}}}] unless data entity ink_keeper Inventory[{components:{"minecraft:custom_data":{InkReactionPaid:90104}}}] unless data entity ink_keeper Inventory[{components:{"minecraft:custom_data":{InkReactionPaid:90105}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90101}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90102}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90103}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90104}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90105}}}}] unless entity @e[type=minecraft:snowball] run say INK_CLOUD_MISS_PRE
 await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=ink_cloud,limit=1] UUID
 await-cmd 30 following entity data: \[-?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d\]$ && data get entity @e[type=minecraft:cow,tag=ink_cloud,limit=1] Pos
@@ -270,6 +309,19 @@ bot hotbar 0
 await 25 ^\[bot\] did: hotbar 0$
 bot look 0 25
 await 25 ^\[bot\] did: look 0 25$
+bot physics-tick 2
+await 25 ^\[bot\] did: physics-tick 2$
+bot expect pos 1050.5 150 1031.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+await-cmd 30 \bINK_ADULT_REVENGE_ACTUAL_GROUND_READY$ && execute if data entity ink_keeper {OnGround:1b,fall_distance:0d,Pos:[1050.5d,150d,1031.5d],Health:20f,DeathTime:0s} run say INK_ADULT_REVENGE_ACTUAL_GROUND_READY
+await-cmd 30 ink_keeper has the following entity data: 1b$ && data get entity ink_keeper OnGround
+await-cmd 30 ink_keeper has the following entity data: 0(?:\.0)?d$ && data get entity ink_keeper fall_distance
+await-cmd 30 ink_keeper has the following entity data: \[1050\.5d, 150(?:\.0)?d, 1031\.5d\]$ && data get entity ink_keeper Pos
+probe ink_ground_adult_revenge_motion_fence execute if entity @a[name=ink_keeper,gamemode=survival]
+expect ^\[probe\] ink_ground_adult_revenge_motion_fence=1$
+await-cmd 30 ink_keeper has the following entity data: \[0(?:\.0)?d, -?\d+(?:\.\d+)?d, 0(?:\.0)?d\]$ && data get entity ink_keeper Motion
+await-cmd 45 ^Completed overworld game time 9844904: 33 tick\(s\)$ && tick query completed 9844904
+await-cmd 30 ^The game time is 33 tick\(s\)$ && time query gametime
 cmd data merge entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] {NoAI:0b}
 await-cmd 30 \bINK_REVENGE_ADULT_NO_HURT_PRE$ && execute if data entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] {Health:30f,DeathTime:0s,Age:0} unless data entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] last_hurt_by_mob_game_time unless data entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] invulnerable_time if data entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] active_effects[{id:"minecraft:glowing"}] unless data entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] NoAI if data entity ink_keeper {Health:20f,DeathTime:0s} unless data entity ink_keeper last_hurt_by_mob if data entity ink_keeper Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:2,components:{"minecraft:custom_data":{InkReactionPaid:90101}}}] if data entity ink_keeper Inventory[{Slot:1b,id:"alexscaves:glow_ink_bomb",count:1,components:{"minecraft:custom_data":{InkReactionPaid:90102}}}] unless data entity ink_keeper Inventory[{components:{"minecraft:custom_data":{InkReactionPaid:90103}}}] unless data entity ink_keeper Inventory[{components:{"minecraft:custom_data":{InkReactionPaid:90104}}}] unless data entity ink_keeper Inventory[{components:{"minecraft:custom_data":{InkReactionPaid:90105}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90101}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90102}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90103}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90104}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90105}}}}] unless entity @e[type=minecraft:snowball] run say INK_REVENGE_ADULT_NO_HURT_PRE
 await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] UUID
