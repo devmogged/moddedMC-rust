@@ -10,8 +10,8 @@ use moddedmc_api::{
     content::{self, Difficulty, World, WorldExtension},
     effects::SOUND_NEUTRAL,
     entities::{
-        self, ENTITY_ALIVE, ENTITY_LIVING, ENTITY_NON_LIVING, ENTITY_PLAYER, Entity,
-        EntitiesExtension,
+        self, ENTITY_ALIVE, ENTITY_LIVING, ENTITY_NON_LIVING, ENTITY_PLAYER, EntitiesExtension,
+        Entity,
     },
     equipment::SpawnRandom,
     interaction::{UseMob, UseResult},
