@@ -1,0 +1,265 @@
+# -Seed 20270123
+# Create 6.0.10 ordinary moving Harvester preserves Farmer's Delight Rich Soil colony precursors, while collecting ordinary mushrooms.
+mods target/mods/create.mmc target/mods/farmersdelight.mmc
+start frozen
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 45 ^Completed overworld game time 7714001: 0 tick\(s\)$ && tick query completed 7714001
+await-cmd 30 ^The game time is 0 tick\(s\)$ && time query gametime
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamemode survival tester
+await-cmd 30 \bRH_ARENA$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity tester Inventory[0] run say RH_ARENA
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 157 15 minecraft:air
+cmd fill 0 154 0 15 154 15 minecraft:smooth_stone
+cmd setblock 5 150 7 create:creative_motor[facing=up]
+cmd tick sprint 10t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 7714002: 10 tick\(s\)$ && tick query completed 7714002
+await-cmd 30 ^The game time is 10 tick\(s\)$ && time query gametime
+await-cmd 30 Speed=16 && kinetics 5 150 7
+cmd kinetics 5 150 7 0
+await-cmd 30 Speed=0 && kinetics 5 150 7
+cmd setblock 5 151 7 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 0 151 7 4 151 7 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 6 151 7 minecraft:slime_block
+cmd setblock 6 151 8 minecraft:slime_block
+cmd setblock 6 151 6 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd item replace block 6 151 6 container.26 with minecraft:emerald[minecraft:custom_data={RichHarvest:4526}] 13
+cmd tp tester 9.5 150 8.5 0 0
+await 15 \[bot\] teleported to .*9\.5.*150(?:\.0)?.*8\.5
+await-cmd 30 ^tester has the following entity data: \[9\.5d,\s*150d,\s*8\.5d\]$ && data get entity @a[name=tester,x=9.5,y=150,z=8.5,distance=..0.02,limit=1] Pos
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+cmd item replace entity tester hotbar.0 with create:mechanical_harvester[minecraft:custom_data={RichHarvest:4500}] 1
+cmd item replace entity tester hotbar.1 with farmersdelight:rich_soil[minecraft:custom_data={RichHarvest:4501}] 2
+cmd item replace entity tester hotbar.2 with minecraft:mycelium[minecraft:custom_data={RichHarvest:4502}] 2
+cmd item replace entity tester hotbar.3 with minecraft:red_mushroom[minecraft:custom_data={RichHarvest:4503}] 2
+cmd item replace entity tester hotbar.4 with minecraft:brown_mushroom[minecraft:custom_data={RichHarvest:4504}] 2
+cmd item replace entity tester hotbar.7 with minecraft:stick[minecraft:custom_data={RichHarvest:4507}] 1
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+await-cmd 30 \bRH_OFFER_HARVESTER$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity tester Inventory[{Slot:0b,id:"create:mechanical_harvester",count:1,components:{"minecraft:custom_data":{RichHarvest:4500}}}] if data entity tester Inventory[{Slot:1b,id:"farmersdelight:rich_soil",count:2,components:{"minecraft:custom_data":{RichHarvest:4501}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:mycelium",count:2,components:{"minecraft:custom_data":{RichHarvest:4502}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[5] unless data entity tester Inventory[6] if data entity tester {SelectedItemSlot:0} if block 6 151 6 minecraft:chest[facing=north,type=single,waterlogged=false] if data block 6 151 6 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{RichHarvest:4526}}}] unless data block 6 151 6 Items[{Slot:0b}] unless data block 6 151 6 Items[{Slot:1b}] unless data block 6 151 6 Items[1] if block 6 151 8 minecraft:slime_block if block 7 151 8 minecraft:air run say RH_OFFER_HARVESTER
+bot look-at 6.999 151.5 8.5
+await 10 ^\[bot\] did: look-at
+bot use 6 151 8 east main 0.999 0.5 0.5
+await 10 ^\[bot\] did: use
+await-cmd 30 \bRH_PAID_HARVESTER$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity tester Inventory[{Slot:0b}] if data entity tester Inventory[{Slot:1b,id:"farmersdelight:rich_soil",count:2,components:{"minecraft:custom_data":{RichHarvest:4501}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:mycelium",count:2,components:{"minecraft:custom_data":{RichHarvest:4502}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[4] unless data entity tester Inventory[5] if data entity tester {SelectedItemSlot:0} if block 7 151 8 create:mechanical_harvester[facing=east,waterlogged=false] if block 6 151 8 minecraft:slime_block run say RH_PAID_HARVESTER
+await-cmd 45 ^Completed overworld game time 7714003: 10 tick\(s\)$ && tick query completed 7714003
+await-cmd 30 ^The game time is 10 tick\(s\)$ && time query gametime
+cmd tp tester 8.5 150 10.5 0 0
+await 15 \[bot\] teleported to .*8\.5.*150(?:\.0)?.*10\.5
+await-cmd 30 ^tester has the following entity data: \[8\.5d,\s*150d,\s*10\.5d\]$ && data get entity @a[name=tester,x=8.5,y=150,z=10.5,distance=..0.02,limit=1] Pos
+bot hotbar 1
+await 10 ^\[bot\] did: hotbar 1$
+await-cmd 30 \bRH_OFFER_SOIL_RichRed$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity tester Inventory[{Slot:0b}] if data entity tester Inventory[{Slot:1b,id:"farmersdelight:rich_soil",count:2,components:{"minecraft:custom_data":{RichHarvest:4501}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:mycelium",count:2,components:{"minecraft:custom_data":{RichHarvest:4502}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[4] unless data entity tester Inventory[5] if data entity tester {SelectedItemSlot:1} if block 8 149 8 minecraft:smooth_stone if block 8 150 8 minecraft:air run say RH_OFFER_SOIL_RichRed
+bot look-at 8.5 149.999 8.5
+await 10 ^\[bot\] did: look-at
+bot use 8 149 8 up main 0.5 0.999 0.5
+await 10 ^\[bot\] did: use
+await-cmd 30 \bRH_PAID_SOIL_RichRed$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity tester Inventory[{Slot:0b}] if data entity tester Inventory[{Slot:1b,id:"farmersdelight:rich_soil",count:1,components:{"minecraft:custom_data":{RichHarvest:4501}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:mycelium",count:2,components:{"minecraft:custom_data":{RichHarvest:4502}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[4] unless data entity tester Inventory[5] if data entity tester {SelectedItemSlot:1} if block 8 150 8 farmersdelight:rich_soil run say RH_PAID_SOIL_RichRed
+await-cmd 45 ^Completed overworld game time 7714004: 10 tick\(s\)$ && tick query completed 7714004
+await-cmd 30 ^The game time is 10 tick\(s\)$ && time query gametime
+cmd tp tester 10.5 150 10.5 0 0
+await 15 \[bot\] teleported to .*10\.5.*150(?:\.0)?.*10\.5
+await-cmd 30 ^tester has the following entity data: \[10\.5d,\s*150d,\s*10\.5d\]$ && data get entity @a[name=tester,x=10.5,y=150,z=10.5,distance=..0.02,limit=1] Pos
+bot hotbar 1
+await 10 ^\[bot\] did: hotbar 1$
+await-cmd 30 \bRH_OFFER_SOIL_RichBrown$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity tester Inventory[{Slot:0b}] if data entity tester Inventory[{Slot:1b,id:"farmersdelight:rich_soil",count:1,components:{"minecraft:custom_data":{RichHarvest:4501}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:mycelium",count:2,components:{"minecraft:custom_data":{RichHarvest:4502}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[4] unless data entity tester Inventory[5] if data entity tester {SelectedItemSlot:1} if block 10 149 8 minecraft:smooth_stone if block 10 150 8 minecraft:air run say RH_OFFER_SOIL_RichBrown
+bot look-at 10.5 149.999 8.5
+await 10 ^\[bot\] did: look-at
+bot use 10 149 8 up main 0.5 0.999 0.5
+await 10 ^\[bot\] did: use
+await-cmd 30 \bRH_PAID_SOIL_RichBrown$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] if data entity tester Inventory[{Slot:2b,id:"minecraft:mycelium",count:2,components:{"minecraft:custom_data":{RichHarvest:4502}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[3] unless data entity tester Inventory[4] if data entity tester {SelectedItemSlot:1} if block 10 150 8 farmersdelight:rich_soil run say RH_PAID_SOIL_RichBrown
+await-cmd 45 ^Completed overworld game time 7714005: 10 tick\(s\)$ && tick query completed 7714005
+await-cmd 30 ^The game time is 10 tick\(s\)$ && time query gametime
+cmd tp tester 9.5 150 10.5 0 0
+await 15 \[bot\] teleported to .*9\.5.*150(?:\.0)?.*10\.5
+await-cmd 30 ^tester has the following entity data: \[9\.5d,\s*150d,\s*10\.5d\]$ && data get entity @a[name=tester,x=9.5,y=150,z=10.5,distance=..0.02,limit=1] Pos
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+await-cmd 30 \bRH_OFFER_SOIL_OrdRed$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] if data entity tester Inventory[{Slot:2b,id:"minecraft:mycelium",count:2,components:{"minecraft:custom_data":{RichHarvest:4502}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[3] unless data entity tester Inventory[4] if data entity tester {SelectedItemSlot:2} if block 9 149 8 minecraft:smooth_stone if block 9 150 8 minecraft:air run say RH_OFFER_SOIL_OrdRed
+bot look-at 9.5 149.999 8.5
+await 10 ^\[bot\] did: look-at
+bot use 9 149 8 up main 0.5 0.999 0.5
+await 10 ^\[bot\] did: use
+await-cmd 30 \bRH_PAID_SOIL_OrdRed$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] if data entity tester Inventory[{Slot:2b,id:"minecraft:mycelium",count:1,components:{"minecraft:custom_data":{RichHarvest:4502}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[3] unless data entity tester Inventory[4] if data entity tester {SelectedItemSlot:2} if block 9 150 8 minecraft:mycelium run say RH_PAID_SOIL_OrdRed
+await-cmd 45 ^Completed overworld game time 7714006: 10 tick\(s\)$ && tick query completed 7714006
+await-cmd 30 ^The game time is 10 tick\(s\)$ && time query gametime
+cmd tp tester 11.5 150 10.5 0 0
+await 15 \[bot\] teleported to .*11\.5.*150(?:\.0)?.*10\.5
+await-cmd 30 ^tester has the following entity data: \[11\.5d,\s*150d,\s*10\.5d\]$ && data get entity @a[name=tester,x=11.5,y=150,z=10.5,distance=..0.02,limit=1] Pos
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+await-cmd 30 \bRH_OFFER_SOIL_OrdBrown$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] if data entity tester Inventory[{Slot:2b,id:"minecraft:mycelium",count:1,components:{"minecraft:custom_data":{RichHarvest:4502}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[3] unless data entity tester Inventory[4] if data entity tester {SelectedItemSlot:2} if block 11 149 8 minecraft:smooth_stone if block 11 150 8 minecraft:air run say RH_OFFER_SOIL_OrdBrown
+bot look-at 11.5 149.999 8.5
+await 10 ^\[bot\] did: look-at
+bot use 11 149 8 up main 0.5 0.999 0.5
+await 10 ^\[bot\] did: use
+await-cmd 30 \bRH_PAID_SOIL_OrdBrown$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[2] unless data entity tester Inventory[3] if data entity tester {SelectedItemSlot:2} if block 11 150 8 minecraft:mycelium run say RH_PAID_SOIL_OrdBrown
+await-cmd 45 ^Completed overworld game time 7714007: 10 tick\(s\)$ && tick query completed 7714007
+await-cmd 30 ^The game time is 10 tick\(s\)$ && time query gametime
+cmd tp tester 8.5 150 10.5 0 0
+await 15 \[bot\] teleported to .*8\.5.*150(?:\.0)?.*10\.5
+await-cmd 30 ^tester has the following entity data: \[8\.5d,\s*150d,\s*10\.5d\]$ && data get entity @a[name=tester,x=8.5,y=150,z=10.5,distance=..0.02,limit=1] Pos
+bot hotbar 3
+await 10 ^\[bot\] did: hotbar 3$
+await-cmd 30 \bRH_OFFER_MUSH_RichRed$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[2] unless data entity tester Inventory[3] if data entity tester {SelectedItemSlot:3} if block 8 150 8 farmersdelight:rich_soil if block 8 151 8 minecraft:air run say RH_OFFER_MUSH_RichRed
+bot look-at 8.5 150.999 8.5
+await 10 ^\[bot\] did: look-at
+bot use 8 150 8 up main 0.5 0.999 0.5
+await 10 ^\[bot\] did: use
+await-cmd 30 \bRH_PAID_MUSH_RichRed$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:1,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[2] unless data entity tester Inventory[3] if data entity tester {SelectedItemSlot:3} if block 8 150 8 farmersdelight:rich_soil if block 8 151 8 minecraft:red_mushroom run say RH_PAID_MUSH_RichRed
+await-cmd 45 ^Completed overworld game time 7714008: 10 tick\(s\)$ && tick query completed 7714008
+await-cmd 30 ^The game time is 10 tick\(s\)$ && time query gametime
+cmd tp tester 9.5 150 10.5 0 0
+await 15 \[bot\] teleported to .*9\.5.*150(?:\.0)?.*10\.5
+await-cmd 30 ^tester has the following entity data: \[9\.5d,\s*150d,\s*10\.5d\]$ && data get entity @a[name=tester,x=9.5,y=150,z=10.5,distance=..0.02,limit=1] Pos
+bot hotbar 3
+await 10 ^\[bot\] did: hotbar 3$
+await-cmd 30 \bRH_OFFER_MUSH_OrdRed$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:1,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[2] unless data entity tester Inventory[3] if data entity tester {SelectedItemSlot:3} if block 9 150 8 minecraft:mycelium if block 9 151 8 minecraft:air run say RH_OFFER_MUSH_OrdRed
+bot look-at 9.5 150.999 8.5
+await 10 ^\[bot\] did: look-at
+bot use 9 150 8 up main 0.5 0.999 0.5
+await 10 ^\[bot\] did: use
+await-cmd 30 \bRH_PAID_MUSH_OrdRed$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:3b}] if data entity tester Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[1] unless data entity tester Inventory[2] if data entity tester {SelectedItemSlot:3} if block 9 150 8 minecraft:mycelium if block 9 151 8 minecraft:red_mushroom run say RH_PAID_MUSH_OrdRed
+await-cmd 45 ^Completed overworld game time 7714009: 10 tick\(s\)$ && tick query completed 7714009
+await-cmd 30 ^The game time is 10 tick\(s\)$ && time query gametime
+cmd tp tester 10.5 150 10.5 0 0
+await 15 \[bot\] teleported to .*10\.5.*150(?:\.0)?.*10\.5
+await-cmd 30 ^tester has the following entity data: \[10\.5d,\s*150d,\s*10\.5d\]$ && data get entity @a[name=tester,x=10.5,y=150,z=10.5,distance=..0.02,limit=1] Pos
+bot hotbar 4
+await 10 ^\[bot\] did: hotbar 4$
+await-cmd 30 \bRH_OFFER_MUSH_RichBrown$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:3b}] if data entity tester Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[1] unless data entity tester Inventory[2] if data entity tester {SelectedItemSlot:4} if block 10 150 8 farmersdelight:rich_soil if block 10 151 8 minecraft:air run say RH_OFFER_MUSH_RichBrown
+bot look-at 10.5 150.999 8.5
+await 10 ^\[bot\] did: look-at
+bot use 10 150 8 up main 0.5 0.999 0.5
+await 10 ^\[bot\] did: use
+await-cmd 30 \bRH_PAID_MUSH_RichBrown$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:3b}] if data entity tester Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:1,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[1] unless data entity tester Inventory[2] if data entity tester {SelectedItemSlot:4} if block 10 150 8 farmersdelight:rich_soil if block 10 151 8 minecraft:brown_mushroom run say RH_PAID_MUSH_RichBrown
+await-cmd 45 ^Completed overworld game time 7714010: 10 tick\(s\)$ && tick query completed 7714010
+await-cmd 30 ^The game time is 10 tick\(s\)$ && time query gametime
+cmd tp tester 11.5 150 10.5 0 0
+await 15 \[bot\] teleported to .*11\.5.*150(?:\.0)?.*10\.5
+await-cmd 30 ^tester has the following entity data: \[11\.5d,\s*150d,\s*10\.5d\]$ && data get entity @a[name=tester,x=11.5,y=150,z=10.5,distance=..0.02,limit=1] Pos
+bot hotbar 4
+await 10 ^\[bot\] did: hotbar 4$
+await-cmd 30 \bRH_OFFER_MUSH_OrdBrown$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:3b}] if data entity tester Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:1,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[1] unless data entity tester Inventory[2] if data entity tester {SelectedItemSlot:4} if block 11 150 8 minecraft:mycelium if block 11 151 8 minecraft:air run say RH_OFFER_MUSH_OrdBrown
+bot look-at 11.5 150.999 8.5
+await 10 ^\[bot\] did: look-at
+bot use 11 150 8 up main 0.5 0.999 0.5
+await 10 ^\[bot\] did: use
+await-cmd 30 \bRH_PAID_MUSH_OrdBrown$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:3b}] unless data entity tester Inventory[{Slot:4b}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[0] unless data entity tester Inventory[1] if data entity tester {SelectedItemSlot:4} if block 11 150 8 minecraft:mycelium if block 11 151 8 minecraft:brown_mushroom run say RH_PAID_MUSH_OrdBrown
+await-cmd 45 ^Completed overworld game time 7714011: 10 tick\(s\)$ && tick query completed 7714011
+await-cmd 30 ^The game time is 10 tick\(s\)$ && time query gametime
+cmd tp tester 11.5 150 3.5 0 0
+await 15 \[bot\] teleported to .*11\.5.*150(?:\.0)?.*3\.5
+await-cmd 30 ^tester has the following entity data: \[11\.5d,\s*150d,\s*3\.5d\]$ && data get entity @a[name=tester,x=11.5,y=150,z=3.5,distance=..0.02,limit=1] Pos
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+await-cmd 30 \bRH_ALL_PREIMAGE$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:3b}] unless data entity tester Inventory[{Slot:4b}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[0] unless data entity tester Inventory[1] if data entity tester {SelectedItemSlot:8} if block 8 150 8 farmersdelight:rich_soil if block 9 150 8 minecraft:mycelium if block 10 150 8 farmersdelight:rich_soil if block 11 150 8 minecraft:mycelium if block 8 151 8 minecraft:red_mushroom if block 9 151 8 minecraft:red_mushroom if block 10 151 8 minecraft:brown_mushroom if block 11 151 8 minecraft:brown_mushroom if block 6 151 6 minecraft:chest[facing=north,type=single,waterlogged=false] if data block 6 151 6 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{RichHarvest:4526}}}] unless data block 6 151 6 Items[{Slot:0b}] unless data block 6 151 6 Items[{Slot:1b}] unless data block 6 151 6 Items[1] if block 5 151 7 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted] if block 7 151 8 create:mechanical_harvester[facing=east,waterlogged=false] run say RH_ALL_PREIMAGE
+await-cmd 30 ^6, 151, 6 has the following block data: \[.*\]$ && data get block 6 151 6 Items
+await-cmd 30 ^tester has the following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+cmd kinetics 5 150 7 -128
+cmd tick sprint 110t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 7714012: 120 tick\(s\)$ && tick query completed 7714012
+await-cmd 30 ^The game time is 120 tick\(s\)$ && time query gametime
+await-cmd 30 \bRH_MOVED_CARGO$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:3b}] unless data entity tester Inventory[{Slot:4b}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[0] unless data entity tester Inventory[1] if data entity tester {SelectedItemSlot:8} if block 5 151 7 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=extended] if block 12 151 8 create:mechanical_harvester[facing=east,waterlogged=false] if block 7 151 8 minecraft:air if block 6 151 6 minecraft:air if block 8 150 8 farmersdelight:rich_soil if block 9 150 8 minecraft:mycelium if block 10 150 8 farmersdelight:rich_soil if block 11 150 8 minecraft:mycelium if block 8 151 8 minecraft:red_mushroom if block 9 151 8 minecraft:air if block 10 151 8 minecraft:brown_mushroom if block 11 151 8 minecraft:air if block 11 151 6 minecraft:chest[facing=north,type=single,waterlogged=false] if data block 11 151 6 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{RichHarvest:4526}}}] if data block 11 151 6 Items[{Slot:0b,id:"minecraft:red_mushroom",count:1}] if data block 11 151 6 Items[{Slot:1b,id:"minecraft:brown_mushroom",count:1}] if data block 11 151 6 Items[2] unless data block 11 151 6 Items[3] unless data block 11 151 6 Items[{id:"minecraft:red_mushroom"}].components."minecraft:custom_data" unless data block 11 151 6 Items[{id:"minecraft:brown_mushroom"}].components."minecraft:custom_data" run say RH_MOVED_CARGO
+await-cmd 30 ^11, 151, 6 has the following block data: \[.*\]$ && data get block 11 151 6 Items
+await-cmd 30 ^tester has the following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+bot quit
+await 30 tester left the game
+stop
+start frozen
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 45 ^Completed overworld game time 7714013: 120 tick\(s\)$ && tick query completed 7714013
+await-cmd 30 ^The game time is 120 tick\(s\)$ && time query gametime
+await-cmd 30 ^tester has the following entity data: \[11\.5d,\s*150d,\s*3\.5d\]$ && data get entity @a[name=tester,x=11.5,y=150,z=3.5,distance=..0.02,limit=1] Pos
+await-cmd 30 \bRH_COLD_CARGO$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:3b}] unless data entity tester Inventory[{Slot:4b}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[0] unless data entity tester Inventory[1] if data entity tester {SelectedItemSlot:8} if block 5 151 7 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=extended] if block 12 151 8 create:mechanical_harvester[facing=east,waterlogged=false] if block 7 151 8 minecraft:air if block 6 151 6 minecraft:air if block 8 150 8 farmersdelight:rich_soil if block 9 150 8 minecraft:mycelium if block 10 150 8 farmersdelight:rich_soil if block 11 150 8 minecraft:mycelium if block 8 151 8 minecraft:red_mushroom if block 9 151 8 minecraft:air if block 10 151 8 minecraft:brown_mushroom if block 11 151 8 minecraft:air if block 11 151 6 minecraft:chest[facing=north,type=single,waterlogged=false] if data block 11 151 6 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{RichHarvest:4526}}}] if data block 11 151 6 Items[{Slot:0b,id:"minecraft:red_mushroom",count:1}] if data block 11 151 6 Items[{Slot:1b,id:"minecraft:brown_mushroom",count:1}] if data block 11 151 6 Items[2] unless data block 11 151 6 Items[3] unless data block 11 151 6 Items[{id:"minecraft:red_mushroom"}].components."minecraft:custom_data" unless data block 11 151 6 Items[{id:"minecraft:brown_mushroom"}].components."minecraft:custom_data" run say RH_COLD_CARGO
+await-cmd 30 ^11, 151, 6 has the following block data: \[.*\]$ && data get block 11 151 6 Items
+await-cmd 30 ^tester has the following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+bot look-at 11.5 151.5 6.001
+await 10 ^\[bot\] did: look-at
+bot menu-mark closed
+await 10 ^\[bot\] did: menu-mark closed$
+bot use 11 151 6 north main 0.5 0.5 0.001
+await 10 ^\[bot\] did: use
+cmd tick sprint 12t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 7714014: 132 tick\(s\)$ && tick query completed 7714014
+await-cmd 30 ^The game time is 132 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 menu-after 63
+await 12 \[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 slot 0 minecraft:red_mushroom 1
+await 12 \[bot\] did: expect inventory-within 10 slot 0 minecraft:red_mushroom 1$
+bot expect inventory-within 10 slot 1 minecraft:brown_mushroom 1
+await 12 \[bot\] did: expect inventory-within 10 slot 1 minecraft:brown_mushroom 1$
+bot expect inventory-within 10 slot 26 minecraft:emerald 13
+await 12 \[bot\] did: expect inventory-within 10 slot 26 minecraft:emerald 13$
+bot expect inventory-within 10 slot 54 minecraft:air 0
+await 12 \[bot\] did: expect inventory-within 10 slot 54 minecraft:air 0$
+bot expect inventory-within 10 slot 55 minecraft:air 0
+await 12 \[bot\] did: expect inventory-within 10 slot 55 minecraft:air 0$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-click 0 swap-0
+await 10 ^\[bot\] did: inventory-click 0 swap-0$
+cmd tick sprint 8t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 7714015: 140 tick\(s\)$ && tick query completed 7714015
+await-cmd 30 ^The game time is 140 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 \[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot expect inventory-within 10 slot 54 minecraft:red_mushroom 1
+await 12 \[bot\] did: expect inventory-within 10 slot 54 minecraft:red_mushroom 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+await-cmd 30 \bRH_RED_RETURN$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity tester Inventory[{Slot:0b,id:"minecraft:red_mushroom",count:1}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:3b}] unless data entity tester Inventory[{Slot:4b}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[1] unless data entity tester Inventory[2] if data entity tester {SelectedItemSlot:8} if block 5 151 7 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=extended] if block 12 151 8 create:mechanical_harvester[facing=east,waterlogged=false] if block 7 151 8 minecraft:air if block 6 151 6 minecraft:air if block 8 150 8 farmersdelight:rich_soil if block 9 150 8 minecraft:mycelium if block 10 150 8 farmersdelight:rich_soil if block 11 150 8 minecraft:mycelium if block 8 151 8 minecraft:red_mushroom if block 9 151 8 minecraft:air if block 10 151 8 minecraft:brown_mushroom if block 11 151 8 minecraft:air if block 11 151 6 minecraft:chest[facing=north,type=single,waterlogged=false] if data block 11 151 6 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{RichHarvest:4526}}}] unless data block 11 151 6 Items[{Slot:0b}] if data block 11 151 6 Items[{Slot:1b,id:"minecraft:brown_mushroom",count:1}] if data block 11 151 6 Items[1] unless data block 11 151 6 Items[2] unless data entity tester Inventory[{id:"minecraft:red_mushroom"}].components."minecraft:custom_data" unless data block 11 151 6 Items[{id:"minecraft:brown_mushroom"}].components."minecraft:custom_data" run say RH_RED_RETURN
+bot inventory-click 1 swap-1
+await 10 ^\[bot\] did: inventory-click 1 swap-1$
+cmd tick sprint 8t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 7714016: 148 tick\(s\)$ && tick query completed 7714016
+await-cmd 30 ^The game time is 148 tick\(s\)$ && time query gametime
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 12 \[bot\] did: expect inventory-within 10 slot 1 minecraft:air 0$
+bot expect inventory-within 10 slot 55 minecraft:brown_mushroom 1
+await 12 \[bot\] did: expect inventory-within 10 slot 55 minecraft:brown_mushroom 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 26 minecraft:emerald 13
+await 12 \[bot\] did: expect inventory-within 10 slot 26 minecraft:emerald 13$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 30 \bRH_BOTH_RETURN$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity tester Inventory[{Slot:0b,id:"minecraft:red_mushroom",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:brown_mushroom",count:1}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:3b}] unless data entity tester Inventory[{Slot:4b}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[2] unless data entity tester Inventory[3] if data entity tester {SelectedItemSlot:8} if block 5 151 7 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=extended] if block 12 151 8 create:mechanical_harvester[facing=east,waterlogged=false] if block 7 151 8 minecraft:air if block 6 151 6 minecraft:air if block 8 150 8 farmersdelight:rich_soil if block 9 150 8 minecraft:mycelium if block 10 150 8 farmersdelight:rich_soil if block 11 150 8 minecraft:mycelium if block 8 151 8 minecraft:red_mushroom if block 9 151 8 minecraft:air if block 10 151 8 minecraft:brown_mushroom if block 11 151 8 minecraft:air if block 11 151 6 minecraft:chest[facing=north,type=single,waterlogged=false] if data block 11 151 6 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{RichHarvest:4526}}}] unless data block 11 151 6 Items[{Slot:0b}] unless data block 11 151 6 Items[{Slot:1b}] unless data block 11 151 6 Items[1] unless data entity tester Inventory[{id:"minecraft:red_mushroom"}].components."minecraft:custom_data" unless data entity tester Inventory[{id:"minecraft:brown_mushroom"}].components."minecraft:custom_data" run say RH_BOTH_RETURN
+await-cmd 30 ^11, 151, 6 has the following block data: \[.*\]$ && data get block 11 151 6 Items
+await-cmd 30 ^tester has the following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+bot quit
+await 30 tester left the game
+stop
+start frozen
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 45 ^Completed overworld game time 7714017: 148 tick\(s\)$ && tick query completed 7714017
+await-cmd 30 ^The game time is 148 tick\(s\)$ && time query gametime
+await-cmd 30 ^tester has the following entity data: \[11\.5d,\s*150d,\s*3\.5d\]$ && data get entity @a[name=tester,x=11.5,y=150,z=3.5,distance=..0.02,limit=1] Pos
+await-cmd 30 \bRH_FINAL_COLD$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity tester Inventory[{Slot:0b,id:"minecraft:red_mushroom",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:brown_mushroom",count:1}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:3b}] unless data entity tester Inventory[{Slot:4b}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[2] unless data entity tester Inventory[3] if data entity tester {SelectedItemSlot:8} if block 5 151 7 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=extended] if block 12 151 8 create:mechanical_harvester[facing=east,waterlogged=false] if block 7 151 8 minecraft:air if block 6 151 6 minecraft:air if block 8 150 8 farmersdelight:rich_soil if block 9 150 8 minecraft:mycelium if block 10 150 8 farmersdelight:rich_soil if block 11 150 8 minecraft:mycelium if block 8 151 8 minecraft:red_mushroom if block 9 151 8 minecraft:air if block 10 151 8 minecraft:brown_mushroom if block 11 151 8 minecraft:air if block 11 151 6 minecraft:chest[facing=north,type=single,waterlogged=false] if data block 11 151 6 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{RichHarvest:4526}}}] unless data block 11 151 6 Items[{Slot:0b}] unless data block 11 151 6 Items[{Slot:1b}] unless data block 11 151 6 Items[1] unless data entity tester Inventory[{id:"minecraft:red_mushroom"}].components."minecraft:custom_data" unless data entity tester Inventory[{id:"minecraft:brown_mushroom"}].components."minecraft:custom_data" run say RH_FINAL_COLD
+await-cmd 30 ^11, 151, 6 has the following block data: \[.*\]$ && data get block 11 151 6 Items
+await-cmd 30 ^tester has the following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+reject (?i)panicked|trapped|could not save|\[bot\] error
+bot quit
+await 30 tester left the game
+stop
