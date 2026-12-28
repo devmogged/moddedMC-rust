@@ -1,5 +1,6 @@
 """Synthetic-only #3115 receipt validation; no JVM, server, or real artifacts."""
 import copy
+import errno
 import hashlib
 import json
 import os
@@ -215,6 +216,35 @@ class PrebuiltStockSmokeTests(unittest.TestCase):
                 return  # Windows may not grant symlink creation in ordinary tests.
             with self.assertRaises(ValueError):
                 checker.read_owned(root, "client/alias.json", 100)
+
+
+    def test_owned_regular_file_refuses_stable_hardlink(self):
+        if not hasattr(os, "link"):
+            self.skipTest("Hardlinks are unavailable on this platform")
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp).resolve()
+            root = parent / "run"
+            (root / "client").mkdir(parents=True)
+            sibling = parent / "synthetic-other-receipt.json"
+            sibling.write_bytes(b"{}")
+            alias = root / "client" / "receipt.json"
+            try:
+                os.link(sibling, alias)
+            except NotImplementedError:
+                self.skipTest("Hardlinks are unsupported")
+            except OSError as error:
+                unsupported = {getattr(errno, name, -1) for name in ("ENOSYS", "ENOTSUP", "EOPNOTSUPP")}
+                if error.errno in unsupported or getattr(error, "winerror", None) in (1, 50):
+                    self.skipTest("Hardlinks are unsupported on this filesystem")
+                raise
+            self.assertGreater(alias.lstat().st_nlink, 1)
+            with self.assertRaisesRegex(ValueError, "Hardlinked retained artifact"):
+                checker.read_owned(root, "client/receipt.json", 100)
+            self.assertEqual(sibling.read_bytes(), b"{}")
+            # A regular independent producer file remains admissible.
+            alias.unlink()
+            alias.write_bytes(b"{}")
+            self.assertEqual(checker.read_owned(root, "client/receipt.json", 2), b"{}")
 
 
 if __name__ == "__main__":
