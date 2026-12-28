@@ -84,9 +84,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) -> bool {
         && if is_ivy {
             ivy::can_dance(world, mob)
         } else {
-            juvenile
-                && mobs.passengers(mob).is_empty()
-                && roost::sleep_clip(mob.id()).is_none()
+            juvenile && mobs.passengers(mob).is_empty() && roost::sleep_clip(mob.id()).is_none()
         };
     let latched = || {
         HAS_ACTIVE.load(std::sync::atomic::Ordering::Relaxed)
