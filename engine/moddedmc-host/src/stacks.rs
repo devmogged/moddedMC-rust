@@ -3,7 +3,7 @@
 
 use std::{
     io::Cursor,
-    sync::{Arc, PoisonError, atomic::Ordering},
+    sync::{Arc, PoisonError},
 };
 
 use moddedmc_api::abi::{self, EntityRef, Sink, Str, WorldRef};
