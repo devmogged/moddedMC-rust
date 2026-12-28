@@ -773,6 +773,12 @@ pub(super) fn access() -> Vec<Access> {
     access
 }
 
+/// The linked-child guest may see the installed queues but can neither
+/// insert into nor withdraw from them. The gauge remains its own control.
+pub(super) fn manual_guest_access() -> Vec<Access> {
+    vec![Access { take: false, insert: false }; SLOTS]
+}
+
 pub(super) fn screen(state: &Tank, capacity: u32) -> Vec<Stack> {
     let mut stacks = vec![None; SLOTS];
     stacks[..4].clone_from_slice(&state.slots);
@@ -813,6 +819,40 @@ pub(super) fn process_bag_except(bag: &mut Bag, now: u64, excluded: Option<usize
     changed
 }
 
+/// Exact local displayed wrapper bytes and the capacity rendered from the
+/// very same view. Only the new linked-child gauge requires this witness.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct GuestGauge {
+    upgrade: Vec<u8>,
+    capacity: u32,
+}
+
+impl GuestGauge {
+    fn from_bag(bag: &Bag, slot: usize) -> Option<Self> {
+        let upgrade = bag.upgrades.get(slot)?.as_ref()?;
+        Tank::decode(upgrade)?;
+        Some(Self { upgrade: upgrade.clone(), capacity: capacity(bag, &bag.upgrades) })
+    }
+}
+
+pub(super) fn displayed_guest_gauge(ctx: Context) -> Option<GuestGauge> {
+    if !guest_linked_child(ctx) {
+        return None;
+    }
+    let views = ACTIVE.lock().ok()?;
+    let view = views.get(&ctx.root().0)?;
+    if view.context != ctx || view.pending_upgrade_redraw {
+        return None;
+    }
+    GuestGauge::from_bag(view.bag.as_ref()?, index(ctx.page)?)
+}
+
+// Keep the existing canonical plain bucket family and its singleton rule.
+// This grant does not admit bottle or external item-fluid providers.
+fn linked_guest_bucket(raw: &[u8]) -> bool {
+    bucket_stack(raw).is_some_and(|(_, count)| count == 1)
+}
+
 /// Run outside the menu click callback so the host can checkpoint both the
 /// real player cursor and the saved backpack in a single transaction.
 pub(super) fn exchange_cursor(
@@ -820,7 +860,14 @@ pub(super) fn exchange_cursor(
     entity: Entity<'_>,
     ctx: Context,
     expected: &[u8],
+    linked_guest_gauge: Option<&GuestGauge>,
 ) -> bool {
+    let linked_guest = guest_linked_child(ctx);
+    if linked_guest != linked_guest_gauge.is_some()
+        || (linked_guest && (!linked_guest_bucket(expected) || provider(expected).is_some()))
+    {
+        return false;
+    }
     let Some(host) = HOST.get() else { return false };
     let Some(&kind) = KIND.get() else {
         return false;
@@ -845,8 +892,19 @@ pub(super) fn exchange_cursor(
         let _lock = STORE_LOCK.lock().ok()?;
         let before = host.transfers.read(world, key)??;
         let mut store = Store::decode(&before)?;
-        if !active(ctx) || !store.live_context(world, ctx) {
+        if !active(ctx) || !store.live_context(world, ctx)
+            || !guest_linked_child_consent(&store, ctx)
+        {
             return None;
+        }
+        if let Some(gauge) = linked_guest_gauge {
+            if displayed_guest_gauge(ctx).as_ref() != Some(gauge) {
+                return None;
+            }
+            let current = store.bags.get(&store.canonical(ctx.bag))?;
+            if GuestGauge::from_bag(current, slot).as_ref() != Some(gauge) {
+                return None;
+            }
         }
         let snapshot = host.transfers.snapshot(entity)?;
         let (root, tier) = ctx.root();
@@ -872,7 +930,7 @@ pub(super) fn exchange_cursor(
             let held = ctx.guest_holder.map_or_else(
                 || worn::unique(world, entity, &snapshot.slots, root, tier),
                 |holder| {
-                    guest_resources(ctx)
+                    (guest_resources(ctx) || linked_guest)
                         && guest_write_allowed(world, entity, ctx, holder)
                         && !snapshot
                             .slots
@@ -918,6 +976,7 @@ pub(super) fn exchange_cursor(
         if ctx
             .guest_holder
             .is_some_and(|holder| !active(ctx) || !guest_write_allowed(world, entity, ctx, holder))
+            || linked_guest_gauge.is_some_and(|gauge| displayed_guest_gauge(ctx).as_ref() != Some(gauge))
         {
             return None;
         }
@@ -955,6 +1014,45 @@ pub(super) fn exchange_cursor(
         },
     );
     true
+}
+
+#[cfg(test)]
+mod linked_guest_tests {
+    use super::*;
+
+    #[test]
+    fn linked_guest_gauge_is_singleton_canonical_bucket_only_and_queue_read_only() -> Result<(), &'static str> {
+        for id in ["minecraft:bucket", "minecraft:water_bucket", "minecraft:lava_bucket"] {
+            assert!(linked_guest_bucket(&bucket(id, 1).ok_or("plain bucket")?));
+        }
+        assert!(!linked_guest_bucket(&bucket("minecraft:bucket", 2).ok_or("stacked bucket")?));
+        let plain = bucket("minecraft:water_bucket", 1).ok_or("plain water")?;
+        let marked = set_field(&plain, "GuestTankMark", Value::Int(1916)).ok_or("marked bucket")?;
+        assert!(!linked_guest_bucket(&marked));
+        assert!(!linked_guest_bucket(&bucket("minecraft:glass_bottle", 1).ok_or("bottle")?));
+        assert!(manual_guest_access().iter().all(|slot| !slot.take && !slot.insert));
+        assert!(access()[0].take && access()[0].insert);
+        Ok(())
+    }
+
+    #[test]
+    fn linked_guest_gauge_witness_binds_the_whole_displayed_wrapper_and_capacity() -> Result<(), &'static str> {
+        let mut bag = Bag::new(4);
+        let plain = bucket(ID, 1).ok_or("tank")?;
+        let raw = set_field(&plain, "GuestLinkUpgrade", Value::Int(1910)).ok_or("marked tank")?;
+        bag.upgrades[0] = Some(raw.clone());
+        let observed = GuestGauge::from_bag(&bag, 0).ok_or("displayed tank")?;
+        assert_eq!(GuestGauge::from_bag(&bag, 0).as_ref(), Some(&observed));
+        let mut tank = Tank::decode(&raw).ok_or("tank state")?;
+        assert_eq!(tank.insert("minecraft:water", BUCKET, observed.capacity), BUCKET);
+        bag.upgrades[0] = tank.encode(&raw);
+        assert_ne!(GuestGauge::from_bag(&bag, 0).as_ref(), Some(&observed));
+        bag.upgrades[0] = Some(raw);
+        let slots = bag.items.len() + 12;
+        bag.items.resize(slots, None);
+        assert_ne!(GuestGauge::from_bag(&bag, 0).as_ref(), Some(&observed));
+        Ok(())
+    }
 }
 
 pub(super) fn tick(world: World<'_>, now: u64) {

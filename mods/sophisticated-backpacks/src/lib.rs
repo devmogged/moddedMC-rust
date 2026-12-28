@@ -1736,20 +1736,20 @@ fn guest_linked_child(ctx: Context) -> bool {
         && ctx.link.is_some()
 }
 
-// The existing Tank/Battery paths still admit only the wearer's root or
-// one ordinary child. Their mutable wrapper projection needs separate proof
-// before a linked-child resource view is allowed.
+// The existing full Tank/Battery paths still admit only the wearer's root
+// or one ordinary child. A linked child grants only the separate manual
+// bucket gauge, never this queue, provider, or live resource-tick permission.
 fn guest_resources(ctx: Context) -> bool {
     ctx.guest_holder.is_some()
         && ctx.placed.is_none()
         && (ctx.parent.is_none() || ctx.link.is_none())
 }
 
-// Manual XP already compares the exact displayed wrapper and the current
-// canonical Archive/physical payer. Do not authorize Tank or Battery pages.
+// Existing manual XP and the separately witnessed bucket gauge share the
+// linked-child public navigation; Battery and queue work remain private.
 fn guest_resource_page(ctx: Context, page: u8) -> bool {
     (guest_resources(ctx) && resource_page(page))
-        || (guest_linked_child(ctx) && xp::index(page).is_some())
+        || (guest_linked_child(ctx) && (xp::index(page).is_some() || tank::index(page).is_some()))
 }
 
 // Compare physical identities only: carrying a different real Ender member
@@ -1800,7 +1800,9 @@ fn resource_view_live(world: World<'_>, host: &Host, ctx: Context) -> bool {
 }
 
 fn guest_tank_exchange(ctx: Context, tag: u64) -> bool {
-    guest_resources(ctx) && tank::index(ctx.page).is_some() && tag == tank::EXCHANGE
+    (guest_resources(ctx) || guest_linked_child(ctx))
+        && tank::index(ctx.page).is_some()
+        && tag == tank::EXCHANGE
 }
 
 fn guest_medicine(ctx: Context) -> bool {
@@ -2027,6 +2029,7 @@ enum OpenRequest {
     TankCursor {
         context: Context,
         cursor: Vec<u8>,
+        linked_guest_gauge: Option<tank::GuestGauge>,
     },
     XpExchange {
         context: Context,
@@ -3315,8 +3318,8 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
                         };
                         OpenRequest::Guest { bag, tier, holder }
                     }
-                    OpenRequest::TankCursor { context, cursor } => {
-                        return tank::exchange_cursor(world, e, context, &cursor);
+                    OpenRequest::TankCursor { context, cursor, linked_guest_gauge } => {
+                        return tank::exchange_cursor(world, e, context, &cursor, linked_guest_gauge.as_ref());
                     }
                     OpenRequest::XpExchange { context, slot, tag } => {
                         return xp::exchange(world, e, context, slot, tag);
@@ -3780,7 +3783,10 @@ mod upgrade_redraw_tests {
         assert!(guest_cooking_edit(child, processing::COOK_INPUT_GHOST));
         assert!(!guest_resources(child));
         assert!(guest_resource_page(child, xp::FIRST_PAGE));
-        assert!(!guest_resource_page(child, tank::FIRST_PAGE));
+        assert!(guest_resource_page(child, tank::FIRST_PAGE));
+        let gauge = Context { page: tank::FIRST_PAGE, ..child };
+        assert!(guest_tank_exchange(gauge, tank::EXCHANGE));
+        assert!(!guest_tank_exchange(gauge, u64::from(UPGRADES)));
         assert!(!guest_resource_page(child, battery::FIRST_PAGE));
         let upgrades = Context {
             page: UPGRADES,
@@ -3790,7 +3796,7 @@ mod upgrade_redraw_tests {
             upgrades,
             Destination::Page(xp::FIRST_PAGE)
         ));
-        assert!(!guest_destination_supported(
+        assert!(guest_destination_supported(
             upgrades,
             Destination::Page(tank::FIRST_PAGE)
         ));
@@ -3807,6 +3813,8 @@ mod upgrade_redraw_tests {
         };
         assert!(!guest_linked_child(linked_parent));
         assert!(!guest_resource_page(linked_parent, xp::FIRST_PAGE));
+        assert!(!guest_resource_page(linked_parent, tank::FIRST_PAGE));
+        assert!(!guest_tank_exchange(Context { page: tank::FIRST_PAGE, ..linked_parent }, tank::EXCHANGE));
         assert!(!guest_medicine(linked_parent));
         assert!(!guest_cooking_edit(
             linked_parent,

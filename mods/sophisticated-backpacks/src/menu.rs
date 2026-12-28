@@ -2049,7 +2049,11 @@ pub(super) fn open(
         stacks = battery::screen(state, battery::capacity(&bag));
         format!("{prefix}Battery - charge | discharge")
     } else if let Some(state) = &tank_state {
-        access = tank::access();
+        access = if guest_linked_child(ctx) {
+            tank::manual_guest_access()
+        } else {
+            tank::access()
+        };
         stacks = tank::screen(state, tank::capacity(&bag, &bag.upgrades));
         format!("{prefix}Tank - drain | fill | results")
     } else if jukebox_index.is_some() {

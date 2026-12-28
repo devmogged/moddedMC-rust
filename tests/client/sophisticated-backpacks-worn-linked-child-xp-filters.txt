@@ -1,5 +1,6 @@
-# Genuine stock guest uses paid linked child XP and exact filter controls through ordinary worn parent.
-# Tank and Battery remain unavailable to this guest; existing primary-only medicine is a control.
+# packages: sophisticated-backpacks.mmc
+# Genuine stock guest uses paid linked child XP, filters and the manual singleton bucket gauge through the ordinary worn parent.
+# Tank queues and Battery remain unavailable to this guest; existing primary-only medicine remains a control.
 seed 2094
 area 1024 98 1024 1039 107 1039
 properties gamemode=survival
@@ -222,8 +223,8 @@ client assert_result {"pointer":"/slots/4/count","equals":1}
 cmd execute unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:xp_pump_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_alchemy_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:auto_smoking_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] run say GUEST_LINK_GUEST_WRAPPERS_PAID
 expect \bGUEST_LINK_GUEST_WRAPPERS_PAID$
 client read_screen
-client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
-client assert_result {"pointer":"/slots/10/count","equals":0}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
 client assert_result {"pointer":"/slots/11/item","equals":"minecraft:experience_bottle"}
 client assert_result {"pointer":"/slots/11/count","equals":1}
 client assert_result {"pointer":"/slots/13/item","equals":"minecraft:smoker"}
@@ -232,6 +233,185 @@ client assert_result {"pointer":"/slots/14/item","equals":"minecraft:air"}
 client assert_result {"pointer":"/slots/14/count","equals":0}
 client assert_result {"pointer":"/slots/22/item","equals":"minecraft:comparator"}
 client assert_result {"pointer":"/slots/22/count","equals":1}
+# A linked child permits only its exact manual ordinary singleton bucket gauge; queue and alien/marked/stacked offers do not pay.
+cmd data get entity Wearer UUID
+expect Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/85/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/86/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/87/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/88/count","equals":0}
+cmd item replace entity TestClient hotbar.4 with minecraft:water_bucket 1
+cmd item replace entity TestClient hotbar.5 with minecraft:lava_bucket 1
+cmd item replace entity TestClient hotbar.6 with minecraft:water_bucket[minecraft:custom_data={GuestTankMark:1916}] 1
+cmd item replace entity TestClient hotbar.7 with minecraft:bucket 2
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket"}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{GuestTankMark:1916}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:2}] unless data entity Wearer Inventory[{id:"minecraft:bucket"}] unless data entity Wearer Inventory[{id:"minecraft:water_bucket"}] unless data entity Wearer Inventory[{id:"minecraft:lava_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] run say GUEST_LINK_TANK_REAL_PAID_OFFERS
+expect \bGUEST_LINK_TANK_REAL_PAID_OFFERS$
+client-step 14 slot_click {"slot":10,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"Empty: 0 / 36000 mB"}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client-step 14 slot_click {"slot":85,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 14 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"Empty: 0 / 36000 mB"}
+client-step 14 slot_click {"slot":13,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"minecraft:water: 1000 / 36000 mB"}
+client-step 14 slot_click {"slot":1,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"minecraft:water: 1000 / 36000 mB"}
+client-step 14 slot_click {"slot":85,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket"}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{GuestTankMark:1916}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:2}] unless data entity Wearer Inventory[{id:"minecraft:bucket"}] unless data entity Wearer Inventory[{id:"minecraft:water_bucket"}] unless data entity Wearer Inventory[{id:"minecraft:lava_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] run say GUEST_LINK_TANK_GUEST_OWN_WATER_PAID
+expect \bGUEST_LINK_TANK_GUEST_OWN_WATER_PAID$
+client read_screen
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/86/count","equals":1}
+client-step 14 slot_click {"slot":86,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 14 slot_click {"slot":13,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"minecraft:water: 1000 / 36000 mB"}
+client-step 14 slot_click {"slot":86,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/86/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/87/count","equals":1}
+client-step 14 slot_click {"slot":87,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 14 slot_click {"slot":13,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"minecraft:water: 1000 / 36000 mB"}
+client-step 14 slot_click {"slot":87,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/87/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/88/count","equals":2}
+client-step 14 slot_click {"slot":88,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 14 slot_click {"slot":13,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"minecraft:water: 1000 / 36000 mB"}
+client-step 14 slot_click {"slot":88,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/88/count","equals":2}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket"}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{GuestTankMark:1916}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:2}] unless data entity Wearer Inventory[{id:"minecraft:bucket"}] unless data entity Wearer Inventory[{id:"minecraft:water_bucket"}] unless data entity Wearer Inventory[{id:"minecraft:lava_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] run say GUEST_LINK_TANK_ALL_REFUSALS_RETAINED
+expect \bGUEST_LINK_TANK_ALL_REFUSALS_RETAINED$
+completed-clock
+client-step 14 slot_click {"slot":45,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:experience_bottle"}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
 client-step 14 slot_click {"slot":11,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/29/item","equals":"minecraft:hopper"}
@@ -386,12 +566,184 @@ client assert_result {"pointer":"/slots/1/item","equals":"minecraft:potion"}
 client assert_result {"pointer":"/slots/1/count","equals":1}
 client-step 14 slot_click {"slot":49,"button":0}
 client read_screen
-client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
-client assert_result {"pointer":"/slots/10/count","equals":0}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
 client assert_result {"pointer":"/slots/11/item","equals":"minecraft:experience_bottle"}
 client assert_result {"pointer":"/slots/11/count","equals":1}
 client assert_result {"pointer":"/slots/14/item","equals":"minecraft:air"}
 client assert_result {"pointer":"/slots/14/count","equals":0}
+# The same real marked linked child and its actual guest payer survive a cold boot. The guest's empty bucket recovers the original measure once.
+cmd data get entity Wearer UUID
+expect Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket"}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{GuestTankMark:1916}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:2}] unless data entity Wearer Inventory[{id:"minecraft:bucket"}] unless data entity Wearer Inventory[{id:"minecraft:water_bucket"}] unless data entity Wearer Inventory[{id:"minecraft:lava_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] run say GUEST_LINK_TANK_COLD_SAME_REAL_PAYER
+expect \bGUEST_LINK_TANK_COLD_SAME_REAL_PAYER$
+client-step 14 slot_click {"slot":10,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"minecraft:water: 1000 / 36000 mB"}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client-step 14 slot_click {"slot":85,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 14 slot_click {"slot":13,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"Empty: 0 / 36000 mB"}
+client-step 14 slot_click {"slot":85,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/88/count","equals":2}
+client-step 14 slot_click {"slot":88,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/88/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 14 slot_click {"slot":13,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"Empty: 0 / 36000 mB"}
+client-step 14 slot_click {"slot":88,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/88/count","equals":2}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket"}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{GuestTankMark:1916}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:2}] unless data entity Wearer Inventory[{id:"minecraft:bucket"}] unless data entity Wearer Inventory[{id:"minecraft:water_bucket"}] unless data entity Wearer Inventory[{id:"minecraft:lava_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] run say GUEST_LINK_TANK_COLD_RETURNED_ONCE
+expect \bGUEST_LINK_TANK_COLD_RETURNED_ONCE$
+# Take off the actual consenting parent while this Tank gauge is open. The visitor must lose this menu, but keep all paid containers.
+bot Wearer inventory-click 6 left
+tick 15
+bot Wearer expect cursor minecraft:paper 1
+bot Wearer inventory-click 36 left
+tick 15
+bot Wearer expect cursor minecraft:air 0
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] unless data entity Wearer Inventory[{Slot:102b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{GuestTankMark:1916}}}] unless data entity Wearer Inventory[{id:"minecraft:bucket"}] unless data entity Wearer Inventory[{id:"minecraft:water_bucket"}] unless data entity Wearer Inventory[{id:"minecraft:lava_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] run say GUEST_LINK_TANK_PARENT_REMOVED
+expect \bGUEST_LINK_TANK_PARENT_REMOVED$
+client wait_ticks {"ticks":3}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+bot Wearer inventory-click 36 left
+tick 15
+bot Wearer expect cursor minecraft:paper 1
+bot Wearer inventory-click 6 left
+tick 15
+bot Wearer expect cursor minecraft:air 0
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket"}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{GuestTankMark:1916}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:2}] unless data entity Wearer Inventory[{id:"minecraft:bucket"}] unless data entity Wearer Inventory[{id:"minecraft:water_bucket"}] unless data entity Wearer Inventory[{id:"minecraft:lava_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] run say GUEST_LINK_TANK_PARENT_RESTORED
+expect \bGUEST_LINK_TANK_PARENT_RESTORED$
+client hotbar_select {"slot":8}
+client entity_bounds {"entity":{"pos":[1028.5,100,1026.5],"type":"minecraft:player"},"ranges":{"body_yaw":[-20,20],"head_yaw":[-20,20]}}
+client look_at {"pos":[1028.5,101.15,1026.26]}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 14 slot_click {"slot":47,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/47/count","equals":0}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 14 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 14 slot_click {"slot":49,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:experience_bottle"}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 14 slot_click {"slot":10,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"Empty: 0 / 36000 mB"}
+client-step 14 slot_click {"slot":45,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:experience_bottle"}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+completed-clock
 client-step 14 slot_click {"slot":11,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/34/item","equals":"minecraft:chest"}
@@ -543,6 +895,8 @@ cmd data get entity Wearer Inventory[{Slot:6b}].components."minecraft:custom_dat
 expect following entity data: \[B;.*\]$
 cmd data get entity Wearer Inventory[{Slot:7b}].components."minecraft:custom_data"."sophisticatedbackpacks:smelting"
 expect following entity data: \[B;.*\]$
+cmd data get entity Wearer Inventory[{Slot:1b}].components."minecraft:custom_data"."sophisticatedbackpacks:tank"
+expect Wearer has the following entity data: \[B;\s*123b,\s*34b,\s*102b,\s*108b,\s*117b,\s*105b,\s*100b,\s*34b,\s*58b,\s*110b,\s*117b,\s*108b,\s*108b,\s*44b,\s*34b,\s*97b,\s*109b,\s*111b,\s*117b,\s*110b,\s*116b,\s*34b,\s*58b,\s*48b,\s*44b,\s*34b,\s*115b,\s*108b,\s*111b,\s*116b,\s*115b,\s*34b,\s*58b,\s*91b,\s*110b,\s*117b,\s*108b,\s*108b,\s*44b,\s*110b,\s*117b,\s*108b,\s*108b,\s*44b,\s*110b,\s*117b,\s*108b,\s*108b,\s*44b,\s*110b,\s*117b,\s*108b,\s*108b,\s*93b,\s*44b,\s*34b,\s*108b,\s*97b,\s*115b,\s*116b,\s*95b,\s*116b,\s*114b,\s*97b,\s*110b,\s*115b,\s*102b,\s*101b,\s*114b,\s*34b,\s*58b,\s*110b,\s*117b,\s*108b,\s*108b,\s*125b\]$
 bot Wearer inventory-click 45 left
 tick 15
 bot Wearer expect slot 0 minecraft:air 0
@@ -587,6 +941,14 @@ bot Wearer inventory-close
 tick 15
 cmd execute if data entity Wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] if data entity Wearer Inventory[{Slot:9b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{GuestLinkAlias:1904}}}].components."minecraft:custom_data"."moddedmc:data" if data entity Wearer Inventory[{Slot:10b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{GuestLinkParentCargo:1906}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{GuestLinkCargo:1903}}}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:glass_bottle",count:1}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{GuestLinkMedicine:1920}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:beef",count:3,components:{"minecraft:custom_data":{GuestLinkSample:1921}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{GuestLinkSample:1922}}}] if data entity Wearer Inventory[{Slot:11b,id:"sophisticatedbackpacks:inception_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1901}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:iron_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:inception_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:tank_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:xp_pump_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:advanced_alchemy_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:auto_smoking_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:battery_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedcore:ender_linker"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle"}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GuestLinkParentCargo:1906}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GuestLinkCargo:1903}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GuestLinkMedicine:1920}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GuestLinkSample:1921}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GuestLinkSample:1922}}}}] unless data entity Wearer Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:xp_pump_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_alchemy_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:auto_smoking_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] run say GUEST_LINK_FINAL_NO_COPY
 expect \bGUEST_LINK_FINAL_NO_COPY$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket"}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{GuestTankMark:1916}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:2}] unless data entity Wearer Inventory[{id:"minecraft:bucket"}] unless data entity Wearer Inventory[{id:"minecraft:water_bucket"}] unless data entity Wearer Inventory[{id:"minecraft:lava_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] unless data entity TestClient Inventory[7] run say GUEST_LINK_TANK_FINAL_BUCKETS_NO_COPY
+expect \bGUEST_LINK_TANK_FINAL_BUCKETS_NO_COPY$
+cmd clear TestClient minecraft:water_bucket 0
+expect ^Found 2 matching item
+cmd clear TestClient minecraft:lava_bucket 0
+expect ^Found 1 matching item
+cmd clear TestClient minecraft:bucket 0
+expect ^Found 2 matching item
 cmd clear Wearer sophisticatedbackpacks:iron_backpack[minecraft:custom_data={GuestLinkParent:1900}] 0
 expect ^Found 1 matching item
 cmd clear Wearer sophisticatedbackpacks:diamond_backpack[minecraft:custom_data={GuestLinkPrimary:1902}] 0
