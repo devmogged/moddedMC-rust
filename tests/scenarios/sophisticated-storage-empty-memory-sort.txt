@@ -1,0 +1,179 @@
+# Future strict native receipt for empty valid memory refills during Count sort.
+# The saved ordinary-barrel lock reservation is deliberately authored legacy-compatible data, not a lock-UI test.
+# The existing occupied/malformed/no-sort/locked/unmatched/out-of-range reservations remain unchanged.
+# One actual menu sort: 80 ordinary cobblestone -> 64 remembered + 16 ordinary; item and component memories draw only from actual stock.
+mods target\mods\sophisticated-storage.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:netherite_barrel[facing=north]
+cmd data merge block 1025 100 1025 {Items:[{Slot:6b,id:"minecraft:iron_ingot",count:5},{Slot:7b,id:"minecraft:cobblestone",count:2},{Slot:8b,id:"minecraft:cobblestone",count:60},{Slot:9b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Mark:8}}},{Slot:10b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{Mark:7}}},{Slot:11b,id:"minecraft:cobblestone",count:20},{Slot:12b,id:"minecraft:gold_ingot",count:1}],sortBy:"count",locked:1b,lockedSlots:{"5":{id:"minecraft:cobblestone",count:1}},"sophisticatedstorage:noSortSlots":[I;4],"sophisticatedstorage:memorySlots":{"0":"minecraft:cobblestone","1":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Mark:7}}},"2":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Mark:8}}},"3":99,"4":"minecraft:cobblestone","5":"minecraft:cobblestone","6":"minecraft:cobblestone","7":"minecraft:cobblestone","13":"minecraft:redstone","99":"minecraft:cobblestone"}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd clear tester
+
+# Before: all ten remembered entries and seven actual stored stacks, no upgrade capacity.
+await-cmd 8 \b(?-i:SS5779Before)$ && execute if loaded 1025 100 1025 if block 1025 100 1025 sophisticatedstorage:netherite_barrel[facing=north] if data block 1025 100 1025 {Items:[{Slot:6b,id:"minecraft:iron_ingot",count:5},{Slot:7b,id:"minecraft:cobblestone",count:2},{Slot:8b,id:"minecraft:cobblestone",count:60},{Slot:9b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Mark:8}}},{Slot:10b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{Mark:7}}},{Slot:11b,id:"minecraft:cobblestone",count:20},{Slot:12b,id:"minecraft:gold_ingot",count:1}],sortBy:"count",locked:1b,lockedSlots:{"5":{id:"minecraft:cobblestone",count:1}},"sophisticatedstorage:noSortSlots":[I;4],"sophisticatedstorage:memorySlots":{"0":"minecraft:cobblestone","1":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Mark:7}}},"2":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Mark:8}}},"3":99,"4":"minecraft:cobblestone","5":"minecraft:cobblestone","6":"minecraft:cobblestone","7":"minecraft:cobblestone","13":"minecraft:redstone","99":"minecraft:cobblestone"}} if data block 1025 100 1025 Items[6] unless data block 1025 100 1025 Items[7] unless data block 1025 100 1025 UpgradeItems[0] unless data block 1025 100 1025 Items[{Slot:6b}].components unless data block 1025 100 1025 Items[{Slot:7b}].components unless data block 1025 100 1025 Items[{Slot:8b}].components unless data block 1025 100 1025 Items[{Slot:11b}].components unless data block 1025 100 1025 Items[{Slot:12b}].components unless data entity tester Inventory[0] run say SS5779Before
+await-cmd 8 following block data: \[(?=.*\bcount"?\s*:\s*60\b)(?=.*\bcount"?\s*:\s*20\b).+\]$ && data get block 1025 100 1025 Items
+await-cmd 8 following block data: \{(?=.*"?99"?\s*:\s*"?minecraft:cobblestone"?).+\}$ && data get block 1025 100 1025 "sophisticatedstorage:memorySlots"
+await-cmd 8 following block data: \[I;\s*4\]$ && data get block 1025 100 1025 "sophisticatedstorage:noSortSlots"
+await-cmd 8 following block data: \{(?=.*"?5"?\s*:\s*\{)(?=.*minecraft:cobblestone)(?=.*\bcount"?\s*:\s*1\b).+\}$ && data get block 1025 100 1025 lockedSlots
+await-cmd 8 following block data: 1b$ && data get block 1025 100 1025 locked
+await-cmd 8 following block data: "?count"?$ && data get block 1025 100 1025 sortBy
+await-cmd 8 following entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 following entity data: \[\s*\]$ && data get entity tester Inventory
+bot use 1025 100 1025 north
+bot expect inventory-within 8 menu 90
+await 12 ^\[bot\] expect inventory ok menu 90$
+bot expect inventory-within 8 slot 51 minecraft:clock 1
+await 12 ^\[bot\] expect inventory ok slot 51 clock 1$
+bot expect inventory-within 8 slot 52 minecraft:hopper 1
+await 12 ^\[bot\] expect inventory ok slot 52 hopper 1$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 12 ^\[bot\] expect inventory ok slot 0 air 0$
+bot expect inventory-within 8 slot 1 minecraft:air 0
+await 12 ^\[bot\] expect inventory ok slot 1 air 0$
+bot expect inventory-within 8 slot 2 minecraft:air 0
+await 12 ^\[bot\] expect inventory ok slot 2 air 0$
+bot expect inventory-within 8 slot 3 minecraft:air 0
+await 12 ^\[bot\] expect inventory ok slot 3 air 0$
+bot expect inventory-within 8 slot 4 minecraft:air 0
+await 12 ^\[bot\] expect inventory ok slot 4 air 0$
+bot expect inventory-within 8 slot 5 minecraft:air 0
+await 12 ^\[bot\] expect inventory ok slot 5 air 0$
+bot expect inventory-within 8 slot 6 minecraft:iron_ingot 5
+await 12 ^\[bot\] expect inventory ok slot 6 iron_ingot 5$
+bot expect inventory-within 8 slot 7 minecraft:cobblestone 2
+await 12 ^\[bot\] expect inventory ok slot 7 cobblestone 2$
+bot expect inventory-within 8 slot 8 minecraft:cobblestone 60
+await 12 ^\[bot\] expect inventory ok slot 8 cobblestone 60$
+bot expect inventory-within 8 slot 9 minecraft:diamond 3
+await 12 ^\[bot\] expect inventory ok slot 9 diamond 3$
+bot expect inventory-within 8 slot 10 minecraft:diamond 4
+await 12 ^\[bot\] expect inventory ok slot 10 diamond 4$
+bot expect inventory-within 8 slot 11 minecraft:cobblestone 20
+await 12 ^\[bot\] expect inventory ok slot 11 cobblestone 20$
+bot expect inventory-within 8 slot 12 minecraft:gold_ingot 1
+await 12 ^\[bot\] expect inventory ok slot 12 gold_ingot 1$
+bot expect inventory-within 8 slot 13 minecraft:air 0
+await 12 ^\[bot\] expect inventory ok slot 13 air 0$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] expect inventory ok cursor air 0$
+
+bot inventory-click 52 left
+await-cmd 8 \b(?-i:SS5779After)$ && execute if loaded 1025 100 1025 if block 1025 100 1025 sophisticatedstorage:netherite_barrel[facing=north] if data block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:cobblestone",count:64},{Slot:1b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{Mark:7}}},{Slot:2b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Mark:8}}},{Slot:6b,id:"minecraft:iron_ingot",count:5},{Slot:7b,id:"minecraft:cobblestone",count:2},{Slot:8b,id:"minecraft:cobblestone",count:16},{Slot:9b,id:"minecraft:gold_ingot",count:1}],sortBy:"count",locked:1b,lockedSlots:{"5":{id:"minecraft:cobblestone",count:1}},"sophisticatedstorage:noSortSlots":[I;4],"sophisticatedstorage:memorySlots":{"0":"minecraft:cobblestone","1":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Mark:7}}},"2":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Mark:8}}},"3":99,"4":"minecraft:cobblestone","5":"minecraft:cobblestone","6":"minecraft:cobblestone","7":"minecraft:cobblestone","13":"minecraft:redstone","99":"minecraft:cobblestone"}} if data block 1025 100 1025 Items[6] unless data block 1025 100 1025 Items[7] unless data block 1025 100 1025 UpgradeItems[0] unless data block 1025 100 1025 Items[{Slot:0b}].components unless data block 1025 100 1025 Items[{Slot:6b}].components unless data block 1025 100 1025 Items[{Slot:7b}].components unless data block 1025 100 1025 Items[{Slot:8b}].components unless data block 1025 100 1025 Items[{Slot:9b}].components unless data entity tester Inventory[0] run say SS5779After
+await-cmd 8 following block data: \[(?=.*\bcount"?\s*:\s*64\b)(?=.*\bcount"?\s*:\s*16\b).+\]$ && data get block 1025 100 1025 Items
+await-cmd 8 following block data: \{(?=.*"?99"?\s*:\s*"?minecraft:cobblestone"?).+\}$ && data get block 1025 100 1025 "sophisticatedstorage:memorySlots"
+await-cmd 8 following block data: \[I;\s*4\]$ && data get block 1025 100 1025 "sophisticatedstorage:noSortSlots"
+await-cmd 8 following block data: \{(?=.*"?5"?\s*:\s*\{)(?=.*minecraft:cobblestone)(?=.*\bcount"?\s*:\s*1\b).+\}$ && data get block 1025 100 1025 lockedSlots
+await-cmd 8 following block data: 1b$ && data get block 1025 100 1025 locked
+await-cmd 8 following block data: "?count"?$ && data get block 1025 100 1025 sortBy
+await-cmd 8 following entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 following entity data: \[\s*\]$ && data get entity tester Inventory
+bot expect inventory-within 8 slot 0 minecraft:cobblestone 64
+await 12 ^\[bot\] expect inventory ok slot 0 cobblestone 64$
+bot expect inventory-within 8 slot 1 minecraft:diamond 4
+await 12 ^\[bot\] expect inventory ok slot 1 diamond 4$
+bot expect inventory-within 8 slot 2 minecraft:diamond 3
+await 12 ^\[bot\] expect inventory ok slot 2 diamond 3$
+bot expect inventory-within 8 slot 3 minecraft:air 0
+await 12 ^\[bot\] expect inventory ok slot 3 air 0$
+bot expect inventory-within 8 slot 4 minecraft:air 0
+await 12 ^\[bot\] expect inventory ok slot 4 air 0$
+bot expect inventory-within 8 slot 5 minecraft:air 0
+await 12 ^\[bot\] expect inventory ok slot 5 air 0$
+bot expect inventory-within 8 slot 6 minecraft:iron_ingot 5
+await 12 ^\[bot\] expect inventory ok slot 6 iron_ingot 5$
+bot expect inventory-within 8 slot 7 minecraft:cobblestone 2
+await 12 ^\[bot\] expect inventory ok slot 7 cobblestone 2$
+bot expect inventory-within 8 slot 8 minecraft:cobblestone 16
+await 12 ^\[bot\] expect inventory ok slot 8 cobblestone 16$
+bot expect inventory-within 8 slot 9 minecraft:gold_ingot 1
+await 12 ^\[bot\] expect inventory ok slot 9 gold_ingot 1$
+bot expect inventory-within 8 slot 10 minecraft:air 0
+await 12 ^\[bot\] expect inventory ok slot 10 air 0$
+bot expect inventory-within 8 slot 11 minecraft:air 0
+await 12 ^\[bot\] expect inventory ok slot 11 air 0$
+bot expect inventory-within 8 slot 12 minecraft:air 0
+await 12 ^\[bot\] expect inventory ok slot 12 air 0$
+bot expect inventory-within 8 slot 13 minecraft:air 0
+await 12 ^\[bot\] expect inventory ok slot 13 air 0$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] expect inventory ok cursor air 0$
+bot inventory-close
+cmd save-all flush
+await 30 \b(?-i:Saved the game)$
+bot quit
+stop
+expect ^\[scenario\] normal-stop exit-code=0$
+
+# Cold: no reconstruction or second sort. Observe the same saved cells, stock, settings and tester.
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+await-cmd 8 \b(?-i:SS5779Cold)$ && execute if loaded 1025 100 1025 if block 1025 100 1025 sophisticatedstorage:netherite_barrel[facing=north] if data block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:cobblestone",count:64},{Slot:1b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{Mark:7}}},{Slot:2b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Mark:8}}},{Slot:6b,id:"minecraft:iron_ingot",count:5},{Slot:7b,id:"minecraft:cobblestone",count:2},{Slot:8b,id:"minecraft:cobblestone",count:16},{Slot:9b,id:"minecraft:gold_ingot",count:1}],sortBy:"count",locked:1b,lockedSlots:{"5":{id:"minecraft:cobblestone",count:1}},"sophisticatedstorage:noSortSlots":[I;4],"sophisticatedstorage:memorySlots":{"0":"minecraft:cobblestone","1":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Mark:7}}},"2":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Mark:8}}},"3":99,"4":"minecraft:cobblestone","5":"minecraft:cobblestone","6":"minecraft:cobblestone","7":"minecraft:cobblestone","13":"minecraft:redstone","99":"minecraft:cobblestone"}} if data block 1025 100 1025 Items[6] unless data block 1025 100 1025 Items[7] unless data block 1025 100 1025 UpgradeItems[0] unless data block 1025 100 1025 Items[{Slot:0b}].components unless data block 1025 100 1025 Items[{Slot:6b}].components unless data block 1025 100 1025 Items[{Slot:7b}].components unless data block 1025 100 1025 Items[{Slot:8b}].components unless data block 1025 100 1025 Items[{Slot:9b}].components unless data entity tester Inventory[0] run say SS5779Cold
+await-cmd 8 following block data: \[(?=.*\bcount"?\s*:\s*64\b)(?=.*\bcount"?\s*:\s*16\b).+\]$ && data get block 1025 100 1025 Items
+await-cmd 8 following block data: \{(?=.*"?99"?\s*:\s*"?minecraft:cobblestone"?).+\}$ && data get block 1025 100 1025 "sophisticatedstorage:memorySlots"
+await-cmd 8 following block data: \[I;\s*4\]$ && data get block 1025 100 1025 "sophisticatedstorage:noSortSlots"
+await-cmd 8 following block data: \{(?=.*"?5"?\s*:\s*\{)(?=.*minecraft:cobblestone)(?=.*\bcount"?\s*:\s*1\b).+\}$ && data get block 1025 100 1025 lockedSlots
+await-cmd 8 following block data: 1b$ && data get block 1025 100 1025 locked
+await-cmd 8 following block data: "?count"?$ && data get block 1025 100 1025 sortBy
+await-cmd 8 following entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 following entity data: \[\s*\]$ && data get entity tester Inventory
+bot use 1025 100 1025 north
+bot expect inventory-within 8 menu 90
+await 12 ^\[bot\] expect inventory ok menu 90$
+bot expect inventory-within 8 slot 51 minecraft:clock 1
+await 12 ^\[bot\] expect inventory ok slot 51 clock 1$
+bot expect inventory-within 8 slot 52 minecraft:hopper 1
+await 12 ^\[bot\] expect inventory ok slot 52 hopper 1$
+bot expect inventory-within 8 slot 0 minecraft:cobblestone 64
+await 12 ^\[bot\] expect inventory ok slot 0 cobblestone 64$
+bot expect inventory-within 8 slot 1 minecraft:diamond 4
+await 12 ^\[bot\] expect inventory ok slot 1 diamond 4$
+bot expect inventory-within 8 slot 2 minecraft:diamond 3
+await 12 ^\[bot\] expect inventory ok slot 2 diamond 3$
+bot expect inventory-within 8 slot 3 minecraft:air 0
+await 12 ^\[bot\] expect inventory ok slot 3 air 0$
+bot expect inventory-within 8 slot 4 minecraft:air 0
+await 12 ^\[bot\] expect inventory ok slot 4 air 0$
+bot expect inventory-within 8 slot 5 minecraft:air 0
+await 12 ^\[bot\] expect inventory ok slot 5 air 0$
+bot expect inventory-within 8 slot 6 minecraft:iron_ingot 5
+await 12 ^\[bot\] expect inventory ok slot 6 iron_ingot 5$
+bot expect inventory-within 8 slot 7 minecraft:cobblestone 2
+await 12 ^\[bot\] expect inventory ok slot 7 cobblestone 2$
+bot expect inventory-within 8 slot 8 minecraft:cobblestone 16
+await 12 ^\[bot\] expect inventory ok slot 8 cobblestone 16$
+bot expect inventory-within 8 slot 9 minecraft:gold_ingot 1
+await 12 ^\[bot\] expect inventory ok slot 9 gold_ingot 1$
+bot expect inventory-within 8 slot 10 minecraft:air 0
+await 12 ^\[bot\] expect inventory ok slot 10 air 0$
+bot expect inventory-within 8 slot 11 minecraft:air 0
+await 12 ^\[bot\] expect inventory ok slot 11 air 0$
+bot expect inventory-within 8 slot 12 minecraft:air 0
+await 12 ^\[bot\] expect inventory ok slot 12 air 0$
+bot expect inventory-within 8 slot 13 minecraft:air 0
+await 12 ^\[bot\] expect inventory ok slot 13 air 0$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] expect inventory ok cursor air 0$
+bot inventory-close
+bot quit
+stop
+expect ^\[scenario\] normal-stop exit-code=0$
+reject-log (?i)panicked|trapped|failed to register|invalid definition|\[bot\] error
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task during shutdown)
