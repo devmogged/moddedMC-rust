@@ -49,3 +49,32 @@ pub fn burning(mob: Entity<'_>) -> bool {
         .and_then(|nbt| fastnbt::from_bytes::<Fire>(&nbt).ok())
         .is_some_and(|fire| fire.ticks > 0)
 }
+
+#[cfg(test)]
+mod burning_tests {
+    use super::burning_from_native;
+
+    #[test]
+    fn known_native_fire_state_is_authoritative_without_snapshot() {
+        assert!(burning_from_native(Some(true), || panic!("no snapshot")));
+        assert!(!burning_from_native(Some(false), || panic!("no snapshot")));
+    }
+
+    #[test]
+    fn missing_native_state_retains_saved_fire_fallback() {
+        for (saved, expected) in [
+            (Some(120), true),
+            (Some(0), false),
+            (Some(-1), false),
+            (None, false),
+        ] {
+            let mut reads = 0;
+            let actual = burning_from_native(None, || {
+                reads += 1;
+                saved
+            });
+            assert_eq!(actual, expected);
+            assert_eq!(reads, 1);
+        }
+    }
+}
