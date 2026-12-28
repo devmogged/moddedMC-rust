@@ -537,6 +537,23 @@ def _is_collectible_receipt(rel_posix: str) -> bool:
     return False
 
 
+def _read_receipt(path: Path, *, log: bool, remaining: int, tail: int):
+    # Read the chosen bytes from one descriptor. Size and offsets are for
+    # this stable file, and the read itself never exceeds the given budget
+    # (one extra byte for a non-log overflow check). This is not a promise
+    # about concurrent replacement, growth, or all process memory.
+    with path.open("rb") as stream:
+        size = stream.seek(0, os.SEEK_END)
+        wanted = min(size, tail) if log else size
+        if wanted > remaining:
+            return None
+        stream.seek(size - wanted, os.SEEK_SET)
+        raw = stream.read(wanted if log else remaining + 1)
+    if len(raw) > remaining:
+        return None
+    return raw, log and wanted < size
+
+
 def collect_receipts_with_stats(
     worktree_dir: Path | str,
     before_snapshot: dict[str, tuple[int, int]] | None = None,
@@ -545,6 +562,8 @@ def collect_receipts_with_stats(
     max_log_tail_bytes: int = DEFAULT_MAX_LOG_TAIL_BYTES,
 ) -> tuple[list[dict[str, Any]], int]:
     """Collect new/updated receipt JSON and bounded log tails, returning (receipts, dropped_count)."""
+    if any(type(limit) is not int or limit < 0 for limit in (max_total_bytes, max_log_tail_bytes)):
+        raise ValueError("receipt byte limits must be nonnegative integers")
     wt = Path(worktree_dir).resolve()
     before = before_snapshot or {}
     receipts: list[dict[str, Any]] = []
@@ -558,14 +577,12 @@ def collect_receipts_with_stats(
                 continue
             if before.get(rel) == (st.st_size, st.st_mtime_ns):
                 continue
-            raw = path.read_bytes()
-            truncated = False
-            if rel.endswith(".log") and len(raw) > max_log_tail_bytes:
-                raw = raw[-max_log_tail_bytes:]
-                truncated = True
-            if total + len(raw) > max_total_bytes:
+            result = _read_receipt(path, log=rel.endswith(".log"),
+                                   remaining=max_total_bytes - total, tail=max_log_tail_bytes)
+            if result is None:
                 dropped += 1
                 continue
+            raw, truncated = result
             total += len(raw)
             receipts.append({
                 "path": rel,
