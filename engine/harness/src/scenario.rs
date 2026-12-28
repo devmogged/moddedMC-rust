@@ -43,6 +43,7 @@ pub enum Action {
     Snapshot { name: String, packets: bool },
     Expect(Regex),
     ExpectStartup(Regex),
+    RejectLog(LogRejection),
     CompletedClock,
     Probe(String),
     Client(ClientAction),
@@ -51,6 +52,86 @@ pub enum Action {
     Restart,
     UpdateConfig(Fixture),
     Stop,
+}
+
+#[derive(Debug)]
+pub struct LogRejection {
+    pattern: Regex,
+    // Literal, reviewed registration INFO payloads; never a general ignore regex.
+    ignored_info: BTreeSet<String>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LogRejectionOptions {
+    pattern: String,
+    #[serde(default)]
+    ignore_registered_info: Vec<String>,
+}
+
+impl LogRejection {
+    fn parse(text: &str) -> Result<Self, String> {
+        let options = if text.starts_with('{') {
+            serde_json::from_str::<LogRejectionOptions>(text).map_err(|error| error.to_string())?
+        } else {
+            LogRejectionOptions {
+                pattern: text.into(),
+                ignore_registered_info: Vec::new(),
+            }
+        };
+        if options.pattern.trim().is_empty() || options.ignore_registered_info.len() > 64 {
+            return Err(
+                "reject-log requires a nonempty pattern and at most 64 exact INFO exclusions"
+                    .into(),
+            );
+        }
+        let allowed = Regex::new(r"\Amoddedmc: registered content block [a-z0-9_.-]+:[a-z0-9_./-]+ \([1-9][0-9]{0,5} states\)\z")
+            .map_err(|error| error.to_string())?;
+        let mut ignored_info = BTreeSet::new();
+        for info in options.ignore_registered_info {
+            if info.len() > 256 || !allowed.is_match(&info) || !ignored_info.insert(info) {
+                return Err(
+                    "reject-log INFO exclusions must be unique literal registered block messages"
+                        .into(),
+                );
+            }
+        }
+        Ok(Self {
+            pattern: Regex::new(&options.pattern).map_err(|error| error.to_string())?,
+            ignored_info,
+        })
+    }
+
+    pub(crate) fn rejects(&self, line: &str) -> bool {
+        if !self.pattern.is_match(line) {
+            return false;
+        }
+        // The owned stock server sets logging.color=false. Exclude only a
+        // complete exact INFO message with the normal HH:MM:SS padded level
+        // envelope; different IDs, counts, severities or extra text still fail.
+        !stock_info_payload(line).is_some_and(|message| self.ignored_info.contains(message))
+    }
+
+    pub(crate) fn pattern(&self) -> &str {
+        self.pattern.as_str()
+    }
+}
+
+/// Exact owned, plaintext native console INFO envelope for the literal
+/// registered-block false-positive guard.
+pub fn stock_info_payload(line: &str) -> Option<&str> {
+    let time = line.as_bytes().get(..8)?;
+    if time[2] != b':'
+        || time[5] != b':'
+        || ![0, 1, 3, 4, 6, 7].iter().all(|&i| time[i].is_ascii_digit())
+    {
+        return None;
+    }
+    let pair = |i: usize| (time[i] - b'0') * 10 + time[i + 1] - b'0';
+    if pair(0) > 23 || pair(3) > 59 || pair(6) > 59 {
+        return None;
+    }
+    line.get(8..)?.strip_prefix("  INFO ")
 }
 
 #[derive(Debug)]
@@ -227,20 +308,11 @@ impl Parser {
             "expect-startup" if self.client_mode && !rest.is_empty() => {
                 Action::ExpectStartup(Regex::new(rest).map_err(|error| error.to_string())?)
             }
-            "completed-clock" if self.client_mode && rest.is_empty() => Action::CompletedClock,
-            "snapshot" => {
-                let (name, suffix) = split(rest);
-                if !identifier(name)
-                    || !matches!(suffix, "" | "packets")
-                    || !self.snapshots.insert(name.into())
-                {
-                    return Err("snapshot requires a unique name and optional 'packets'".into());
-                }
-                Action::Snapshot {
-                    name: name.into(),
-                    packets: suffix == "packets",
-                }
+            "reject-log" if self.client_mode && !rest.is_empty() => {
+                Action::RejectLog(LogRejection::parse(rest)?)
             }
+            "completed-clock" if self.client_mode && rest.is_empty() => Action::CompletedClock,
+            "snapshot" => self.snapshot(rest)?,
             "bot" => self.bot(rest)?,
             "client" if self.client_mode => Action::Client(client_action(rest, 0)?),
             "live" if self.client_mode => {
@@ -274,6 +346,20 @@ impl Parser {
         };
         self.steps.push(Step { line, action });
         Ok(())
+    }
+
+    fn snapshot(&mut self, rest: &str) -> Result<Action, String> {
+        let (name, suffix) = split(rest);
+        if !identifier(name)
+            || !matches!(suffix, "" | "packets")
+            || !self.snapshots.insert(name.into())
+        {
+            return Err("snapshot requires a unique name and optional 'packets'".into());
+        }
+        Ok(Action::Snapshot {
+            name: name.into(),
+            packets: suffix == "packets",
+        })
     }
 
     fn config_update(&self, args: &str) -> Result<Action, String> {
@@ -817,6 +903,50 @@ fn uncomment(raw: &str) -> (&str, &str) {
 #[cfg(test)]
 mod one_tunnel_scenario_tests {
     use super::{Action, Path, parse, parse_client};
+
+    #[test]
+    fn stock_reject_log_is_explicit_and_only_exact_registered_info_is_excluded()
+    -> Result<(), String> {
+        let guard = r#"reject-log {"pattern":"(?i)panicked|trapped|failed to register|carrier slots exhausted","ignore_registered_info":["moddedmc: registered content block quark:trapped_acacia_chest (24 states)"]}"#;
+        let source = format!("area 0 0 0 1 1 1\nstart\nexpect ordinary\n{guard}\nstop");
+        let parsed = parse_client(&source)?;
+        let Action::RejectLog(rejection) = &parsed.steps[2].action else {
+            return Err("missing explicit terminal console guard".into());
+        };
+        assert!(!rejection.rejects("20:26:25  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states)"));
+        for line in [
+            "20:26:25  INFO moddedmc: registered content block quark:trapped_acacia_chest (25 states)",
+            "20:26:25  INFO moddedmc: registered content block quark:trapped_other_chest (24 states)",
+            "20:26:25 ERROR moddedmc: registered content block quark:trapped_acacia_chest (24 states)",
+            "20:26:25  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states) extra",
+            "99:26:25  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states)",
+            "20:99:25  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states)",
+            "20:26:99  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states)",
+            "20:26:25  INFO moddedmc: native hook trapped",
+            "20:26:25  WARN moddedmc: failed to register",
+            "thread panicked at test",
+        ] {
+            assert!(rejection.rejects(line), "{line}");
+        }
+        assert!(!rejection.rejects("20:26:25  INFO ordinary"));
+        assert!(parse(&source).is_err());
+        assert!(parse_client(&source.replace("expect ordinary\n", "")).is_err());
+        assert!(parse_client(&source.replace(guard, "reject-log (?i)panicked|trapped")).is_ok());
+        for invalid in [
+            "reject-log",
+            "reject-log [",
+            r#"reject-log {"pattern":"","ignore_registered_info":[]}"#,
+            r#"reject-log {"pattern":"trapped","ignore_registered_info":[".*"]}"#,
+            r#"reject-log {"pattern":"trapped","ignore_registered_info":["moddedmc: registered content block quark:trapped_acacia_chest (24 states)","moddedmc: registered content block quark:trapped_acacia_chest (24 states)"]}"#,
+            r#"reject-log {"pattern":"trapped","ignore_other":"anything"}"#,
+        ] {
+            assert!(
+                parse_client(&source.replace(guard, invalid)).is_err(),
+                "{invalid}"
+            );
+        }
+        Ok(())
+    }
 
     #[test]
     fn startup_expectation_is_an_explicit_client_receipt() -> Result<(), String> {
