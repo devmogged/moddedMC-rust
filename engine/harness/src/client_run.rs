@@ -590,6 +590,54 @@ fn run_name(name: &str) -> bool {
         })
 }
 
+// Stable destination custody inside an already-created report. This does
+// not defend against concurrent replacement, or ancestors above the report.
+fn prepare_report_destination(root: &Path, destination: &Path) -> io::Result<PathBuf> {
+    let invalid = |path: &Path| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("invalid retained artifact destination {}", path.display()),
+        )
+    };
+    let relative = destination.strip_prefix(root).map_err(io::Error::other)?;
+    if relative
+        .components()
+        .any(|part| !matches!(part, std::path::Component::Normal(_)))
+    {
+        return Err(invalid(destination));
+    }
+    let file_name = relative.file_name().ok_or_else(|| invalid(destination))?;
+    let parent = relative.parent().ok_or_else(|| invalid(destination))?;
+    let metadata = fs::symlink_metadata(root)?;
+    if !metadata.is_dir() || is_link(&metadata) {
+        return Err(invalid(root));
+    }
+    let mut path = root.to_owned();
+    for part in parent.components() {
+        let std::path::Component::Normal(name) = part else {
+            return Err(invalid(destination));
+        };
+        path.push(name);
+        match fs::symlink_metadata(&path) {
+            Ok(metadata) if metadata.is_dir() && !is_link(&metadata) => {}
+            Ok(_) => return Err(invalid(&path)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => fs::create_dir(&path)?,
+            Err(error) => return Err(error),
+        }
+    }
+    path.push(file_name);
+    match fs::symlink_metadata(&path) {
+        Ok(metadata)
+            if metadata.is_file()
+                && !is_link(&metadata)
+                && !has_nonexclusive_link_count(&metadata) => {}
+        Ok(_) => return Err(invalid(&path)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    Ok(relative.to_path_buf())
+}
+
 fn copy_artifacts(
     source: &Path,
     destination: &Path,
@@ -615,16 +663,9 @@ fn copy_artifacts(
             )?;
         }
     } else if metadata.is_file() {
-        if let Some(parent) = destination.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        fs::copy(source, destination)?;
-        artifacts.push(
-            destination
-                .strip_prefix(root)
-                .map_err(io::Error::other)?
-                .to_path_buf(),
-        );
+        let relative = prepare_report_destination(root, destination)?;
+        fs::copy(source, root.join(&relative))?;
+        artifacts.push(relative);
     }
     Ok(())
 }
@@ -907,6 +948,106 @@ mod tests {
         assert!(active.join("companion-build.json").is_file());
         Ok(())
     }
+    #[test]
+    fn artifact_destination_requires_existing_plain_report_root()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let active = root.path().join("active-client");
+        let report = root.path().join("report");
+        fs::create_dir(&active)?;
+        let source = active.join("companion-build.json");
+        fs::write(&source, b"first synthetic receipt")?;
+        let artifacts = RunArtifacts {
+            directory: report.clone(),
+            client_directory: active.clone(),
+            scenario_root: root.path().join("scenario"),
+        };
+        assert!(artifacts.collect_client_from(&active).is_err());
+        assert!(!report.exists());
+        fs::write(&report, b"not a directory")?;
+        assert!(artifacts.collect_client_from(&active).is_err());
+        assert_eq!(fs::read(&report)?, b"not a directory");
+        fs::remove_file(&report)?;
+        fs::create_dir(&report)?;
+        assert!(prepare_report_destination(&report, &report.join("client/../outside")).is_err());
+        assert!(!report.join("outside").exists());
+        assert!(!report.join("client").exists());
+
+        let expected = vec![PathBuf::from("client/companion-build.json")];
+        assert_eq!(artifacts.collect_client_from(&active)?, expected);
+        let copied = report.join("client/companion-build.json");
+        assert_eq!(fs::read(&copied)?, b"first synthetic receipt");
+        fs::write(&source, b"second synthetic receipt")?;
+        assert_eq!(artifacts.collect_client_from(&active)?, expected);
+        assert_eq!(fs::read(&copied)?, b"second synthetic receipt");
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn artifact_destination_refuses_linked_components_and_file()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let active = root.path().join("active-client");
+        let report = root.path().join("report");
+        let outside = root.path().join("outside");
+        fs::create_dir_all(active.join("game/logs"))?;
+        fs::create_dir_all(report.join("client/game"))?;
+        fs::create_dir(&outside)?;
+        fs::write(
+            active.join("game/logs/latest.log"),
+            b"synthetic retained text",
+        )?;
+        let outside_file = outside.join("latest.log");
+        fs::write(&outside_file, b"unrelated synthetic text")?;
+        let artifacts = RunArtifacts {
+            directory: report.clone(),
+            client_directory: active.clone(),
+            scenario_root: root.path().join("scenario"),
+        };
+        let linked_parent = report.join("client/game/logs");
+        std::os::unix::fs::symlink(&outside, &linked_parent)?;
+        assert!(artifacts.collect_client_from(&active).is_err());
+        assert_eq!(fs::read(&outside_file)?, b"unrelated synthetic text");
+        assert!(
+            fs::symlink_metadata(&linked_parent)?
+                .file_type()
+                .is_symlink()
+        );
+        fs::remove_file(&linked_parent)?;
+        fs::create_dir(&linked_parent)?;
+
+        let destination = linked_parent.join("latest.log");
+        std::os::unix::fs::symlink(&outside_file, &destination)?;
+        assert!(artifacts.collect_client_from(&active).is_err());
+        assert_eq!(fs::read(&outside_file)?, b"unrelated synthetic text");
+        assert!(fs::symlink_metadata(&destination)?.file_type().is_symlink());
+        fs::remove_file(&destination)?;
+        fs::hard_link(&outside_file, &destination)?;
+        assert!(artifacts.collect_client_from(&active).is_err());
+        assert_eq!(fs::read(&outside_file)?, b"unrelated synthetic text");
+        fs::remove_file(&destination)?;
+
+        let alias = root.path().join("linked-report");
+        std::os::unix::fs::symlink(&outside, &alias)?;
+        let linked_report = RunArtifacts {
+            directory: alias.clone(),
+            client_directory: active.clone(),
+            scenario_root: root.path().join("scenario"),
+        };
+        assert!(linked_report.collect_client_from(&active).is_err());
+        assert!(!outside.join("client").exists());
+        assert!(fs::symlink_metadata(&alias)?.file_type().is_symlink());
+
+        assert_eq!(
+            artifacts.collect_client_from(&active)?,
+            vec![PathBuf::from("client/game/logs/latest.log")]
+        );
+        assert_eq!(fs::read(&destination)?, b"synthetic retained text");
+        assert_eq!(fs::read(&outside_file)?, b"unrelated synthetic text");
+        Ok(())
+    }
+
     #[test]
     fn oversized_companion_receipt_is_not_collected() -> Result<(), Box<dyn std::error::Error>> {
         let root = tempfile::tempdir()?;
