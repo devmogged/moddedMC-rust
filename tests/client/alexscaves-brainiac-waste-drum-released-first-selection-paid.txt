@@ -1,0 +1,249 @@
+# Same paid first-selector vertical and signed tie cases; physical stock actions and actual saved carry, no original renderer claim.
+# packages: alexscaves.mmc
+seed 12345
+area 1025 148 1024 1087 158 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing true
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd forceload add 1024 1024 1087 1039
+cmd execute if loaded 1032 149 1032 if loaded 1048 149 1032 if loaded 1064 149 1032 if loaded 1080 149 1032 run say BRC_ALL_SETUP_CHUNKS_LOADED
+expect \bBRC_ALL_SETUP_CHUNKS_LOADED$
+cmd fill 1026 149 1026 1039 149 1038 minecraft:smooth_stone
+cmd fill 1026 150 1026 1039 157 1038 minecraft:air
+cmd fill 1074 149 1026 1087 149 1038 minecraft:smooth_stone
+cmd fill 1074 150 1026 1087 157 1038 minecraft:air
+cmd setblock 1034 149 1033 minecraft:air
+cmd setblock 1034 148 1033 minecraft:smooth_stone
+cmd setblock 1080 149 1034 minecraft:air
+cmd setblock 1080 148 1034 minecraft:smooth_stone
+cmd setblock 1080 149 1030 minecraft:air
+cmd setblock 1080 148 1030 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+cmd tp TestClient 1034.5 150 1032.5
+client wait_position {"pos":[1034.5,150,1032.5],"tolerance":0.05}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd item replace entity TestClient hotbar.0 with alexscaves:waste_drum[minecraft:custom_data={DrumOrderPaid:7101}]
+cmd item replace entity TestClient hotbar.1 with alexscaves:waste_drum[minecraft:custom_data={DrumOrderPaid:7102}]
+cmd item replace entity TestClient hotbar.2 with alexscaves:waste_drum[minecraft:custom_data={DrumOrderPaid:7103}]
+cmd item replace entity TestClient hotbar.3 with alexscaves:waste_drum[minecraft:custom_data={DrumOrderPaid:7104}]
+cmd item replace entity TestClient hotbar.4 with alexscaves:spawn_egg_brainiac[minecraft:custom_name="Drum Order Vertical",minecraft:custom_data={DrumOrderPaid:7105}]
+cmd item replace entity TestClient hotbar.5 with alexscaves:spawn_egg_brainiac[minecraft:custom_name="Drum Order Tie",minecraft:custom_data={DrumOrderPaid:7106}]
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:waste_drum",count:1,components:{"minecraft:custom_data":{DrumOrderPaid:7101}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:waste_drum",count:1,components:{"minecraft:custom_data":{DrumOrderPaid:7102}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:waste_drum",count:1,components:{"minecraft:custom_data":{DrumOrderPaid:7103}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:waste_drum",count:1,components:{"minecraft:custom_data":{DrumOrderPaid:7104}}}] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:spawn_egg_brainiac",count:1,components:{"minecraft:custom_data":{DrumOrderPaid:7105}}}] if data entity TestClient Inventory[{Slot:5b,id:"alexscaves:spawn_egg_brainiac",count:1,components:{"minecraft:custom_data":{DrumOrderPaid:7106}}}] unless entity @e[type=alexscaves:brainiac] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRC_ALL_ACTUAL_MARKED_FUNDS
+expect \bBRC_ALL_ACTUAL_MARKED_FUNDS$
+cmd tp TestClient 1034.5 150 1032.5
+client wait_position {"pos":[1034.5,150,1032.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[1034.5,148.99,1033.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1034,148,1033],"face":"up"}}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:waste_drum",count:1,components:{"minecraft:custom_data":{DrumOrderPaid:7101}}}] if block 1034 149 1033 minecraft:air if block 1034 148 1033 minecraft:smooth_stone unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRC_VERTICAL_FARTHER_LOWER_PREIMAGE
+expect \bBRC_VERTICAL_FARTHER_LOWER_PREIMAGE$
+client-step 1 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1034 149 1033 alexscaves:waste_drum unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7101}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRC_VERTICAL_FARTHER_LOWER_PAID
+expect \bBRC_VERTICAL_FARTHER_LOWER_PAID$
+cmd tp TestClient 1034.5 150 1030.5
+client wait_position {"pos":[1034.5,150,1030.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":1}
+client look_at {"pos":[1034.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1034,149,1032],"face":"up"}}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:waste_drum",count:1,components:{"minecraft:custom_data":{DrumOrderPaid:7102}}}] if block 1034 150 1032 minecraft:air if block 1034 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRC_VERTICAL_NEARER_SAME_LEVEL_PREIMAGE
+expect \bBRC_VERTICAL_NEARER_SAME_LEVEL_PREIMAGE$
+client-step 1 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1034 150 1032 alexscaves:waste_drum unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7102}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRC_VERTICAL_NEARER_SAME_LEVEL_PAID
+expect \bBRC_VERTICAL_NEARER_SAME_LEVEL_PAID$
+cmd tp TestClient 1080.5 150 1033.5
+client wait_position {"pos":[1080.5,150,1033.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":2}
+client look_at {"pos":[1080.5,148.99,1034.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1080,148,1034],"face":"up"}}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:waste_drum",count:1,components:{"minecraft:custom_data":{DrumOrderPaid:7103}}}] if block 1080 149 1034 minecraft:air if block 1080 148 1034 minecraft:smooth_stone unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRC_TIE_POSITIVE_Z_PREIMAGE
+expect \bBRC_TIE_POSITIVE_Z_PREIMAGE$
+client-step 1 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1080 149 1034 alexscaves:waste_drum unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7103}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRC_TIE_POSITIVE_Z_PAID
+expect \bBRC_TIE_POSITIVE_Z_PAID$
+cmd tp TestClient 1080.5 150 1031.5
+client wait_position {"pos":[1080.5,150,1031.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":3}
+client look_at {"pos":[1080.5,148.99,1030.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1080,148,1030],"face":"up"}}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:waste_drum",count:1,components:{"minecraft:custom_data":{DrumOrderPaid:7104}}}] if block 1080 149 1030 minecraft:air if block 1080 148 1030 minecraft:smooth_stone unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRC_TIE_NEGATIVE_Z_PREIMAGE
+expect \bBRC_TIE_NEGATIVE_Z_PREIMAGE$
+client-step 1 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1080 149 1030 alexscaves:waste_drum unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7104}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRC_TIE_NEGATIVE_Z_PAID
+expect \bBRC_TIE_NEGATIVE_Z_PAID$
+cmd execute if block 1034 149 1033 alexscaves:waste_drum if block 1034 150 1032 alexscaves:waste_drum if block 1080 149 1034 alexscaves:waste_drum if block 1080 149 1030 alexscaves:waste_drum unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7102}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7103}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7104}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRC_ALL_FOUR_PAID_CANDIDATES
+expect \bBRC_ALL_FOUR_PAID_CANDIDATES$
+cmd tp TestClient 1030.5 150 1032.5
+client wait_position {"pos":[1030.5,150,1032.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":4}
+client look_at {"pos":[1032.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1032],"face":"up"}}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:spawn_egg_brainiac",count:1,components:{"minecraft:custom_data":{DrumOrderPaid:7105}}}] unless entity @e[type=alexscaves:brainiac,name="Drum Order Vertical"] run say BRC_DRUM_VERTICAL_EGG_PREIMAGE
+expect \bBRC_DRUM_VERTICAL_EGG_PREIMAGE$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client use {"phase":"tap"}
+cmd execute if entity @e[type=alexscaves:brainiac,name="Drum Order Vertical",x=1031,y=150,z=1031,dx=2,dy=3,dz=2]
+expect ^Test passed\. Count: 1$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tag @e[type=alexscaves:brainiac,name="Drum Order Vertical",limit=1] add drum_vertical
+cmd data merge entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] {PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] if data entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] {Health:40f,DeathTime:0s,PersistenceRequired:1b} unless data entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] data."alexscaves:brainiac_barrel" unless data entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] home_pos unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7105}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRC_DRUM_VERTICAL_FRESH_PAID_ACTOR
+expect \bBRC_DRUM_VERTICAL_FRESH_PAID_ACTOR$
+cmd data get entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] UUID
+expect Drum Order Vertical has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] Pos
+expect Drum Order Vertical has the following entity data: \[1032\.5d,\s*150(?:\.0)?d,\s*1032\.5d\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1]
+expect Drum Order Vertical has the following entity data: \{.*\bHealth: 40f,.*\bTags: \[[^\]]*"drum_vertical"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd tp TestClient 1078.5 150 1032.5
+client wait_position {"pos":[1078.5,150,1032.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":5}
+client look_at {"pos":[1080.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1080,149,1032],"face":"up"}}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"alexscaves:spawn_egg_brainiac",count:1,components:{"minecraft:custom_data":{DrumOrderPaid:7106}}}] unless entity @e[type=alexscaves:brainiac,name="Drum Order Tie"] run say BRC_DRUM_TIE_EGG_PREIMAGE
+expect \bBRC_DRUM_TIE_EGG_PREIMAGE$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client use {"phase":"tap"}
+cmd execute if entity @e[type=alexscaves:brainiac,name="Drum Order Tie",x=1079,y=150,z=1031,dx=2,dy=3,dz=2]
+expect ^Test passed\. Count: 1$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tag @e[type=alexscaves:brainiac,name="Drum Order Tie",limit=1] add drum_tie
+cmd data merge entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] {PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] if data entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] {Health:40f,DeathTime:0s,PersistenceRequired:1b} unless data entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] data."alexscaves:brainiac_barrel" unless data entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] home_pos unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7106}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRC_DRUM_TIE_FRESH_PAID_ACTOR
+expect \bBRC_DRUM_TIE_FRESH_PAID_ACTOR$
+cmd data get entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] UUID
+expect Drum Order Tie has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] Pos
+expect Drum Order Tie has the following entity data: \[1080\.5d,\s*150(?:\.0)?d,\s*1032\.5d\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1]
+expect Drum Order Tie has the following entity data: \{.*\bHealth: 40f,.*\bTags: \[[^\]]*"drum_tie"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] if data entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] {Health:40f,DeathTime:0s,PersistenceRequired:1b} unless data entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] data."alexscaves:brainiac_barrel" unless data entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] home_pos if entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] if data entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] {Health:40f,DeathTime:0s,PersistenceRequired:1b} unless data entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] data."alexscaves:brainiac_barrel" unless data entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] home_pos if block 1034 149 1033 alexscaves:waste_drum if block 1034 150 1032 alexscaves:waste_drum if block 1080 149 1034 alexscaves:waste_drum if block 1080 149 1030 alexscaves:waste_drum unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7102}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7103}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7104}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7105}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7106}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRC_FROZEN_BOTH_FRESH_UNRESTRICTED_ACTUAL
+expect \bBRC_FROZEN_BOTH_FRESH_UNRESTRICTED_ACTUAL$
+cmd gamemode spectator TestClient
+cmd tp TestClient 1038.5 151 1035.5
+client wait_position {"pos":[1038.5,151,1035.5],"tolerance":0.05}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd moddedmc goals alexscaves:brainiac
+expect goals alexscaves:brainiac id=\d+ at=1032,150,1032 last=-?[0-9.eE+]+,-?[0-9.eE+]+,-?[0-9.eE+]+ wanted=(?:true|false) running=\[(?:(?:swim|revenge|look_at|look_around|wander),)*custom:7093839468513354098(?:,(?:swim|revenge|look_at|look_around|wander))*\] grounded=(?:true|false) navigating=(?:true|false) destination=(?:none|-?\d+,-?\d+,-?\d+)$
+cmd moddedmc goals alexscaves:brainiac
+expect goals alexscaves:brainiac id=\d+ at=1080,150,1032 last=-?[0-9.eE+]+,-?[0-9.eE+]+,-?[0-9.eE+]+ wanted=(?:true|false) running=\[(?:(?:swim|revenge|look_at|look_around|wander),)*custom:7093839468513354098(?:,(?:swim|revenge|look_at|look_around|wander))*\] grounded=(?:true|false) navigating=(?:true|false) destination=(?:none|-?\d+,-?\d+,-?\d+)$
+cmd execute if entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] if data entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] {Health:40f,DeathTime:0s,PersistenceRequired:1b} if entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] if data entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] {Health:40f,DeathTime:0s,PersistenceRequired:1b} unless data entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] data."alexscaves:brainiac_barrel" unless data entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] data."alexscaves:brainiac_barrel" if block 1034 149 1033 alexscaves:waste_drum if block 1034 150 1032 alexscaves:waste_drum if block 1080 149 1034 alexscaves:waste_drum if block 1080 149 1030 alexscaves:waste_drum unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRC_FIRST_ACTUAL_PICKUP_GOALS_BEFORE_CONSUMPTION
+expect \bBRC_FIRST_ACTUAL_PICKUP_GOALS_BEFORE_CONSUMPTION$
+cmd data get entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1]
+expect Drum Order Vertical has the following entity data: \{.*\bHealth: 40f,.*\bTags: \[[^\]]*"drum_vertical"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1]
+expect Drum Order Tie has the following entity data: \{.*\bHealth: 40f,.*\bTags: \[[^\]]*"drum_tie"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 22
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1034 149 1033 minecraft:air if block 1034 150 1032 alexscaves:waste_drum if block 1080 149 1034 minecraft:air if block 1080 149 1030 alexscaves:waste_drum if entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] if data entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] {Health:40f,DeathTime:0s,PersistenceRequired:1b} if data entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] data."alexscaves:brainiac_barrel" if entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] if data entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] {Health:40f,DeathTime:0s,PersistenceRequired:1b} if data entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] data."alexscaves:brainiac_barrel" unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7102}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7103}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7104}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7105}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7106}}}] run say BRC_RELEASED_FIRST_REAL_VERTICAL_AND_TIE_SELECTION
+expect \bBRC_RELEASED_FIRST_REAL_VERTICAL_AND_TIE_SELECTION$
+cmd data get entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] data."alexscaves:brainiac_barrel"
+expect Drum Order Vertical has the following entity data: \[B; 1b\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] data."alexscaves:brainiac_barrel"
+expect Drum Order Tie has the following entity data: \[B; 1b\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] UUID
+expect Drum Order Vertical has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1]
+expect Drum Order Vertical has the following entity data: \{.*\bHealth: 40f,.*\bTags: \[[^\]]*"drum_vertical"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] UUID
+expect Drum Order Tie has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1]
+expect Drum Order Tie has the following entity data: \{.*\bHealth: 40f,.*\bTags: \[[^\]]*"drum_tie"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data merge entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] {NoAI:1b}
+cmd data merge entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] {NoAI:1b}
+cmd execute if block 1034 149 1033 minecraft:air if block 1034 150 1032 alexscaves:waste_drum if block 1080 149 1034 minecraft:air if block 1080 149 1030 alexscaves:waste_drum if entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] if data entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] {Health:40f,DeathTime:0s,PersistenceRequired:1b} if data entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] data."alexscaves:brainiac_barrel" if data entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] {NoAI:1b} if entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] if data entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] {Health:40f,DeathTime:0s,PersistenceRequired:1b} if data entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] data."alexscaves:brainiac_barrel" if data entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] {NoAI:1b} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7102}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7103}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7104}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7105}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7106}}}] run say BRC_WARM_QUIET_ACTUAL_CARRY_AND_REMAINING_DRUMS
+expect \bBRC_WARM_QUIET_ACTUAL_CARRY_AND_REMAINING_DRUMS$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: (?:\[\]|\[\{.*\}\])$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd forceload add 1024 1024 1087 1039
+cmd execute if loaded 1032 149 1032 if loaded 1048 149 1032 if loaded 1064 149 1032 if loaded 1080 149 1032 run say BRC_COLD_LOADED
+expect \bBRC_COLD_LOADED$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1034 149 1033 minecraft:air if block 1034 150 1032 alexscaves:waste_drum if block 1080 149 1034 minecraft:air if block 1080 149 1030 alexscaves:waste_drum if entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] if data entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] {Health:40f,DeathTime:0s,PersistenceRequired:1b} if data entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] data."alexscaves:brainiac_barrel" if data entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] {NoAI:1b} if entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] if data entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] {Health:40f,DeathTime:0s,PersistenceRequired:1b} if data entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] data."alexscaves:brainiac_barrel" if data entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] {NoAI:1b} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7102}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7103}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7104}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7105}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DrumOrderPaid:7106}}}] run say BRC_COLD_SAME_REAL_CARRY_AND_EXACT_UNSELECTED_DRUMS
+expect \bBRC_COLD_SAME_REAL_CARRY_AND_EXACT_UNSELECTED_DRUMS$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: (?:\[\]|\[\{.*\}\])$
+cmd data get entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] UUID
+expect Drum Order Vertical has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] data."alexscaves:brainiac_barrel"
+expect Drum Order Vertical has the following entity data: \[B; 1b\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1]
+expect Drum Order Vertical has the following entity data: \{.*\bHealth: 40f,.*\bTags: \[[^\]]*"drum_vertical"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] UUID
+expect Drum Order Tie has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] data."alexscaves:brainiac_barrel"
+expect Drum Order Tie has the following entity data: \[B; 1b\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1]
+expect Drum Order Tie has the following entity data: \{.*\bHealth: 40f,.*\bTags: \[[^\]]*"drum_tie"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if entity @e[type=alexscaves:brainiac,tag=drum_vertical]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:brainiac,tag=drum_vertical,limit=1] UUID
+expect Drum Order Vertical has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=alexscaves:brainiac,tag=drum_tie]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:brainiac,tag=drum_tie,limit=1] UUID
+expect Drum Order Tie has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+stop
