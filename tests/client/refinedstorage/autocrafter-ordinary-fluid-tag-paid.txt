@@ -20,8 +20,8 @@ cmd fill 1022 150 1022 1039 155 1035 minecraft:air
 cmd setblock 1028 150 1028 refinedstorage:creative_controller
 cmd setblock 1027 150 1028 refinedstorage:1k_storage_block
 cmd setblock 1028 150 1027 refinedstorage:64b_fluid_storage_block
-cmd setblock 1028 150 1029 refinedstorage:grid[direction=south]
-cmd setblock 1027 150 1027 refinedstorage:pattern_grid[direction=north]
+cmd setblock 1028 150 1029 refinedstorage:grid[facing=south]
+cmd setblock 1027 150 1027 refinedstorage:pattern_grid[facing=north]
 cmd setblock 1029 150 1028 refinedstorage:autocrafter[facing=east]
 cmd setblock 1030 150 1028 refinedstorage:interface
 cmd setblock 1029 150 1027 refinedstorage:importer[facing=east]
@@ -50,6 +50,12 @@ cmd item replace entity TestClient hotbar.5 with minecraft:lava_bucket 1
 cmd item replace entity TestClient hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={FluidTagActor:8800}] 1
 cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:oak_log",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=TestClient,gamemode=survival] unless data block 1027 150 1028 refinedstorage_storage_block.items[0] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_FLUID_TAG_REAL_OFFERS
 expect \bRF_FLUID_TAG_REAL_OFFERS$
+cmd execute if block 1028 150 1029 refinedstorage:grid[facing=south] run say RF_FLUID_TAG_GRID_SOUTH_PREIMAGE
+cmd execute if block 1028 150 1029 refinedstorage:grid[direction=south] run say RF_FLUID_TAG_GRID_SOUTH_PREIMAGE
+expect \bRF_FLUID_TAG_GRID_SOUTH_PREIMAGE$
+cmd execute if block 1027 150 1027 refinedstorage:pattern_grid[facing=north] run say RF_FLUID_TAG_PATTERN_NORTH_PREIMAGE
+cmd execute if block 1027 150 1027 refinedstorage:pattern_grid[direction=north] run say RF_FLUID_TAG_PATTERN_NORTH_PREIMAGE
+expect \bRF_FLUID_TAG_PATTERN_NORTH_PREIMAGE$
 client camera {"pos":[1028.5,150,1031.9],"yaw":180,"pitch":25}
 client wait_chunks
 client look_at {"pos":[1028.5,150.5,1029.95]}
@@ -360,6 +366,8 @@ tick 40
 completed-clock
 cmd time query gametime
 expect The game time is \d+ tick\(s\)$
+cmd execute if block 1028 150 1029 refinedstorage:grid[direction=south] if block 1027 150 1027 refinedstorage:pattern_grid[direction=north] run say RF_FLUID_TAG_CANONICAL_GRID_DIRECTIONS
+expect \bRF_FLUID_TAG_CANONICAL_GRID_DIRECTIONS$
 cmd execute unless data block 1027 150 1028 refinedstorage_storage_block.items[0] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] if data block 1030 150 1028 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:1000L}] unless data block 1030 150 1028 refinedstorage_interface.stock."0"[1] if data block 1030 150 1028 refinedstorage_interface.stock."1"{id:"minecraft:oak_log",count:1} unless data block 1030 150 1028 refinedstorage_interface.stock."2" if data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] if data block 1029 150 1028 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:0L,received:0L,expected:[{item:{id:"minecraft:charcoal"},amount:1L}],simulated:[{item:{fluid:"minecraft:lava"},amount:1000L},{item:{id:"minecraft:oak_log"},amount:1L}]}}] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0].patterns[1] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0].patterns[0].progress.simulated[{item:{fluid:"minecraft:water"}}] if data block 1034 150 1031 Items[{id:"minecraft:oak_log",count:1}] if data block 1034 150 1031 Items[{id:"minecraft:charcoal",count:1}] unless data block 1034 150 1031 Items[2] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_FLUID_TAG_WHOLE_SELECTED_LAVA_IN_REAL_INTERFACE
 expect \bRF_FLUID_TAG_WHOLE_SELECTED_LAVA_IN_REAL_INTERFACE$
 cmd data get block 1029 150 1028 refinedstorage_autocrafting.tasks[0].id
