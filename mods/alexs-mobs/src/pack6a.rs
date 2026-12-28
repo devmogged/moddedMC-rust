@@ -1111,7 +1111,7 @@ fn endergrade_wander(phase: u32, world: World<'_>, grade: Entity<'_>) -> bool {
     };
     if phase == goal_phase::CONTINUE {
         return super::pack2_items::distance(view.position, target).powi(2) > 2.4
-            && mobs.movement_collided(grade) != Some(true);
+            && grade.horizontal_collision() != Some(true);
     }
     if phase == goal_phase::TICK {
         endergrade_fly_toward(grade, view, target, mobs.passengers(grade).is_empty());
