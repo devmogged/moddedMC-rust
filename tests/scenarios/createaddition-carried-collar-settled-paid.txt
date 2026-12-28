@@ -95,7 +95,7 @@ await-cmd 45 block data: 0$ && data get block 4 150 0 EnergyContent.energy
 await-cmd 45 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
 cmd save-all flush
 bot quit
-await 8 \[bot\] did: quit
+await 8 tester left the game$
 stop
 start frozen
 await 30 moddedmc: loaded create\b
@@ -120,5 +120,5 @@ await-cmd 45 \bPEICarriedColdBothPlacedModels$ && execute if entity @a[name=test
 await-cmd 45 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}]
 reject-log (?i)panicked|trapped|failed to register|dependencies missing|accumulator rollback failed|\[bot\] error
 bot quit
-await 8 \[bot\] did: quit
+await 8 tester left the game$
 stop
