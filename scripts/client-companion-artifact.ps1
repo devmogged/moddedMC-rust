@@ -252,6 +252,22 @@ function Get-CompanionArtifactPaths([string]$CompanionDir, $Expected) {
     return [pscustomobject]@{ Jar = $jar; Receipt = $receipt }
 }
 
+# ZipArchiveEntry.Length is directory metadata, not an independent read limit.
+function Read-CompanionZipMetadata([IO.Stream]$Stream) {
+    $bytes = [byte[]]::new(128KB + 1)
+    $count = 0
+    while ($count -lt $bytes.Length) {
+        $read = $Stream.Read($bytes, $count, $bytes.Length - $count)
+        if ($read -eq 0) { break }
+        $count += $read
+    }
+    if ($count -gt 128KB) { throw 'Companion Fabric metadata expands beyond 128 KiB.' }
+    # Retain the original StreamReader's default encoding/BOM behavior.
+    $reader = [IO.StreamReader]::new([IO.MemoryStream]::new($bytes, 0, $count, $false))
+    try { return $reader.ReadToEnd() }
+    finally { $reader.Dispose() }
+}
+
 function Get-CompanionArtifactRecord([string]$JarPath, [string]$InputSha, $Expected) {
     Assert-CompanionPlainItem $JarPath $false -ExclusiveArtifact
     $hash = Get-CompanionFileHash $JarPath
@@ -265,9 +281,9 @@ function Get-CompanionArtifactRecord([string]$JarPath, [string]$InputSha, $Expec
                 $classes[0].FullName -cne 'dev/moddedmc/companion/Companion.class' -or $classes[0].Length -le 0) {
             throw 'Companion JAR is missing unique Fabric metadata or its client entrypoint class.'
         }
-        $reader = [IO.StreamReader]::new($entries[0].Open())
-        try { $metadata = $reader.ReadToEnd() | ConvertFrom-Json }
-        finally { $reader.Dispose() }
+        $stream = $entries[0].Open()
+        try { $metadata = Read-CompanionZipMetadata $stream | ConvertFrom-Json }
+        finally { $stream.Dispose() }
         if ($metadata.id -cne $Expected.id -or $metadata.version -cne $Expected.version -or
                 $metadata.depends.minecraft -cne $Expected.minecraft -or
                 $metadata.depends.fabricloader -cne $Expected.loader -or
