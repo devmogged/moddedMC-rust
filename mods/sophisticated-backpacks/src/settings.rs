@@ -272,11 +272,16 @@ impl Settings {
             let bi = item_id(&b.0).unwrap_or_default();
             match self.sort_mode {
                 SortMode::Count => b.1.cmp(&a.1).then_with(|| ai.cmp(&bi)),
-                SortMode::Name => names[&a.0].to_lowercase().cmp(&names[&b.0].to_lowercase()),
+                // Released name keys are Java strings: compare UTF-16 units.
+                // Keep the existing name resolution and lowercasing policy.
+                SortMode::Name => names[&a.0]
+                    .to_lowercase()
+                    .encode_utf16()
+                    .cmp(names[&b.0].to_lowercase().encode_utf16()),
                 SortMode::Mod => location_key(&ai)
                     .1
                     .cmp(location_key(&bi).1)
-                    .then_with(|| names[&a.0].cmp(&names[&b.0])),
+                    .then_with(|| names[&a.0].encode_utf16().cmp(names[&b.0].encode_utf16())),
                 SortMode::Tags => {
                     if ai == bi {
                         return std::cmp::Ordering::Equal;
@@ -366,5 +371,101 @@ mod tests {
         assert!(settings.select_all(false, false, &items));
         assert_eq!(items[0], Some(gold));
         assert_eq!(items[91], Some(iron));
+    }
+
+    struct SortNames;
+
+    impl filters::Native for SortNames {
+        fn components(&self, a: &[u8], b: &[u8], _: bool, _: bool) -> Option<bool> {
+            Some(stack_fields(a)? == stack_fields(b)?)
+        }
+
+        fn tag(&self, _: &[u8], _: &str) -> Option<bool> {
+            None
+        }
+
+        fn hover_name(&self, raw: &[u8]) -> Option<String> {
+            let Value::Compound(mut components) = stack_fields(raw)?.remove("components")? else {
+                return None;
+            };
+            let Value::String(name) = components.remove("minecraft:custom_name")? else {
+                return None;
+            };
+            Some(name)
+        }
+    }
+
+    fn named_stack(id: &str, name: &str, count: i32) -> Stack {
+        Some(
+            fastnbt::to_bytes(&fastnbt::nbt!({
+                "id": id, "count": count, "components": {"minecraft:custom_name": name}
+            }))
+            .unwrap(),
+        )
+    }
+
+    fn assert_sorted(settings: &Settings, slots: &[Stack], order: &[usize]) {
+        let result = settings
+            .sort(slots, &SortNames, |_| Some(64), |_| Some(Vec::new()))
+            .unwrap();
+        assert_eq!(result.len(), slots.len());
+        assert_eq!(order.len(), slots.len());
+        for (got, &expected) in result.iter().zip(order) {
+            assert_eq!(
+                got.as_deref().and_then(stack_fields),
+                slots[expected].as_deref().and_then(stack_fields)
+            );
+        }
+        for &index in &settings.no_sort {
+            assert_eq!(result[index], slots[index]);
+        }
+    }
+
+    #[test]
+    fn name_sort_uses_utf16_after_existing_lowercase_and_preserves_reserved_slots() {
+        let slots = vec![
+            named_stack("minecraft:stick", "ZZZ", 3),
+            named_stack("minecraft:diamond", "a\u{e000}", 2),
+            named_stack("minecraft:stone", "Z", 4),
+            named_stack("minecraft:iron_ingot", "A\u{10000}", 3),
+            named_stack("minecraft:coal", "a", 1),
+            named_stack("minecraft:gold_ingot", "0", 2),
+            named_stack("minecraft:granite", "z", 1),
+            None,
+        ];
+        let mut settings = Settings {
+            sort_mode: SortMode::Name,
+            ..Default::default()
+        };
+        settings.no_sort.insert(0);
+        assert!(settings.select(2, slots[5].as_deref()));
+
+        // Prefix first, then supplementary before high BMP in UTF-16;
+        // equal lowercased names keep their existing stable input order.
+        assert_sorted(&settings, &slots, &[0, 4, 5, 3, 1, 2, 6, 7]);
+
+        settings.sort_mode = SortMode::Count;
+        assert_sorted(&settings, &slots, &[0, 2, 5, 3, 1, 4, 6, 7]);
+
+        settings.sort_mode = SortMode::Tags;
+        assert_sorted(&settings, &slots, &[0, 4, 5, 1, 6, 3, 2, 7]);
+    }
+
+    #[test]
+    fn mod_sort_keeps_namespace_case_and_stable_ties_with_utf16_name_keys() {
+        let slots = vec![
+            named_stack("minecraft:diamond", "A\u{e000}", 2),
+            named_stack("sophisticatedbackpacks:upgrade_base", "0", 1),
+            named_stack("minecraft:stone", "same", 3),
+            named_stack("minecraft:gold_ingot", "a", 1),
+            named_stack("minecraft:iron_ingot", "A\u{10000}", 4),
+            named_stack("minecraft:granite", "same", 2),
+            named_stack("minecraft:coal", "A", 1),
+        ];
+        let settings = Settings {
+            sort_mode: SortMode::Mod,
+            ..Default::default()
+        };
+        assert_sorted(&settings, &slots, &[6, 4, 0, 3, 2, 5, 1]);
     }
 }
