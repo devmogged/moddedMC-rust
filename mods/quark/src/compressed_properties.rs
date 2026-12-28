@@ -33,7 +33,11 @@ impl Config {
         let value: serde_json::Value = serde_json::from_str(text).ok()?;
         let mut config = Self::default();
         for (key, value) in value.as_object()? {
-            let ticks = || i32::try_from(value.as_i64()?).ok().filter(|ticks| *ticks >= 0);
+            let ticks = || {
+                i32::try_from(value.as_i64()?)
+                    .ok()
+                    .filter(|ticks| *ticks >= 0)
+            };
             match key.as_str() {
                 "enabled" => config.enabled = value.as_bool()?,
                 "enableBlazeLantern" => config.blaze_lantern = value.as_bool()?,
