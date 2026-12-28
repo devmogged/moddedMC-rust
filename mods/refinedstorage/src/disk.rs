@@ -1164,7 +1164,10 @@ mod mounted_disk_tests {
         reverse.encode(&mut reverse_image).ok_or("reverse image")?;
         assert_eq!(forward_image, reverse_image);
         assert_eq!(exact_physical_pair_total(&forward_image, &item, 2), None);
-        assert_eq!(exact_physical_pair_total(&forward_image, &decoy, 2), Some(2));
+        assert_eq!(
+            exact_physical_pair_total(&forward_image, &decoy, 2),
+            Some(2)
+        );
         Ok(())
     }
 

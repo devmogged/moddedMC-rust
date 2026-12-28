@@ -704,8 +704,11 @@ impl Target {
                 Some((actor, crate::autocrafting::now_millis())),
             ))
         })?;
-        (moved.accepted == expected && moved.stored == expected)
-            .then_some((before, replacement, moved))
+        (moved.accepted == expected && moved.stored == expected).then_some((
+            before,
+            replacement,
+            moved,
+        ))
     }
 
     /// Distinguish a genuine empty/full exact quote from an unavailable or

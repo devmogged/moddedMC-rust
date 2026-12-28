@@ -133,8 +133,7 @@ pub(super) fn try_pay(
             } else {
                 ((far, backend.world), (near, ctx.world))
             };
-        let high_total =
-            high.ordinary_drive_pair_current_total(high_world, &gesture.item, 2)?;
+        let high_total = high.ordinary_drive_pair_current_total(high_world, &gesture.item, 2)?;
         let remaining = gesture.amount.checked_sub(high_total)?;
         if remaining == 0
             || low.ordinary_drive_pair_current_total(low_world, &gesture.item, 1)? < remaining
@@ -216,7 +215,14 @@ fn pay(
         )?;
         (local, remote)
     } else {
-        let remote = Bank::quote(backend.world, far, gesture, gesture.amount, actor, first_disks)?;
+        let remote = Bank::quote(
+            backend.world,
+            far,
+            gesture,
+            gesture.amount,
+            actor,
+            first_disks,
+        )?;
         let local = Bank::quote(
             ctx.world,
             near,
