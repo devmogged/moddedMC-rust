@@ -250,8 +250,7 @@ fn paid_child_for_unit(job: &mut Task<Resource>, key: &Resource) -> Option<()> {
 }
 
 #[test]
-fn independently_required_children_share_only_dispatched_plain_water()
--> Result<(), &'static str> {
+fn independently_required_children_share_only_dispatched_plain_water() -> Result<(), &'static str> {
     let (mut job, [first, second, water]) = coproduct_task()?;
     assert!(supports(&job));
     assert_eq!(job.before_insert(&water, 2_000), 0);
@@ -274,8 +273,8 @@ fn independently_required_children_share_only_dispatched_plain_water()
 }
 
 #[test]
-fn shared_water_exception_refuses_initial_credit_or_inexact_allocation()
--> Result<(), &'static str> {
+fn shared_water_exception_refuses_initial_credit_or_inexact_allocation() -> Result<(), &'static str>
+{
     let (job, [first, _, water]) = coproduct_task()?;
     assert!(supports(&job));
     let mut reserved = job.clone();
