@@ -78,6 +78,63 @@ MODE
     Write-Host 'scenario bot replacement guard test passed'
 }
 
+# Extract the real initial-destination helper without executing the runner or staging files.
+function Test-ConfigDestinations([string]$Folder) {
+    $tokens = $null
+    $errors = $null
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'scenario.ps1'), [ref]$tokens, [ref]$errors)
+    $functions = @($ast.FindAll({
+        param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Add-ScenarioConfigDestination'
+    }, $true))
+    if ($errors.Count -or $functions.Count -ne 1) { throw 'Expected one config destination helper' }
+    . ([scriptblock]::Create($functions[0].Extent.Text))
+
+    $tree = [IO.Path]::Combine($Folder, 'tree')
+    $upper = [IO.Path]::Combine($Folder, 'Tree')
+    $leaf = [IO.Path]::Combine($tree, 'leaf.toml')
+    $otherLeaf = [IO.Path]::Combine($tree, 'other.toml')
+    $literalPrefix = [IO.Path]::Combine([IO.Path]::Combine($Folder, 'treehouse'), 'leaf.toml')
+    $duplicate = 'config-file destination already staged: second'
+    $overlap = 'overlapping config-file destinations: second'
+    $cases = @(
+        @{ First = $tree; Second = $leaf; Error = $overlap }
+        @{ First = $leaf; Second = $tree; Error = $overlap }
+        @{ First = $upper; Second = $leaf; Error = $overlap }
+        @{ First = $leaf; Second = $upper; Error = $overlap }
+        @{ First = $tree; Second = $tree; Error = $duplicate }
+        @{ First = $upper; Second = $tree; Error = $duplicate }
+    )
+    foreach ($case in $cases) {
+        $destinations = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        Add-ScenarioConfigDestination $destinations $case.First 'first'
+        $rejected = $false
+        try {
+            Add-ScenarioConfigDestination $destinations $case.Second 'second'
+        } catch {
+            if ($_.Exception.Message -cne $case.Error) { throw }
+            $rejected = $true
+        }
+        if (-not $rejected -or $destinations.Count -ne 1 -or -not $destinations.Contains($case.First)) {
+            throw 'Invalid config destination did not leave the initial exact set unchanged'
+        }
+    }
+
+    $destinations = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    Add-ScenarioConfigDestination $destinations $leaf 'leaf'
+    Add-ScenarioConfigDestination $destinations $otherLeaf 'sibling'
+    Add-ScenarioConfigDestination $destinations $literalPrefix 'literal-prefix'
+    if ($destinations.Count -ne 3 -or -not $destinations.Contains($leaf) -or
+        -not $destinations.Contains($otherLeaf) -or -not $destinations.Contains($literalPrefix) -or
+        $destinations.Contains($tree)) {
+        throw 'Valid siblings or literal non-component prefix changed exact config identities'
+    }
+    $literalSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    Add-ScenarioConfigDestination $literalSet $tree 'file'
+    Add-ScenarioConfigDestination $literalSet $literalPrefix 'literal-prefix'
+    if ($literalSet.Count -ne 2) { throw 'Literal prefix was treated as a parent component' }
+}
+
 function Test-FrozenConfig([string]$Folder) {
     $tokens = $null
     $errors = $null
@@ -303,6 +360,7 @@ try {
     $explicit = Join-Path $scratch 'explicit'
     $defaults = Join-Path $scratch 'defaults'
     New-Item -ItemType Directory -Path $explicit, $defaults -Force | Out-Null
+    Test-ConfigDestinations $scratch
     Test-FrozenConfig $scratch
     [IO.File]::WriteAllText((Join-Path $explicit 'sample.mmc'), 'explicit archive')
     [IO.File]::WriteAllText((Join-Path $defaults 'sample.mmc'), 'scenario archive')
