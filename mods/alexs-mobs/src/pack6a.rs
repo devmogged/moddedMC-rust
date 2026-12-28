@@ -49,6 +49,11 @@ fn lobster_variant(roll: u64) -> u8 {
 }
 
 pub(super) fn lobster_tick(world: World<'_>, mob: Entity<'_>) {
+    // The source handles no air supply update. Correct the COD carrier's
+    // depleted counter after its native tick, without changing the hurt hook.
+    if mob.air_supply().is_some_and(|air| air < 300) {
+        mob.set_air_supply(300);
+    }
     let saved = mob
         .data(LOBSTER_VARIANT)
         .and_then(|data| fastnbt::from_bytes::<LobsterVariant>(&data).ok())
