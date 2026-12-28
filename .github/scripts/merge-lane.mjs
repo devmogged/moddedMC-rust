@@ -57,11 +57,19 @@ export function changesRequested(reviews, author, isDev) {
   return ![...latest.values()].some((r) => r.state === "APPROVED" && Date.parse(r.submitted_at) > last);
 }
 
+// Project owners whose PRs do not require a separate reviewer or `reviewed` label.
+const REVIEW_EXEMPT_AUTHORS = new Set(["noel-alex", "sting-raider"]);
+
+export function isReviewExempt(author) {
+  return typeof author === "string" && REVIEW_EXEMPT_AUTHORS.has(author.trim().toLowerCase());
+}
+
 // The verdict for the required check. Only caution blocks, and only until the current head is reviewed.
 // `outside`: the author has no write access. Every lane then needs a review of the current head,
 // enforced whatever MERGE_LANE_ENFORCE says. A standing change request blocks every lane until a dev
-// approves (owner, 12-10), also enforced always.
-export function decide(lane, labels, enforce, outside = false, requested = false) {
+// approves (owner, 12-10), also enforced always. Project owners listed in REVIEW_EXEMPT_AUTHORS
+// do not need a reviewer or `reviewed` label in any lane unless a dev has a standing change request.
+export function decide(lane, labels, enforce, outside = false, requested = false, author = "") {
   if (requested) {
     return { ok: false, note: "changes requested: a dev approves the PR, or the request is dismissed, before it merges" };
   }
@@ -69,6 +77,7 @@ export function decide(lane, labels, enforce, outside = false, requested = false
   if (outside) {
     return { ok: false, note: "outside contributor: a maintainer reviews this head and adds the `reviewed` label" };
   }
+  if (isReviewExempt(author)) return { ok: true, note: "" };
   if (lane !== "caution") return { ok: true, note: "" };
   const note = "caution lane: the coordinator reviews this head and adds the `reviewed` label";
   return { ok: !enforce, note: enforce ? note : `${note} (dry run, not enforced yet)` };
