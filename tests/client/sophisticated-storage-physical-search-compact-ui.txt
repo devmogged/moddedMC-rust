@@ -1,0 +1,320 @@
+# packages: sophisticated-storage.mmc
+# Ordinary physical-page search compact/expanded real widget, actual title and no-results capture, exact original paid marked cargo and cold return; no cross-page or provider claim.
+seed 2125
+area 1 148 0 12 156 12
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+completed-clock
+cmd forceload add 0 0 15 15
+tick 5
+completed-clock
+cmd execute if loaded 1 149 0 if loaded 12 156 12 if loaded 7 150 9
+expect ^Test passed$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1 149 0 12 149 12 minecraft:smooth_stone
+cmd fill 1 150 0 12 155 12 minecraft:air
+cmd setworldspawn 7 150 6
+client join
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 7.5 150 6.5 0 25
+client wait_position {"pos":[7.5,150,6.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:copper_barrel 1
+cmd item replace entity TestClient hotbar.5 with minecraft:emerald[minecraft:custom_name="Pocket Gem",minecraft:lore=["Field kit"],minecraft:custom_data={CompactSearch:7071}] 3
+cmd item replace entity TestClient hotbar.6 with minecraft:iron_ingot[minecraft:custom_name="Camp iron",minecraft:custom_data={CompactSearch:7072}] 2
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:copper_barrel",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactSearch:7071}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{CompactSearch:7072}}}] unless data entity TestClient Inventory[3] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1,y=148,z=0,dx=11,dy=8,dz=12] run say PCS_REAL_FUNDED
+expect \bPCS_REAL_FUNDED$
+client hotbar_select {"slot":0}
+client look_at {"pos":[7.5,149.99,9.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,149,9]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 7 150 9 sophisticatedstorage:copper_barrel[facing=north] unless data block 7 150 9 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:0b}] unless data block 7 150 9 Items[0] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactSearch:7071}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{CompactSearch:7072}}}] unless entity @e[type=minecraft:item,x=1,y=148,z=0,dx=11,dy=8,dz=12] run say PCS_REAL_BARREL_PAID
+expect \bPCS_REAL_BARREL_PAID$
+client hotbar_select {"slot":8}
+client look_at {"pos":[7.5,150.5,9.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,150,9]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/title","equals":"Copper Barrel"}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/86/count","equals":3}
+client read_screen {}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":86,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client read_screen {}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/86/count","equals":0}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client read_screen {}
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/87/count","equals":2}
+client read_screen {}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":87,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen {}
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/87/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 7 150 9 sophisticatedstorage:copper_barrel[facing=north] unless data block 7 150 9 "sophisticatedstorage:shared_bank" if data block 7 150 9 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{CompactSearch:7072}}}] if data block 7 150 9 Items[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactSearch:7071}}}] unless data block 7 150 9 Items[2] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,x=1,y=148,z=0,dx=11,dy=8,dz=12] run say PCS_BOTH_REAL_CARGO_PAID
+expect \bPCS_BOTH_REAL_CARGO_PAID$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":true,"include_focused_edit":true,"button_label":"Search..."}
+client assert_result {"pointer":"/title","equals":"Copper Barrel"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/focused_edit","equals":null}
+client assert_result {"pointer":"/button/label","equals":"Search..."}
+client assert_result {"pointer":"/button/active","equals":true}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client assert_result {"pointer":"/button/text_fits","equals":false}
+client assert_result {"pointer":"/slots/0/active","equals":true}
+client assert_result {"pointer":"/slots/1/active","equals":true}
+client assert_result {"pointer":"/slots/0/pos","equals":[8,18]}
+client assert_result {"pointer":"/slots/1/pos","equals":[26,18]}
+client read_screen {"button_label":"No items match the search","include_layout":true}
+client assert_result {"pointer":"/button","equals":null}
+client screenshot {"name":"pcs-compact-title-initial"}
+client screen_click {"label":"Search..."}
+client-step 20 wait_ticks {"ticks":20}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":true,"include_focused_edit":true,"button_label":"Search..."}
+client assert_result {"pointer":"/title","equals":"Copper Barrel"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/focused_edit","equals":""}
+client assert_result {"pointer":"/button/label","equals":"Search..."}
+client assert_result {"pointer":"/button/active","equals":true}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client assert_result {"pointer":"/button/text_fits","equals":true}
+client read_screen {"button_label":"No items match the search","include_layout":true}
+client assert_result {"pointer":"/button","equals":null}
+client screenshot {"name":"pcs-focused-empty-expanded"}
+client type_text {"text":"Pocket"}
+client-step 10 wait_ticks {"ticks":10}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":true,"include_focused_edit":true,"button_label":"Search..."}
+client assert_result {"pointer":"/title","equals":"Copper Barrel"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/focused_edit","equals":"Pocket"}
+client assert_result {"pointer":"/button/label","equals":"Search..."}
+client assert_result {"pointer":"/button/active","equals":true}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client assert_result {"pointer":"/button/text_fits","equals":true}
+client assert_result {"pointer":"/slots/0/active","equals":false}
+client assert_result {"pointer":"/slots/1/active","equals":true}
+client assert_result {"pointer":"/slots/1/pos","equals":[8,18]}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client read_screen {"button_label":"No items match the search","include_layout":true}
+client assert_result {"pointer":"/button","equals":null}
+client screenshot {"name":"pcs-expanded-one-match"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 7 150 9 sophisticatedstorage:copper_barrel[facing=north] unless data block 7 150 9 "sophisticatedstorage:shared_bank" if data block 7 150 9 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{CompactSearch:7072}}}] if data block 7 150 9 Items[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactSearch:7071}}}] unless data block 7 150 9 Items[2] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,x=1,y=148,z=0,dx=11,dy=8,dz=12] run say PCS_FILTERED_VISIBLE_NOT_PAID
+expect \bPCS_FILTERED_VISIBLE_NOT_PAID$
+client type_text {"text":"zz"}
+client-step 10 wait_ticks {"ticks":10}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":true,"include_focused_edit":true,"button_label":"Search..."}
+client assert_result {"pointer":"/title","equals":"Copper Barrel"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/focused_edit","equals":"Pocketzz"}
+client assert_result {"pointer":"/button/label","equals":"Search..."}
+client assert_result {"pointer":"/button/active","equals":true}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client assert_result {"pointer":"/button/text_fits","equals":true}
+client assert_result {"pointer":"/slots/0/active","equals":false}
+client assert_result {"pointer":"/slots/1/active","equals":false}
+client read_screen {"button_label":"No items match the search","include_layout":true}
+client assert_result {"pointer":"/button/label","equals":"No items match the search"}
+client assert_result {"pointer":"/button/active","equals":false}
+client assert_result {"pointer":"/button/clickable","equals":false}
+client screenshot {"name":"pcs-expanded-no-results"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 7 150 9 sophisticatedstorage:copper_barrel[facing=north] unless data block 7 150 9 "sophisticatedstorage:shared_bank" if data block 7 150 9 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{CompactSearch:7072}}}] if data block 7 150 9 Items[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactSearch:7071}}}] unless data block 7 150 9 Items[2] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,x=1,y=148,z=0,dx=11,dy=8,dz=12] run say PCS_NO_RESULTS_CARGO_UNCHANGED
+expect \bPCS_NO_RESULTS_CARGO_UNCHANGED$
+client screen_click {"dx":-84,"dy":-93}
+client-step 10 wait_ticks {"ticks":10}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":true,"include_focused_edit":true,"button_label":"Search..."}
+client assert_result {"pointer":"/title","equals":"Copper Barrel"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/focused_edit","equals":null}
+client assert_result {"pointer":"/button/label","equals":"Search..."}
+client assert_result {"pointer":"/button/active","equals":true}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client assert_result {"pointer":"/button/text_fits","equals":true}
+client read_screen {"button_label":"No items match the search","include_layout":true}
+client assert_result {"pointer":"/button/label","equals":"No items match the search"}
+client assert_result {"pointer":"/button/active","equals":false}
+client assert_result {"pointer":"/button/clickable","equals":false}
+client screenshot {"name":"pcs-unfocused-nonempty"}
+client screen_click {"label":"Search...","button":1}
+client-step 20 wait_ticks {"ticks":20}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":true,"include_focused_edit":true,"button_label":"Search..."}
+client assert_result {"pointer":"/title","equals":"Copper Barrel"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/focused_edit","equals":null}
+client assert_result {"pointer":"/button/label","equals":"Search..."}
+client assert_result {"pointer":"/button/active","equals":true}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client assert_result {"pointer":"/button/text_fits","equals":false}
+client assert_result {"pointer":"/slots/0/active","equals":true}
+client assert_result {"pointer":"/slots/1/active","equals":true}
+client assert_result {"pointer":"/slots/0/pos","equals":[8,18]}
+client assert_result {"pointer":"/slots/1/pos","equals":[26,18]}
+client read_screen {"button_label":"No items match the search","include_layout":true}
+client assert_result {"pointer":"/button","equals":null}
+client screenshot {"name":"pcs-cleared-compact-title"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 7 150 9 sophisticatedstorage:copper_barrel[facing=north] unless data block 7 150 9 "sophisticatedstorage:shared_bank" if data block 7 150 9 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{CompactSearch:7072}}}] if data block 7 150 9 Items[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactSearch:7071}}}] unless data block 7 150 9 Items[2] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,x=1,y=148,z=0,dx=11,dy=8,dz=12] run say PCS_RIGHT_CLEAR_RESTORES_SAME_CARGO
+expect \bPCS_RIGHT_CLEAR_RESTORES_SAME_CARGO$
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client read_screen {}
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/87/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen {}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 16 slot_click {"slot":87,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/87/count","equals":2}
+client read_screen {}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client read_screen {}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/86/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client read_screen {}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 16 slot_click {"slot":86,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/86/count","equals":3}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 7 150 9 sophisticatedstorage:copper_barrel[facing=north] unless data block 7 150 9 "sophisticatedstorage:shared_bank" unless data block 7 150 9 Items[0] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactSearch:7071}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{CompactSearch:7072}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,x=1,y=148,z=0,dx=11,dy=8,dz=12] run say PCS_REAL_RETURN_NO_COPY
+expect \bPCS_REAL_RETURN_NO_COPY$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+restart
+completed-clock
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd tp TestClient 7.5 150 6.5 0 25
+client wait_position {"pos":[7.5,150,6.5],"tolerance":0.01}
+client wait_chunks
+tick 5
+completed-clock
+cmd execute if loaded 1 149 0 if loaded 12 156 12 if loaded 7 150 9
+expect ^Test passed$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 7 150 9 sophisticatedstorage:copper_barrel[facing=north] unless data block 7 150 9 "sophisticatedstorage:shared_bank" unless data block 7 150 9 Items[0] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactSearch:7071}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{CompactSearch:7072}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,x=1,y=148,z=0,dx=11,dy=8,dz=12] run say PCS_COLD_EXACT_PAYER_RETURNED
+expect \bPCS_COLD_EXACT_PAYER_RETURNED$
+client hotbar_select {"slot":8}
+client look_at {"pos":[7.5,150.5,9.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,150,9]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/title","equals":"Copper Barrel"}
+client read_screen {}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":true,"include_focused_edit":true,"button_label":"Search..."}
+client assert_result {"pointer":"/title","equals":"Copper Barrel"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/focused_edit","equals":null}
+client assert_result {"pointer":"/button/label","equals":"Search..."}
+client assert_result {"pointer":"/button/active","equals":true}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client assert_result {"pointer":"/button/text_fits","equals":false}
+client assert_result {"pointer":"/slots/0/active","equals":true}
+client assert_result {"pointer":"/slots/1/active","equals":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client read_screen {"button_label":"No items match the search","include_layout":true}
+client assert_result {"pointer":"/button","equals":null}
+client screenshot {"name":"pcs-cold-compact-title"}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 7 150 9 sophisticatedstorage:copper_barrel[facing=north] unless data block 7 150 9 "sophisticatedstorage:shared_bank" unless data block 7 150 9 Items[0] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CompactSearch:7071}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{CompactSearch:7072}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,x=1,y=148,z=0,dx=11,dy=8,dz=12] run say PCS_FINAL_COLD_NO_COPY
+expect \bPCS_FINAL_COLD_NO_COPY$
+client assert_no_render_errors
+client disconnect
+stop

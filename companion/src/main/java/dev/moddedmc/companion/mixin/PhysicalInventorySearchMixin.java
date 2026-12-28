@@ -15,9 +15,10 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.ModifyArgs;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 
 @Mixin(AbstractContainerScreen.class)
 abstract class PhysicalInventorySearchMixin extends Screen implements PhysicalInventorySearch.View {
@@ -41,8 +42,10 @@ abstract class PhysicalInventorySearchMixin extends Screen implements PhysicalIn
     }
 
     @Unique private void moddedmc$installSearch() {
-        if (moddedmc$physicalSearch != null)
-            addRenderableWidget(moddedmc$physicalSearch.widget(font, leftPos + 7, topPos + 3, imageWidth - 14));
+        if (moddedmc$physicalSearch != null) {
+            addRenderableWidget(moddedmc$physicalSearch.widget(font, leftPos + 7, topPos + 5, imageWidth - 14));
+            addRenderableWidget(moddedmc$physicalSearch.noResultsLabel(font, leftPos + 7, topPos + 18));
+        }
     }
 
     @Inject(method = "init", at = @At("TAIL"))
@@ -50,12 +53,13 @@ abstract class PhysicalInventorySearchMixin extends Screen implements PhysicalIn
         moddedmc$installSearch();
     }
 
-    // The search box occupies the title row. In 26.4 labels draw after widgets.
-    @ModifyArg(method = "extractLabels", at = @At(value = "INVOKE", ordinal = 0,
-            target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;text(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;IIIZ)V"),
-            index = 1)
-    private Component moddedmc$physicalSearchTitle(Component title) {
-        return moddedmc$physicalSearch == null ? title : Component.empty();
+    // Use the actual vanilla title label coordinates. Never change a screen
+    // without this exact physical-search attachment.
+    @ModifyArgs(method = "extractLabels", at = @At(value = "INVOKE", ordinal = 0,
+            target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;text(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;IIIZ)V"))
+    private void moddedmc$physicalSearchTitle(Args args) {
+        if (moddedmc$physicalSearch != null)
+            args.set(1, moddedmc$physicalSearch.visibleTitle(font, args.get(1), leftPos, args.get(2)));
     }
 
     @Inject(method = "containerTick", at = @At("TAIL"))
@@ -86,13 +90,16 @@ abstract class PhysicalInventorySearchMixin extends Screen implements PhysicalIn
     private void moddedmc$searchClick(MouseButtonEvent event, boolean twice, CallbackInfoReturnable<Boolean> cir) {
         if (moddedmc$physicalSearch == null) return;
         var search = moddedmc$physicalSearch.current();
-        if (!search.isMouseOver(event.x(), event.y())) {
+        if (!search.physicalContains(event.x(), event.y())) {
             if (search.isFocused()) {
                 search.submit();
                 setFocused(null);
             }
-        } else if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
+        } else if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             setFocused(search);
+            search.setFocused(true);
+            cir.setReturnValue(true);
+        } else if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
             search.clearSearch();
             cir.setReturnValue(true);
         }

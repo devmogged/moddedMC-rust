@@ -5,8 +5,12 @@ import java.util.Locale;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
@@ -33,6 +37,8 @@ public final class PhysicalInventorySearch {
     private final Runnable refreshSlots;
     private final ArrayList<Slot> originals = new ArrayList<>();
     private CatalogueSearch widget;
+    private NoResultsLabel noResults;
+    private int visibleCount;
     private String prior;
     private int revision = -1;
     private Predicate<ItemStack> matches = item -> true;
@@ -55,12 +61,69 @@ public final class PhysicalInventorySearch {
 
     public CatalogueSearch widget(Font font, int x, int y, int width) {
         var openText = new NativeScreens.Message(open.menu(), open.token(), null, null, open.input(), open.limit());
-        widget = new CatalogueSearch(font, x, y, width, 12, openText, widget);
+        widget = new CatalogueSearch(font, x + 1, y + 1, width - 6, 10, openText, widget);
+        widget.physicalPresentation(font, x, y, width);
         update();
         return widget;
     }
 
     public CatalogueSearch current() { return widget; }
+
+    public AbstractWidget noResultsLabel(Font font, int x, int y) {
+        noResults = new NoResultsLabel(font, x, y);
+        updateNoResults();
+        return noResults;
+    }
+
+    private void updateNoResults() {
+        if (noResults != null)
+            noResults.show(widget != null && !widget.getValue().trim().isEmpty() && visibleCount == 0);
+    }
+
+    // The released title reserves compact width plus two pixels. Stock
+    // ContainerScreen draws labels after widgets; clip the already-truncated
+    // title at the current outer field edge instead of permanently deleting it.
+    public Component visibleTitle(Font font, Component title, int left, int labelX) {
+        int compactWidth = Math.max(0, widget.physicalRight() - left - labelX
+                - CatalogueSearch.PHYSICAL_MIN_WIDTH - 2);
+        int available = Math.max(0, widget.physicalLeft() - left - labelX);
+        if (available == 0 || compactWidth == 0) return Component.empty();
+        if (font.width(title) <= compactWidth && font.width(title) <= available) return title;
+        String text = title.getString();
+        if (font.width(title) > compactWidth) {
+            String ellipsis = "...";
+            int ellipsisWidth = font.width(ellipsis);
+            if (compactWidth <= ellipsisWidth) {
+                text = font.plainSubstrByWidth(ellipsis, compactWidth);
+            } else {
+                text = font.plainSubstrByWidth(text, compactWidth - ellipsisWidth);
+                while (!text.isEmpty() && font.width(text + ellipsis) > compactWidth)
+                    text = text.substring(0, text.offsetByCodePoints(text.length(), -1));
+                text += ellipsis;
+            }
+        }
+        return Component.literal(font.plainSubstrByWidth(text, available));
+    }
+
+    private static final class NoResultsLabel extends AbstractWidget {
+        private static final Component TEXT = Component.translatableWithFallback(
+                "gui.sophisticatedcore.label.no_search_results", "No items match the search");
+        private final Font font;
+
+        NoResultsLabel(Font font, int x, int y) {
+            super(x, y, font.width(TEXT), 8, TEXT);
+            this.font = font;
+            active = false;
+        }
+
+        void show(boolean value) { visible = value; }
+
+        @Override protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
+            graphics.text(font, getMessage(), getX(), getY(), 0xff404040, false);
+        }
+
+        @Override protected void updateWidgetNarration(NarrationElementOutput output) {}
+    }
 
     public void tick() {
         if (widget == null) return;
@@ -86,6 +149,8 @@ public final class PhysicalInventorySearch {
             matches = compile(query);
         }
         if (query.trim().isEmpty()) {
+            visibleCount = originals.size();
+            updateNoResults();
             restore();
             if (changed) refreshSlots.run();
             return;
@@ -102,6 +167,8 @@ public final class PhysicalInventorySearch {
             menu.slots.set(original.index, new SearchSlot(original, spot.x, spot.y, visible));
             replaced = true;
         }
+        visibleCount = next;
+        updateNoResults();
         if (replaced) refreshSlots.run();
     }
 

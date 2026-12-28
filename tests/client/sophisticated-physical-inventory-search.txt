@@ -31,7 +31,7 @@ client assert_result {"pointer":"/slots/1/count","equals":3}
 client assert_result {"pointer":"/slots/0/count","equals":2}
 client assert_result {"pointer":"/slots/0/active","equals":true}
 client assert_result {"pointer":"/slots/1/active","equals":true}
-client screen_click {"dx":-45,"dy":-104}
+client screen_click {"dx":76,"dy":-104}
 client type_text {"text":"@minecraft #field pocket"}
 client-step 10 wait_ticks {"ticks":10}
 client read_screen {"include_layout":true,"include_focused_edit":true}
