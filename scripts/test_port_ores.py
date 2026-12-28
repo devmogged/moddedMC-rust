@@ -26,6 +26,7 @@ class OreImportTest(unittest.TestCase):
         self.port = Path(tmp.name).resolve()
         (self.port / "Cargo.toml").touch()
         self.output = self.port / "resources/data"
+        self.asset_namespace = "demo"
         self.modifier = dict(type="neoforge:add_features", biomes="#minecraft:is_overworld",
                              features="demo:metal", step="underground_ores")
         height = dict(type="minecraft:uniform", min_inclusive=dict(absolute=-40), max_inclusive=dict(absolute=30))
@@ -42,7 +43,7 @@ class OreImportTest(unittest.TestCase):
         with zipfile.ZipFile(path, "w") as archive:
             for key, value in self.data.items():
                 archive.writestr("data/" + key, json.dumps(value) if isinstance(value, dict) else value)
-            archive.writestr("assets/demo/blockstates/metal.json", "{}")
+            archive.writestr(f"assets/{self.asset_namespace}/blockstates/metal.json", "{}")
         return str(path)
 
     def run_import(self, *args, select="demo/neoforge/biome_modifier/*", status=0):
@@ -161,6 +162,119 @@ class OreImportTest(unittest.TestCase):
         self.assertEqual(report["pending"], 1)
         self.assertFalse((self.output / other).exists())
         self.assertFalse((self.output / other_placed).exists())
+
+    def test_omitted_literal_list_root_protects_shared_placed_feature(self):
+        old = self.jar("before-list-placed.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 3)
+        paths = [self.output / key for key in (ROOT, PLACED, TARGET)]
+        previous = [path.read_bytes() for path in paths]
+        other = ROOT.replace("metal", "list")
+        self.data[other] = dict(self.modifier, features=["demo:unrelated", "demo:metal"])
+        self.steps[0]["count"] = 4
+
+        # The list root is still outside scalar ore admission; nevertheless
+        # its literal reference to the selected placed feature is proven.
+        report = self.run_import("--write", "--against", old, select=ROOT, status=1)
+        self.assertEqual(report["ores"][0]["status"][PLACED], "shared")
+        self.assertEqual([path.read_bytes() for path in paths], previous)
+        self.assertFalse((self.output / other).exists())
+
+        # An unresolvable sibling cannot erase an independently proven edge.
+        self.data[other]["features"] = ["#demo:opaque", "foreign:unrelated", None, "demo:metal"]
+        report = self.run_import("--write", "--against", old, select=ROOT, status=1)
+        self.assertEqual(report["ores"][0]["status"][PLACED], "shared")
+        self.assertEqual([path.read_bytes() for path in paths], previous)
+        self.assertFalse((self.output / other).exists())
+
+        # A list containing no explicit local shared reference must not
+        # infer ownership of this feature or prevent the normal update.
+        self.data[other]["features"] = ["demo:unrelated", "foreign:unrelated"]
+        report = self.run_import("--write", "--against", old, select=ROOT)
+        self.assertEqual(report["ores"][0]["status"][PLACED], "update")
+        self.assertEqual(report["pending"], 1)
+        self.assertFalse((self.output / other).exists())
+
+    def test_omitted_literal_list_root_protects_shared_configured_feature(self):
+        old = self.jar("before-list-configured.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 3)
+        paths = [self.output / key for key in (ROOT, PLACED, TARGET)]
+        previous = [path.read_bytes() for path in paths]
+        other = ROOT.replace("metal", "list")
+        second = PLACED.replace("metal", "second")
+        self.data[other] = dict(self.modifier, features=["demo:missing", "demo:second"])
+        self.data[second] = dict(feature="demo:vein", placement=self.steps)
+        self.config["size"] = 12
+
+        # Even when the first placed definition is unavailable, the second
+        # has an independently visible reference to the selected target.
+        report = self.run_import("--write", "--against", old, select=ROOT, status=1)
+        self.assertEqual(report["ores"][0]["status"][TARGET], "shared")
+        self.assertEqual([path.read_bytes() for path in paths], previous)
+        self.assertFalse((self.output / other).exists())
+        self.assertFalse((self.output / second).exists())
+
+        self.data[second]["feature"] = "demo:unrelated"
+        report = self.run_import("--write", "--against", old, select=ROOT)
+        self.assertEqual(report["ores"][0]["status"][TARGET], "update")
+        self.assertEqual(report["pending"], 1)
+        self.assertFalse((self.output / other).exists())
+        self.assertFalse((self.output / second).exists())
+
+    def test_omitted_minecraft_literal_alias_ownership_keeps_namespace_fence(self):
+        mc_root = ROOT.replace("demo/", "minecraft/", 1)
+        mc_placed = PLACED.replace("demo/", "minecraft/", 1)
+        mc_source = SOURCE.replace("demo/", "minecraft/", 1)
+        mc_target = TARGET.replace("demo/", "minecraft/", 1)
+        self.data = {key.replace("demo/", "minecraft/", 1): value for key, value in self.data.items()}
+        self.asset_namespace = "minecraft"
+        self.modifier["features"] = "minecraft:metal"
+        self.data[mc_placed]["feature"] = "minecraft:vein"
+        self.target["state"]["Name"] = "minecraft:metal"
+        old = self.jar("before-default-list.jar")
+        self.assertEqual(self.run_import("--write", select=mc_root)["pending"], 3)
+        paths = [self.output / key for key in (mc_root, mc_placed, mc_target)]
+        previous = [path.read_bytes() for path in paths]
+
+        # Native holder resolution defaults bare IDs to minecraft. The
+        # omitted list still requires review; only the dependency guard
+        # recognizes this spelling.
+        other = mc_root.replace("metal", "list")
+        self.data[other] = dict(self.modifier, features=["#opaque", "foreign:unrelated", "metal"])
+        self.steps[0]["count"] = 4
+        report = self.run_import("--write", "--against", old, select=mc_root, status=1)
+        self.assertEqual(report["ores"][0]["status"][mc_placed], "shared")
+        self.assertEqual([path.read_bytes() for path in paths], previous)
+        self.assertFalse((self.output / other).exists())
+        self.assertRaises(ValueError, port_ores.resolve, port_ores.Release(self.jar()), other)
+
+        # A local minecraft placed feature can itself name the configured
+        # holder without a namespace, with the same native canonicalization.
+        self.steps[0]["count"] = 3
+        second = mc_placed.replace("metal", "second")
+        self.data[other]["features"] = ["missing", "second"]
+        self.data[second] = dict(feature="vein", placement=self.steps)
+        self.config["size"] = 12
+        report = self.run_import("--write", "--against", old, select=mc_root, status=1)
+        self.assertEqual(report["ores"][0]["status"][mc_target], "shared")
+        self.assertEqual([path.read_bytes() for path in paths], previous)
+        self.assertFalse((self.output / second).exists())
+
+        # Scalar ore admission has not changed, and a bare literal in
+        # another namespace remains a foreign reference for this guard.
+        self.data[other]["features"] = "second"
+        release = port_ores.Release(self.jar())
+        self.assertRaises(ValueError, port_ores.resolve, release, other)
+        self.assertIn(mc_target, port_ores.declared_dependencies(release, other))
+        del self.data[other]
+        self.data[ROOT] = dict(self.modifier, features=["metal", "second"])
+        release = port_ores.Release(self.jar())
+        self.assertEqual(port_ores.declared_dependencies(release, ROOT), set())
+        report = self.run_import("--write", "--against", old, select=mc_root)
+        self.assertEqual(report["ores"][0]["status"][mc_target], "update")
+        self.assertEqual(report["pending"], 1)
+        self.assertFalse((self.output / ROOT).exists())
+        self.assertFalse((self.output / second).exists())
+        self.assertEqual(report["ores"][0]["paths"][mc_target], mc_source)
 
     def test_omitted_retired_root_protects_previously_shared_configured_feature(self):
         other = ROOT.replace("metal", "second")
