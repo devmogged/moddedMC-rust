@@ -7,7 +7,7 @@ from collections import Counter
 import port_registrate
 import port_wrappers
 from port_classfile import (
-    GroupedRegistrationFrames, MethodRows, builder_call, constructor, dense_array_rows,
+    GroupedRegistrationFrames, MethodRows, builder_call, class_members, constructor, dense_array_rows,
     initializers, method_descriptor, read_classes,
 )
 from port_food import BUILDER, FOOD, food, foods, named_remainder
@@ -682,8 +682,9 @@ def item_label(reg, ns, path):
     return label
 
 
-def analyze(reg, methods, holders=None, *, drinks=None):
+def analyze(reg, methods, holders=None, *, drinks=None, hashes=None):
     values = foods(methods, holders)
+    shadowed = class_members(hashes).numeric_shadows if hashes is not None else ()
     generated, skipped = {}, {}
     for ns, path, factory, modifiers in declarations(methods):
         key = f"{ns}:{path}"
@@ -695,6 +696,17 @@ def analyze(reg, methods, holders=None, *, drinks=None):
                 raise ValueError("invalid resource key")
             components, meat, remainder = item_components(factory, modifiers, methods, values, holders, drinks=drinks)
             label = item_label(reg, ns, path)
+            # Only consider direct base callable bodies actually used by
+            # item_components. A plain Item constructor has no release body.
+            direct = []
+            if factory is not None:
+                if factory[1] != "<init>":
+                    direct.append(("supplier", factory))
+                direct.extend(("modifier", modifier) for modifier in modifiers)
+            ambiguous = [f"{role} {owner}.{name}{desc}" for role, (owner, name, desc) in direct
+                         if owner in shadowed]
+            if ambiguous:
+                raise ValueError("versioned shadow of direct item callable: " + ", ".join(ambiguous))
             generated[key] = {"label": label, "model": f"{ns}:item/{path}", "components": components,
                               "factory": list(factory) if factory else None}
             if meat:
