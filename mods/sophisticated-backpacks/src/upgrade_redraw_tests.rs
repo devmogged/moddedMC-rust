@@ -1,8 +1,7 @@
 use super::*;
 
 #[test]
-fn opened_linked_child_protects_the_canonical_bank_from_closed_ticks()
--> Result<(), &'static str> {
+fn opened_linked_child_protects_the_canonical_bank_from_closed_ticks() -> Result<(), &'static str> {
     let mut store = Store::default();
     let group: linked::Group = serde_json::from_value(serde_json::json!({
         "owner": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
