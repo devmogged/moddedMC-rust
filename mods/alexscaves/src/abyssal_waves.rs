@@ -1,4 +1,6 @@
-//! Released physical waves: the Mage fan and an ordinary player's Sea Swing.
+//! Released physical waves: the Mage fan, Sea Swing, and ordinary Ortholance charge.
+mod charge;
+pub(crate) use charge::use_charge;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     abi::{EntityChange, SET_MOTION},
@@ -14,6 +16,7 @@ pub(crate) const ID: &str = "alexscaves:wave";
 pub(crate) const ORTHOLANCE: &str = "alexscaves:ortholance";
 const SEA_SWING: &str = "alexscaves:sea_swing";
 const SEA_SWING_SPELL: &str = "alexscaves:ortholance_sea_swing";
+const CHARGED_SPELL: &str = "alexscaves:ortholance_charged_wave";
 const SLAM_TICKS: u8 = 10;
 
 struct Factory;
@@ -40,13 +43,14 @@ pub(crate) fn require_ortholance() -> Result<(), InterfaceUnavailable> {
     projectile_world::require_named()?;
     mobs::require()?;
     entities::require()?;
-    Ok(())
+    charge::require()
 }
 
 pub(crate) fn register_ortholance(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     equipment::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_successful_weapon_wear(reg, ORTHOLANCE, sea_swing)
+        .on_successful_weapon_wear(reg, ORTHOLANCE, sea_swing)?;
+    charge::register(reg)
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -201,6 +205,10 @@ pub(crate) fn is_deep_one(entity: Entity<'_>) -> bool {
     )
 }
 
+fn player_wave(spell: &str) -> bool {
+    matches!(spell, SEA_SWING_SPELL | CHARGED_SPELL)
+}
+
 fn hit(world: World<'_>, actor: Entity<'_>, owner: Entity<'_>, wave: &Wave) -> bool {
     let (Ok(entities), Ok(mobs), Some(body)) = (entities::require(), mobs::require(), actor.body())
     else {
@@ -221,7 +229,7 @@ fn hit(world: World<'_>, actor: Entity<'_>, owner: Entity<'_>, wave: &Wave) -> b
                 if victim.id() == owner.id() || victim.flags() & ENTITY_ALIVE == 0 {
                     return false;
                 }
-                let player_wave = wave.spell == SEA_SWING_SPELL;
+                let player_wave = player_wave(&wave.spell);
                 let friendly = if player_wave {
                     is_deep_one(victim) || mobs.allied(actor, victim) || mobs.allied(owner, victim)
                 } else {
@@ -273,7 +281,7 @@ fn step(world: World<'_>, actor: Entity<'_>, wave: &mut Wave) {
         // Every wave has its actual same-world living source; the existing
         // Mage path stays exact, and only the new Sea Swing admits a player.
         wave.slamming |= entities.with_entity(world, owner, |owner| {
-            let correct_owner = if wave.spell == SEA_SWING_SPELL {
+            let correct_owner = if player_wave(&wave.spell) {
                 owner.as_player().is_some()
             } else {
                 crate::mob_catalog::logical_entity_id(owner) == "alexscaves:deep_one_mage"
@@ -325,7 +333,7 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
     else {
         return false;
     };
-    if !matches!(wave.spell.as_str(), ID | SEA_SWING_SPELL) {
+    if !matches!(wave.spell.as_str(), ID | SEA_SWING_SPELL | CHARGED_SPELL) {
         return false;
     }
     match event.phase {
