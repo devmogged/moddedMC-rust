@@ -1,0 +1,317 @@
+# Current exact juvenile canopy height; real paid laid-eggs and adult eggs, same-elevation earlier wrong-height candidates, strict first response <200 ticks, no synthetic Age/target.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+datapack tests/fixtures/alexscaves-juvenile-canopy-flat-world flat-world
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1008 1008 1056 1056
+await-cmd 45 \bCANOPY_JUV_ATL_YOUNG_LOADED$ && execute if loaded 1012 150 1012 if loaded 1012 150 1022 if loaded 1012 150 1032 if loaded 1012 150 1042 if loaded 1012 150 1052 if loaded 1022 150 1012 if loaded 1022 150 1022 if loaded 1022 150 1032 if loaded 1022 150 1042 if loaded 1022 150 1052 if loaded 1032 150 1012 if loaded 1032 150 1022 if loaded 1032 150 1032 if loaded 1032 150 1042 if loaded 1032 150 1052 if loaded 1042 150 1012 if loaded 1042 150 1022 if loaded 1042 150 1032 if loaded 1042 150 1042 if loaded 1042 150 1052 if loaded 1052 150 1012 if loaded 1052 150 1022 if loaded 1052 150 1032 if loaded 1052 150 1042 if loaded 1052 150 1052 run say CANOPY_JUV_ATL_YOUNG_LOADED
+cmd fill 1012 149 1012 1052 149 1052 minecraft:smooth_stone
+cmd fill 1012 150 1012 1052 165 1052 minecraft:air
+cmd setblock 1032 149 1032 alexscaves:fern_thatch
+cmd fill 1032 150 1035 1032 151 1035 minecraft:smooth_stone
+cmd setblock 1032 152 1035 minecraft:oak_leaves[persistent=true]
+cmd setblock 1033 152 1032 minecraft:cherry_leaves[persistent=true]
+cmd setworldspawn 1029 150 1032
+botstart canopy_keeper
+await 30 \[bot\] joined as canopy_keeper
+bot physics manual
+cmd gamemode survival canopy_keeper
+await-cmd 45 ^Completed overworld game time 9905801: [0-9]+ tick\(s\)$ && tick query completed 9905801
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 45 ^canopy_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity canopy_keeper UUID
+await-cmd 45 ^canopy_keeper has the following entity data: \[\]$ && data get entity canopy_keeper Inventory
+cmd item replace entity canopy_keeper hotbar.0 with alexscaves:atlatitan_egg[minecraft:custom_data={CanopyJuvenilePaid:9905811}]
+cmd item replace entity canopy_keeper hotbar.1 with alexscaves:spawn_egg_atlatitan[minecraft:custom_data={CanopyJuvenilePaid:9905812}]
+cmd item replace entity canopy_keeper hotbar.2 with alexscaves:relicheirus_egg[minecraft:custom_data={CanopyJuvenilePaid:9905813}]
+cmd item replace entity canopy_keeper hotbar.3 with alexscaves:spawn_egg_relicheirus[minecraft:custom_data={CanopyJuvenilePaid:9905814}]
+cmd item replace entity canopy_keeper hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={CanopyJuvenileActor:9905819}]
+await-cmd 45 \bCANOPY_JUV_FOUR_REAL_INPUTS_FUNDED$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyJuvenileActor:9905819}}}] if data entity canopy_keeper Inventory[{Slot:0b,id:"alexscaves:atlatitan_egg",count:1,components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905811}}}] if data entity canopy_keeper Inventory[{Slot:1b,id:"alexscaves:spawn_egg_atlatitan",count:1,components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905812}}}] if data entity canopy_keeper Inventory[{Slot:2b,id:"alexscaves:relicheirus_egg",count:1,components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905813}}}] if data entity canopy_keeper Inventory[{Slot:3b,id:"alexscaves:spawn_egg_relicheirus",count:1,components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905814}}}] unless entity @e[type=minecraft:item,x=1012,y=148,z=1012,dx=40,dy=20,dz=40] run say CANOPY_JUV_FOUR_REAL_INPUTS_FUNDED
+cmd tp canopy_keeper 1029.5 150 1032.5 0 0
+await 20 \[bot\] teleported to
+bot expect block-within 25 1029 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1029 149 1032 minecraft:smooth_stone$
+bot physics-tick 2
+await 20 ^\[bot\] did: physics-tick 2$
+await-cmd 45 ^canopy_keeper has the following entity data: \[1029\.5d,\s*150d,\s*1032\.5d\]$ && data get entity @a[name=canopy_keeper,x=1029.5,y=150,z=1032.5,distance=..0.01,limit=1] Pos
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot look-at 1032.5 149.99 1032.5
+await 12 ^\[bot\] did: look-at 1032\.5 149\.99 1032\.5$
+await-cmd 45 \bCANOPY_JUV_ATL_YOUNG_REAL_PAYER_AND_CANDIDATE_PREIMAGE$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyJuvenileActor:9905819}}}] if data entity canopy_keeper {SelectedItemSlot:0} if data entity canopy_keeper Inventory[{Slot:0b,id:"alexscaves:atlatitan_egg",count:1,components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905811}}}] unless entity @e[type=alexscaves:atlatitan,x=1012,y=148,z=1012,dx=40,dy=20,dz=40] if block 1032 149 1032 alexscaves:fern_thatch if block 1032 150 1032 minecraft:air if block 1032 152 1035 minecraft:oak_leaves[persistent=true] if block 1033 152 1032 minecraft:cherry_leaves[persistent=true] if block 1032 151 1035 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1012,y=148,z=1012,dx=40,dy=20,dz=40] run say CANOPY_JUV_ATL_YOUNG_REAL_PAYER_AND_CANDIDATE_PREIMAGE
+await-cmd 45 ^Completed overworld game time 9905802: [0-9]+ tick\(s\)$ && tick query completed 9905802
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot use 1032 149 1032 up
+await 12 ^\[bot\] did: use 1032 149 1032 up$
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 \bCANOPY_JUV_ATL_YOUNG_TAP_RECEIPT$ && execute if block 1032 150 1032 alexscaves:atlatitan_egg[hatch=0,needs_player=false] unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905811}}}] run say CANOPY_JUV_ATL_YOUNG_TAP_RECEIPT
+await-cmd 45 ^Completed overworld game time 9905803: [0-9]+ tick\(s\)$ && tick query completed 9905803
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 45 \bCANOPY_JUV_ATL_YOUNG_LAID_REAL_PAID$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyJuvenileActor:9905819}}}] if block 1032 150 1032 alexscaves:atlatitan_egg[hatch=0,needs_player=false] unless entity @e[type=alexscaves:atlatitan,x=1012,y=148,z=1012,dx=40,dy=20,dz=40] unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905811}}}] if block 1032 152 1035 minecraft:oak_leaves[persistent=true] if block 1033 152 1032 minecraft:cherry_leaves[persistent=true] if block 1032 151 1035 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1012,y=148,z=1012,dx=40,dy=20,dz=40] run say CANOPY_JUV_ATL_YOUNG_LAID_REAL_PAID
+cmd gamerule minecraft:random_tick_speed 4096
+cmd tick sprint 165t
+await-all 120 \[bot\] sound: (?:minecraft:)?block\.grass\.break$ && \[bot\] entity dimensions (?:minecraft:)?ravager [0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}: 0\.7500 1\.2000 1\.0200$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9905804: [0-9]+ tick\(s\)$ && tick query completed 9905804
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd gamerule minecraft:random_tick_speed 0
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:atlatitan,x=1012,y=148,z=1012,dx=40,dy=20,dz=40]
+cmd tag @e[type=alexscaves:atlatitan,x=1012,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] add canopy_atl_young
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:atlatitan,tag=canopy_atl_young,x=1012,y=148,z=1012,dx=40,dy=20,dz=40]
+await-cmd 45 (?:Atlatitan|Ravager) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_atl_young,x=1012,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] UUID
+await-cmd 45 (?:Atlatitan|Ravager) has the following entity data: -[1-9][0-9]*$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_atl_young,x=1012,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Age
+await-cmd 45 (?:Atlatitan|Ravager) has the following entity data: 400f$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_atl_young,x=1012,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Health
+await-cmd 45 (?:Atlatitan|Ravager) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_atl_young,x=1012,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Pos
+await-cmd 45 ^canopy_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity canopy_keeper UUID
+await-cmd 45 ^canopy_keeper has the following entity data: \[\{.*\}\]$ && data get entity canopy_keeper Inventory
+await-cmd 45 \bCANOPY_JUV_ATL_YOUNG_ACTUAL_FIRST_FORAGE$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyJuvenileActor:9905819}}}] if entity @e[type=alexscaves:atlatitan,tag=canopy_atl_young,x=1012,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] if data entity @e[type=alexscaves:atlatitan,tag=canopy_atl_young,x=1012,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {Health:400f,DeathTime:0s} unless data entity @e[type=alexscaves:atlatitan,tag=canopy_atl_young,x=1012,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] NoAI unless data entity @e[type=alexscaves:atlatitan,tag=canopy_atl_young,x=1012,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {Age:0} unless data entity @e[type=alexscaves:atlatitan,tag=canopy_atl_young,x=1012,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {Age:1} if block 1032 150 1032 minecraft:air unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905811}}}] if block 1032 152 1035 minecraft:oak_leaves[persistent=true] if block 1033 152 1032 minecraft:cherry_leaves[persistent=true] if block 1032 151 1035 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1012,y=148,z=1012,dx=40,dy=20,dz=40] run say CANOPY_JUV_ATL_YOUNG_ACTUAL_FIRST_FORAGE
+cmd data merge entity @e[type=alexscaves:atlatitan,tag=canopy_atl_young,x=1012,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 45 \bCANOPY_JUV_ATL_YOUNG_WARM_RETAINED$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyJuvenileActor:9905819}}}] if entity @e[type=alexscaves:atlatitan,tag=canopy_atl_young,x=1012,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] if data entity @e[type=alexscaves:atlatitan,tag=canopy_atl_young,x=1012,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {NoAI:1b,PersistenceRequired:1b,Health:400f,DeathTime:0s} unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905811}}}] if block 1032 152 1035 minecraft:oak_leaves[persistent=true] if block 1033 152 1032 minecraft:cherry_leaves[persistent=true] if block 1032 151 1035 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1012,y=148,z=1012,dx=40,dy=20,dz=40] run say CANOPY_JUV_ATL_YOUNG_WARM_RETAINED
+await-cmd 45 ^Completed overworld game time 9905805: [0-9]+ tick\(s\)$ && tick query completed 9905805
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd forceload remove 1008 1008 1056 1056
+cmd forceload add 1088 1008 1136 1056
+cmd tick sprint 20t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 \bCANOPY_JUV_ATL_ADULT_LOADED$ && execute if loaded 1092 150 1012 if loaded 1092 150 1022 if loaded 1092 150 1032 if loaded 1092 150 1042 if loaded 1092 150 1052 if loaded 1102 150 1012 if loaded 1102 150 1022 if loaded 1102 150 1032 if loaded 1102 150 1042 if loaded 1102 150 1052 if loaded 1112 150 1012 if loaded 1112 150 1022 if loaded 1112 150 1032 if loaded 1112 150 1042 if loaded 1112 150 1052 if loaded 1122 150 1012 if loaded 1122 150 1022 if loaded 1122 150 1032 if loaded 1122 150 1042 if loaded 1122 150 1052 if loaded 1132 150 1012 if loaded 1132 150 1022 if loaded 1132 150 1032 if loaded 1132 150 1042 if loaded 1132 150 1052 run say CANOPY_JUV_ATL_ADULT_LOADED
+cmd fill 1092 149 1012 1132 149 1052 minecraft:smooth_stone
+cmd fill 1092 150 1012 1132 165 1052 minecraft:air
+cmd fill 1112 150 1042 1112 154 1042 minecraft:smooth_stone
+cmd setblock 1112 155 1047 minecraft:azalea_leaves[persistent=true]
+cmd setblock 1112 155 1042 minecraft:cherry_leaves[persistent=true]
+cmd tp canopy_keeper 1115.5 150 1034.5 0 0
+await 20 \[bot\] teleported to
+bot expect block-within 25 1115 149 1034 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1115 149 1034 minecraft:smooth_stone$
+bot physics-tick 2
+await 20 ^\[bot\] did: physics-tick 2$
+await-cmd 45 ^canopy_keeper has the following entity data: \[1115\.5d,\s*150d,\s*1034\.5d\]$ && data get entity @a[name=canopy_keeper,x=1115.5,y=150,z=1034.5,distance=..0.01,limit=1] Pos
+bot hotbar 1
+await 12 ^\[bot\] did: hotbar 1$
+bot look-at 1112.5 149.99 1032.5
+await 12 ^\[bot\] did: look-at 1112\.5 149\.99 1032\.5$
+await-cmd 45 \bCANOPY_JUV_ATL_ADULT_REAL_PAYER_AND_CANDIDATE_PREIMAGE$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyJuvenileActor:9905819}}}] if data entity canopy_keeper {SelectedItemSlot:1} if data entity canopy_keeper Inventory[{Slot:1b,id:"alexscaves:spawn_egg_atlatitan",count:1,components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905812}}}] unless entity @e[type=alexscaves:atlatitan,x=1092,y=148,z=1012,dx=40,dy=20,dz=40] if block 1112 149 1032 minecraft:smooth_stone if block 1112 150 1032 minecraft:air if block 1112 155 1047 minecraft:azalea_leaves[persistent=true] if block 1112 155 1042 minecraft:cherry_leaves[persistent=true] if block 1112 154 1042 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1092,y=148,z=1012,dx=40,dy=20,dz=40] run say CANOPY_JUV_ATL_ADULT_REAL_PAYER_AND_CANDIDATE_PREIMAGE
+await-cmd 45 ^Completed overworld game time 9905806: [0-9]+ tick\(s\)$ && tick query completed 9905806
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot use 1112 149 1032 up
+await 12 ^\[bot\] did: use 1112 149 1032 up$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 \bCANOPY_JUV_ATL_ADULT_TAP_RECEIPT$ && execute if entity @e[type=alexscaves:atlatitan,x=1112.5,y=150,z=1032.5,distance=..0.5] unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905812}}}] run say CANOPY_JUV_ATL_ADULT_TAP_RECEIPT
+await-cmd 45 ^Completed overworld game time 9905807: [0-9]+ tick\(s\)$ && tick query completed 9905807
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:atlatitan,x=1092,y=148,z=1012,dx=40,dy=20,dz=40]
+cmd tag @e[type=alexscaves:atlatitan,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] add canopy_atl_adult
+await-cmd 45 (?:Atlatitan|Ravager) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] UUID
+await-cmd 45 (?:Atlatitan|Ravager) has the following entity data: 0$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Age
+await-cmd 45 (?:Atlatitan|Ravager) has the following entity data: 400f$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Health
+await-cmd 45 (?:Atlatitan|Ravager) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Pos
+await-cmd 45 \bCANOPY_JUV_ATL_ADULT_FRESH_REAL_PAID_ADULT$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyJuvenileActor:9905819}}}] if entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] if data entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {Age:0,Health:400f,DeathTime:0s} unless data entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] NoAI unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905812}}}] if block 1112 155 1047 minecraft:azalea_leaves[persistent=true] if block 1112 155 1042 minecraft:cherry_leaves[persistent=true] if block 1112 154 1042 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1092,y=148,z=1012,dx=40,dy=20,dz=40] run say CANOPY_JUV_ATL_ADULT_FRESH_REAL_PAID_ADULT
+cmd tick sprint 160t
+await-all 120 \[bot\] sound: (?:minecraft:)?block\.azalea_leaves\.break$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9905808: [0-9]+ tick\(s\)$ && tick query completed 9905808
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40]
+await-cmd 45 (?:Atlatitan|Ravager) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] UUID
+await-cmd 45 (?:Atlatitan|Ravager) has the following entity data: 0$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Age
+await-cmd 45 (?:Atlatitan|Ravager) has the following entity data: 400f$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Health
+await-cmd 45 (?:Atlatitan|Ravager) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Pos
+await-cmd 45 ^canopy_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity canopy_keeper UUID
+await-cmd 45 ^canopy_keeper has the following entity data: \[\{.*\}\]$ && data get entity canopy_keeper Inventory
+await-cmd 45 \bCANOPY_JUV_ATL_ADULT_ACTUAL_FIRST_FORAGE$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyJuvenileActor:9905819}}}] if entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] if data entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {Health:400f,DeathTime:0s} unless data entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] NoAI if data entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {Age:0} unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905812}}}] if block 1112 155 1047 minecraft:azalea_leaves[persistent=true] if block 1112 155 1042 minecraft:cherry_leaves[persistent=true] if block 1112 154 1042 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1092,y=148,z=1012,dx=40,dy=20,dz=40] run say CANOPY_JUV_ATL_ADULT_ACTUAL_FIRST_FORAGE
+cmd data merge entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 45 \bCANOPY_JUV_ATL_ADULT_WARM_RETAINED$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyJuvenileActor:9905819}}}] if entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] if data entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {NoAI:1b,PersistenceRequired:1b,Health:400f,DeathTime:0s} unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905812}}}] if block 1112 155 1047 minecraft:azalea_leaves[persistent=true] if block 1112 155 1042 minecraft:cherry_leaves[persistent=true] if block 1112 154 1042 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1092,y=148,z=1012,dx=40,dy=20,dz=40] run say CANOPY_JUV_ATL_ADULT_WARM_RETAINED
+await-cmd 45 ^Completed overworld game time 9905809: [0-9]+ tick\(s\)$ && tick query completed 9905809
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd forceload remove 1088 1008 1136 1056
+cmd forceload add 1168 1008 1216 1056
+cmd tick sprint 20t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 \bCANOPY_JUV_REL_YOUNG_LOADED$ && execute if loaded 1172 150 1012 if loaded 1172 150 1022 if loaded 1172 150 1032 if loaded 1172 150 1042 if loaded 1172 150 1052 if loaded 1182 150 1012 if loaded 1182 150 1022 if loaded 1182 150 1032 if loaded 1182 150 1042 if loaded 1182 150 1052 if loaded 1192 150 1012 if loaded 1192 150 1022 if loaded 1192 150 1032 if loaded 1192 150 1042 if loaded 1192 150 1052 if loaded 1202 150 1012 if loaded 1202 150 1022 if loaded 1202 150 1032 if loaded 1202 150 1042 if loaded 1202 150 1052 if loaded 1212 150 1012 if loaded 1212 150 1022 if loaded 1212 150 1032 if loaded 1212 150 1042 if loaded 1212 150 1052 run say CANOPY_JUV_REL_YOUNG_LOADED
+cmd fill 1172 149 1012 1212 149 1052 minecraft:smooth_stone
+cmd fill 1172 150 1012 1212 165 1052 minecraft:air
+cmd setblock 1192 149 1032 alexscaves:fern_thatch
+cmd setblock 1193 148 1032 minecraft:smooth_stone
+cmd setblock 1193 149 1032 minecraft:air
+cmd setblock 1192 150 1039 minecraft:oak_leaves[persistent=true]
+cmd setblock 1193 150 1032 minecraft:cherry_leaves[persistent=true]
+cmd tp canopy_keeper 1189.5 150 1032.5 0 0
+await 20 \[bot\] teleported to
+bot expect block-within 25 1189 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1189 149 1032 minecraft:smooth_stone$
+bot physics-tick 2
+await 20 ^\[bot\] did: physics-tick 2$
+await-cmd 45 ^canopy_keeper has the following entity data: \[1189\.5d,\s*150d,\s*1032\.5d\]$ && data get entity @a[name=canopy_keeper,x=1189.5,y=150,z=1032.5,distance=..0.01,limit=1] Pos
+bot hotbar 2
+await 12 ^\[bot\] did: hotbar 2$
+bot look-at 1192.5 149.99 1032.5
+await 12 ^\[bot\] did: look-at 1192\.5 149\.99 1032\.5$
+await-cmd 45 \bCANOPY_JUV_REL_YOUNG_REAL_PAYER_AND_CANDIDATE_PREIMAGE$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyJuvenileActor:9905819}}}] if data entity canopy_keeper {SelectedItemSlot:2} if data entity canopy_keeper Inventory[{Slot:2b,id:"alexscaves:relicheirus_egg",count:1,components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905813}}}] unless entity @e[type=alexscaves:relicheirus,x=1172,y=148,z=1012,dx=40,dy=20,dz=40] if block 1192 149 1032 alexscaves:fern_thatch if block 1192 150 1032 minecraft:air if block 1192 150 1039 minecraft:oak_leaves[persistent=true] if block 1193 150 1032 minecraft:cherry_leaves[persistent=true] if block 1193 149 1032 minecraft:air if block 1193 148 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1172,y=148,z=1012,dx=40,dy=20,dz=40] run say CANOPY_JUV_REL_YOUNG_REAL_PAYER_AND_CANDIDATE_PREIMAGE
+await-cmd 45 ^Completed overworld game time 9905810: [0-9]+ tick\(s\)$ && tick query completed 9905810
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot use 1192 149 1032 up
+await 12 ^\[bot\] did: use 1192 149 1032 up$
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 \bCANOPY_JUV_REL_YOUNG_TAP_RECEIPT$ && execute if block 1192 150 1032 alexscaves:relicheirus_egg[hatch=0,needs_player=false] unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905813}}}] run say CANOPY_JUV_REL_YOUNG_TAP_RECEIPT
+await-cmd 45 ^Completed overworld game time 9905811: [0-9]+ tick\(s\)$ && tick query completed 9905811
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 45 \bCANOPY_JUV_REL_YOUNG_LAID_REAL_PAID$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyJuvenileActor:9905819}}}] if block 1192 150 1032 alexscaves:relicheirus_egg[hatch=0,needs_player=false] unless entity @e[type=alexscaves:relicheirus,x=1172,y=148,z=1012,dx=40,dy=20,dz=40] unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905813}}}] if block 1192 150 1039 minecraft:oak_leaves[persistent=true] if block 1193 150 1032 minecraft:cherry_leaves[persistent=true] if block 1193 149 1032 minecraft:air if block 1193 148 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1172,y=148,z=1012,dx=40,dy=20,dz=40] run say CANOPY_JUV_REL_YOUNG_LAID_REAL_PAID
+cmd gamerule minecraft:random_tick_speed 4096
+cmd tick sprint 165t
+await-all 120 \[bot\] sound: (?:minecraft:)?block\.grass\.break$ && \[bot\] entity dimensions (?:minecraft:)?ravager [0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}: 0\.6625 1\.4750 1\.4603$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9905812: [0-9]+ tick\(s\)$ && tick query completed 9905812
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd gamerule minecraft:random_tick_speed 0
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:relicheirus,x=1172,y=148,z=1012,dx=40,dy=20,dz=40]
+cmd tag @e[type=alexscaves:relicheirus,x=1172,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] add canopy_rel_young
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:relicheirus,tag=canopy_rel_young,x=1172,y=148,z=1012,dx=40,dy=20,dz=40]
+await-cmd 45 (?:Relicheirus|Ravager) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:relicheirus,tag=canopy_rel_young,x=1172,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] UUID
+await-cmd 45 (?:Relicheirus|Ravager) has the following entity data: -[1-9][0-9]*$ && data get entity @e[type=alexscaves:relicheirus,tag=canopy_rel_young,x=1172,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Age
+await-cmd 45 (?:Relicheirus|Ravager) has the following entity data: 120f$ && data get entity @e[type=alexscaves:relicheirus,tag=canopy_rel_young,x=1172,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Health
+await-cmd 45 (?:Relicheirus|Ravager) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$ && data get entity @e[type=alexscaves:relicheirus,tag=canopy_rel_young,x=1172,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Pos
+await-cmd 45 ^canopy_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity canopy_keeper UUID
+await-cmd 45 ^canopy_keeper has the following entity data: \[\{.*\}\]$ && data get entity canopy_keeper Inventory
+await-cmd 45 \bCANOPY_JUV_REL_YOUNG_ACTUAL_FIRST_FORAGE$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyJuvenileActor:9905819}}}] if entity @e[type=alexscaves:relicheirus,tag=canopy_rel_young,x=1172,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] if data entity @e[type=alexscaves:relicheirus,tag=canopy_rel_young,x=1172,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {Health:120f,DeathTime:0s} unless data entity @e[type=alexscaves:relicheirus,tag=canopy_rel_young,x=1172,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] NoAI unless data entity @e[type=alexscaves:relicheirus,tag=canopy_rel_young,x=1172,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {Age:0} unless data entity @e[type=alexscaves:relicheirus,tag=canopy_rel_young,x=1172,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {Age:1} if block 1192 150 1032 minecraft:air unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905813}}}] if block 1192 150 1039 minecraft:oak_leaves[persistent=true] if block 1193 150 1032 minecraft:cherry_leaves[persistent=true] if block 1193 149 1032 minecraft:air if block 1193 148 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1172,y=148,z=1012,dx=40,dy=20,dz=40] run say CANOPY_JUV_REL_YOUNG_ACTUAL_FIRST_FORAGE
+cmd data merge entity @e[type=alexscaves:relicheirus,tag=canopy_rel_young,x=1172,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 45 \bCANOPY_JUV_REL_YOUNG_WARM_RETAINED$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyJuvenileActor:9905819}}}] if entity @e[type=alexscaves:relicheirus,tag=canopy_rel_young,x=1172,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] if data entity @e[type=alexscaves:relicheirus,tag=canopy_rel_young,x=1172,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {NoAI:1b,PersistenceRequired:1b,Health:120f,DeathTime:0s} unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905813}}}] if block 1192 150 1039 minecraft:oak_leaves[persistent=true] if block 1193 150 1032 minecraft:cherry_leaves[persistent=true] if block 1193 149 1032 minecraft:air if block 1193 148 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1172,y=148,z=1012,dx=40,dy=20,dz=40] run say CANOPY_JUV_REL_YOUNG_WARM_RETAINED
+await-cmd 45 ^Completed overworld game time 9905813: [0-9]+ tick\(s\)$ && tick query completed 9905813
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd forceload remove 1168 1008 1216 1056
+cmd forceload add 1248 1008 1296 1056
+cmd tick sprint 20t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 \bCANOPY_JUV_REL_ADULT_LOADED$ && execute if loaded 1252 150 1012 if loaded 1252 150 1022 if loaded 1252 150 1032 if loaded 1252 150 1042 if loaded 1252 150 1052 if loaded 1262 150 1012 if loaded 1262 150 1022 if loaded 1262 150 1032 if loaded 1262 150 1042 if loaded 1262 150 1052 if loaded 1272 150 1012 if loaded 1272 150 1022 if loaded 1272 150 1032 if loaded 1272 150 1042 if loaded 1272 150 1052 if loaded 1282 150 1012 if loaded 1282 150 1022 if loaded 1282 150 1032 if loaded 1282 150 1042 if loaded 1282 150 1052 if loaded 1292 150 1012 if loaded 1292 150 1022 if loaded 1292 150 1032 if loaded 1292 150 1042 if loaded 1292 150 1052 run say CANOPY_JUV_REL_ADULT_LOADED
+cmd fill 1252 149 1012 1292 149 1052 minecraft:smooth_stone
+cmd fill 1252 150 1012 1292 165 1052 minecraft:air
+cmd fill 1274 150 1032 1274 153 1032 minecraft:smooth_stone
+cmd setblock 1272 154 1038 minecraft:azalea_leaves[persistent=true]
+cmd setblock 1274 154 1032 minecraft:cherry_leaves[persistent=true]
+cmd tp canopy_keeper 1269.5 150 1032.5 0 0
+await 20 \[bot\] teleported to
+bot expect block-within 25 1269 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1269 149 1032 minecraft:smooth_stone$
+bot physics-tick 2
+await 20 ^\[bot\] did: physics-tick 2$
+await-cmd 45 ^canopy_keeper has the following entity data: \[1269\.5d,\s*150d,\s*1032\.5d\]$ && data get entity @a[name=canopy_keeper,x=1269.5,y=150,z=1032.5,distance=..0.01,limit=1] Pos
+bot hotbar 3
+await 12 ^\[bot\] did: hotbar 3$
+bot look-at 1272.5 149.99 1032.5
+await 12 ^\[bot\] did: look-at 1272\.5 149\.99 1032\.5$
+await-cmd 45 \bCANOPY_JUV_REL_ADULT_REAL_PAYER_AND_CANDIDATE_PREIMAGE$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyJuvenileActor:9905819}}}] if data entity canopy_keeper {SelectedItemSlot:3} if data entity canopy_keeper Inventory[{Slot:3b,id:"alexscaves:spawn_egg_relicheirus",count:1,components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905814}}}] unless entity @e[type=alexscaves:relicheirus,x=1252,y=148,z=1012,dx=40,dy=20,dz=40] if block 1272 149 1032 minecraft:smooth_stone if block 1272 150 1032 minecraft:air if block 1272 154 1038 minecraft:azalea_leaves[persistent=true] if block 1274 154 1032 minecraft:cherry_leaves[persistent=true] if block 1274 153 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1252,y=148,z=1012,dx=40,dy=20,dz=40] run say CANOPY_JUV_REL_ADULT_REAL_PAYER_AND_CANDIDATE_PREIMAGE
+await-cmd 45 ^Completed overworld game time 9905814: [0-9]+ tick\(s\)$ && tick query completed 9905814
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot use 1272 149 1032 up
+await 12 ^\[bot\] did: use 1272 149 1032 up$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 \bCANOPY_JUV_REL_ADULT_TAP_RECEIPT$ && execute if entity @e[type=alexscaves:relicheirus,x=1272.5,y=150,z=1032.5,distance=..0.5] unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905814}}}] run say CANOPY_JUV_REL_ADULT_TAP_RECEIPT
+await-cmd 45 ^Completed overworld game time 9905815: [0-9]+ tick\(s\)$ && tick query completed 9905815
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:relicheirus,x=1252,y=148,z=1012,dx=40,dy=20,dz=40]
+cmd tag @e[type=alexscaves:relicheirus,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] add canopy_rel_adult
+await-cmd 45 (?:Relicheirus|Ravager) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] UUID
+await-cmd 45 (?:Relicheirus|Ravager) has the following entity data: 0$ && data get entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Age
+await-cmd 45 (?:Relicheirus|Ravager) has the following entity data: 120f$ && data get entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Health
+await-cmd 45 (?:Relicheirus|Ravager) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$ && data get entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Pos
+await-cmd 45 \bCANOPY_JUV_REL_ADULT_FRESH_REAL_PAID_ADULT$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyJuvenileActor:9905819}}}] if entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] if data entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {Age:0,Health:120f,DeathTime:0s} unless data entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] NoAI unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905814}}}] if block 1272 154 1038 minecraft:azalea_leaves[persistent=true] if block 1274 154 1032 minecraft:cherry_leaves[persistent=true] if block 1274 153 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1252,y=148,z=1012,dx=40,dy=20,dz=40] run say CANOPY_JUV_REL_ADULT_FRESH_REAL_PAID_ADULT
+cmd tick sprint 160t
+await-all 120 \[bot\] sound: (?:minecraft:)?block\.azalea_leaves\.break$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9905816: [0-9]+ tick\(s\)$ && tick query completed 9905816
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40]
+await-cmd 45 (?:Relicheirus|Ravager) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] UUID
+await-cmd 45 (?:Relicheirus|Ravager) has the following entity data: 0$ && data get entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Age
+await-cmd 45 (?:Relicheirus|Ravager) has the following entity data: 120f$ && data get entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Health
+await-cmd 45 (?:Relicheirus|Ravager) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$ && data get entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Pos
+await-cmd 45 ^canopy_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity canopy_keeper UUID
+await-cmd 45 ^canopy_keeper has the following entity data: \[\{.*\}\]$ && data get entity canopy_keeper Inventory
+await-cmd 45 \bCANOPY_JUV_REL_ADULT_ACTUAL_FIRST_FORAGE$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyJuvenileActor:9905819}}}] if entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] if data entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {Health:120f,DeathTime:0s} unless data entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] NoAI if data entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {Age:0} unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905814}}}] if block 1272 154 1038 minecraft:azalea_leaves[persistent=true] if block 1274 154 1032 minecraft:cherry_leaves[persistent=true] if block 1274 153 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1252,y=148,z=1012,dx=40,dy=20,dz=40] run say CANOPY_JUV_REL_ADULT_ACTUAL_FIRST_FORAGE
+cmd data merge entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 45 \bCANOPY_JUV_REL_ADULT_WARM_RETAINED$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyJuvenileActor:9905819}}}] if entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] if data entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {NoAI:1b,PersistenceRequired:1b,Health:120f,DeathTime:0s} unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905814}}}] if block 1272 154 1038 minecraft:azalea_leaves[persistent=true] if block 1274 154 1032 minecraft:cherry_leaves[persistent=true] if block 1274 153 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1252,y=148,z=1012,dx=40,dy=20,dz=40] run say CANOPY_JUV_REL_ADULT_WARM_RETAINED
+await-cmd 45 ^Completed overworld game time 9905817: [0-9]+ tick\(s\)$ && tick query completed 9905817
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd forceload remove 1248 1008 1296 1056
+await-cmd 45 ^canopy_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity canopy_keeper UUID
+await-cmd 45 ^canopy_keeper has the following entity data: \[\{.*\}\]$ && data get entity canopy_keeper Inventory
+await-cmd 45 \bCANOPY_JUV_WARM_PAYER_ALL_PAID$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyJuvenileActor:9905819}}}] unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905811}}}] unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905812}}}] unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905813}}}] unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905814}}}] run say CANOPY_JUV_WARM_PAYER_ALL_PAID
+bot quit
+stop
+start frozen
+cmd forceload add 1008 1008 1056 1056
+cmd forceload add 1088 1008 1136 1056
+cmd forceload add 1168 1008 1216 1056
+cmd forceload add 1248 1008 1296 1056
+botstart canopy_keeper
+await 30 \[bot\] joined as canopy_keeper
+bot physics manual
+cmd tick sprint 20t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9905818: [0-9]+ tick\(s\)$ && tick query completed 9905818
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 45 \bCANOPY_JUV_ATL_YOUNG_COLD_LOADED$ && execute if loaded 1012 150 1012 if loaded 1012 150 1032 if loaded 1012 150 1052 if loaded 1032 150 1012 if loaded 1032 150 1032 if loaded 1032 150 1052 if loaded 1052 150 1012 if loaded 1052 150 1032 if loaded 1052 150 1052 run say CANOPY_JUV_ATL_YOUNG_COLD_LOADED
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:atlatitan,tag=canopy_atl_young,x=1012,y=148,z=1012,dx=40,dy=20,dz=40]
+await-cmd 45 (?:Atlatitan|Ravager) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_atl_young,x=1012,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] UUID
+await-cmd 45 (?:Atlatitan|Ravager) has the following entity data: -[1-9][0-9]*$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_atl_young,x=1012,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Age
+await-cmd 45 (?:Atlatitan|Ravager) has the following entity data: 400f$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_atl_young,x=1012,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Health
+await-cmd 45 (?:Atlatitan|Ravager) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_atl_young,x=1012,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Pos
+await-cmd 45 \bCANOPY_JUV_ATL_YOUNG_COLD_RETAINED$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyJuvenileActor:9905819}}}] if entity @e[type=alexscaves:atlatitan,tag=canopy_atl_young,x=1012,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] if data entity @e[type=alexscaves:atlatitan,tag=canopy_atl_young,x=1012,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {NoAI:1b,PersistenceRequired:1b,Health:400f,DeathTime:0s} unless data entity @e[type=alexscaves:atlatitan,tag=canopy_atl_young,x=1012,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {Age:0} if block 1032 150 1032 minecraft:air unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905811}}}] if block 1032 152 1035 minecraft:oak_leaves[persistent=true] if block 1033 152 1032 minecraft:cherry_leaves[persistent=true] if block 1032 151 1035 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1012,y=148,z=1012,dx=40,dy=20,dz=40] run say CANOPY_JUV_ATL_YOUNG_COLD_RETAINED
+await-cmd 45 \bCANOPY_JUV_ATL_ADULT_COLD_LOADED$ && execute if loaded 1092 150 1012 if loaded 1092 150 1032 if loaded 1092 150 1052 if loaded 1112 150 1012 if loaded 1112 150 1032 if loaded 1112 150 1052 if loaded 1132 150 1012 if loaded 1132 150 1032 if loaded 1132 150 1052 run say CANOPY_JUV_ATL_ADULT_COLD_LOADED
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40]
+await-cmd 45 (?:Atlatitan|Ravager) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] UUID
+await-cmd 45 (?:Atlatitan|Ravager) has the following entity data: 0$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Age
+await-cmd 45 (?:Atlatitan|Ravager) has the following entity data: 400f$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Health
+await-cmd 45 (?:Atlatitan|Ravager) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$ && data get entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Pos
+await-cmd 45 \bCANOPY_JUV_ATL_ADULT_COLD_RETAINED$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyJuvenileActor:9905819}}}] if entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] if data entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {NoAI:1b,PersistenceRequired:1b,Health:400f,DeathTime:0s} if data entity @e[type=alexscaves:atlatitan,tag=canopy_atl_adult,x=1092,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {Age:0} unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905812}}}] if block 1112 155 1047 minecraft:azalea_leaves[persistent=true] if block 1112 155 1042 minecraft:cherry_leaves[persistent=true] if block 1112 154 1042 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1092,y=148,z=1012,dx=40,dy=20,dz=40] run say CANOPY_JUV_ATL_ADULT_COLD_RETAINED
+await-cmd 45 \bCANOPY_JUV_REL_YOUNG_COLD_LOADED$ && execute if loaded 1172 150 1012 if loaded 1172 150 1032 if loaded 1172 150 1052 if loaded 1192 150 1012 if loaded 1192 150 1032 if loaded 1192 150 1052 if loaded 1212 150 1012 if loaded 1212 150 1032 if loaded 1212 150 1052 run say CANOPY_JUV_REL_YOUNG_COLD_LOADED
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:relicheirus,tag=canopy_rel_young,x=1172,y=148,z=1012,dx=40,dy=20,dz=40]
+await-cmd 45 (?:Relicheirus|Ravager) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:relicheirus,tag=canopy_rel_young,x=1172,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] UUID
+await-cmd 45 (?:Relicheirus|Ravager) has the following entity data: -[1-9][0-9]*$ && data get entity @e[type=alexscaves:relicheirus,tag=canopy_rel_young,x=1172,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Age
+await-cmd 45 (?:Relicheirus|Ravager) has the following entity data: 120f$ && data get entity @e[type=alexscaves:relicheirus,tag=canopy_rel_young,x=1172,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Health
+await-cmd 45 (?:Relicheirus|Ravager) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$ && data get entity @e[type=alexscaves:relicheirus,tag=canopy_rel_young,x=1172,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Pos
+await-cmd 45 \bCANOPY_JUV_REL_YOUNG_COLD_RETAINED$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyJuvenileActor:9905819}}}] if entity @e[type=alexscaves:relicheirus,tag=canopy_rel_young,x=1172,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] if data entity @e[type=alexscaves:relicheirus,tag=canopy_rel_young,x=1172,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {NoAI:1b,PersistenceRequired:1b,Health:120f,DeathTime:0s} unless data entity @e[type=alexscaves:relicheirus,tag=canopy_rel_young,x=1172,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {Age:0} if block 1192 150 1032 minecraft:air unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905813}}}] if block 1192 150 1039 minecraft:oak_leaves[persistent=true] if block 1193 150 1032 minecraft:cherry_leaves[persistent=true] if block 1193 149 1032 minecraft:air if block 1193 148 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1172,y=148,z=1012,dx=40,dy=20,dz=40] run say CANOPY_JUV_REL_YOUNG_COLD_RETAINED
+await-cmd 45 \bCANOPY_JUV_REL_ADULT_COLD_LOADED$ && execute if loaded 1252 150 1012 if loaded 1252 150 1032 if loaded 1252 150 1052 if loaded 1272 150 1012 if loaded 1272 150 1032 if loaded 1272 150 1052 if loaded 1292 150 1012 if loaded 1292 150 1032 if loaded 1292 150 1052 run say CANOPY_JUV_REL_ADULT_COLD_LOADED
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40]
+await-cmd 45 (?:Relicheirus|Ravager) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] UUID
+await-cmd 45 (?:Relicheirus|Ravager) has the following entity data: 0$ && data get entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Age
+await-cmd 45 (?:Relicheirus|Ravager) has the following entity data: 120f$ && data get entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Health
+await-cmd 45 (?:Relicheirus|Ravager) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$ && data get entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] Pos
+await-cmd 45 \bCANOPY_JUV_REL_ADULT_COLD_RETAINED$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyJuvenileActor:9905819}}}] if entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] if data entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {NoAI:1b,PersistenceRequired:1b,Health:120f,DeathTime:0s} if data entity @e[type=alexscaves:relicheirus,tag=canopy_rel_adult,x=1252,y=148,z=1012,dx=40,dy=20,dz=40,limit=1] {Age:0} unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905814}}}] if block 1272 154 1038 minecraft:azalea_leaves[persistent=true] if block 1274 154 1032 minecraft:cherry_leaves[persistent=true] if block 1274 153 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1252,y=148,z=1012,dx=40,dy=20,dz=40] run say CANOPY_JUV_REL_ADULT_COLD_RETAINED
+await-cmd 45 ^canopy_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity canopy_keeper UUID
+await-cmd 45 ^canopy_keeper has the following entity data: \[\{.*\}\]$ && data get entity canopy_keeper Inventory
+await-cmd 45 \bCANOPY_JUV_COLD_PAYER_ALL_PAID$ && execute if entity @a[name=canopy_keeper,gamemode=survival,limit=1] if data entity canopy_keeper {Health:20f,DeathTime:0s} if data entity canopy_keeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CanopyJuvenileActor:9905819}}}] unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905811}}}] unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905812}}}] unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905813}}}] unless data entity canopy_keeper Inventory[{components:{"minecraft:custom_data":{CanopyJuvenilePaid:9905814}}}] run say CANOPY_JUV_COLD_PAYER_ALL_PAID
+await-cmd 45 ^Completed overworld game time 9905819: [0-9]+ tick\(s\)$ && tick query completed 9905819
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+reject-log (?i)panicked|failed to register|\[bot\] error|\[bot\] sound: (?:minecraft:)?block\.cherry_leaves\.break
+bot quit
+stop
