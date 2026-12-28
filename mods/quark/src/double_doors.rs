@@ -329,7 +329,11 @@ mod tests {
             (r#"{}"#, true, true),
             (r#"{"enableDoors":false}"#, false, true),
             (r#"{"enabled":true,"enableFenceGates":false}"#, true, false),
-            (r#"{"enableDoors":false,"enableFenceGates":false}"#, false, false),
+            (
+                r#"{"enableDoors":false,"enableFenceGates":false}"#,
+                false,
+                false,
+            ),
         ] {
             let config = Config::parse(text).unwrap();
             assert_eq!((config.doors, config.gates), (doors, gates));
