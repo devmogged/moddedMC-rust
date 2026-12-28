@@ -1078,3 +1078,55 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         _ => false,
     }
 }
+
+#[cfg(test)]
+mod assigned_baby_candidate_tests {
+    use super::assigned_baby_candidates;
+
+    #[test]
+    fn complete_nulljaw_body_query_finds_late_baby_or_no_match() {
+        let ids: Vec<_> = (1000..1300).collect();
+        for expected in [false, true] {
+            let mut visited = 0;
+            let actual = assigned_baby_candidates(
+                [15.5, 80.0, -0.5],
+                [16.5, 83.0, 0.5],
+                42,
+                |min, max, except, exclude| {
+                    assert_eq!(min, [-0.5, 64.0, -16.5]);
+                    assert_eq!(max, [32.5, 99.0, 16.5]);
+                    assert_eq!(except, 42);
+                    assert_eq!(
+                        exclude,
+                        moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER
+                    );
+                    ids.clone()
+                },
+                |id| {
+                    visited += 1;
+                    expected && id == 1299
+                },
+            );
+            assert_eq!(actual, expected);
+            assert_eq!(visited, 300);
+        }
+    }
+
+    #[test]
+    fn invalid_nulljaw_body_does_not_query() {
+        for (min, max) in [
+            ([0.0, f64::NAN, 0.0], [1.0; 3]),
+            ([0.0; 3], [1.0, f64::INFINITY, 1.0]),
+            ([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3]),
+            ([2.0, 0.0, 0.0], [1.0; 3]),
+        ] {
+            assert!(!assigned_baby_candidates(
+                min,
+                max,
+                42,
+                |_, _, _, _| panic!("invalid body"),
+                |_| panic!("no candidate query"),
+            ));
+        }
+    }
+}
