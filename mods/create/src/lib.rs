@@ -3807,6 +3807,11 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
                 funnel::use_item_on(context.world, states, kinetics, context)
             });
         }
+        if fluids::runtime::is_item_drain(context.state) {
+            return with_world(context.world, |kinetics| {
+                fluids::item_drain::use_ordinary_empty(&mut kinetics.item_drains, context)
+            });
+        }
         return BlockUseResult::Pass;
     }
     if !context.sneaking
