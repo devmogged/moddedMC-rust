@@ -1316,6 +1316,7 @@ fn register_casings(
         &[],
         STONE,
     )?;
+    content.set_state_map_color(registry, CASING, "podzol")?;
     add(
         registry,
         COPPER_CASING,
@@ -1326,6 +1327,7 @@ fn register_casings(
         &[],
         "minecraft:copper_block",
     )?;
+    content.set_state_map_color(registry, COPPER_CASING, "terracotta_light_gray")?;
     add(
         registry,
         BRASS_CASING,
@@ -1336,6 +1338,7 @@ fn register_casings(
         &[],
         STONE,
     )?;
+    content.set_state_map_color(registry, BRASS_CASING, "terracotta_brown")?;
     add(
         registry,
         RAILWAY_CASING,
@@ -1346,6 +1349,7 @@ fn register_casings(
         &[],
         STONE,
     )?;
+    content.set_state_map_color(registry, RAILWAY_CASING, "terracotta_cyan")?;
     // AllShapes.TURNTABLE_SHAPE.
     add(
         registry,
