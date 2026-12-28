@@ -9,7 +9,7 @@ cmd forceload add 0 0 15 15
 await-cmd 45 ^Completed overworld game time 8149001: 0 tick\(s\)$ && tick query completed 8149001
 await-cmd 30 ^The game time is 0 tick\(s\)$ && time query gametime
 cmd tick sprint 5t
-await 45 commands\.tick\.sprint\.report
+await 45 The game is sprinting
 await-cmd 45 ^Completed overworld game time 8149002: 5 tick\(s\)$ && tick query completed 8149002
 await-cmd 30 ^The game time is 5 tick\(s\)$ && time query gametime
 await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 154 4 if loaded 12 153 4 if loaded 4 154 10
@@ -34,7 +34,7 @@ await 20 \[bot\] teleported to .*
 bot expect pos 1.5 150 1.5 within 0.01
 await 15 ^\[bot\] expect pos ok .*$
 cmd tick sprint 24t
-await 45 commands\.tick\.sprint\.report
+await 45 The game is sprinting
 await-cmd 45 ^Completed overworld game time 8149003: 29 tick\(s\)$ && tick query completed 8149003
 await-cmd 30 ^The game time is 29 tick\(s\)$ && time query gametime
 cmd item replace entity LadderKeeper hotbar.0 with quark:spruce_ladder[minecraft:custom_data={LadderOffer:814901}] 1
@@ -59,7 +59,7 @@ await 15 ^\[bot\] did: look-at 4\.5 154\.5 5\.01$
 bot use 4 154 5 north main 0.5 0.5 0
 await 15 ^\[bot\] did: use 4 154 5 north main 0\.5 0\.5 0$
 cmd tick sprint 12t
-await 45 commands\.tick\.sprint\.report
+await 45 The game is sprinting
 await-cmd 45 ^Completed overworld game time 8149004: 41 tick\(s\)$ && tick query completed 8149004
 await-cmd 30 ^The game time is 41 tick\(s\)$ && time query gametime
 await-cmd 30 \bQLAD_MIXED_TOP_PAID_POST$ && execute if entity @a[name=LadderKeeper,gamemode=survival,limit=1] unless data entity LadderKeeper Inventory[{Slot:0b}] if block 4 154 4 quark:spruce_ladder[facing=north,waterlogged=false] if block 4 153 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QLAD_MIXED_TOP_PAID_POST
@@ -76,7 +76,7 @@ await 15 ^\[bot\] did: look-at 4\.5 154\.01 4\.9375$
 bot use 4 154 4 down main 0.5 0 0.9375
 await 15 ^\[bot\] did: use 4 154 4 down main 0\.5 0 0\.9375$
 cmd tick sprint 12t
-await 45 commands\.tick\.sprint\.report
+await 45 The game is sprinting
 await-cmd 45 ^Completed overworld game time 8149005: 53 tick\(s\)$ && tick query completed 8149005
 await-cmd 30 ^The game time is 53 tick\(s\)$ && time query gametime
 await-cmd 30 \bQLAD_MIXED_VANILLA_PAID_POST$ && execute if entity @a[name=LadderKeeper,gamemode=survival,limit=1] unless data entity LadderKeeper Inventory[{Slot:1b}] if block 4 154 4 quark:spruce_ladder[facing=north,waterlogged=false] if block 4 153 4 minecraft:ladder[facing=north,waterlogged=false] if block 4 153 5 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QLAD_MIXED_VANILLA_PAID_POST
@@ -92,7 +92,7 @@ await 15 ^\[bot\] did: look-at 4\.5 153\.01 4\.9375$
 bot use 4 153 4 down main 0.5 0 0.9375
 await 15 ^\[bot\] did: use 4 153 4 down main 0\.5 0 0\.9375$
 cmd tick sprint 12t
-await 45 commands\.tick\.sprint\.report
+await 45 The game is sprinting
 await-cmd 45 ^Completed overworld game time 8149006: 65 tick\(s\)$ && tick query completed 8149006
 await-cmd 30 ^The game time is 65 tick\(s\)$ && time query gametime
 await-cmd 30 \bQLAD_MIXED_IRON_PAID_POST$ && execute if entity @a[name=LadderKeeper,gamemode=survival,limit=1] unless data entity LadderKeeper Inventory[{Slot:2b}] if block 4 154 4 quark:spruce_ladder[facing=north,waterlogged=false] if block 4 153 4 minecraft:ladder[facing=north,waterlogged=false] if block 4 152 4 quark:iron_ladder[facing=north,waterlogged=false] if block 4 153 5 minecraft:air if block 4 152 5 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QLAD_MIXED_IRON_PAID_POST
@@ -108,7 +108,7 @@ await 15 ^\[bot\] did: look-at 8\.5 154\.5 5\.01$
 bot use 8 154 5 north main 0.5 0.5 0
 await 15 ^\[bot\] did: use 8 154 5 north main 0\.5 0\.5 0$
 cmd tick sprint 12t
-await 45 commands\.tick\.sprint\.report
+await 45 The game is sprinting
 await-cmd 45 ^Completed overworld game time 8149007: 77 tick\(s\)$ && tick query completed 8149007
 await-cmd 30 ^The game time is 77 tick\(s\)$ && time query gametime
 await-cmd 30 \bQLAD_SAME_TOP_PAID_POST$ && execute if entity @a[name=LadderKeeper,gamemode=survival,limit=1] unless data entity LadderKeeper Inventory[{Slot:3b}] if block 8 154 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 8 153 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QLAD_SAME_TOP_PAID_POST
@@ -125,7 +125,7 @@ await 15 ^\[bot\] did: look-at 8\.5 154\.5 4\.9$
 bot use 8 154 4 north main 0.5 0.5 0.875
 await 15 ^\[bot\] did: use 8 154 4 north main 0\.5 0\.5 0\.875$
 cmd tick sprint 12t
-await 45 commands\.tick\.sprint\.report
+await 45 The game is sprinting
 await-cmd 45 ^Completed overworld game time 8149008: 89 tick\(s\)$ && tick query completed 8149008
 await-cmd 30 ^The game time is 89 tick\(s\)$ && time query gametime
 await-cmd 30 \bQLAD_SAME_DOWNWARD_PAID_POST$ && execute if entity @a[name=LadderKeeper,gamemode=survival,limit=1] unless data entity LadderKeeper Inventory[{Slot:4b}] if block 8 154 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 8 153 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 8 153 5 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QLAD_SAME_DOWNWARD_PAID_POST
@@ -141,7 +141,7 @@ await 15 ^\[bot\] did: look-at 12\.5 154\.5 5\.01$
 bot use 12 154 5 north main 0.5 0.5 0
 await 15 ^\[bot\] did: use 12 154 5 north main 0\.5 0\.5 0$
 cmd tick sprint 12t
-await 45 commands\.tick\.sprint\.report
+await 45 The game is sprinting
 await-cmd 45 ^Completed overworld game time 8149009: 101 tick\(s\)$ && tick query completed 8149009
 await-cmd 30 ^The game time is 101 tick\(s\)$ && time query gametime
 await-cmd 30 \bQLAD_MISMATCH_TOP_PAID_POST$ && execute if entity @a[name=LadderKeeper,gamemode=survival,limit=1] unless data entity LadderKeeper Inventory[{Slot:5b}] if block 12 154 4 quark:spruce_ladder[facing=north,waterlogged=false] if block 12 153 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QLAD_MISMATCH_TOP_PAID_POST
@@ -158,7 +158,7 @@ await 15 ^\[bot\] did: look-at 13\.01 153\.5 4\.5$
 bot use 13 153 4 west main 0 0.5 0.5
 await 15 ^\[bot\] did: use 13 153 4 west main 0 0\.5 0\.5$
 cmd tick sprint 12t
-await 45 commands\.tick\.sprint\.report
+await 45 The game is sprinting
 await-cmd 45 ^Completed overworld game time 8149010: 113 tick\(s\)$ && tick query completed 8149010
 await-cmd 30 ^The game time is 113 tick\(s\)$ && time query gametime
 await-cmd 30 \bQLAD_MISMATCH_BACKED_PAID_POST$ && execute if entity @a[name=LadderKeeper,gamemode=survival,limit=1] unless data entity LadderKeeper Inventory[{Slot:6b}] if block 12 154 4 quark:spruce_ladder[facing=north,waterlogged=false] if block 12 153 4 quark:birch_ladder[facing=west,waterlogged=false] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QLAD_MISMATCH_BACKED_PAID_POST
@@ -184,7 +184,7 @@ await 20 \[bot\] teleported to .*
 bot expect pos 1.5 150 1.5 within 0.01
 await 15 ^\[bot\] expect pos ok .*$
 cmd tick sprint 5t
-await 45 commands\.tick\.sprint\.report
+await 45 The game is sprinting
 await-cmd 45 ^Completed overworld game time 8149012: 118 tick\(s\)$ && tick query completed 8149012
 await-cmd 30 ^The game time is 118 tick\(s\)$ && time query gametime
 await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 154 4 if loaded 12 153 4 if loaded 4 154 10
@@ -206,14 +206,14 @@ await-cmd 30 \bQLAD_MIXED_TOP_DROP_ONLY$ && execute if entity @a[name=LadderKeep
 await-cmd 30 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15]
 await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:spruce_ladder",count:1}}]
 cmd tick sprint 1t
-await 45 commands\.tick\.sprint\.report
+await 45 The game is sprinting
 await-cmd 45 ^Completed overworld game time 8149015: 119 tick\(s\)$ && tick query completed 8149015
 await-cmd 30 ^The game time is 119 tick\(s\)$ && time query gametime
 await-cmd 30 \bQLAD_MIXED_FIRST_SCHEDULED_DROP$ && execute if entity @a[name=LadderKeeper,gamemode=survival,limit=1] if block 4 154 4 minecraft:air if block 4 153 4 minecraft:air if block 4 152 4 quark:iron_ladder[facing=north,waterlogged=false] if block 8 154 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 8 153 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 12 154 4 quark:spruce_ladder[facing=north,waterlogged=false] unless data entity LadderKeeper Inventory[0] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:birch_ladder",count:1}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:spruce_ladder",count:1}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:ladder",count:1}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:iron_ladder",count:1}}] run say QLAD_MIXED_FIRST_SCHEDULED_DROP
 await-cmd 30 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15]
 await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:ladder",count:1}}]
 cmd tick sprint 1t
-await 45 commands\.tick\.sprint\.report
+await 45 The game is sprinting
 await-cmd 45 ^Completed overworld game time 8149016: 120 tick\(s\)$ && tick query completed 8149016
 await-cmd 30 ^The game time is 120 tick\(s\)$ && time query gametime
 await-cmd 30 \bQLAD_MIXED_SECOND_SCHEDULED_DROP$ && execute if entity @a[name=LadderKeeper,gamemode=survival,limit=1] if block 4 154 4 minecraft:air if block 4 153 4 minecraft:air if block 4 152 4 minecraft:air if block 8 154 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 8 153 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 12 154 4 quark:spruce_ladder[facing=north,waterlogged=false] unless data entity LadderKeeper Inventory[0] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:birch_ladder",count:1}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:spruce_ladder",count:1}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:ladder",count:1}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:iron_ladder",count:1}}] run say QLAD_MIXED_SECOND_SCHEDULED_DROP
@@ -244,7 +244,7 @@ await 20 \[bot\] teleported to .*
 bot expect pos 1.5 150 1.5 within 0.01
 await 15 ^\[bot\] expect pos ok .*$
 cmd tick sprint 5t
-await 45 commands\.tick\.sprint\.report
+await 45 The game is sprinting
 await-cmd 45 ^Completed overworld game time 8149018: 125 tick\(s\)$ && tick query completed 8149018
 await-cmd 30 ^The game time is 125 tick\(s\)$ && time query gametime
 await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 154 4 if loaded 12 153 4 if loaded 4 154 10
@@ -272,7 +272,7 @@ await 15 ^\[bot\] did: look-at 4\.5 154\.5 11\.01$
 bot use 4 154 11 north main 0.5 0.5 0
 await 15 ^\[bot\] did: use 4 154 11 north main 0\.5 0\.5 0$
 cmd tick sprint 12t
-await 45 commands\.tick\.sprint\.report
+await 45 The game is sprinting
 await-cmd 45 ^Completed overworld game time 8149019: 137 tick\(s\)$ && tick query completed 8149019
 await-cmd 30 ^The game time is 137 tick\(s\)$ && time query gametime
 await-cmd 30 \bQLAD_DISABLED_BACKED_TOP_PAID_POST$ && execute if entity @a[name=LadderKeeper,gamemode=survival,limit=1] unless data entity LadderKeeper Inventory[{Slot:0b}] if block 4 154 10 quark:spruce_ladder[facing=north,waterlogged=false] if block 4 153 10 minecraft:air if block 4 153 11 minecraft:air run say QLAD_DISABLED_BACKED_TOP_PAID_POST
@@ -288,7 +288,7 @@ await 15 ^\[bot\] did: look-at 4\.5 154\.01 10\.9375$
 bot use 4 154 10 down main 0.5 0 0.9375
 await 15 ^\[bot\] did: use 4 154 10 down main 0\.5 0 0\.9375$
 cmd tick sprint 12t
-await 45 commands\.tick\.sprint\.report
+await 45 The game is sprinting
 await-cmd 45 ^Completed overworld game time 8149020: 149 tick\(s\)$ && tick query completed 8149020
 await-cmd 30 ^The game time is 149 tick\(s\)$ && time query gametime
 await-cmd 30 \bQLAD_DISABLED_MIXED_REFUSED_POST$ && execute if entity @a[name=LadderKeeper,gamemode=survival,limit=1] if data entity LadderKeeper Inventory[{Slot:1b,id:"minecraft:ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814909}}}] if block 4 154 10 quark:spruce_ladder[facing=north,waterlogged=false] if block 4 153 10 minecraft:air if block 4 153 11 minecraft:air run say QLAD_DISABLED_MIXED_REFUSED_POST
@@ -304,7 +304,7 @@ await 15 ^\[bot\] did: look-at 4\.5 154\.5 10\.9$
 bot use 4 154 10 north main 0.5 0.5 0.875
 await 15 ^\[bot\] did: use 4 154 10 north main 0\.5 0\.5 0\.875$
 cmd tick sprint 12t
-await 45 commands\.tick\.sprint\.report
+await 45 The game is sprinting
 await-cmd 45 ^Completed overworld game time 8149021: 161 tick\(s\)$ && tick query completed 8149021
 await-cmd 30 ^The game time is 161 tick\(s\)$ && time query gametime
 await-cmd 30 \bQLAD_DISABLED_SAME_REFUSED_POST$ && execute if entity @a[name=LadderKeeper,gamemode=survival,limit=1] if data entity LadderKeeper Inventory[{Slot:2b,id:"quark:spruce_ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814910}}}] if block 4 154 10 quark:spruce_ladder[facing=north,waterlogged=false] if block 4 153 10 minecraft:air if block 4 153 11 minecraft:air if data entity LadderKeeper Inventory[{Slot:1b,id:"minecraft:ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814909}}}] run say QLAD_DISABLED_SAME_REFUSED_POST
@@ -320,7 +320,7 @@ await 15 ^\[bot\] did: look-at 8\.5 152\.5 11\.01$
 bot use 8 152 11 north main 0.5 0.5 0
 await 15 ^\[bot\] did: use 8 152 11 north main 0\.5 0\.5 0$
 cmd tick sprint 12t
-await 45 commands\.tick\.sprint\.report
+await 45 The game is sprinting
 await-cmd 45 ^Completed overworld game time 8149022: 173 tick\(s\)$ && tick query completed 8149022
 await-cmd 30 ^The game time is 173 tick\(s\)$ && time query gametime
 await-cmd 30 \bQLAD_DISABLED_VANILLA_BACKED_PAID_POST$ && execute if entity @a[name=LadderKeeper,gamemode=survival,limit=1] unless data entity LadderKeeper Inventory[{Slot:1b}] if block 8 152 10 minecraft:ladder[facing=north,waterlogged=false] if block 4 154 10 quark:spruce_ladder[facing=north,waterlogged=false] if block 4 153 10 minecraft:air if block 4 153 11 minecraft:air if data entity LadderKeeper Inventory[{Slot:2b,id:"quark:spruce_ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814910}}}] run say QLAD_DISABLED_VANILLA_BACKED_PAID_POST
@@ -336,7 +336,7 @@ await 15 ^\[bot\] did: look-at 12\.5 152\.5 11\.01$
 bot use 12 152 11 north main 0.5 0.5 0
 await 15 ^\[bot\] did: use 12 152 11 north main 0\.5 0\.5 0$
 cmd tick sprint 12t
-await 45 commands\.tick\.sprint\.report
+await 45 The game is sprinting
 await-cmd 45 ^Completed overworld game time 8149023: 185 tick\(s\)$ && tick query completed 8149023
 await-cmd 30 ^The game time is 185 tick\(s\)$ && time query gametime
 await-cmd 30 \bQLAD_DISABLED_VARIANT_BACKED_PAID_POST$ && execute if entity @a[name=LadderKeeper,gamemode=survival,limit=1] unless data entity LadderKeeper Inventory[{Slot:2b}] if block 12 152 10 quark:spruce_ladder[facing=north,waterlogged=false] if block 8 152 10 minecraft:ladder[facing=north,waterlogged=false] if block 4 154 10 quark:spruce_ladder[facing=north,waterlogged=false] if block 4 153 10 minecraft:air if block 4 153 11 minecraft:air run say QLAD_DISABLED_VARIANT_BACKED_PAID_POST
