@@ -299,6 +299,16 @@ fn apply(
         Some(name @ (Value::String(_) | Value::Compound(_))) => {
             root.insert("CustomName".into(), name.clone());
         }
+        // The native saved-title route also supports nonempty lists of plain
+        // text components. Keep that exact serialized shape, not arbitrary NBT.
+        Some(name @ Value::List(parts))
+            if !parts.is_empty() && parts.iter().all(|part| matches!(part, Value::String(_))) =>
+        {
+            let named =
+                fastnbt::to_bytes(&Compound::from([("CustomName".into(), name.clone())])).ok()?;
+            crate::device_title_component(&named)?;
+            root.insert("CustomName".into(), name.clone());
+        }
         Some(_) => return None,
         None => {
             root.remove("CustomName");
@@ -504,6 +514,112 @@ pub fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
         UseResult::Consume
     } else {
         UseResult::Fail
+    }
+}
+
+#[test]
+fn plain_list_device_names_round_trip_through_the_bounded_v1_card() {
+    let kind = "refinedstorage:controller";
+    let name = Value::List(vec![
+        Value::String("Ore ".into()),
+        Value::String(String::new()),
+        Value::String("Hall".into()),
+    ]);
+    let source = Compound::from([("CustomName".into(), name.clone())]);
+    let card = capture(kind, Role::Controller, &source).unwrap();
+    let raw = encode(&Stack::of(ID).unwrap(), card).unwrap();
+    let card = decode(&Stack::parse(&raw).unwrap()).unwrap().unwrap();
+    assert_eq!(card.config.get("CustomName"), Some(&name));
+
+    let mut target = Compound::from([
+        ("CustomName".into(), Value::String("Old".into())),
+        ("stored".into(), Value::Long(731)),
+        ("sentinel".into(), Value::Byte(1)),
+    ]);
+    let mut expected = target.clone();
+    assert!(
+        apply(
+            &card,
+            "refinedstorage:creative_controller",
+            Role::Controller,
+            &mut target,
+            |_, _| panic!("different device type must not request payment"),
+        )
+        .is_none()
+    );
+    assert_eq!(target, expected);
+    expected.insert("CustomName".into(), name.clone());
+    apply(&card, kind, Role::Controller, &mut target, |_, _| {
+        panic!("a name-only controller card must not request payment")
+    })
+    .unwrap();
+    assert_eq!(target, expected);
+
+    let title = crate::device_title_component(&fastnbt::to_bytes(&target).unwrap()).unwrap();
+    let title = fastnbt::from_bytes::<Compound>(&title).unwrap();
+    assert_eq!(title.get("title"), Some(&name));
+}
+
+#[test]
+fn list_name_card_rejects_unsupported_shapes_and_overlong_saved_titles() {
+    let kind = "refinedstorage:controller";
+    let original = Compound::from([
+        ("CustomName".into(), Value::String("Old".into())),
+        ("stored".into(), Value::Long(731)),
+    ]);
+    for invalid in [
+        Value::List(vec![]),
+        Value::List(vec![Value::Int(1)]),
+        Value::List(vec![Value::String("A".into()), Value::Int(1)]),
+        Value::List(vec![Value::List(vec![Value::String("A".into())])]),
+        Value::List(vec![Value::Compound(Compound::from([
+            ("text".into(), Value::String("A".into())),
+            ("insertion".into(), Value::String("not a literal list".into())),
+        ]))]),
+        Value::List(vec![Value::String(
+            "x".repeat(moddedmc_api::abi::MAX_MENU_VALIDITY_CONTEXT),
+        )]),
+    ] {
+        let card = Card {
+            kind: kind.into(),
+            config: Compound::from([("CustomName".into(), invalid)]),
+        };
+        let mut target = original.clone();
+        assert!(
+            apply(&card, kind, Role::Controller, &mut target, |_, _| {
+                panic!("a name-only controller card must not request payment")
+            })
+            .is_none()
+        );
+        assert_eq!(target, original);
+    }
+
+    // Existing string, compound and omitted-name behavior is unchanged.
+    for name in [
+        Some(Value::String("New".into())),
+        Some(Value::Compound(Compound::from([(
+            "text".into(),
+            Value::String("Named".into()),
+        )]))),
+        None,
+    ] {
+        let source = name
+            .as_ref()
+            .map(|name| Compound::from([("CustomName".into(), name.clone())]))
+            .unwrap_or_default();
+        let card = capture(kind, Role::Controller, &source).unwrap();
+        let mut target = original.clone();
+        let mut expected = original.clone();
+        if let Some(name) = name {
+            expected.insert("CustomName".into(), name);
+        } else {
+            expected.remove("CustomName");
+        }
+        apply(&card, kind, Role::Controller, &mut target, |_, _| {
+            panic!("a name-only controller card must not request payment")
+        })
+        .unwrap();
+        assert_eq!(target, expected);
     }
 }
 
