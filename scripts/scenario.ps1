@@ -251,6 +251,26 @@ function Resolve-ScenarioFixture([string]$Path) {
     if (-not $candidate.StartsWith($script:testsRoot, $pathCmp)) {
         throw "config-file source must resolve under tests/: $Path"
     }
+    # The lexical tests-root check above is not a link check. Refuse
+    # redirected existing source components before the leaf check or read.
+    $separator = [IO.Path]::DirectorySeparatorChar
+    $current = $script:testsRoot.TrimEnd($separator)
+    $parts = @('') + $candidate.Substring($script:testsRoot.Length).Split($separator)
+    foreach ($part in $parts) {
+        if ($part) { $current = [IO.Path]::Combine($current, $part) }
+        try {
+            $attributes = [IO.File]::GetAttributes($current)
+        } catch {
+            $cause = $_.Exception.GetBaseException()
+            if ($cause -is [IO.FileNotFoundException] -or $cause -is [IO.DirectoryNotFoundException]) {
+                throw "config-file fixture not found: $Path"
+            }
+            throw
+        }
+        if ($attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "config-file cannot follow a redirected source: $Path"
+        }
+    }
     if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { throw "config-file fixture not found: $Path" }
     $candidate
 }
