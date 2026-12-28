@@ -60,17 +60,20 @@ impl Callbacks {
 
 impl Handler for Callbacks {
     fn sources(&self, source: Source) -> Vec<Vector3<i32>> {
+        let mut out = Vec::new();
+        self.sources_into(source, &mut out);
+        out
+    }
+
+    fn sources_into(&self, source: Source, out: &mut Vec<Vector3<i32>>) {
+        out.clear();
         let mut anchors = [Pos::default(); native_features::MAX_SOURCES];
         // SAFETY: the registered mod remains loaded and the output array is live.
         let count =
             unsafe { (self.sources)(self.source(source), anchors.as_mut_ptr(), anchors.len()) };
-        anchors
-            .get(..count)
-            .unwrap_or_default()
-            .iter()
-            .copied()
-            .map(vector)
-            .collect()
+        if let Some(slice) = anchors.get(..count) {
+            out.extend(slice.iter().copied().map(vector));
+        }
     }
 
     fn generate(&self, region: &mut Region<'_>, placement: Placement) {
