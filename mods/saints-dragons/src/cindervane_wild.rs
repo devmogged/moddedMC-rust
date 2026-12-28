@@ -249,14 +249,64 @@ fn better(candidate: Member, current: Member) -> bool {
             })
 }
 
-fn capacity(candidate: Member, me: Member, others: &[Member]) -> bool {
-    let followers = others
-        .iter()
-        .filter(|m| m.uuid != candidate.uuid && m.leader == Some(candidate.uuid));
+fn inflate_capacity_bounds(
+    min: [f64; 3],
+    max: [f64; 3],
+    radius: f64,
+) -> Option<([f64; 3], [f64; 3])> {
+    if !radius.is_finite()
+        || radius < 0.0
+        || min
+            .into_iter()
+            .zip(max)
+            .any(|(lo, hi)| !lo.is_finite() || !hi.is_finite() || lo > hi)
+    {
+        return None;
+    }
+    let min = min.map(|v| v - radius);
+    let max = max.map(|v| v + radius);
+    min.into_iter()
+        .chain(max)
+        .all(f64::is_finite)
+        .then_some((min, max))
+}
+
+// DragonPackFollowBehaviour.hasCapacity counts followers around the candidate,
+// not around the dragon seeking a leader.
+fn capacity(
+    candidate: Member,
+    me: Member,
+    bounds: Option<([f64; 3], [f64; 3])>,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+    mut sample: impl FnMut(i32) -> Option<Member>,
+) -> bool {
+    // Invalid raw host geometry otherwise looks like an empty candidate query.
+    let Some((min, max)) =
+        bounds.and_then(|(min, max)| inflate_capacity_bounds(min, max, PACK_RADIUS))
+    else {
+        return false;
+    };
+    let mut followers = 0;
+    let mut rank = 0;
+    for id in query(
+        min,
+        max,
+        candidate.id,
+        moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
+    ) {
+        let Some(follower) = sample(id) else {
+            continue;
+        };
+        if follower.uuid != candidate.uuid && follower.leader == Some(candidate.uuid) {
+            followers += 1;
+            // Lexicographic unsigned bytes match Java's unsigned UUID comparison.
+            rank += usize::from(follower.uuid != me.uuid && follower.uuid < me.uuid);
+        }
+    }
     if me.leader == Some(candidate.uuid) {
-        followers.filter(|m| m.uuid < me.uuid).count() < PACK_CAPACITY - 1
+        followers < PACK_CAPACITY || rank < PACK_CAPACITY - 1
     } else {
-        followers.count() < PACK_CAPACITY - 1
+        followers < PACK_CAPACITY - 1
     }
 }
 
@@ -270,7 +320,24 @@ fn find_leader(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
         .filter_map(|id| entities.with_entity(world, id, member).flatten())
         .collect();
     let usable = |m: Member| {
-        !m.female && m.leader.is_none_or(|uuid| uuid == m.uuid) && capacity(m, me, &others)
+        !m.female
+            && m.leader.is_none_or(|uuid| uuid == m.uuid)
+            && capacity(
+                m,
+                me,
+                entities
+                    .with_entity(world, m.id, |candidate| {
+                        if MOBS.get()?.uuid(candidate)? != m.uuid {
+                            return None;
+                        }
+                        candidate.body().map(|body| (body.min, body.max))
+                    })
+                    .flatten(),
+                |min, max, except, exclude| {
+                    entities.entities_matching(world, min, max, except, exclude)
+                },
+                |id| entities.with_entity(world, id, member).flatten(),
+            )
     };
     let selected = me
         .leader
@@ -924,5 +991,135 @@ mod parent_search_tests {
             choose(Some(uuid(999)), vec![697, 698, 700]),
             ParentSelection::Fallback(None)
         );
+    }
+}
+
+#[cfg(test)]
+mod pack_capacity_tests {
+    use super::{Member, capacity, inflate_capacity_bounds};
+
+    fn test_member(id: i32, key: u8, leader: Option<[u8; 16]>) -> Member {
+        Member {
+            id,
+            uuid: [key; 16],
+            leader,
+            female: false,
+            health: 1.0,
+        }
+    }
+
+    #[test]
+    fn capacity_counts_all_followers_in_the_candidate_box() {
+        let candidate = test_member(42, 250, None);
+        let me = test_member(43, 128, None);
+        let bounds = Some(([47.5, 80.0, -0.5], [48.5, 83.0, 0.5]));
+        // Three linked followers at x=80 are outside the member's old x<=48
+        // search, and appear after 297 unrelated mock-returned candidates.
+        let x = |id| if id >= 1297 { 80.0 } else { 0.0 };
+        for (last, expected) in [(1299, false), (1298, true)] {
+            assert_eq!(
+                capacity(
+                    candidate,
+                    me,
+                    bounds,
+                    |min, max, except, exclude| {
+                        assert_eq!(min, [-0.5, 32.0, -48.5]);
+                        assert_eq!(max, [96.5, 131.0, 48.5]);
+                        assert_eq!(except, candidate.id);
+                        assert_eq!(
+                            exclude,
+                            moddedmc_api::abi::ENTITY_NON_LIVING
+                                | moddedmc_api::abi::ENTITY_IS_PLAYER
+                        );
+                        (1000..=last)
+                            .filter(|&id| x(id) >= min[0] && x(id) <= max[0])
+                            .collect()
+                    },
+                    |id| {
+                        if id >= 1297 {
+                            let key = u8::try_from(id - 1296).unwrap();
+                            Some(test_member(id, key, Some(candidate.uuid)))
+                        } else {
+                            None
+                        }
+                    },
+                ),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn assigned_member_uses_total_capacity_then_unsigned_rank() {
+        let candidate = test_member(42, 250, None);
+        let me = test_member(43, 128, Some(candidate.uuid));
+        let allowed = |ids| {
+            capacity(
+                candidate,
+                me,
+                Some(([-1.0; 3], [1.0; 3])),
+                |_, _, _, _| ids,
+                |id| {
+                    let key = match id {
+                        1 => 1,
+                        2 => 2,
+                        3 => 127,
+                        4 => 129,
+                        43 => return Some(me),
+                        42 => return Some(candidate),
+                        _ => return None,
+                    };
+                    Some(test_member(id, key, Some(candidate.uuid)))
+                },
+            )
+        };
+        // An assigned member outside the candidate box retains a link at
+        // exactly three local followers, even when all their UUIDs rank lower.
+        assert!(allowed(vec![1, 2, 3]));
+        assert!(!allowed(vec![1, 2, 3, 4]));
+        // Include the member when intersecting, but never in its own rank.
+        assert!(allowed(vec![1, 2, 43, 4]));
+        assert!(!allowed(vec![1, 2, 3, 43]));
+        assert!(allowed(vec![1, 2, 43, 42]));
+    }
+
+    #[test]
+    fn absent_candidate_body_cannot_admit_a_new_or_assigned_follower() {
+        let candidate = test_member(42, 250, None);
+        for leader in [None, Some(candidate.uuid)] {
+            let me = test_member(43, 128, leader);
+            assert!(!capacity(
+                candidate,
+                me,
+                None,
+                |_, _, _, _| panic!("no candidate body"),
+                |_| panic!("no candidate query"),
+            ));
+        }
+    }
+
+    #[test]
+    fn malformed_or_overflowing_candidate_bounds_fail_closed() {
+        let candidate = test_member(42, 250, None);
+        let me = test_member(43, 128, None);
+        for bounds in [
+            ([f64::NAN, 0.0, 0.0], [1.0; 3]),
+            ([0.0; 3], [1.0, f64::INFINITY, 1.0]),
+            ([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3]),
+            ([0.0, 2.0, 0.0], [1.0; 3]),
+        ] {
+            assert!(!capacity(
+                candidate,
+                me,
+                Some(bounds),
+                |_, _, _, _| panic!("invalid candidate body"),
+                |_| panic!("no candidate query"),
+            ));
+        }
+        // The production radius is 48; exercise the shared arithmetic guard
+        // with a finite radius large enough to overflow expanded bounds.
+        let extremes = ([-f64::MAX, 0.0, 0.0], [f64::MAX, 1.0, 1.0]);
+        assert!(inflate_capacity_bounds(extremes.0, extremes.1, f64::MAX).is_none());
+        assert!(inflate_capacity_bounds([0.0; 3], [1.0; 3], -1.0).is_none());
     }
 }
