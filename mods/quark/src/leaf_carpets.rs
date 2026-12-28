@@ -52,16 +52,40 @@ pub(crate) fn require(content: Content, physics: BlockPhysics) -> Result<(), Int
     physics.require_state_predicates()
 }
 
+fn ignore_overlap(config: &serde_json::Value) -> bool {
+    config
+        .get("ignoreAntiOverlap")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
+}
+
+// Preserve the native manifest-discovery policy, including an unavailable
+// presence prefix. The explicit release option only bypasses this veto.
+fn leaf_variants_enabled(
+    enabled: bool,
+    ignore_overlap: bool,
+    mut present: impl FnMut(&str) -> Option<bool>,
+) -> bool {
+    enabled
+        && (ignore_overlap
+            || !["woodworks", "immersive_weathering"]
+                .into_iter()
+                .any(|id| present(id) == Some(true)))
+}
+
 pub(crate) fn register(
     content: Content,
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
     let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    let enabled = module_enabled("leaf-carpets.json")
-        && !["woodworks", "immersive_weathering"]
-            .into_iter()
-            .any(|id| resources.packaged_mod_present(id) == Some(true));
+    let module = module_enabled("leaf-carpets.json");
+    let ignore = module
+        && std::fs::read_to_string(moddedmc_api::data_dir().join("leaf-carpets.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+            .is_some_and(|config| ignore_overlap(&config));
+    let enabled = leaf_variants_enabled(module, ignore, |id| resources.packaged_mod_present(id));
     for (wood, _, _) in VANILLA_CARPETS {
         if !enabled {
             resources.disable_pack_item(registry, &format!("quark:{wood}_leaf_carpet"))?;
@@ -155,4 +179,49 @@ pub(crate) fn can_survive(world: World<'_>, pos: Pos, state: u32) -> bool {
     crate::release_support::LEAF_CARPET
         .check(world, pos, 0, |below| states.air.contains(&Some(below)))
         == Some(true)
+}
+
+#[cfg(test)]
+mod overlap_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn only_the_explicit_boolean_override_is_enabled() {
+        for config in [
+            serde_json::Value::Null,
+            json!({}),
+            json!({"ignoreAntiOverlap": false}),
+            json!({"ignoreAntiOverlap": null}),
+            json!({"ignoreAntiOverlap": "true"}),
+            json!({"ignoreAntiOverlap": 1}),
+        ] {
+            assert!(!ignore_overlap(&config));
+        }
+        assert!(ignore_overlap(&json!({"ignoreAntiOverlap": true})));
+    }
+
+    #[test]
+    fn existing_discovered_overlap_and_unavailable_prefix_policy_is_preserved() {
+        for discovered in ["woodworks", "immersive_weathering"] {
+            assert!(!leaf_variants_enabled(true, false, |id| {
+                Some(id == discovered)
+            }));
+        }
+        let mut checked = Vec::new();
+        assert!(leaf_variants_enabled(true, false, |id| {
+            checked.push(id.to_owned());
+            None
+        }));
+        assert_eq!(checked, ["woodworks", "immersive_weathering"].map(String::from));
+        assert!(leaf_variants_enabled(true, false, |_| Some(false)));
+        assert!(leaf_variants_enabled(true, true, |_| {
+            panic!("explicit override skips discovery")
+        }));
+        for ignore in [false, true] {
+            assert!(!leaf_variants_enabled(false, ignore, |_| {
+                panic!("disabled module skips discovery")
+            }));
+        }
+    }
 }
