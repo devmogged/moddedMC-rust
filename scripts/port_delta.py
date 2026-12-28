@@ -608,6 +608,31 @@ def collect_receipts(
     return receipts
 
 
+def _receipt_destination(root: Path, rel: str) -> Path:
+    relative = _validate_rel_path(rel)
+    # Walk outward from the selected root before any decoding or mutation.
+    # In particular, Windows directory junctions need not be symbolic links.
+    # Missing children of a verified directory may be created normally.
+    # This checks stable paths, not concurrent replacement.
+    candidate = root
+    for index, part in enumerate(relative.parts):
+        candidate = candidate / part
+        try:
+            info = candidate.lstat()
+        except FileNotFoundError:
+            break
+        reparse = getattr(info, "st_file_attributes", 0) & getattr(
+            stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+        if reparse or stat.S_ISLNK(info.st_mode):
+            raise ValueError(f"symlink or reparse in local receipt writeback path: {rel}")
+        leaf = index == len(relative.parts) - 1
+        if not leaf and not stat.S_ISDIR(info.st_mode):
+            raise ValueError(f"non-directory in local receipt writeback path: {rel}")
+        if leaf and not stat.S_ISREG(info.st_mode):
+            raise ValueError(f"nonregular local receipt writeback destination: {rel}")
+    return root / relative
+
+
 def writeback_receipts(local_checkout_root: Path | str, receipts: list[dict[str, Any]]) -> list[str]:
     """Atomically write validated remote receipt files into the caller's local `run/` tree."""
     root = Path(local_checkout_root).resolve(strict=True)
@@ -617,12 +642,7 @@ def writeback_receipts(local_checkout_root: Path | str, receipts: list[dict[str,
         rel = str(entry.get("path", "")).replace("\\", "/")
         if not _is_collectible_receipt(rel):
             raise ValueError(f"refusing remote writeback outside allowed receipt paths: {rel}")
-        dest = root / _validate_rel_path(rel)
-        for parent in (dest, *dest.parents):
-            if parent == root:
-                break
-            if parent.is_symlink():
-                raise ValueError(f"symlink in local receipt writeback path: {rel}")
+        dest = _receipt_destination(root, rel)
         # Match the worker's default expanded-byte contract locally: a
         # returned entry is not yet trusted just because it has a digest.
         # Bound the materialized bytes, not the encoded response itself.
