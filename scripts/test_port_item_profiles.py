@@ -71,6 +71,35 @@ class DrinkProfileTest(unittest.TestCase):
                 shadow = SimpleNamespace(hashes={("class", owner + ".class"): "unverified"})
                 self.assertEqual(port_effects.drink_bindings(providers, shadow), {})
 
+    def test_numeric_versioned_drink_parent_and_child_require_review(self):
+        sibling = "example/library/OtherDrink"
+        source = rows() | {(sibling, *key[1:]): body for key, body in rows().items()}
+        hashes = HASHES | {("class", sibling + ".class"): "other"}
+        expected = {name: profile.DrinkProfile(frozenset({DESC}), 36) for name in (OWNER, sibling)}
+        self.assertEqual(profile.reviewed(source, hashes), expected)
+        providers = port_effects.Providers()
+        providers.drinks = dict(expected)
+
+        def consume(extra):
+            return port_effects.drink_bindings(providers, SimpleNamespace(hashes=extra))
+
+        unrelated = {("class", "META-INF/versions/21/example/library/Unrelated.class"): "fixture",
+                     ("class", f"META-INF/versions/21x/{OWNER}.class"): "fixture",
+                     ("class", f"META-INF/versions/review/{profile.CONSUMABLE}.class"): "fixture",
+                     ("other", f"META-INF/versions/21/{sibling}.class"): "fixture",
+                     ("class", f"META-INF/versions/21/{OWNER}$Nested.class"): "fixture"}
+        self.assertEqual(profile.reviewed(source, hashes | unrelated), expected)
+        self.assertEqual(consume(unrelated), expected)
+        for owner, survivor in ((profile.CONSUMABLE, {}), (OWNER, {sibling: expected[sibling]}),
+                                (sibling, {OWNER: expected[OWNER]})):
+            for version in ("21", "01", "0"):
+                with self.subTest(owner=owner, version=version):
+                    shadow = {("class", f"META-INF/versions/{version}/{owner}.class"): "fixture"}
+                    self.assertEqual(profile.reviewed(source, hashes | shadow), survivor)
+                    self.assertEqual(consume(shadow), survivor)
+        self.assertEqual(source, rows() | {(sibling, *key[1:]): body for key, body in rows().items()})
+        self.assertEqual(providers.drinks, expected)
+
     def test_profile_changes_use_not_food_or_crafting_and_requires_trust(self):
         field = ("demo/Foods", "MEAL", f"L{profile.FOOD};")
         props = profile.PROPS
@@ -685,6 +714,254 @@ class ReleasedLiteralStackOperands(JavaFixture):
             name = "trial/StackRegistry.class"
             archive.write(self.root / name, name)
         return jar, hashlib.sha256(jar.read_bytes()).hexdigest()
+
+    def test_retained_native_stack_limits_keep_exact_ids_and_default_operands(self):
+        import io
+        import json
+        import subprocess
+        from contextlib import redirect_stderr, redirect_stdout
+        from unittest.mock import patch
+
+        import port_batch
+        import port_item_maps
+        import port_modules
+
+        jar, _ = self.fixture()
+        with zipfile.ZipFile(jar, "a") as archive:
+            archive.writestr("data/trial/tags/item/woods.json", '{"values":["trial:oak"]}')
+            archive.writestr("assets/trial/blockstates/oak.json", "{}")
+            archive.writestr("data/" + port_item_maps.FUEL, '{"values":{"#trial:woods":{"burn_time":200}}}')
+        digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+
+        def row(path):
+            return dict(dialect="forge_plain", owner="trial/StackRegistry", path=path, field=path.upper())
+
+        old_policy = dict(sha256=digest, namespace="trial", profiles=dict(BONE=row("bone"), TOY=row("toy")))
+        new_policy = dict(old_policy, native_bindings=["BONE", "TOY"])
+        old = profile.released_stack_limits_module(jar, old_policy, digest)
+        new = profile.released_stack_limits_module(jar, new_policy, digest)
+        self.assertEqual(profile.render_locked_native_stack_limit_binding(old, old_policy, new_policy), new)
+        self.assertTrue(new.startswith(old))
+        self.assertIn(b'"trial:bone" => BONE_STACK_LIMIT,', new)
+        self.assertIn(b'"trial:toy" => TOY_STACK_LIMIT,', new)
+        self.assertIn(b"_ => return None,", new)
+        self.assertNotIn(b'"trial:default"', new)
+        for selection in ([], ["BONE", "BONE"], ["DEFAULT"], [1], "BONE"):
+            with self.subTest(selection=selection), self.assertRaises(ValueError):
+                profile.render_locked_native_stack_limit_binding(old, old_policy,
+                                                                 dict(old_policy, native_bindings=selection))
+        for changed in (dict(new_policy, sha256="0" * 64),
+                        dict(new_policy, profiles=dict(BONE=row("bone"), TOY=row("default"))),
+                        dict(new_policy, namespace="other")):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                profile.render_locked_native_stack_limit_binding(old, old_policy, changed)
+        for changed in (old.replace(b" = 16;", b" = 100;"), old + b"\n",
+                        old + b"pub(crate) const UNKNOWN_STACK_LIMIT: i32 = 1;\n"):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                profile.render_locked_native_stack_limit_binding(changed, old_policy, new_policy)
+
+        # A Fabric profile has two actual registration IDs for one previously
+        # proved operand. The retained binding must use both exact policy paths.
+        def binding(path, creative, anonymous):
+            return dict(path=path, id_field=path.upper(), holder_field=path, setter="set_" + path,
+                        creative=creative, anonymous=anonymous)
+
+        pair = dict(dialect="fabric_boolean_pair", owner="trial/Abstract", entry="trial/Entry",
+                    callback="trial/Callback", direct="trial/Direct", holder="trial/Holder",
+                    identifier="trial/Identifiers", ids="trial/Ids", item_class="trial/Wireless",
+                    parent="trial/Parent", base="trial/Base",
+                    bindings=[binding("wireless", False, "trial/Entry$1"),
+                              binding("creative_wireless", True, "trial/Entry$2")])
+        pair_old = dict(sha256=digest, namespace="trial", profiles={"WIRELESS": pair})
+        pair_new = dict(pair_old, native_bindings=["WIRELESS"])
+        prior_pair_bytes = profile.render_stack_limit_module({"WIRELESS": 1}, {})
+        pair_bytes = profile.render_locked_native_stack_limit_binding(prior_pair_bytes, pair_old, pair_new)
+        self.assertTrue(pair_bytes.startswith(prior_pair_bytes))
+        for path in (b"wireless", b"creative_wireless"):
+            self.assertIn(b'"trial:' + path + b'" => WIRELESS_STACK_LIMIT,', pair_bytes)
+        wrong_pair = dict(pair, bindings=[pair["bindings"][0], binding("creative_other", True, "trial/Entry$2")])
+        wrong_old = dict(pair_old, profiles={"WIRELESS": wrong_pair})
+        with self.assertRaises(ValueError):
+            profile.render_locked_native_stack_limit_binding(prior_pair_bytes, wrong_old,
+                                                             dict(wrong_old, native_bindings=["WIRELESS"]))
+
+        # Exercise the existing real protected-prior guard and the ordinary
+        # release writer against the same bounded archive and raw sibling rule.
+        # Isolate inherited Git environment and verify the disposable caller sentinel.
+        from test_port_fast_tooling import PackModTests
+
+        def exercise(root):
+            port = root / "mods" / "trial"
+            (port / "src").mkdir(parents=True)
+            (port / "Cargo.toml").write_text('[package]\nname="trial"\n')
+            rule = port / profile.ITEM_STACK_LIMITS_RULES
+            rule.write_text(json.dumps(old_policy))
+            sibling_rule = port / "maps-rules.json"
+            sibling_rule.write_text(json.dumps({"namespace": "trial", "tags": ["trial:woods"]}))
+            entry = dict(port=str(port), jar=str(jar), sha256=digest)
+            output = port / profile.ITEM_STACK_LIMITS_MODULE
+            lock = port / port_modules.LOCK
+            manifest = root / "stack-manifest.json"
+            manifest.write_text(json.dumps([{"port": str(port)}]))
+
+            def git(*args):
+                return subprocess.check_output(["git", "-C", str(root), *args]).decode().strip()
+
+            with patch.object(port_modules, "ROOT", root):
+                port_modules.initial_modules(port, jar, ["item_stack_limits", "maps"], expected=digest, write=True)
+                port_modules.refresh([entry], ("item_stack_limits", "maps"), write=True, explicit=True)
+                self.assertEqual(output.read_bytes(), old)
+                prior_lock = json.loads(lock.read_bytes())
+                git("init", "-q")
+                git("add", "mods")
+                git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "prior")
+                prior = git("rev-parse", "HEAD")
+                git("update-ref", "refs/remotes/origin/main", prior)
+                rule.write_text(json.dumps(new_policy))
+                git("add", "mods")
+                git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "bind")
+                selection = [{"port": str(port)}]
+                for path, changed in ((sibling_rule, sibling_rule.read_bytes() + b"\n"),
+                                      (rule, rule.read_bytes() + b"\n"),
+                                      (output, old + b"\n")):
+                    original = path.read_bytes()
+                    path.write_bytes(changed)
+                    try:
+                        with self.subTest(path=path), self.assertRaises(ValueError):
+                            port_modules.render_locked_native_stack_limits(selection, prior, write=True)
+                        self.assertEqual(json.loads(lock.read_bytes()), prior_lock)
+                    finally:
+                        path.write_bytes(original)
+                args = ["--render-locked-native-stack-limits", str(manifest), "--prior-commit", prior, "--json"]
+
+                def invoke(args):
+                    with redirect_stdout(io.StringIO()) as stdout, redirect_stderr(io.StringIO()):
+                        status = port_batch.main(args)
+                    return status, json.loads(stdout.getvalue())
+
+                code, preview = invoke(args)
+                self.assertEqual(code, 1)
+                self.assertFalse(preview["fresh_archive_verified"])
+                self.assertEqual(preview["ports"][0]["changes"], [profile.ITEM_STACK_LIMITS_MODULE, port_modules.LOCK])
+                self.assertEqual(output.read_bytes(), old)
+                self.assertEqual(invoke([*args, "--write"]), (0, preview))
+                self.assertEqual(output.read_bytes(), new)
+                complete_lock = json.loads(lock.read_bytes())
+                self.assertEqual({k: v for k, v in complete_lock.items() if k != "modules"},
+                                 {k: v for k, v in prior_lock.items() if k != "modules"})
+                self.assertEqual(complete_lock["modules"]["maps"], prior_lock["modules"]["maps"])
+                code, repeat = invoke(args)
+                self.assertEqual(code, 0)
+                self.assertEqual(repeat["ports"][0]["changes"], [])
+                self.assertEqual(port_modules.refresh([entry])[0]["changes"], [])
+
+        PackModTests()._with_isolated_git_fixture(exercise)
+
+    def test_real_named_neo_received_stack_operands(self):
+        self.compile_fixture({
+            "net/minecraft/world/item/Item": """public class Item {
+                public static class Properties {
+                    public Properties stacksTo(int size) { return this; }
+                    public Properties setId(net.minecraft.resources.ResourceKey id) { return this; }
+                }
+                public Item(Properties props) {}
+            }""",
+            "net/minecraft/resources/Identifier": "public class Identifier {}",
+            "net/minecraft/resources/ResourceKey": """public class ResourceKey {
+                public static ResourceKey create(ResourceKey key, Identifier id) { return new ResourceKey(); }
+            }""",
+            "net/minecraft/core/registries/Registries": """import net.minecraft.resources.ResourceKey;
+                public class Registries { public static final ResourceKey ITEM = null; }
+            """,
+            "net/neoforged/neoforge/registries/DeferredItem": "public class DeferredItem<T> {}",
+            "net/neoforged/neoforge/registries/DeferredRegister": """
+                import java.util.function.Function;
+                import net.minecraft.resources.Identifier;
+                import net.minecraft.world.item.Item;
+                public class DeferredRegister<T> {
+                    public static Items createItems(String namespace) { return new Items(); }
+                    public static class Items extends DeferredRegister<Item> {
+                        public <I extends Item> DeferredItem<I> register(String path, Function<Identifier,I> factory) {
+                            return new DeferredItem<>();
+                        }
+                    }
+                }
+            """,
+            "library/ItemFlib": """import net.minecraft.world.item.Item;
+                public class ItemFlib extends Item { public ItemFlib(Properties properties) { super(properties); } }
+            """,
+            "trial/Registry": """
+                import net.minecraft.world.item.Item;
+                import net.minecraft.resources.Identifier;
+                import net.minecraft.resources.ResourceKey;
+                import net.minecraft.core.registries.Registries;
+                import net.neoforged.neoforge.registries.*;
+                import library.ItemFlib;
+                public class Registry {
+                    public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems("trial");
+                    public static final DeferredRegister.Items OTHER = DeferredRegister.createItems("other");
+                    public static class NamedItems {
+                        public static final DeferredItem<Remote> FIRST =
+                            ITEMS.register("first", id -> new Remote(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))));
+                        public static final DeferredItem<Item> SECOND =
+                            ITEMS.register("second", id -> new Remote(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))));
+                        public static final DeferredItem<Remote> FOREIGN =
+                            OTHER.register("foreign", id -> new Remote(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))));
+                        public static final DeferredItem<Remote> WRONG_ID =
+                            ITEMS.register("wrong_id", id -> new Remote(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, new Identifier()))));
+                        public static final DeferredItem<Discarding> DISCARDED =
+                            ITEMS.register("discarded", id -> new Discarding(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))));
+                        public static final DeferredItem<Repeated> REPEATED =
+                            ITEMS.register("repeated", id -> new Repeated(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))));
+                    }
+                }
+                class Remote extends ItemFlib { Remote(Item.Properties properties) { super(properties.stacksTo(1)); } }
+                class Discarding extends ItemFlib { Discarding(Item.Properties properties) { super(new Item.Properties().stacksTo(1)); } }
+                class Repeated extends ItemFlib { Repeated(Item.Properties properties) { super(properties.stacksTo(1).stacksTo(1)); } }
+            """,
+        })
+        jar = self.root / "neo-literal-stack.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("META-INF/neoforge.mods.toml", '[[mods]]\nmodId="trial"\n')
+            for path in sorted((self.root / "trial").glob("*.class")):
+                archive.write(path, path.relative_to(self.root).as_posix())
+        digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+
+        def row(path, item="Remote", factory_return=None):
+            return dict(dialect="neo_received_operand", owner="trial/Registry$NamedItems",
+                        registry_owner="trial/Registry", registry_field="ITEMS", path=path, field=path.upper(),
+                        item_class="trial/" + item, parent="library/ItemFlib",
+                        factory_return=factory_return or "trial/" + item)
+
+        def policy(profiles, source=digest, namespace="trial"):
+            return dict(sha256=source, namespace=namespace, profiles=profiles)
+
+        selected = dict(FIRST=row("first"), SECOND=row("second", factory_return=profile.ITEM))
+        actual = profile.released_stack_limits_module(jar, policy(selected), digest)
+        for name in (b"FIRST", b"SECOND"):
+            self.assertIn(b"pub(crate) const " + name + b"_STACK_LIMIT: i32 = 1;", actual)
+        reviewed = dict(policy(selected), native_bindings=["FIRST", "SECOND"])
+        bound = profile.released_stack_limits_module(jar, reviewed, digest)
+        self.assertEqual(profile.render_locked_native_stack_limit_binding(actual, policy(selected), reviewed), bound)
+        self.assertTrue(bound.startswith(actual))
+        self.assertIn(b'"trial:first" => FIRST_STACK_LIMIT,', bound)
+        self.assertIn(b'"trial:second" => SECOND_STACK_LIMIT,', bound)
+        for bad in (row("foreign"), row("wrong_id"), row("discarded", "Discarding"), row("repeated", "Repeated"),
+                    dict(row("first"), field="SECOND"), dict(row("first"), registry_field="OTHER"),
+                    dict(row("first"), parent="library/Other"), dict(row("first"), factory_return=profile.ITEM)):
+            with self.subTest(rejected=bad), self.assertRaises(ValueError):
+                profile.released_stack_limits_module(jar, policy({bad["path"].upper(): bad}), digest)
+        with self.assertRaisesRegex(ValueError, "registry root"):
+            profile.released_stack_limits_module(jar, policy(selected, namespace="other"), digest)
+        shadow = self.root / "shadow-neo-stack.jar"
+        with zipfile.ZipFile(jar) as source, zipfile.ZipFile(shadow, "w") as output:
+            for info in source.infolist():
+                output.writestr(info, source.read(info))
+            name = "library/ItemFlib.class"
+            output.write(self.root / name, name)
+        changed = hashlib.sha256(shadow.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(ValueError, "shadows the reviewed item stack API"):
+            profile.released_stack_limits_module(shadow, policy(selected, changed), changed)
 
     def test_real_named_forge_literal_stack_properties(self):
         jar, digest = self.fixture()

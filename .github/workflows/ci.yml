@@ -134,7 +134,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      MC_VERSION: '26.3' # Keep in sync with pumpkin-data/build.rs.
+      MC_VERSION: '26.4.1' # Keep in sync with pumpkin-data/build.rs.
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -153,15 +153,21 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             engine/target/debug/build
-          key: cargo-v1-engine-clippy-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-${{ steps.pumpkin.outputs.sha }}
+          key: cargo-v2-engine-clippy-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-${{ steps.pumpkin.outputs.sha }}
           restore-keys: |
-            cargo-v1-engine-clippy-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-
-            cargo-v1-engine-clippy-${{ runner.os }}-
+            cargo-v2-engine-clippy-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-
+            cargo-v2-engine-clippy-${{ runner.os }}-
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: cache/mc-${{ env.MC_VERSION }}/server.jar
           key: mojang-server-${{ env.MC_VERSION }}
-      - name: Fetch Minecraft server jar
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: engine/pumpkin/assets/datapack
+          key: pumpkin-datapack-v1-${{ env.MC_VERSION }}-${{ steps.pumpkin.outputs.sha }}
+          restore-keys: |
+            pumpkin-datapack-v1-${{ env.MC_VERSION }}-
+      - name: Fetch Minecraft server jar and stabilize engine mtimes
         shell: bash
         run: |
           jar="$GITHUB_WORKSPACE/cache/mc-$MC_VERSION/server.jar"
@@ -176,6 +182,7 @@ jobs:
             printf '%s  %s\n' "$server_sha1" "$jar" | sha1sum --check
           fi
           echo "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> "$GITHUB_ENV"
+          python3 .github/scripts/prep-pumpkin-datapack.py --pumpkin engine/pumpkin --server-jar "$jar" --mc-version "$MC_VERSION"
       - run: cargo fmt --all --check
         working-directory: engine
       - run: cargo clippy --workspace --all-targets -- -D warnings
@@ -254,12 +261,7 @@ jobs:
       - name: Run engine tests if present
         working-directory: engine
         shell: bash
-        run: |
-          if grep -rqE '#\[([a-zA-Z0-9_]+::)?test\]' moddedmc-host moddedmc-bot harness packs world-converter 2>/dev/null; then
-            cargo test --workspace --lib --bins --tests
-          else
-            echo "No engine unit/integration tests present; skipping cargo test."
-          fi
+        run: bash ../.github/scripts/engine-test-packages.sh
       - name: Verify Alex's Mobs combat against the matching server
         if: github.event_name == 'pull_request' && github.head_ref == 'dot/alex-combat-carrier-parity' && github.event.pull_request.head.repo.full_name == github.repository
         timeout-minutes: 20
@@ -296,15 +298,28 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.app == 'true' }}
     runs-on: windows-2025
     timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: '0'
     steps:
       # prettier checks LF endings, which Windows checkouts would otherwise convert.
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+      # Cargo 1.100 stores compiled crates under target/debug/build/<crate>/<hash>/, which
+      # Swatinem/rust-cache@v2.7.8 does not preserve. Cache target/debug/build directly and prune
+      # the workspace crate before saving so third-party Tauri dependencies stay warm across runs.
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        id: cargo_cache
         with:
-          workspaces: app/src-tauri -> ../../target
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/debug/build
+          key: cargo-v1-app-${{ runner.os }}-${{ hashFiles('app/src-tauri/Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml') }}
+          restore-keys: |
+            cargo-v1-app-${{ runner.os }}-
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"
@@ -324,6 +339,10 @@ jobs:
           touch vendor/playitd.exe vendor/playit-LICENSE.txt
           cargo clippy --all-targets -- -D warnings
           cargo test
+      - name: Prune app crate before caching
+        if: steps.cargo_cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: rm -rf target/debug/build/moddedmc-app
 
   client_java:
     name: Companion and testkit
@@ -369,7 +388,10 @@ jobs:
   scripts:
     name: Scripts
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 12
+    env:
+      MMC_HOST_ROLE: ci
+      MMC_PORT_BACKEND: local
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -385,6 +407,10 @@ jobs:
             api/src
             docs
             engine/pumpkin
+            engine/moddedmc-bot/src
+            mods/create/src
+            mods/create-new-age/src
+            mods/createaddition/src
             mods/curios/resources/data/curios/curios/slots
             tests/fixtures
             tests/scenarios
@@ -404,7 +430,7 @@ jobs:
         run: |
           python3 -m venv --system-site-packages "$RUNNER_TEMP/mmc-importer-python"
           "$RUNNER_TEMP/mmc-importer-python/bin/python" -m pip --isolated --disable-pip-version-check install --only-binary=:all: --no-deps "Pillow==13.0.0"
-          PATH="$RUNNER_TEMP/mmc-importer-python/bin:$PATH" python3 -m unittest discover -s scripts -p 'test_port_*.py'
+          PATH="$RUNNER_TEMP/mmc-importer-python/bin:$PATH" python3 -B scripts/run_port_tests.py -j auto -p 'test_port_*.py,test_colab_bootstrap.py' --slowest 10
       - run: pwsh -NoProfile -File scripts/pack-mod-dependencies.test.ps1
       - run: pwsh -NoProfile -File scripts/scenario-mod-staging.test.ps1
       - run: pwsh -NoProfile -File scripts/perf-suite.test.ps1

@@ -15,18 +15,51 @@ pub enum FluidIngredient {
     Tag(String),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct PlacedResult {
+    block: String,
+    item: String,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Output {
-    pub id: String,
     pub chance: f32,
     pub stack: Arc<[u8]>,
-    pub is_block: bool,
+    placement: Option<PlacedResult>,
 }
 
 impl Output {
     fn roll(&self, random: &mut Random) -> Option<&Self> {
         (random.next_float() < self.chance).then_some(self)
     }
+}
+
+/// Only the first configured output may replace the work cell. Identify
+/// the actual BlockItem and its default block, not any block sharing its
+/// registry spelling. Keep the existing block-state property-copy path and
+/// the resulting cell's asItem identity for back-to-back recipes.
+fn first_placement(
+    is_block_item: bool,
+    item: &str,
+    item_block_state: impl FnOnce(&str) -> Option<u32>,
+    describe_state: impl FnOnce(u32) -> Option<String>,
+    default_state: impl FnOnce(&str) -> Option<u32>,
+    block_item: impl FnOnce(u32) -> Option<String>,
+) -> Option<Option<PlacedResult>> {
+    if !is_block_item {
+        return Some(None);
+    }
+    let state = item_block_state(item)?;
+    let selector = describe_state(state)?;
+    let block = selector.split('[').next()?;
+    // The existing work-cell resolver must see the same mapped default.
+    if block.is_empty() || default_state(block) != Some(state) {
+        return None;
+    }
+    Some(Some(PlacedResult {
+        block: block.to_owned(),
+        item: block_item(state)?,
+    }))
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -65,12 +98,27 @@ impl Recipe {
             return None;
         }
         let mut results = Vec::with_capacity(raw_results.len());
-        for raw in raw_results {
+        for (index, raw) in raw_results.iter().enumerate() {
             let output = ProcessingOutput::parse(raw)?;
             let stack = output.encode(stacks)?;
+            let placement = if index == 0 {
+                first_placement(
+                    stacks.info(&stack)?.block,
+                    &output.id,
+                    |id| {
+                        moddedmc_api::container_loot::require()
+                            .ok()?
+                            .item_block_state(id)
+                    },
+                    |state| content.describe_state(state),
+                    |block| content.state(block),
+                    |state| content.block_item(state),
+                )?
+            } else {
+                None
+            };
             results.push(Output {
-                is_block: content.state(&output.id).is_some(),
-                id: output.id,
+                placement,
                 chance: output.chance,
                 stack: stack.into(),
             });
@@ -331,16 +379,15 @@ impl BlockSpout {
         {
             // Java checks whether the first configured result is a BlockItem. It rolls that
             // result for the block transform, then rolls the remaining/all results separately.
-            let first_is_block = recipe.results.first().is_some_and(|output| output.is_block);
+            let first_is_block = recipe
+                .results
+                .first()
+                .is_some_and(|output| output.placement.is_some());
             let first = recipe
                 .results
                 .first()
                 .and_then(|output| output.roll(random));
-            let block = if first_is_block {
-                first.map(|output| output.id.clone())
-            } else {
-                None
-            };
+            let placement = first.and_then(|output| output.placement.as_ref());
             let drops = recipe
                 .results
                 .iter()
@@ -350,9 +397,9 @@ impl BlockSpout {
                 .collect();
             let drained = fluid.amount_mb.min(recipe.fluid_mb);
             fluid.consume(recipe.fluid_mb);
-            *block_below = block.clone().unwrap_or_else(|| "minecraft:air".into());
+            *block_below = placement.map_or_else(|| "minecraft:air".into(), |p| p.item.clone());
             effect.completed = Some(Completed {
-                block,
+                block: placement.map(|p| p.block.clone()),
                 drops,
                 fluid_consumed_mb: drained,
             });
@@ -375,6 +422,197 @@ impl BlockSpout {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn first_output_uses_typed_item_to_default_block_mapping() {
+        // A standalone item may share the textual ID of an itemless block.
+        // No block-name probe can turn that non-BlockItem into a placement.
+        assert_eq!(
+            first_placement(
+                false,
+                "fixture:shared",
+                |_| panic!("non-block item mapping"),
+                |_| panic!("non-block state description"),
+                |_| panic!("name-based placement"),
+                |_| panic!("non-block asItem"),
+            ),
+            Some(None)
+        );
+
+        let placed = first_placement(
+            true,
+            "fixture:placed_item",
+            |id| (id == "fixture:placed_item").then_some(42),
+            |state| (state == 42).then(|| "fixture:mapped_block[facing=north]".to_owned()),
+            |id| (id == "fixture:mapped_block").then_some(42),
+            |state| (state == 42).then(|| "fixture:actual_block_item".to_owned()),
+        );
+        assert_eq!(
+            placed,
+            Some(Some(PlacedResult {
+                block: "fixture:mapped_block".into(),
+                item: "fixture:actual_block_item".into(),
+            }))
+        );
+        // Missing or inconsistent mapping cannot become a guessed placement
+        // or an admitted non-block byproduct recipe.
+        for (mapped, described, resolved, resulting_item) in [
+            (None, None, None, None),
+            (Some(42), None, None, None),
+            (
+                Some(42),
+                Some("fixture:mapped_block"),
+                Some(43),
+                Some("fixture:actual_block_item"),
+            ),
+            (Some(42), Some("fixture:mapped_block"), Some(42), None),
+        ] {
+            assert!(
+                first_placement(
+                    true,
+                    "fixture:placed_item",
+                    |_| mapped,
+                    |_| described.map(str::to_owned),
+                    |_| resolved,
+                    |_| resulting_item.map(str::to_owned),
+                )
+                .is_none()
+            );
+        }
+    }
+
+    fn test_recipe(id: &str, input: &str, outputs: Vec<Output>) -> Recipe {
+        Recipe {
+            id: id.into(),
+            input: Arc::new(HashSet::from([input.to_owned()])),
+            fluid: FluidIngredient::Fluid("minecraft:water".into()),
+            fluid_mb: 100,
+            results: outputs,
+        }
+    }
+
+    #[test]
+    fn mapped_block_result_preserves_rolls_byproducts_and_block_item_chaining() {
+        let first_stack: Arc<[u8]> = Arc::from(&b"first block result"[..]);
+        let byproduct: Arc<[u8]> = Arc::from(&b"marked byproduct stack"[..]);
+        let recipe = test_recipe(
+            "fixture:current",
+            "fixture:input",
+            vec![
+                Output {
+                    chance: 1.,
+                    stack: first_stack,
+                    placement: Some(PlacedResult {
+                        block: "fixture:mapped_block".into(),
+                        item: "fixture:actual_block_item".into(),
+                    }),
+                },
+                Output {
+                    chance: 1.,
+                    stack: byproduct.clone(),
+                    placement: None,
+                },
+            ],
+        );
+        let next = test_recipe(
+            "fixture:next",
+            "fixture:actual_block_item",
+            recipe.results.clone(),
+        );
+        let mut spout = BlockSpout {
+            processing_ticks: 8,
+            active_recipe: Some(recipe),
+            ..BlockSpout::default()
+        };
+        let mut below = "fixture:input".to_owned();
+        let mut fluid = Fluid {
+            id: "minecraft:water".into(),
+            amount_mb: 200,
+        };
+        let mut random = Random::new(41);
+        let mut expected = Random::new(41);
+        for _ in 0..2 {
+            expected.next_float();
+        }
+        let effect = spout.tick(
+            &mut below,
+            &mut fluid,
+            &[next],
+            |_, _, _| false,
+            &mut random,
+        );
+        let complete = effect.completed.unwrap();
+        assert_eq!(complete.block.as_deref(), Some("fixture:mapped_block"));
+        assert_eq!(complete.drops, vec![byproduct]);
+        assert_eq!(complete.fluid_consumed_mb, 100);
+        assert_eq!(fluid.amount_mb, 100);
+        assert_eq!(below, "fixture:actual_block_item");
+        assert!(effect.started);
+        assert_eq!(
+            spout.active_recipe.as_ref().map(|r| r.id.as_str()),
+            Some("fixture:next")
+        );
+        assert_eq!(random.next_float(), expected.next_float());
+    }
+
+    #[test]
+    fn non_block_first_output_and_missed_block_roll_keep_original_drop_order() {
+        let first_stack: Arc<[u8]> = Arc::from(&b"first actual stack"[..]);
+        let second: Arc<[u8]> = Arc::from(&b"second actual stack"[..]);
+        for (placement, chance, drops, draws) in [
+            (None, 1., vec![first_stack.clone(), second.clone()], 3),
+            (
+                Some(PlacedResult {
+                    block: "fixture:mapped_block".into(),
+                    item: "fixture:actual_block_item".into(),
+                }),
+                0.,
+                vec![second.clone()],
+                2,
+            ),
+        ] {
+            let recipe = test_recipe(
+                "fixture:current",
+                "fixture:input",
+                vec![
+                    Output {
+                        chance,
+                        stack: first_stack.clone(),
+                        placement,
+                    },
+                    Output {
+                        chance: 1.,
+                        stack: second.clone(),
+                        placement: None,
+                    },
+                ],
+            );
+            let mut spout = BlockSpout {
+                processing_ticks: 8,
+                active_recipe: Some(recipe),
+                ..BlockSpout::default()
+            };
+            let mut below = "fixture:input".to_owned();
+            let mut fluid = Fluid {
+                id: "minecraft:water".into(),
+                amount_mb: 200,
+            };
+            let mut random = Random::new(41);
+            let mut expected = Random::new(41);
+            for _ in 0..draws {
+                expected.next_float();
+            }
+            let effect = spout.tick(&mut below, &mut fluid, &[], |_, _, _| false, &mut random);
+            let complete = effect.completed.unwrap();
+            assert!(complete.block.is_none());
+            assert_eq!(complete.drops, drops);
+            assert_eq!(complete.fluid_consumed_mb, 100);
+            assert_eq!(fluid.amount_mb, 100);
+            assert_eq!(below, "minecraft:air");
+            assert!(!effect.started);
+            assert_eq!(random.next_float(), expected.next_float());
+        }
+    }
 
     #[test]
     fn sized_fluid_and_typed_item_roles_are_order_independent() {

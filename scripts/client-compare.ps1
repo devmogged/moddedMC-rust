@@ -129,7 +129,7 @@ namespace ModdedMc {
                 }
                 using (var side = new Bitmap(a.Width+b.Width, a.Height+32)) using (var graphics = Graphics.FromImage(side)) {
                     graphics.Clear(Color.FromArgb(30,30,30));
-                    graphics.DrawString("SUBJECT - Minecraft 26.3",SystemFonts.DefaultFont,Brushes.White,8,8);
+                    graphics.DrawString("SUBJECT - Minecraft 26.4.1",SystemFonts.DefaultFont,Brushes.White,8,8);
                     graphics.DrawString("REFERENCE - Minecraft 1.21.1 / Create 6.0.10",SystemFonts.DefaultFont,Brushes.White,a.Width+8,8);
                     graphics.DrawImageUnscaled(a,0,32); graphics.DrawImageUnscaled(b,a.Width,32);
                     side.Save(output, ImageFormat.Png);

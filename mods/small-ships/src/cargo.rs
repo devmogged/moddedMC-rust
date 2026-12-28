@@ -468,26 +468,13 @@ fn open(
             || Hold::load(ship, page, count)?.encode_slots(),
         ),
         || {
-            use moddedmc_api::native_screen::{Layout, Role, Slot, State, Texture, TextureRegion};
+            use moddedmc_api::native_screen::{Layout, State, Texture, TextureRegion};
 
-            let rows = count.div_ceil(9);
-            let Some(&inventory_positions) = rows
-                .checked_sub(1)
-                .and_then(|i| crate::release_layouts::HOLD_PLAYER.get(i))
+            let Some((inventory_positions, slots)) =
+                crate::release_layouts::hold_native_slots(count)
             else {
                 return;
             };
-            let slots: Vec<_> = (0..count as u8)
-                .map(|index| {
-                    let (x, y) = crate::release_layouts::hold_slot(index);
-                    Slot {
-                        index,
-                        role: Role::Storage,
-                        x,
-                        y,
-                    }
-                })
-                .collect();
             let seam = 17 + count.div_ceil(9) as u16 * 18;
             screens.show_textured(
                 player,
@@ -968,4 +955,48 @@ pub(crate) fn wreck_stacks(data: &Stack, kind: usize) -> Option<Vec<Vec<u8>>> {
         result.extend(hold.encode_slots()?.into_iter().flatten());
     }
     Some(result)
+}
+
+#[cfg(test)]
+mod native_screen_tests {
+    use crate::release_layouts::{HOLD_PLAYER, hold_native_slots, hold_slot};
+    use moddedmc_api::native_screen::{Role, Slot};
+
+    fn fields(slot: Slot) -> (u8, u16, u16, u8) {
+        (slot.index, slot.x, slot.y, slot.role as u8)
+    }
+
+    #[test]
+    fn generated_native_hold_screen_preserves_all_partial_and_full_pages() {
+        fn previous(count: usize) -> Option<([u16; 3], Vec<Slot>)> {
+            let rows = count.div_ceil(9);
+            let &inventory = rows.checked_sub(1).and_then(|i| HOLD_PLAYER.get(i))?;
+            let slots = (0..count as u8)
+                .map(|index| {
+                    let (x, y) = hold_slot(index);
+                    Slot {
+                        index,
+                        role: Role::Storage,
+                        x,
+                        y,
+                    }
+                })
+                .collect();
+            Some((inventory, slots))
+        }
+        for count in 0..=55 {
+            match (previous(count), hold_native_slots(count)) {
+                (None, None) => assert!(count == 0 || count == 55),
+                (Some((old_origin, old_slots)), Some((origin, slots))) => {
+                    assert_eq!(origin, old_origin);
+                    assert_eq!(slots.len(), count);
+                    assert_eq!(
+                        slots.into_iter().map(fields).collect::<Vec<_>>(),
+                        old_slots.into_iter().map(fields).collect::<Vec<_>>()
+                    );
+                }
+                _ => panic!("changed native hold admission at {count}"),
+            }
+        }
+    }
 }

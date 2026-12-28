@@ -19,6 +19,7 @@ use std::{
 
 use crate::{
     blocks::storage,
+    compression,
     consumable::{self, Remainder},
     double_chests::Container,
     filters,
@@ -39,6 +40,7 @@ struct Pending {
     target: i32,
     target_uuid: [u8; 16],
     source: crate::double_chests::PlacedSource,
+    compressed: bool,
     upgrade_slot: usize,
     upgrade: Compound,
     source_slot: usize,
@@ -798,13 +800,15 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
 
 fn plan(world: World<'_>, pos: Pos, now: u64) -> Option<Pending> {
     let container = Container::load(world, pos)?;
-    if container.position != pos
-        || !container.is_tick_owner()
-        || crate::compression::blocks_fallback(container.data())
-    {
+    if container.position != pos || !container.is_tick_owner() {
         return None;
     }
     let inventory = container.inventory()?;
+    let compressed = compression::blocks_fallback(container.data())
+        || compression::has_mode(inventory.entity_data());
+    if compressed && !compression::admits_ordinary_alchemy(&container, &inventory) {
+        return None;
+    }
     let upgrades = installed(&container, &inventory)?;
     let entries = upgrades
         .iter()
@@ -861,6 +865,9 @@ fn plan(world: World<'_>, pos: Pos, now: u64) -> Option<Pending> {
                                 continue;
                             };
                             for source_slot in inventory.occupied().map(|s| s as usize) {
+                                if compressed && compression::protected(&inventory, source_slot) {
+                                    continue;
+                                }
                                 let Some((source_count, bottle, raw)) =
                                     inventory.preview(source_slot).and_then(|(count, raw)| {
                                         Some((count, decode_stack(&raw)?, raw))
@@ -871,23 +878,30 @@ fn plan(world: World<'_>, pos: Pos, now: u64) -> Option<Pending> {
                                 if !sample.admits(&bottle, &raw, matching) {
                                     continue;
                                 }
-                                let Some(use_time) = native
-                                    .describe(&raw)
-                                    .map(|use_| use_.ticks)
-                                    .filter(|&ticks| (1..=200).contains(&ticks))
-                                else {
+                                let Some(use_info) = native.describe(&raw) else {
                                     continue;
                                 };
+                                if !(1..=200).contains(&use_info.ticks)
+                                    || compressed
+                                        && (source_count != 1
+                                            || !consumable::compressed_alchemy_dose(
+                                                &raw,
+                                                &use_info.remainder,
+                                            ))
+                                {
+                                    continue;
+                                }
                                 return Some(Pending {
                                     target: entity.id(),
                                     target_uuid,
                                     source: container.placed_source(),
+                                    compressed,
                                     upgrade_slot,
                                     upgrade: upgrade.clone(),
                                     source_slot,
                                     source_count,
                                     bottle,
-                                    due: now.saturating_add(u64::from(use_time)),
+                                    due: now.saturating_add(u64::from(use_info.ticks)),
                                 });
                             }
                         }
@@ -907,11 +921,20 @@ fn finish(world: World<'_>, pos: Pos, entity: Entity<'_>, pending: Pending) -> O
     if container.position != pos
         || !container.is_tick_owner()
         || container.placed_source() != pending.source
-        || crate::compression::blocks_fallback(container.data())
     {
         return None;
     }
     let inventory = container.inventory()?;
+    let compressed = compression::blocks_fallback(container.data())
+        || compression::has_mode(inventory.entity_data());
+    if compressed != pending.compressed
+        || compressed
+            && (!compression::admits_ordinary_alchemy(&container, &inventory)
+                || compression::protected(&inventory, pending.source_slot)
+                || pending.source_count != 1)
+    {
+        return None;
+    }
     let upgrades = installed(&container, &inventory)?;
     if upgrades.get(pending.upgrade_slot)?.as_ref()? != &pending.upgrade {
         return None;

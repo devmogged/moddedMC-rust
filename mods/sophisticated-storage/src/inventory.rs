@@ -18,13 +18,20 @@ pub(crate) fn bank_payload(bytes: &[u8]) -> (&[u8], bool) {
 
 pub(crate) type Compound = HashMap<String, Value>;
 
+#[derive(Clone, Copy)]
+enum AuxiliaryLayout {
+    PlacedBarrel(usize),
+    PlacedIronShulker,
+    CarriedIronShulker,
+}
+
 #[derive(Clone)]
 pub(crate) struct Inventory {
     entity: Compound,
     slots: Vec<Option<Compound>>,
-    // Non-persistent authority: only the real unpaired, unlinked placed
-    // Barrel caller may decode its paid ordinary workstation layout.
-    ordinary_workstation_slots: Option<usize>,
+    // Non-persistent authority belongs to the observed real placed holder,
+    // or the exact physical Iron Shulker being stashed by its own callback.
+    ordinary_auxiliary_slots: Option<AuxiliaryLayout>,
 }
 
 impl Inventory {
@@ -50,29 +57,63 @@ impl Inventory {
         Some(Self {
             entity,
             slots,
-            ordinary_workstation_slots: None,
+            ordinary_auxiliary_slots: None,
         })
     }
 
     /// The caller must already hold the actual ordinary block image. Read
     /// the observed slot declaration before Inventory's legacy recovery ever
-    /// expands it, and never grant this authority to a portable or archive.
-    pub(crate) fn admit_ordinary_workstation_layout(&mut self, storage: &Storage, observed: &[u8]) {
-        self.ordinary_workstation_slots = fastnbt::from_bytes::<Compound>(observed)
+    /// expands it; the distinct carried stash path is below.
+    pub(crate) fn admit_ordinary_auxiliary_layout(&mut self, storage: &Storage, observed: &[u8]) {
+        self.ordinary_auxiliary_slots = fastnbt::from_bytes::<Compound>(observed)
             .ok()
-            .and_then(|data| crate::compression::ordinary_workstation_slot_bound(storage, &data));
+            .and_then(|data| crate::compression::ordinary_auxiliary_slot_bound(storage, &data))
+            .map(|bound| {
+                if crate::compression::passive_shulker::is_holder(storage) {
+                    AuxiliaryLayout::PlacedIronShulker
+                } else {
+                    AuxiliaryLayout::PlacedBarrel(bound)
+                }
+            });
     }
 
-    pub(crate) fn ordinary_workstation_slots(&self) -> Option<usize> {
-        self.ordinary_workstation_slots.filter(|&bound| {
-            crate::compression::ordinary_workstation_data(&self.entity)
-                && crate::compression::paid_workstation_slots(&self.entity, bound)
-                && crate::stack_upgrades::read_slots(&self.entity, bound).is_some()
-        })
+    /// Only quick_stash calls this after decoding the actual singleton shell
+    /// and its inline portable body, never from a linked or reconstructed bank.
+    pub(crate) fn admit_carried_iron_shulker_layout(
+        &mut self,
+        storage: &Storage,
+        observed: &Compound,
+    ) -> bool {
+        if crate::compression::passive_shulker::paid_pair(storage, observed)
+            && self.capacity() == crate::compression::passive_shulker::CARGO
+        {
+            self.ordinary_auxiliary_slots = Some(AuxiliaryLayout::CarriedIronShulker);
+            true
+        } else {
+            false
+        }
     }
 
-    pub(crate) fn ordinary_workstation_layout(&self) -> bool {
-        self.ordinary_workstation_slots().is_some()
+    pub(crate) fn ordinary_auxiliary_slots(&self) -> Option<usize> {
+        use crate::compression::passive_shulker;
+        match self.ordinary_auxiliary_slots? {
+            AuxiliaryLayout::PlacedBarrel(bound) => {
+                (crate::compression::ordinary_auxiliary_data(&self.entity)
+                    && crate::compression::paid_auxiliary_slots(&self.entity, bound)
+                    && crate::stack_upgrades::read_slots(&self.entity, bound).is_some())
+                .then_some(bound)
+            }
+            AuxiliaryLayout::PlacedIronShulker => (self.capacity() == passive_shulker::CARGO
+                && passive_shulker::valid_data(&self.entity))
+            .then_some(passive_shulker::UPGRADES),
+            AuxiliaryLayout::CarriedIronShulker => (self.capacity() == passive_shulker::CARGO
+                && passive_shulker::paid_pair_data(&self.entity))
+            .then_some(passive_shulker::UPGRADES),
+        }
+    }
+
+    pub(crate) fn ordinary_auxiliary_layout(&self) -> bool {
+        self.ordinary_auxiliary_slots().is_some()
     }
 
     /// A wide bank is two bounded byte-indexed lists, not one physical cell
@@ -201,7 +242,7 @@ impl Inventory {
 
     pub(crate) fn append(&mut self, other: Self) {
         // Pair formation never inherits ordinary-cell decode authority.
-        self.ordinary_workstation_slots = None;
+        self.ordinary_auxiliary_slots = None;
         crate::memory::append(&mut self.entity, &other.entity, self.slots.len());
         crate::memory::append_no_sort(&mut self.entity, &other.entity, self.slots.len());
         self.slots.extend(other.slots);

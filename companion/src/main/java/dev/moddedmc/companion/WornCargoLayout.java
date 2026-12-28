@@ -47,7 +47,7 @@ final class WornCargoLayout {
         for (int row = 0; row < 3; row++) {
             for (int column = 0; column < 9; column++) {
                 int index = row * 9 + column;
-                var slot = new Slot(cargo, index, left + 18 * column, top + 18 * row) {
+                var slot = new Slot(cargo, index, left + 18 * column, top + 18 * row, Slot.Section.CONTAINER) {
                     @Override public boolean mayPlace(ItemStack stack) {
                         return predictedAdmission.test(stack) && super.mayPlace(stack);
                     }

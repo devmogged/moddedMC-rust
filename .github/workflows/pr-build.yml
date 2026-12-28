@@ -24,7 +24,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 180
     env:
-      MC_VERSION: '26.3'
+      MC_VERSION: '26.4.1'
       CARGO_INCREMENTAL: '0'
     defaults:
       run:

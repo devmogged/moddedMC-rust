@@ -8,6 +8,8 @@ cmd difficulty normal
 cmd time set noon
 cmd gamerule minecraft:spawn_mobs false
 cmd gamerule minecraft:natural_health_regeneration false
+# Keep idle silverfish from burrowing into the stone floor between health checks.
+cmd gamerule minecraft:mob_griefing false
 cmd forceload add 1024 1024 1055 1055
 await-cmd 45 corrofall-real-arena-loaded$ && execute if loaded 1025 193 1026 if loaded 1044 213 1045 if loaded 1030 202 1031 if loaded 1037 202 1031 if loaded 1030 210 1040 if loaded 1037 210 1040 run say corrofall-real-arena-loaded
 cmd fill 1025 192 1026 1044 192 1045 minecraft:glass

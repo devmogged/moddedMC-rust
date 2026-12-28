@@ -30,6 +30,25 @@ class AuditTest(unittest.TestCase):
     def files(self):
         return list(self.root.glob("run/importer-audit/*.jsonl"))
 
+    def test_historical_window_ignores_later_schema_and_keeps_crossing_commands(self):
+        path = self.root / "history.jsonl"
+        rows = [dict(at=2, event="start", mode="checks"), dict(at=7, event="end", exit=0),
+                dict(at=8, event="start", mode="future-command"), dict(at=9, event="end", exit=1)]
+        path.write_text("".join(json.dumps(dict(v=1, id="a" * 32, **row)) + "\n" for row in rows))
+        report = audit.summarize([path], 5, 8)
+        self.assertEqual((report["completed"], report["recorded_wall_s"], report["invalid_rows"]), (1, 2, 0))
+        self.assertEqual(audit.summarize([path], 5, 10)["invalid_rows"], 1)
+
+    def test_stock_input_refusal_records_counts_without_paths(self):
+        import mmc_port
+        with (patch.object(sys, "argv", ["mmc_port.py", "stock-inputs", "--gradle-home",
+                                         str(self.root / "private-source")]), redirect_stdout(io.StringIO())):
+            self.assertEqual(audit.run(mmc_port.main, "stock-inputs"), 1)
+        report = audit.summarize(self.files(), 0, 10**10)
+        self.assertEqual(report["rejections"], {"stock-inputs": 1})
+        self.assertEqual(report["counts"]["stock-inputs"]["missing"], 2)
+        self.assertNotIn("private-source", "".join(path.read_text() for path in self.files()))
+
     def test_cli_preserves_failure_and_excludes_inspection(self):
         missing = str(self.root / "sensitive-name")
         code, out, err = self.cli("--run-cohort", missing, "--sha256", "private-digest")
@@ -56,9 +75,178 @@ class AuditTest(unittest.TestCase):
         self.assertEqual((report["nonzero"], report["previews_with_changes"], report["other_nonzero"]), (2, 1, 1))
         self.assertNotIn("private.rs", "".join(p.read_text() for p in self.files()))
 
+    def test_locked_settings_render_is_distinct_from_fresh_archive_modules(self):
+        with patch.object(sys, "argv", ["batch", "--render-locked-json-settings"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], False), "batch"), 1)
+            self.assertEqual(audit.run(lambda: 1, "batch"), 1)
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": []}], False), "batch"), 0)
+        with patch.object(sys, "argv", ["batch", "--render-locked-json-settings", "--write"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], True), "batch"), 0)
+        report = audit.summarize(self.files(), 0, 10**10)
+        self.assertEqual(report["modes"], {
+            "render-locked-json-settings-preview": 3, "render-locked-json-settings": 1,
+        })
+        self.assertEqual(report["nonzero_modes"], {"render-locked-json-settings-preview": 2})
+        self.assertEqual((report["previews_with_changes"], report["other_nonzero"]), (1, 1))
+        self.assertNotIn("private.rs", "".join(p.read_text() for p in self.files()))
+
+    def test_locked_native_item_fuel_defaults_render_is_distinct_from_fresh_archive_modules(self):
+        with patch.object(sys, "argv", ["batch", "--render-locked-native-item-fuel-defaults"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], False), "batch"), 1)
+            self.assertEqual(audit.run(lambda: 1, "batch"), 1)
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": []}], False), "batch"), 0)
+        with patch.object(sys, "argv", ["batch", "--render-locked-native-item-fuel-defaults", "--write"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], True), "batch"), 0)
+        report = audit.summarize(self.files(), 0, 10**10)
+        self.assertEqual(report["modes"], {
+            "render-locked-native-item-fuel-defaults-preview": 3, "render-locked-native-item-fuel-defaults": 1,
+        })
+        self.assertEqual(report["nonzero_modes"], {"render-locked-native-item-fuel-defaults-preview": 2})
+        self.assertEqual((report["previews_with_changes"], report["other_nonzero"]), (1, 1))
+        self.assertNotIn("private.rs", "".join(p.read_text() for p in self.files()))
+
+    def test_locked_machine_render_is_distinct_from_fresh_archive_modules(self):
+        with patch.object(sys, "argv", ["batch", "--render-locked-machine-results"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], False), "batch"), 1)
+            self.assertEqual(audit.run(lambda: 1, "batch"), 1)
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": []}], False), "batch"), 0)
+        with patch.object(sys, "argv", ["batch", "--render-locked-machine-results", "--write"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], True), "batch"), 0)
+        report = audit.summarize(self.files(), 0, 10**10)
+        self.assertEqual(report["modes"], {
+            "render-locked-machine-results-preview": 3, "render-locked-machine-results": 1,
+        })
+        self.assertEqual(report["nonzero_modes"], {"render-locked-machine-results-preview": 2})
+        self.assertEqual((report["previews_with_changes"], report["other_nonzero"]), (1, 1))
+        self.assertNotIn("private.rs", "".join(p.read_text() for p in self.files()))
+
+    def test_locked_native_machine_envelopes_render_is_distinct_from_fresh_archive_modules(self):
+        with patch.object(sys, "argv", ["batch", "--render-locked-native-machine-envelopes"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], False), "batch"), 1)
+            self.assertEqual(audit.run(lambda: 1, "batch"), 1)
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": []}], False), "batch"), 0)
+        with patch.object(sys, "argv", ["batch", "--render-locked-native-machine-envelopes", "--write"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], True), "batch"), 0)
+        report = audit.summarize(self.files(), 0, 10**10)
+        self.assertEqual(report["modes"], {
+            "render-locked-native-machine-envelopes-preview": 3, "render-locked-native-machine-envelopes": 1,
+        })
+        self.assertEqual(report["nonzero_modes"], {"render-locked-native-machine-envelopes-preview": 2})
+        self.assertEqual((report["previews_with_changes"], report["other_nonzero"]), (1, 1))
+        self.assertNotIn("private.rs", "".join(p.read_text() for p in self.files()))
+
+    def test_locked_native_screen_slots_render_is_distinct_from_fresh_archive_modules(self):
+        with patch.object(sys, "argv", ["batch", "--render-locked-native-screen-slots"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], False), "batch"), 1)
+            self.assertEqual(audit.run(lambda: 1, "batch"), 1)
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": []}], False), "batch"), 0)
+        with patch.object(sys, "argv", ["batch", "--render-locked-native-screen-slots", "--write"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], True), "batch"), 0)
+        report = audit.summarize(self.files(), 0, 10**10)
+        self.assertEqual(report["modes"], {
+            "render-locked-native-screen-slots-preview": 3, "render-locked-native-screen-slots": 1,
+        })
+        self.assertEqual(report["nonzero_modes"], {"render-locked-native-screen-slots-preview": 2})
+        self.assertEqual((report["previews_with_changes"], report["other_nonzero"]), (1, 1))
+        self.assertNotIn("private.rs", "".join(p.read_text() for p in self.files()))
+
+    def test_locked_native_pose_rows_render_is_distinct_from_fresh_archive_modules(self):
+        with patch.object(sys, "argv", ["batch", "--render-locked-native-pose-rows"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], False), "batch"), 1)
+            self.assertEqual(audit.run(lambda: 1, "batch"), 1)
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": []}], False), "batch"), 0)
+        with patch.object(sys, "argv", ["batch", "--render-locked-native-pose-rows", "--write"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], True), "batch"), 0)
+        report = audit.summarize(self.files(), 0, 10**10)
+        self.assertEqual(report["modes"], {
+            "render-locked-native-pose-rows-preview": 3, "render-locked-native-pose-rows": 1,
+        })
+        self.assertEqual(report["nonzero_modes"], {"render-locked-native-pose-rows-preview": 2})
+        self.assertEqual((report["previews_with_changes"], report["other_nonzero"]), (1, 1))
+        self.assertNotIn("private.rs", "".join(p.read_text() for p in self.files()))
+
+    def test_locked_saved_banks_render_is_distinct_from_fresh_archive_modules(self):
+        with patch.object(sys, "argv", ["batch", "--render-locked-saved-banks"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], False), "batch"), 1)
+            self.assertEqual(audit.run(lambda: 1, "batch"), 1)
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": []}], False), "batch"), 0)
+        with patch.object(sys, "argv", ["batch", "--render-locked-saved-banks", "--write"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], True), "batch"), 0)
+        report = audit.summarize(self.files(), 0, 10**10)
+        self.assertEqual(report["modes"], {
+            "render-locked-saved-banks-preview": 3, "render-locked-saved-banks": 1,
+        })
+        self.assertEqual(report["nonzero_modes"], {"render-locked-saved-banks-preview": 2})
+        self.assertEqual((report["previews_with_changes"], report["other_nonzero"]), (1, 1))
+        self.assertNotIn("private.rs", "".join(p.read_text() for p in self.files()))
+
+    def test_locked_boolean_variants_render_is_distinct_from_fresh_archive_modules(self):
+        with patch.object(sys, "argv", ["batch", "--render-locked-boolean-variants"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], False), "batch"), 1)
+            self.assertEqual(audit.run(lambda: 1, "batch"), 1)
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": []}], False), "batch"), 0)
+        with patch.object(sys, "argv", ["batch", "--render-locked-boolean-variants", "--write"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], True), "batch"), 0)
+        report = audit.summarize(self.files(), 0, 10**10)
+        self.assertEqual(report["modes"], {
+            "render-locked-boolean-variants-preview": 3, "render-locked-boolean-variants": 1,
+        })
+        self.assertEqual(report["nonzero_modes"], {"render-locked-boolean-variants-preview": 2})
+        self.assertEqual((report["previews_with_changes"], report["other_nonzero"]), (1, 1))
+        self.assertNotIn("private.rs", "".join(p.read_text() for p in self.files()))
+
+    def test_locked_native_stack_limits_render_is_distinct_from_fresh_archive_modules(self):
+        with patch.object(sys, "argv", ["batch", "--render-locked-native-stack-limits"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], False), "batch"), 1)
+            self.assertEqual(audit.run(lambda: 1, "batch"), 1)
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": []}], False), "batch"), 0)
+        with patch.object(sys, "argv", ["batch", "--render-locked-native-stack-limits", "--write"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], True), "batch"), 0)
+        report = audit.summarize(self.files(), 0, 10**10)
+        self.assertEqual(report["modes"], {
+            "render-locked-native-stack-limits-preview": 3, "render-locked-native-stack-limits": 1,
+        })
+        self.assertEqual(report["nonzero_modes"], {"render-locked-native-stack-limits-preview": 2})
+        self.assertEqual((report["previews_with_changes"], report["other_nonzero"]), (1, 1))
+        self.assertNotIn("private.rs", "".join(p.read_text() for p in self.files()))
+
+    def test_locked_native_machine_owner_unions_render_is_distinct_from_fresh_archive_modules(self):
+        with patch.object(sys, "argv", ["batch", "--render-locked-native-machine-owner-unions"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], False), "batch"), 1)
+            self.assertEqual(audit.run(lambda: 1, "batch"), 1)
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": []}], False), "batch"), 0)
+        with patch.object(sys, "argv", ["batch", "--render-locked-native-machine-owner-unions", "--write"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], True), "batch"), 0)
+        report = audit.summarize(self.files(), 0, 10**10)
+        self.assertEqual(report["modes"], {
+            "render-locked-native-machine-owner-unions-preview": 3,
+            "render-locked-native-machine-owner-unions": 1,
+        })
+        self.assertEqual(report["nonzero_modes"], {"render-locked-native-machine-owner-unions-preview": 2})
+        self.assertEqual((report["previews_with_changes"], report["other_nonzero"]), (1, 1))
+        self.assertNotIn("private.rs", "".join(p.read_text() for p in self.files()))
+
+    def test_locked_native_armor_components_render_is_distinct_from_fresh_archive_modules(self):
+        with patch.object(sys, "argv", ["batch", "--render-locked-native-armor-components"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], False), "batch"), 1)
+            self.assertEqual(audit.run(lambda: 1, "batch"), 1)
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": []}], False), "batch"), 0)
+        with patch.object(sys, "argv", ["batch", "--render-locked-native-armor-components", "--write"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], True), "batch"), 0)
+        report = audit.summarize(self.files(), 0, 10**10)
+        self.assertEqual(report["modes"], {
+            "render-locked-native-armor-components-preview": 3,
+            "render-locked-native-armor-components": 1,
+        })
+        self.assertEqual(report["nonzero_modes"], {"render-locked-native-armor-components-preview": 2})
+        self.assertEqual((report["previews_with_changes"], report["other_nonzero"]), (1, 1))
+        self.assertNotIn("private.rs", "".join(p.read_text() for p in self.files()))
+
     def test_connection_failure_precedes_fixture_type_and_ignores_history(self):
         first = dict(previous="client wait_chunks", step="client entity_bounds", reason="No unique tracked cod")
         self.assertEqual(audit.failure_group(first, "failed"), "entity")
+        first.update(reason="client launcher exited before readiness: exit status: 1")
+        self.assertEqual(audit.failure_group(first, "failed"), "readiness")
         first.update(reason="client reply deadline exceeded")
         self.assertEqual(audit.failure_group(first, "failed"), "reply-timeout")
         first.update(reason="client disconnected before replying")
@@ -89,12 +277,16 @@ class AuditTest(unittest.TestCase):
             audit.run(lambda: measure("plan", 1, planned=30, drift=9), "intake")
         with patch.object(sys, "argv", ["assistant", "checks"]):
             audit.run(lambda: measure("checks", 0, selected=4, issues=2), "checks")
+            audit.run(lambda: measure("checks", 0, selected=0), "checks")
+            audit.run(lambda: measure("checks", 1, selected=1, needs_kit=1), "checks")
+            audit.run(lambda: measure("checks", 0, selected=1), "checks")
         with patch.object(audit, "_current", "a" * 32):
             audit.emit("counts", mode="checks", counts=dict(selected=100, private=3))
         report = audit.summarize(self.files(), 0, 10**10)
         self.assertEqual(report["counts"]["intake-plan"]["planned"], 7)
         self.assertEqual(report["counts"]["checks"]["issues"], 2)
-        self.assertEqual((report["nonzero"], report["plans_with_drift_only"], report["other_nonzero"]), (3, 1, 2))
+        self.assertEqual(report["check_outcomes"], {"false_success": 2, "blocked": 1, "passed": 1})
+        self.assertEqual((report["nonzero"], report["plans_with_drift_only"], report["other_nonzero"]), (4, 1, 3))
         self.assertEqual(report["invalid_rows"], 1)
         self.assertNotIn("private", json.dumps(report))
         self.assertNotIn("private.mmc", "".join(p.read_text() for p in self.files()))
@@ -199,6 +391,12 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(audit.failure_group("FAIL: expect inventory 4", "failed"), "inventory")
 
     def test_dispatch_records_blocked_tasks_and_protects_original_claim(self):
+        # The setup already owns and binds self.root; keep that fixture under the cleaned Git environment.
+        from test_port_fast_tooling import PackModTests
+
+        PackModTests()._with_isolated_git_fixture(lambda _root: self._exercise_dispatch_records_blocked_tasks_and_protects_original_claim())
+
+    def _exercise_dispatch_records_blocked_tasks_and_protects_original_claim(self):
         import native_batch
 
         subprocess.run(["git", "init", "-q", str(self.root)], check=True)

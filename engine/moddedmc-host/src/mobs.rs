@@ -10,7 +10,7 @@ pub use vanilla_target_melee::{
     apply_foreign_target_melee, target_primary_melee_table, vanilla_target_melee_table,
 };
 
-use std::sync::atomic::{AtomicBool, AtomicU32};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     io::Cursor,
@@ -25,7 +25,7 @@ use moddedmc_api::abi::{self, EntityRef, Reg, Sink, Str, Vec3, WorldRef, code};
 use pumpkin_core::{
     entity::mob::{EmbeddedMobExperience, EmbeddedMobProfile, spawn::EntitySpawnReason},
     entity::{
-        EntityBase,
+        EntityBase, NativeBabyScale,
         ai::{
             goal::breed::{EmbedderBreeding, install_embedder_breeding},
             pathfinder::NavigationTarget,
@@ -3568,10 +3568,19 @@ pub unsafe extern "C" fn alternate_mob_sounds(
     code::OK
 }
 
+#[derive(Clone, Copy)]
+struct JuvenileGeometry {
+    scale: NativeBabyScale,
+    token: u64,
+}
+
+static NEXT_JUVENILE_TOKEN: AtomicU64 = AtomicU64::new(1);
+
 struct Geometry {
     dimensions: pumpkin_util::math::boundingbox::EntityDimensions,
     immovable: bool,
     pass_through: String,
+    juvenile: Option<JuvenileGeometry>,
 }
 
 pub unsafe extern "C" fn mob_geometry(
@@ -3603,8 +3612,105 @@ pub unsafe extern "C" fn mob_geometry(
         dimensions: pumpkin_util::math::boundingbox::EntityDimensions::new(width, height, eyes),
         immovable,
         pass_through: pass_through.to_owned(),
+        juvenile: None,
     });
     code::OK
+}
+
+pub unsafe extern "C" fn register_juvenile_geometry(
+    reg: Reg,
+    kind: Str,
+    scale: f32,
+    out: *mut u64,
+) -> i32 {
+    if out.is_null() {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(scale) = NativeBabyScale::new(scale) else {
+        return code::INVALID_DEFINITION;
+    };
+    // SAFETY: staging and the name are borrowed for this registration call.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    let Some((namespace, _)) = kind.split_once(':') else {
+        return code::INVALID_DEFINITION;
+    };
+    if crate::module(staging.mod_idx).is_none_or(|owner| owner.id != namespace)
+        || !crate::mob_ai::has_staged_carrier_breeding(staging, kind)
+    {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(geometry) = staging
+        .mobs
+        .iter_mut()
+        .find(|mob| mob.id == kind)
+        .and_then(|mob| mob.geometry.as_mut())
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if geometry.juvenile.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    let Ok(token) =
+        NEXT_JUVENILE_TOKEN.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    geometry.juvenile = Some(JuvenileGeometry { scale, token });
+    // SAFETY: the caller supplied a writable output for this call.
+    unsafe { out.write(token) };
+    code::OK
+}
+
+fn registered_juvenile_kind(
+    registrations: &BTreeMap<&'static str, Registration>,
+    token: u64,
+) -> Option<&'static str> {
+    if token == 0 {
+        return None;
+    }
+    registrations.values().find_map(|mob| {
+        mob.geometry
+            .as_ref()
+            .and_then(|geometry| geometry.juvenile)
+            .filter(|juvenile| juvenile.token == token)
+            .map(|_| mob.id)
+    })
+}
+
+pub unsafe extern "C" fn spawn_registered_juvenile(
+    raw: WorldRef,
+    token: u64,
+    position: Vec3,
+) -> i32 {
+    // SAFETY: the world handle is borrowed for the call.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return -1;
+    };
+    if token == 0
+        || !position
+            .0
+            .into_iter()
+            .all(|coordinate| coordinate.is_finite() && coordinate.abs() <= 30_000_000.0)
+    {
+        return -1;
+    }
+    // Resolve only a committed capability. Drop the registry lock before construction/publication.
+    let Some(kind) = registered_juvenile_kind(&types(), token) else {
+        return -1;
+    };
+    let [x, y, z] = position.0;
+    let Some(child) = create(kind, &world, Vector3::new(x, y, z)) else {
+        return -1;
+    };
+    let Some(mob) = child.get_mob().filter(|mob| mob.has_logical_breeding()) else {
+        return -1;
+    };
+    mob.get_entity()
+        .set_age(pumpkin_core::entity::ageable::BABY_START_AGE);
+    mob.get_mob_entity().set_persistence_required();
+    pumpkin_core::entity::mob::spawn::mark_spawn(child.as_ref(), EntitySpawnReason::Event);
+    let id = child.get_entity().entity_id;
+    if world.spawn_entity(child) { id } else { -1 }
 }
 
 pub unsafe extern "C" fn set_mob_dimensions(
@@ -3639,7 +3745,10 @@ fn apply_geometry(entity: &pumpkin_core::entity::Entity, geometry: &Geometry) {
             .or_else(|| pumpkin_data::content::block(&geometry.pass_through))
             .map(|block| block.id.as_u16()),
     );
-    entity.set_native_dimensions(geometry.dimensions);
+    entity.set_native_geometry(
+        geometry.dimensions,
+        geometry.juvenile.map(|juvenile| juvenile.scale),
+    );
 }
 
 /// Restore only slots declared by this exact logical type. Never overwrite an
@@ -3662,6 +3771,16 @@ fn prepare_attributes(living: &pumpkin_core::entity::living::LivingEntity, kind:
 
 pub fn restore_geometry(entity: &pumpkin_core::entity::Entity, kind: &str) {
     if let Some(geometry) = types().get(kind).and_then(|mob| mob.geometry.as_ref()) {
+        apply_geometry(entity, geometry);
+    }
+}
+
+fn restore_loaded_juvenile_geometry(entity: &pumpkin_core::entity::Entity, kind: &str) {
+    if let Some(mob) = types().get(kind)
+        && entity.entity_type == mob.carrier
+        && let Some(geometry) = mob.geometry.as_ref()
+        && geometry.juvenile.is_some()
+    {
         apply_geometry(entity, geometry);
     }
 }
@@ -3984,6 +4103,15 @@ pub fn register(owner: &'static str, mobs: Vec<Registration>) {
     if mobs.iter().any(|mob| !mob.attributes.is_empty()) {
         let _ = pumpkin_core::entity::named_entity::install_attribute_restore(prepare_attributes);
     }
+    if mobs.iter().any(|mob| {
+        mob.geometry
+            .as_ref()
+            .is_some_and(|geometry| geometry.juvenile.is_some())
+    }) {
+        let _ = pumpkin_core::entity::named_entity::install_loaded_geometry_restore(
+            restore_loaded_juvenile_geometry,
+        );
+    }
     for mut mob in mobs {
         mob.owner = owner;
         mob.spawns.retain_mut(|spawn| {
@@ -4067,7 +4195,11 @@ unsafe extern "C" fn spawn(raw: WorldRef, kind: Str, position: Vec3) -> i32 {
     if world.spawn_entity(mob) { id } else { -1 }
 }
 
-fn fresh_spawn_reason(code: u32) -> Option<EntitySpawnReason> {
+/// `biome` is where the mob spawns, for `ChunkGeneration`.
+fn fresh_spawn_reason(
+    code: u32,
+    biome: &'static pumpkin_data::chunk::Biome,
+) -> Option<EntitySpawnReason> {
     use EntitySpawnReason::{
         Breeding, Bucket, ChunkGeneration, Command, Conversion, Dispenser, Event, Jockey,
         MobSummoned, Natural, Patrol, Reinforcement, SpawnItemUse, Spawner, Structure,
@@ -4075,7 +4207,7 @@ fn fresh_spawn_reason(code: u32) -> Option<EntitySpawnReason> {
     };
     [
         Natural,
-        ChunkGeneration,
+        ChunkGeneration(biome),
         Spawner,
         Structure,
         Breeding,
@@ -4109,9 +4241,6 @@ unsafe extern "C" fn spawn_with_reason(
     }) else {
         return -1;
     };
-    let Some(reason) = fresh_spawn_reason(reason) else {
-        return -1;
-    };
     if !position
         .0
         .into_iter()
@@ -4120,6 +4249,10 @@ unsafe extern "C" fn spawn_with_reason(
         return -1;
     }
     let [x, y, z] = position.0;
+    let biome = world.get_biome(&BlockPos::floored(x, y, z));
+    let Some(reason) = fresh_spawn_reason(reason, biome) else {
+        return -1;
+    };
     let Some(mob) = create(kind, &world, Vector3::new(x, y, z)) else {
         return -1;
     };
@@ -4646,7 +4779,7 @@ fn successful_spawn(
     };
     let reason = match reason {
         EntitySpawnReason::Natural => abi::natural_spawn_reason::NATURAL,
-        EntitySpawnReason::ChunkGeneration => abi::natural_spawn_reason::CHUNK_GENERATION,
+        EntitySpawnReason::ChunkGeneration(_) => abi::natural_spawn_reason::CHUNK_GENERATION,
         _ => return false,
     };
     // SAFETY: the world and entity reference live throughout the synchronous callback.
@@ -5135,7 +5268,7 @@ unsafe extern "C" fn biome_spawner_position(
                 && row.r#type.strip_prefix("minecraft:").unwrap_or(row.r#type)
                     == id.strip_prefix("minecraft:").unwrap_or(id)
         }) && is_spawn_position_ok(&world, &position, ty)
-            && check_spawn_rules(ty, &world, &position, world.is_thundering(), reason)
+            && check_spawn_rules(ty, world.as_ref(), &position, world.is_thundering(), reason)
             && spawn_bounds_clear(
                 &world,
                 center,
@@ -5155,7 +5288,7 @@ unsafe extern "C" fn biome_spawner_position(
                 && (!entry.carrier_rules
                     || check_spawn_rules(
                         entry.carrier,
-                        &world,
+                        world.as_ref(),
                         &position,
                         world.is_thundering(),
                         reason,
@@ -5223,7 +5356,7 @@ fn spawn_check(
     };
     // The engine validates natural spawns in their current position's pool.
     // Chunk generation only draws from biome pools.
-    if reason == EntitySpawnReason::ChunkGeneration
+    if matches!(reason, EntitySpawnReason::ChunkGeneration(_))
         && (structure
             || !spawn_entries(biome, spawn.category)
                 .iter()
@@ -5242,7 +5375,7 @@ fn spawn_check(
         },
         biome: Str::new(name.as_bytes()),
         vanilla_weight,
-        chunk_generation: matches!(reason, EntitySpawnReason::ChunkGeneration),
+        chunk_generation: matches!(reason, EntitySpawnReason::ChunkGeneration(_)),
     };
     // SAFETY: the world and the check outlive this synchronous callback.
     (unsafe { check(ptr::from_ref::<World>(world).cast(), &raw const check_data) })
@@ -6595,4 +6728,37 @@ unsafe extern "C" fn set_persistent(raw: EntityRef, persistent: bool) -> bool {
         .persistence_required
         .store(persistent, Ordering::Relaxed);
     true
+}
+
+#[cfg(test)]
+mod juvenile_geometry_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_committed_opted_in_body_resolves_its_juvenile_capability() -> Result<(), &'static str>
+    {
+        let mut committed = BTreeMap::new();
+        let mut opted = Registration::new("fixture:juvenile", &EntityType::RAVAGER, Vec::new());
+        let ordinary = Registration::new("fixture:ordinary", &EntityType::RAVAGER, Vec::new());
+        opted.geometry = Some(Geometry {
+            dimensions: pumpkin_util::math::boundingbox::EntityDimensions::new(5.0, 8.0, 6.8),
+            immovable: false,
+            pass_through: String::new(),
+            juvenile: Some(JuvenileGeometry {
+                scale: NativeBabyScale::new(0.15).ok_or("valid fixture baby scale")?,
+                token: 7,
+            }),
+        });
+        committed.insert(ordinary.id, ordinary);
+        assert_eq!(registered_juvenile_kind(&committed, 7), None);
+        committed.insert(opted.id, opted);
+        assert_eq!(
+            registered_juvenile_kind(&committed, 7),
+            Some("fixture:juvenile")
+        );
+        for token in [0, 1, 6, 8, u64::MAX] {
+            assert_eq!(registered_juvenile_kind(&committed, token), None);
+        }
+        Ok(())
+    }
 }

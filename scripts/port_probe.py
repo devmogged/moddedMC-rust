@@ -29,16 +29,28 @@ def package_name(port):
     return package["name"]
 
 
-def java_ids(path):
-    """Only combine references that declare distinct Java mods."""
+def java_ids(path, *, hashes=None):
+    """Only combine references that declare distinct Java mods.
+
+    A caller with verified release evidence must match exactly the consumed
+    identity metadata members before parsing their declarations.
+    """
     ids = set()
     with zipfile.ZipFile(path) as jar:
+        names = jar.namelist()
         for name in ("fabric.mod.json", "META-INF/neoforge.mods.toml", "META-INF/mods.toml"):
-            if name not in jar.namelist():
+            if hashes is not None and names.count(name) != int(("other", name) in hashes):
+                raise ValueError(f"{path}: {name} metadata membership changed since release analysis")
+            if name not in names:
                 continue
-            if jar.getinfo(name).file_size > 1 << 20:
+            info = jar.getinfo(name)
+            if hashes is not None and info.orig_filename != name:
+                raise ValueError(f"{path}: {name} metadata membership changed since release analysis")
+            if info.file_size > 1 << 20:
                 raise ValueError(f"oversized {name} in {path}")
             raw = jar.read(name)
+            if hashes is not None and hashlib.sha256(raw).hexdigest() != hashes["other", name]:
+                raise ValueError(f"{path}: {name} metadata bytes changed since release analysis")
             if name.endswith(".json"):
                 records = [decode(raw, name)[0]]
                 key = "id"
@@ -83,7 +95,7 @@ def stage_releases(entries, directory, packages, probe, indexed):
             raise ValueError(f"duplicate release for {name}: {record['jar']}")
         seen_jars.add((port, release.sha256))
         if counts[port] > 1:
-            ids = java_ids(record["jar"])
+            ids = java_ids(record["jar"], hashes=release.hashes)
             if overlap := ids & seen_ids:
                 raise ValueError(f"multiple releases of Java mod {min(overlap)}")
             seen_ids.update(ids)

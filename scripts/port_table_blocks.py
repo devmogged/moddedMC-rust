@@ -8,6 +8,7 @@ import zipfile
 from collections import Counter
 
 import port_blocks as blocks
+from port_classfile import class_members
 from port_items import MAX_REGISTRATION_BYTES, Registrations, method_groups
 from port_jar import MAX_MEMBER, identifier
 from port_table import Function, Table, Value, require, text
@@ -67,7 +68,7 @@ def entries(methods):
             key = callback[1][1:]
             body = methods.get(key, [])
             if REGISTER in body and PAIR in body:
-                yield namespace, key
+                yield namespace, key, (loader, owner, key[0])
 
 
 class BlockTable(Table):
@@ -163,11 +164,17 @@ def families(reg, release):
     roots = list(entries(methods))
     if len(roots) > 8:
         return {}, {"<registry>": "registry table entry point limit"}
-    counts = Counter(ns for ns, _ in roots)
-    for namespace, root in roots:
+    counts = Counter(ns for ns, _, _ in roots)
+    shadowed = class_members(release.hashes).numeric_shadows
+    for namespace, root, owners in roots:
         try:
             if counts[namespace] != 1:
                 raise ValueError("ambiguous registry entry point")
+            # The full table reader proves base entrypoint bodies only.
+            # Do not admit the family when a selected direct owner may differ.
+            ambiguous = sorted(set(owners) & shadowed)
+            if ambiguous:
+                raise ValueError("versioned shadow of direct registry entry owner: " + ", ".join(ambiguous))
             declarations.update(BlockTable(methods, namespace).family(root))
         except ValueError as error:
             skipped[f"{namespace}:<registry>"] = str(error)

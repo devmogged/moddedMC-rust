@@ -1,6 +1,6 @@
 # moddedMC-rust
 
-Minecraft Java 26.3 on a Rust server. A modded server requires the Fabric companion. Mods run on the server and supply client content as data. Keep changes small and measure hot paths before and after.
+Minecraft Java 26.4.1 on a Rust server. A modded server requires the Fabric companion. Mods run on the server and supply client content as data. Keep changes small. Measure hot paths before and after.
 
 ## Start here
 

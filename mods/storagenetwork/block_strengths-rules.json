@@ -7,7 +7,9 @@
     "com/lothrazar/storagenetwork/block/cable/inputfilter/BlockCableImportFilter": "8e4033044861df58b878960ce1a97305d9582190b7e13ace4848eee06ad930b3",
     "com/lothrazar/storagenetwork/block/cable/link/BlockCableLink": "39d02854a29d7dffa975950249c3e40cccde476341770d205995a75b38a2ad1d",
     "com/lothrazar/storagenetwork/block/cable/linkfilter/BlockCableFilter": "0fe77008825b3446de7a93a82e38f42ca60f0dd131d0f99ccc0c8366d126e546",
-    "com/lothrazar/storagenetwork/block/cable/processing/BlockCableProcess": "9e02531c12b2a1f92b8f2f4f45bce2bed9412f2773b9d8c73d6e5f16a964ccd0"
+    "com/lothrazar/storagenetwork/block/cable/processing/BlockCableProcess": "9e02531c12b2a1f92b8f2f4f45bce2bed9412f2773b9d8c73d6e5f16a964ccd0",
+    "com/lothrazar/storagenetwork/block/cradle/BlockCradle": "4a14f37e0cc2fb02a00eadb5e182c1127669fd137e9c9a9e0f484261a1388c9b",
+    "com/lothrazar/storagenetwork/block/receiver/BlockNetworkReceiver": "5f7626200055ecb79948c2a43d2e4b3ad8c3e82ec75130261ac7c7e8a3037893"
   },
   "bindings": {
     "cable": {
@@ -56,6 +58,26 @@
           "identifier": "forward"
         }
       ]
+    },
+    "cradle": {
+      "owner": "com/lothrazar/storagenetwork/block/cradle/BlockCradle",
+      "method": "<init>",
+      "descriptor": "(Lnet/minecraft/resources/Identifier;)V",
+      "parent": "com/lothrazar/library/block/EntityBlockFlib",
+      "emit": [
+        "hardness"
+      ],
+      "consumers": []
+    },
+    "receiver": {
+      "owner": "com/lothrazar/storagenetwork/block/receiver/BlockNetworkReceiver",
+      "method": "<init>",
+      "descriptor": "(Lnet/minecraft/resources/Identifier;)V",
+      "parent": "com/lothrazar/library/block/EntityBlockFlib",
+      "emit": [
+        "hardness"
+      ],
+      "consumers": []
     }
   }
 }

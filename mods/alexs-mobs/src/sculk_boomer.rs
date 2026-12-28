@@ -1,6 +1,6 @@
 //! BlockSculkBoomer / TileEntitySculkBoomer from Alex's Mobs 1.22.9.
 use moddedmc_api::{
-    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    InterfaceUnavailable, Pos, RegistrationError, Registry, block_physics,
     block_ticks::{self, ScheduledBlock},
     content::{self, Block, BlockMaterial, ContentEvent, Placement, State, World, WorldExtension},
     effects,
@@ -21,6 +21,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     c.require_extension(WorldExtension::FilteredOutline)?;
     c.require_extension(WorldExtension::Signal)?;
     block_ticks::require()?.require_neighbor()?;
+    block_physics::require()?;
     Ok(())
 }
 
@@ -71,7 +72,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         Some(super::feeder::place),
     )?;
-    // shortcut: BlockMaterial cannot override the release's blast resistance (12).
     c.set_block_material(
         reg,
         ID,
@@ -81,6 +81,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             map_color: Some("color_blue"),
         },
     )?;
+    // BlockSculkBoomer.strength(3, 12) does not require a correct tool for drops.
+    block_physics::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set(reg, ID, 3., 12., false, "minecraft:sculk_catalyst")?;
     block_ticks::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .register::<BoomerPower>(reg, ID)

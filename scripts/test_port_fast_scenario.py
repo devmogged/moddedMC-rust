@@ -21,6 +21,117 @@ from port_test_fixture import executable_stub
 import port_trial
 
 
+class _TimedReplies:
+    """A deterministic console stream; no process, socket or wall-clock wait."""
+
+    def __init__(self):
+        self.now = 0.0
+        self.lines = []
+        self.pending = []
+
+    def clock(self):
+        return self.now
+
+    def schedule(self, delay, reply):
+        self.pending.append((self.now + delay, reply))
+        self.pending.sort()
+
+    def slice_from(self, cursor):
+        while self.pending and self.pending[0][0] <= self.now:
+            _, reply = self.pending.pop(0)
+            self.lines.append(reply)
+        return self.lines[cursor:]
+
+    def wait_for_update(self, known_count, timeout):
+        if len(self.slice_from(0)) > known_count:
+            return len(self.lines)
+        deadline = self.now + timeout
+        self.now = min(deadline, self.pending[0][0]) if self.pending else deadline
+        self.slice_from(0)
+        return len(self.lines)
+
+
+class TestAssertionPolling(unittest.TestCase):
+    def test_strict_cadence_does_not_retry_before_150ms_reply(self):
+        def first_query(strict):
+            stream = _TimedReplies()
+            sent = []
+            def send(command):
+                sent.append((command, stream.now))
+                stream.schedule(0.15, "Test passed" if command == "A" else "Test failed")
+
+            pattern = [re.compile(r"^Test passed$")]
+            fast_scenario._wait_assertion_window(
+                stream, 0, 0.50, pattern, "A", probe_interval_s=0.10,
+                strict_proof=strict, send_probe=send,
+                server_exited=lambda: False, clock=stream.clock,
+            )
+            self.assertEqual(stream.slice_from(0), ["Test passed"])
+            self.assertAlmostEqual(stream.now, 0.15)
+            return stream, sent, send, pattern
+
+        # At the exploratory cadence this latency sends A twice and leaves an
+        # unconsumed positive reply; the strict floor avoids that duplicate
+        # for this controlled timing. It cannot correlate arbitrary late replies.
+        fast, fast_sent, _, _ = first_query(False)
+        self.assertEqual([command for command, _ in fast_sent], ["A", "A"])
+        fast.wait_for_update(1, 0.20)
+        self.assertEqual(fast.slice_from(1), ["Test passed"])
+
+        strict, strict_sent, send, pattern = first_query(True)
+        self.assertEqual([command for command, _ in strict_sent], ["A"])
+        cursor = 1  # run_scenario consumes through the first matching reply.
+        fast_scenario._wait_assertion_window(
+            strict, cursor, 0.50, pattern, "B", probe_interval_s=0.10,
+            strict_proof=True, send_probe=send,
+            server_exited=lambda: False, clock=strict.clock,
+        )
+        replies = strict.slice_from(cursor)
+        self.assertTrue(replies)
+        self.assertTrue(all(reply == "Test failed" for reply in replies))
+        self.assertFalse(any(pattern[0].search(reply) for reply in replies))
+        self.assertAlmostEqual(strict.now, 0.65)
+
+    def test_assertion_window_preserves_match_deadline_and_server_exit(self):
+        def never_send(_):
+            self.fail("a non-command assertion must not send a probe")
+
+        # Both existing multi-pattern matches are immediately available.
+        ready = _TimedReplies()
+        ready.schedule(0, "alpha")
+        ready.schedule(0, "beta")
+        patterns = [re.compile("alpha"), re.compile("beta")]
+        fast_scenario._wait_assertion_window(
+            ready, 0, 2.0, patterns, None, probe_interval_s=0.10,
+            strict_proof=True, send_probe=never_send,
+            server_exited=lambda: False, clock=ready.clock,
+        )
+        self.assertEqual(ready.now, 0.0)
+
+        for dead, deadline in ((True, 0.0), (False, 0.30)):
+            with self.subTest(dead=dead):
+                empty = _TimedReplies()
+                fast_scenario._wait_assertion_window(
+                    empty, 0, 0.30, patterns, None, probe_interval_s=0.10,
+                    strict_proof=True, send_probe=never_send,
+                    server_exited=lambda: dead, clock=empty.clock,
+                )
+                self.assertAlmostEqual(empty.now, deadline)
+                self.assertEqual(empty.slice_from(0), [])
+
+    def test_explicit_slower_strict_probe_interval_is_preserved(self):
+        stream = _TimedReplies()
+        sent = []
+        fast_scenario._wait_assertion_window(
+            stream, 0, 0.80, [re.compile("reply")], "query",
+            probe_interval_s=0.50, strict_proof=True,
+            send_probe=lambda _: sent.append(stream.now),
+            server_exited=lambda: False, clock=stream.clock,
+        )
+        self.assertEqual(sent, [0.0, 0.50])
+        self.assertAlmostEqual(stream.now, 0.80)
+
+
 class TestFastScenario(unittest.TestCase):
     def setUp(self):
         # These existing process/custody tests must always execute, never use
@@ -39,6 +150,138 @@ class TestFastScenario(unittest.TestCase):
             fast_scenario.validate_scenarios([a, b])
         self.assertIn("scenario-steps/guest.txt:2: botselect guest", str(error.exception))
         self.assertIn("b.txt:2: unknown bot-await", str(error.exception))
+
+    def test_preflight_refuses_literal_item_replace_success_missing_item_name(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        # Four actual first-red transport cases. The ordinary response in each
+        # was "Replaced a slot on tester with [Mechanical Belt]".
+        cases = (
+            ("spout", "await-cmd 30 Replaced a slot on tester$ && item replace entity tester hotbar.0 with "
+             "create:belt_connector[minecraft:custom_data={SpoutCustody:970}] 1"),
+            ("chain", "await-cmd 30 Replaced a slot on tester$ && item replace entity tester hotbar.0 with "
+             "create:belt_connector[minecraft:custom_data={DrainChain:980}] 1"),
+            ("depot", "await-cmd 30 Replaced a slot on tester$ && item replace entity tester hotbar.0 with "
+             "create:belt_connector[minecraft:custom_data={DrainDepot:990}] 1"),
+            ("ground", "await-cmd 30 Replaced a slot on tester$ && item replace entity tester hotbar.0 with "
+             "create:belt_connector[minecraft:custom_data={DrainGround:1001}] 1"),
+        )
+
+        def write(name, step):
+            path = root / (name + ".txt")
+            path.write_text("start\nbotstart tester\n" + step + "\nstop\n", encoding="utf-8")
+            return path
+
+        for name, line in cases:
+            with self.subTest(name=name), self.assertRaisesRegex(
+                    ValueError, rf"{name}\.txt:3: item replace entity success includes"):
+                fast_scenario.read_strict_scenario(write(name, line))
+        _, bad = cases[0]
+        with self.assertRaisesRegex(ValueError, "item replace entity success includes"):
+            fast_scenario.read_strict_scenario(write("anchored", bad.replace(
+                "30 Replaced", "30 ^Replaced")))
+        helpers = root / "tests/fixtures/scenario-steps"
+        helpers.mkdir(parents=True)
+        (helpers / "bad-replace.txt").write_text("# actual reply\n" + bad + "\n", encoding="utf-8")
+        with patch.object(fast_scenario, "ROOT", root), self.assertRaisesRegex(
+                ValueError, r"scenario-steps/bad-replace\.txt:2: item replace entity success includes"):
+            fast_scenario.read_strict_scenario(write("included", "steps bad-replace"))
+
+        # Do not classify unrelated commands, selectors, different literal
+        # targets, arbitrary regexes, or valid unanchored/complete matchers.
+        variants = (
+            bad.replace("tester$", r"tester with \[Mechanical Belt\]$"),
+            bad.replace("tester$", "tester"),
+            bad.replace("tester$", "other$"),
+            bad.replace("tester$", r"tester.*$"),
+            bad.replace("entity tester", "entity @s"),
+            bad.replace("entity tester", "entity other"),
+            bad.partition(" && ")[0] + " && say Replaced a slot on tester",
+        )
+        for i, line in enumerate(variants):
+            with self.subTest(allowed=i):
+                steps, _ = fast_scenario.read_strict_scenario(write(f"allowed-{i}", line))
+                self.assertIn(line, steps)
+
+
+    def test_preflight_refuses_observed_three_word_entity_uuid_matchers(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        three = r"following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$"
+        four = r"following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$"
+        # Actual Belt R2 Thrower red; Blaze later caught the same direct UUID
+        # matcher before admission (not an additional gameplay failure).
+        item = ('data get entity @e[type=minecraft:item,limit=1,x=5.5,y=152.1325,z=4.5,'
+                'distance=..0.5,nbt={Item:{id:"minecraft:amethyst_shard",count:1,'
+                'components:{"minecraft:custom_data":{BeltDrain:8002}}}}] Thrower')
+        player = "data get entity tester UUID"
+
+        def check(name, command, pattern=three):
+            path = root / (name + ".txt")
+            line = f"await-cmd 30 {pattern} && {command}"
+            path.write_text("start\nbotstart tester\n" + line + "\nstop\n", encoding="utf-8")
+            return fast_scenario.read_strict_scenario(path)
+
+        for name, command, field in (("belt", item, "Thrower"), ("blaze", player, "UUID"),
+                                     ("selected-uuid", item.removesuffix("Thrower") + "UUID", "UUID")):
+            with self.subTest(name=name), self.assertRaisesRegex(
+                    ValueError, rf"{name}\.txt:3: entity {field} needs 4 signed integer UUID IntArray entries"):
+                check(name, command)
+        for i, (command, pattern) in enumerate((
+                (item, four), (player, four), (player, r"\[I;.*\]"),
+                (player, r"\[I; -?[0-9]+, -?[0-9]+\]"),
+                (player.replace("UUID", "Pos"), three),
+                (player + "[0]", three), (player + " 1", three),
+                (player.replace("tester", "@s"), three),
+                (item.replace("minecraft:item", "minecraft:zombie"), three),
+                (item.replace("type=minecraft:item,", ""), three),
+                ("execute as tester run " + player, three),
+                ("data get block 1 2 3 UUID", three),
+        )):
+            with self.subTest(allowed=i):
+                check(f"allowed-{i}", command, pattern)
+
+
+    def test_preflight_rejects_observed_actorless_initial_sprint_report(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        # Three actual initial setup reds, before any bot could receive the
+        # player-only report. The console replied "The game is sprinting".
+        cases = (
+            ("station", "cmd tick sprint 20t", r"await 45 commands\.tick\.sprint\.report", 7401001),
+            ("atlatitan", "cmd tick sprint 35t",
+             r"await 150 (?:commands\.tick\.sprint\.report|Sprint completed with )", 952001),
+            ("relicheirus", "cmd tick sprint 35t",
+             r"await 150 (?:commands\.tick\.sprint\.report|Sprint completed with )", 951001),
+        )
+
+        def write(name, lines):
+            path = root / (name + ".txt")
+            path.write_text("\n".join(("start frozen", *lines, "stop", "")), encoding="utf-8")
+            return path
+
+        for name, command, report, receipt in cases:
+            completed = rf"await-cmd 45 ^Completed overworld game time {receipt}: [0-9]+ tick\(s\)$ && tick query completed {receipt}"
+            with self.subTest(name=name), self.assertRaisesRegex(
+                    ValueError, rf"{name}\.txt:3: actorless sprint completion report is player-only"):
+                fast_scenario.read_strict_scenario(write(name, (command, report, completed, "botstart tester")))
+            # The synchronous ACK is not the completed clock, which remains a
+            # separate typed assertion. A connected bot can receive the report.
+            for variant, steps in (
+                    ("ack", (command, "await 45 ^The game is sprinting$", completed, "botstart tester")),
+                    ("online", ("botstart tester", command, report, completed)),
+                    ("other-command", ("cmd say commands.tick.sprint.report", report)),
+                    ("other-pattern", (command, "await 45 (?:The game is sprinting|Sprint completed with )", completed)),
+                    ("other-sprint-form", ("cmd tick query", report)),
+                    ("partial-pattern", (command, "await 45 sprint", completed))):
+                with self.subTest(name=name, variant=variant):
+                    parsed, _ = fast_scenario.read_strict_scenario(write(name + "-" + variant, steps))
+                    self.assertEqual(parsed, ["start frozen", *steps, "stop"])
+
+        _, command, report, _ = cases[0]
+        helpers = root / "tests/fixtures/scenario-steps"
+        helpers.mkdir(parents=True)
+        (helpers / "bad-sprint.txt").write_text("# actual response\n" + report + "\n", encoding="utf-8")
+        with patch.object(fast_scenario, "ROOT", root), self.assertRaisesRegex(
+                ValueError, r"scenario-steps/bad-sprint\.txt:2: actorless sprint completion report is player-only"):
+            fast_scenario.read_strict_scenario(write("included", (command, "steps bad-sprint")))
 
     def test_line_stream_wakeup(self):
         stream = fast_scenario.LineStream()
@@ -914,6 +1157,23 @@ class TestFastScenarioCacheAndShutdown(unittest.TestCase):
                     self.assertNotIn("normal-stop", exploratory_log.getvalue())
                     self.assertEqual(counter.read_text().splitlines(), ["1", "1", "1"])
                     self.assertEqual(finished.read_text().splitlines(), ["1", "1"])
+
+    def test_observed_replies_surfaces_moddedmc_errors_and_up_to_six_lines(self):
+        lines = [
+            "INFO server tick 1",
+            "WARN moddedmc: create failed to apply kinetic recipe",
+            "Alex has the following entity data: 17",
+            "INFO sound packet 1",
+            "INFO sound packet 2",
+            "INFO sound packet 3",
+            "INFO sound packet 4",
+            "[bot] error: click rejected",
+        ]
+        obs = fast_scenario.observed_replies(lines)
+        self.assertEqual(len(obs), 6)
+        self.assertEqual(obs[0], "[bot] error: click rejected")
+        self.assertEqual(obs[1], "WARN moddedmc: create failed to apply kinetic recipe")
+        self.assertEqual(obs[2], "Alex has the following entity data: 17")
 
 
 if __name__ == "__main__":

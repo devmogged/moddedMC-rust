@@ -160,6 +160,15 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
 }
 
+fn within_visit_radius(distance_squared: f64, mobile: bool) -> bool {
+    if mobile {
+        // RecruitUpkeepEntityGoal.tick uses a strict squared cutoff.
+        distance_squared < 50.0
+    } else {
+        distance_squared <= 9.0
+    }
+}
+
 fn block_at(at: [f64; 3]) -> Pos {
     Pos {
         x: at[0].floor() as i32,
@@ -894,8 +903,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> b
     let Some(target) = target_position(world, upkeep) else {
         return false;
     };
-    let radius = if upkeep.entity.is_some() { 50.0 } else { 9.0 };
-    if distance(at, target) <= radius {
+    if within_visit_radius(distance(at, target), upkeep.entity.is_some()) {
         api.stop(mob);
         let _ = api.look_at(mob, [target[0], target[1] + 1.0, target[2]]);
         if let Some(vehicle) = mob.vehicle() {
@@ -942,9 +950,15 @@ pub(crate) fn complete_visit(world: World<'_>, mob: Entity<'_>) {
     let (Some(upkeep), Some(at)) = (&state.upkeep, mob.view().map(|view| view.position)) else {
         return;
     };
-    let radius = if upkeep.entity.is_some() { 50. } else { 9. };
     if mob.vehicle().is_some()
-        || target_position(world, upkeep).is_none_or(|target| distance(at, target) > radius)
+        || target_position(world, upkeep).is_none_or(|target| {
+            let squared = distance(at, target);
+            if upkeep.entity.is_some() {
+                !within_visit_radius(squared, true)
+            } else {
+                squared > 9.0
+            }
+        })
     {
         return;
     }
@@ -978,5 +992,38 @@ pub(crate) fn complete_visit(world: World<'_>, mob: Entity<'_>) {
         if mobs.set_state(mob, &state.encode()) && replacement.is_none() {
             notify_owner(world, mob, state.owner, "The upkeep container is missing");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{distance, within_visit_radius};
+
+    #[test]
+    fn mobile_visit_excludes_the_exact_squared_boundary() {
+        let origin = [0.0; 3];
+        assert!(within_visit_radius(distance(origin, [7.0, 0.0, 0.0]), true));
+        assert!(!within_visit_radius(
+            distance(origin, [5.0, 0.0, 5.0]),
+            true
+        ));
+        assert!(!within_visit_radius(
+            distance(origin, [7.0, 1.0, 0.0]),
+            true
+        ));
+        assert!(!within_visit_radius(
+            distance(origin, [7.0, 1.0, 1.0]),
+            true
+        ));
+        assert!(!within_visit_radius(f64::NAN, true));
+        assert!(!within_visit_radius(f64::INFINITY, true));
+        assert!(within_visit_radius(
+            distance(origin, [3.0, 0.0, 0.0]),
+            false
+        ));
+        assert!(!within_visit_radius(
+            distance(origin, [3.0, 1.0, 0.0]),
+            false
+        ));
     }
 }

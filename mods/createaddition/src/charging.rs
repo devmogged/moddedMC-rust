@@ -184,23 +184,7 @@ pub struct Book {
     by_item: moddedmc_processing_ingredients::Candidates<Recipe>,
 }
 
-fn output(raw: &Json) -> Option<(Vec<u8>, f64)> {
-    let (id, count, chance) = crate::release_machine_recipes::result_fields(raw)?;
-    if !(1..=64).contains(&count)
-        || !(0.0..=1.0).contains(&chance)
-        || raw
-            .as_object()?
-            .keys()
-            .any(|k| !matches!(k.as_str(), "id" | "count" | "chance" | "components"))
-    {
-        return None;
-    }
-    let stack = crate::release_machine_recipes::result_template(id, raw.get("components"))?;
-    Some((
-        moddedmc_processing_results::stack_bytes(stack, count)?,
-        chance,
-    ))
-}
+use crate::release_machine_recipes::decode_item_result as output;
 
 impl Book {
     pub(crate) fn add(
@@ -818,5 +802,64 @@ mod ingredient_tests {
         let broken = serde_json::json!([{"tag": "demo:first"}, null, {"tag": "demo:later"}]);
         assert!(ingredient_items(&broken, &mut tags).is_none());
         assert_eq!(calls, ["demo:ores", "demo:first"]);
+    }
+}
+
+#[cfg(test)]
+mod generated_native_result_binding_tests {
+    use super::*;
+
+    fn previous(raw: &Json) -> Option<(Vec<u8>, f64)> {
+        let (id, count, chance) = crate::release_machine_recipes::result_fields(raw)?;
+        if !(1..=64).contains(&count)
+            || !(0.0..=1.0).contains(&chance)
+            || raw
+                .as_object()?
+                .keys()
+                .any(|key| !matches!(key.as_str(), "id" | "count" | "chance" | "components"))
+        {
+            return None;
+        }
+        let stack = crate::release_machine_recipes::result_template(id, raw.get("components"))?;
+        Some((
+            moddedmc_processing_results::stack_bytes(stack, count)?,
+            chance,
+        ))
+    }
+
+    fn semantic(decoded: Option<(Vec<u8>, f64)>) -> Option<(Value, u64)> {
+        let (bytes, chance) = decoded?;
+        Some((fastnbt::from_bytes(&bytes).ok()?, chance.to_bits()))
+    }
+
+    #[test]
+    fn generated_charging_result_preserves_flat_bounds_keys_and_double_chance() {
+        for (raw, accepted) in [
+            (serde_json::json!({"id":"demo:item"}), true),
+            (
+                serde_json::json!({"id":"demo:item","count":64,"chance":0.50000001,"components":{"minecraft:custom_data":{"Marker":7}}}),
+                true,
+            ),
+            (serde_json::json!({"id":"demo:item","chance":0.0}), true),
+            (serde_json::json!({"id":"demo:item","chance":1.0}), true),
+            (
+                serde_json::json!({"id":"demo:item","chance":1.00001}),
+                false,
+            ),
+            (serde_json::json!({"id":"demo:item","chance":-0.1}), false),
+            (serde_json::json!({"id":"demo:item","count":65}), false),
+            (serde_json::json!({"id":"demo:item","count":1.5}), false),
+            (serde_json::json!({"id":"demo:item","unknown":1}), false),
+            (
+                serde_json::json!({"id":"demo:item","components":null}),
+                false,
+            ),
+            (serde_json::json!({"id":"minecraft:air"}), false),
+        ] {
+            let expected = semantic(previous(&raw));
+            let actual = semantic(output(&raw));
+            assert_eq!(actual, expected, "{raw}");
+            assert_eq!(actual.is_some(), accepted, "{raw}");
+        }
     }
 }

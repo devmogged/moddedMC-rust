@@ -80,3 +80,13 @@ pub(crate) mod bites_domain {
         })
     }
 }
+
+#[rustfmt::skip]
+pub(crate) const MOTOR_NATIVE_POSE_ROWS: [(u8, &str); 6] = [
+    (0, "facing=down"),
+    (1, "facing=up"),
+    (2, "facing=north"),
+    (3, "facing=south"),
+    (4, "facing=west"),
+    (5, "facing=east"),
+];

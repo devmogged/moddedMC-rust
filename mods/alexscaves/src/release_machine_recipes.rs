@@ -18,3 +18,35 @@ pub(crate) fn current(resources: Resources) -> Option<Arc<Book>> {
     })?;
     Some(book)
 }
+
+use serde_json::Value as NativeRecipeValue;
+
+pub(crate) struct NativeTypedCooking<'a> {
+    raw: &'a NativeRecipeValue,
+}
+
+impl<'a> NativeTypedCooking<'a> {
+    pub(crate) fn ingredient(&self) -> Option<&'a NativeRecipeValue> {
+        self.raw.get("ingredient")
+    }
+
+    pub(crate) fn result(&self) -> Option<&'a NativeRecipeValue> {
+        self.raw.get("result")
+    }
+
+    pub(crate) fn timing(&self) -> Option<(u32, f32)> {
+        let ticks = match self.raw.get("cookingtime") {
+            Some(value) => u32::try_from(value.as_i64()?).ok()?,
+            None => DEFAULT_TICKS,
+        };
+        let experience = match self.raw.get("experience") {
+            Some(value) => value.as_f64()? as f32,
+            None => 0.0,
+        };
+        experience.is_finite().then_some((ticks, experience))
+    }
+}
+
+pub(crate) fn native_typed_cooking(raw: &NativeRecipeValue) -> Option<NativeTypedCooking<'_>> {
+    (raw.get("type")?.as_str()? == RECIPE_TYPE).then_some(NativeTypedCooking { raw })
+}

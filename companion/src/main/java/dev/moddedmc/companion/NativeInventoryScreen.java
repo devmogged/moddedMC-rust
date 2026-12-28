@@ -1,10 +1,14 @@
 package dev.moddedmc.companion;
 
+import java.util.Optional;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.components.inventory.SlotGroup;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
@@ -13,6 +17,7 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import org.jspecify.annotations.Nullable;
 
 class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
     private static final Identifier[] ARMOR = {
@@ -72,7 +77,7 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
                 x = layout.inventory()[0] + playerSlot % 9 * 18;
                 y = playerSlot < 27 ? layout.inventory()[1] + playerSlot / 9 * 18 : layout.inventory()[2];
             }
-            var slot = new Slot(old.container, old.getContainerSlot(), x, y) {
+            var slot = new Slot(old.container, old.getContainerSlot(), x, y, old.getSection()) {
                 @Override public boolean isActive() { return !hidden && !replacedControl(index); }
                 @Override public boolean mayPlace(ItemStack stack) {
                     return !hidden && role != NativeScreens.RESULT && !readOnly(role) && old.mayPlace(stack);
@@ -141,7 +146,7 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
     }
 
     private void syncGraphButton() {
-        if (fullscreen != null) fullscreen.visible = graphUsable();
+        if (fullscreen != null) fullscreen.setVisible(graphUsable());
     }
 
     private void installText(String value) {
@@ -198,8 +203,9 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
         return liveConfirm >= 0 && state != null && !state.text().isEmpty() ? Component.literal(state.text()) : super.getTitle();
     }
 
-    @Override public void extractBackground(GuiGraphicsExtractor graphics, int mx, int my, float delta) {
-        super.extractBackground(graphics, mx, my, delta);
+    @Override public void extractBackground(GuiGraphicsExtractor graphics) {
+        int mx = graphics.mouseX(), my = graphics.mouseY();
+        super.extractBackground(graphics);
         extractPanel(graphics, mx, my);
     }
 
@@ -207,7 +213,7 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
         if (background != null) {
             var texture = layout.texture();
             for (var r : texture.regions()) {
-                graphics.blit(RenderPipelines.GUI_TEXTURED, background, leftPos + r[0], topPos + r[1],
+                graphics.blit(GuiPipeline.TEXTURED, background, leftPos + r[0], topPos + r[1],
                         r[2], r[3], r[4], r[5], texture.width(), texture.height(), 0xffffffff);
             }
             for (var slot : menu.slots) {
@@ -249,7 +255,7 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
         }
     }
 
-    @Override protected void extractLabels(GuiGraphicsExtractor graphics, int mx, int my) {
+    @Override protected void extractLabels(GuiGraphicsExtractor graphics) {
         int width = imageWidth - (state.progress() < 0 ? 16 : 68);
         graphics.text(font, font.plainSubstrByWidth(getTitle().getString(), width), 8, 6, 0xff404040, false);
         if (background != null) {
@@ -266,7 +272,26 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
         }
     }
 
-    @Override protected void slotClicked(Slot slot, int index, int button, ContainerInput action) {
+    // Slot groups claim the whole box around their slots, which can cover buttons and text fields.
+    static Optional<GuiEventListener> childAt(AbstractContainerScreen<?> screen, double x, double y) {
+        GuiEventListener slots = null;
+        for (var child : screen.children()) {
+            if (!child.isMouseOver(x, y)) continue;
+            if (!(child instanceof SlotGroup group)) return Optional.of(child);
+            if (slots == null && group.getChildAt(x, y).isPresent()) slots = group;
+        }
+        return Optional.ofNullable(slots);
+    }
+
+    @Override public Optional<GuiEventListener> getChildAt(double x, double y) {
+        return childAt(this, x, y);
+    }
+
+    @Override protected boolean hasClickedOutside(double mx, double my) {
+        return super.hasClickedOutside(mx, my) && getChildAt(mx, my).isEmpty();
+    }
+
+    @Override protected void slotClicked(@Nullable SlotWidget slot, int index, int button, ContainerInput action) {
         if (index == liveConfirm && !ready) return;
         if (ManagedSlotStyles.nativeGesture(this, index)) {
             if (slot != null && slot.isActive() && action == ContainerInput.PICKUP

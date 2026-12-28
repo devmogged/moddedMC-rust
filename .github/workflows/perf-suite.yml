@@ -73,7 +73,7 @@ jobs:
       pull-requests: read
     env: &benchmark-env
       MEASURED_SHA: ${{ needs.main.outputs.commit }}
-      MC_VERSION: '26.3' # Keep in sync with pumpkin-data/build.rs.
+      MC_VERSION: '26.4.1' # Keep in sync with pumpkin-data/build.rs.
       CARGO_INCREMENTAL: '0'
     steps: &benchmark-steps
       - name: Record runner admission
@@ -114,10 +114,10 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             engine/target/pack/build
-          key: cargo-v1-perf-gate-pack-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-${{ steps.pumpkin.outputs.sha }}
+          key: cargo-v2-perf-gate-pack-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-${{ steps.pumpkin.outputs.sha }}
           restore-keys: |
-            cargo-v1-perf-gate-pack-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-
-            cargo-v1-perf-gate-pack-${{ runner.os }}-
+            cargo-v2-perf-gate-pack-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-
+            cargo-v2-perf-gate-pack-${{ runner.os }}-
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: target/pack/build
@@ -129,7 +129,13 @@ jobs:
         with:
           path: cache/mc-${{ env.MC_VERSION }}/server.jar
           key: mojang-server-${{ env.MC_VERSION }}
-      - name: Fetch Minecraft server jar
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: engine/pumpkin/assets/datapack
+          key: pumpkin-datapack-v1-${{ env.MC_VERSION }}-${{ steps.pumpkin.outputs.sha }}
+          restore-keys: |
+            pumpkin-datapack-v1-${{ env.MC_VERSION }}-
+      - name: Fetch Minecraft server jar and stabilize engine mtimes
         run: |
           jar="$GITHUB_WORKSPACE/cache/mc-$MC_VERSION/server.jar"
           if [[ ! -f "$jar" ]]; then
@@ -143,6 +149,7 @@ jobs:
             printf '%s  %s\n' "$server_sha1" "$jar" | sha1sum --check
           fi
           echo "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> "$GITHUB_ENV"
+          python3 .github/scripts/prep-pumpkin-datapack.py --pumpkin engine/pumpkin --server-jar "$jar" --mc-version "$MC_VERSION"
       - name: Build the server and bot
         working-directory: engine
         run: cargo build --profile pack -p pack-dev -p moddedmc-bot

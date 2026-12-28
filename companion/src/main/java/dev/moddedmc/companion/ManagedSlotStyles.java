@@ -2,6 +2,7 @@ package dev.moddedmc.companion;
 
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.util.CommonColors;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.component.CustomData;
@@ -53,7 +54,7 @@ public final class ManagedSlotStyles {
         int alpha = style.getIntOr("alpha", 0);
         int inset = style.getIntOr("inset", 0);
         if (dye < 0 || dye >= 16 || alpha < 1 || alpha > 255 || inset < 0 || inset > 4) return null;
-        int argb = alpha << 24 | DyeColor.byId(dye).getTextureDiffuseColor() & 0x00ffffff;
+        int argb = alpha << 24 | CommonColors.TEXTURE_TINT_COLORS.pick(DyeColor.byId(dye)) & 0x00ffffff;
         return new Decoration(argb, inset, style.getBooleanOr("sample_only", false));
     }
 }

@@ -178,6 +178,7 @@ mod logistics_stock;
 mod logistics_table;
 mod logistics_transport;
 mod manual_application;
+mod manual_machine_pickup;
 mod metal_ladder;
 mod millstone;
 mod mixer;
@@ -385,6 +386,7 @@ impl Mod for Create {
         logistics_package_entity::require()?;
         potato_cannon::require()?;
         moddedmc_api::player_transactions::require_durable_block_overflow_give()?;
+        moddedmc_api::multi_entity_cas::require_player_cells()?;
         logistics_config::require()?;
         trains::schedule_mail::require()?;
         logistics_network::require()?;
@@ -405,6 +407,8 @@ impl Mod for Create {
         let _ = ENTITIES.set(entities);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
+        interaction.require_extension(InteractionExtension::HandBlockTransaction)?;
+        interaction.require_extension(InteractionExtension::HandBlockStateTransaction)?;
         interaction.require_extension(InteractionExtension::ItemUse)?;
         interaction.require_extension(InteractionExtension::VanillaItemUse)?;
         interaction.require_extension(InteractionExtension::PreBlockUse)?;
@@ -1312,6 +1316,7 @@ fn register_casings(
         &[],
         STONE,
     )?;
+    content.set_state_map_color(registry, CASING, "podzol")?;
     add(
         registry,
         COPPER_CASING,
@@ -1322,6 +1327,7 @@ fn register_casings(
         &[],
         "minecraft:copper_block",
     )?;
+    content.set_state_map_color(registry, COPPER_CASING, "terracotta_light_gray")?;
     add(
         registry,
         BRASS_CASING,
@@ -1332,6 +1338,7 @@ fn register_casings(
         &[],
         STONE,
     )?;
+    content.set_state_map_color(registry, BRASS_CASING, "terracotta_brown")?;
     add(
         registry,
         RAILWAY_CASING,
@@ -1342,6 +1349,7 @@ fn register_casings(
         &[],
         STONE,
     )?;
+    content.set_state_map_color(registry, RAILWAY_CASING, "terracotta_cyan")?;
     // AllShapes.TURNTABLE_SHAPE.
     add(
         registry,
@@ -3421,7 +3429,8 @@ fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
 }
 
 fn pre_use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
-    display_link::pre_use(context)
+    glue::pre_use(context)
+        .or_else(|| display_link::pre_use(context))
         .or_else(|| clipboard::pre_use(context))
         .or_else(|| value_settings::pre_use(context))
         .or_else(|| arm::pre_use(context))
@@ -3790,6 +3799,11 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         }
     }
     if !context.with_item {
+        if let Some(Kind::Crafter(block)) = states().and_then(|states| states.kind(context.state)) {
+            return with_world(context.world, |kinetics| {
+                crafter::use_ordinary_empty(kinetics, block, context)
+            });
+        }
         if let Some(states) = states()
             && states
                 .funnels
@@ -3798,6 +3812,11 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         {
             return with_world(context.world, |kinetics| {
                 funnel::use_item_on(context.world, states, kinetics, context)
+            });
+        }
+        if fluids::runtime::is_item_drain(context.state) {
+            return with_world(context.world, |kinetics| {
+                fluids::item_drain::use_ordinary_empty(&mut kinetics.item_drains, context)
             });
         }
         return BlockUseResult::Pass;

@@ -1,4 +1,4 @@
-# Launch an isolated, offline 26.3 client. The caller owns the graphical slot.
+# Launch an isolated, offline 26.4.1 client. The caller owns the graphical slot.
 param(
     [Parameter(Mandatory)] [string]$RunDir,
     [ValidateRange(0, 65535)] [int]$Port = 0,
@@ -97,7 +97,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $jdk $javacFile))) {
     if ($env:MMC_CLIENT_OFFLINE -eq '1') { throw 'Offline client requires the provisioned shared Java 25 JDK.' }
     $jdk = $env:JAVA_HOME
 }
-if (-not $jdk) { throw 'Minecraft 26.3 requires a Java 25 JDK.' }
+if (-not $jdk) { throw 'Minecraft 26.4.1 requires a Java 25 JDK.' }
 $java = Join-Path $jdk $javaFile
 if (-not (Test-Path -LiteralPath $java)) { throw 'Java executable not found.' }
 $version = Get-StockJavaVersion $java
@@ -144,7 +144,7 @@ if ($ConfigFixtureDir) {
 }
 $fps = if ($Uncapped) { 260 } else { 60 }
 [IO.File]::WriteAllText((Join-Path $game 'options.txt'), @"
-version:5023
+version:5136
 lang:$language
 renderDistance:6
 simulationDistance:6
@@ -226,6 +226,13 @@ namespace ModdedMc {
             }
         }
 
+        public static bool CanOpenDisplay() {
+            var display = XOpenDisplay(IntPtr.Zero);
+            if (display == IntPtr.Zero) return false;
+            XCloseDisplay(display);
+            return true;
+        }
+
         public static bool HasSupportingWindow() {
             var display = XOpenDisplay(IntPtr.Zero);
             if (display == IntPtr.Zero) return false;
@@ -243,6 +250,14 @@ namespace ModdedMc {
     }
 }
 '@
+}
+function Wait-StockAuthenticatedDisplay {
+    $until = [Diagnostics.Stopwatch]::StartNew()
+    while ($until.Elapsed.TotalSeconds -lt 5) {
+        if ([ModdedMc.LinuxWindowManager]::CanOpenDisplay()) { return }
+        Start-Sleep -Milliseconds 40
+    }
+    throw 'Owned Xvfb did not establish an authenticated display before starting Openbox.'
 }
 function Start-StockWindowManager {
     $private = Join-Path $RunDir 'x11'
@@ -272,6 +287,7 @@ function Start-StockWindowManager {
         throw 'Linux stock clients need Openbox; provide the isolated tool root or the installed runtime.'
     }
     Initialize-StockWindowManagerCheck
+    Wait-StockAuthenticatedDisplay
     $wmEnv.XDG_CONFIG_DIRS = $config
     $info = New-StockProcessInfo $openbox @('--sm-disable', '--config-file', $rc) $wmEnv
     $wm = [Diagnostics.Process]::Start($info)

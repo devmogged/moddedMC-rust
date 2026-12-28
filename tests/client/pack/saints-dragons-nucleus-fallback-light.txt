@@ -17,6 +17,7 @@ cmd time set midnight
 cmd weather clear
 cmd forceload add 1024 1024 1071 1039
 tick 40
+completed-clock
 cmd execute if loaded 1024 200 1024 if loaded 1040 200 1024 if loaded 1071 200 1039 run say NUCLEUS_LIGHT_AREA_READY
 expect NUCLEUS_LIGHT_AREA_READY$
 cmd fill 1024 200 1024 1071 200 1039 minecraft:stone
@@ -39,6 +40,7 @@ expect NUCLEUS_LIGHT_CREATIVE_FIRST$
 client camera {"pos":[1039.5,201.05,1028.5],"yaw":0,"pitch":16}
 client wait_chunks
 client-step 40 wait_ticks {"ticks":40}
+completed-clock
 client assert_model {"pos":[1039,201,1032],"expected":"minecraft:block/bedrock","lighting":true}
 client assert_result {"pointer":"/block_light","equals":0}
 client assert_model {"pos":[1038,201,1032],"expected":"minecraft:block/glass","lighting":true}
@@ -59,6 +61,7 @@ cmd setblock 1039 201 1032 minecraft:sea_lantern
 client camera {"pos":[1039.5,201.05,1028.5],"yaw":0,"pitch":16}
 client wait_chunks
 client-step 60 wait_ticks {"ticks":60}
+completed-clock
 client assert_model {"pos":[1039,201,1032],"expected":"minecraft:block/sea_lantern","lighting":true}
 client assert_result {"pointer":"/block_light","equals":15}
 client assert_model {"pos":[1038,201,1032],"expected":"minecraft:block/glass","lighting":true}
@@ -77,6 +80,7 @@ cmd setblock 1039 201 1032 minecraft:bedrock
 client camera {"pos":[1039.5,201.05,1028.5],"yaw":0,"pitch":16}
 client wait_chunks
 client-step 60 wait_ticks {"ticks":60}
+completed-clock
 client assert_model {"pos":[1039,201,1032],"expected":"minecraft:block/bedrock","lighting":true}
 client assert_result {"pointer":"/block_light","equals":0}
 client assert_model {"pos":[1038,201,1032],"expected":"minecraft:block/glass","lighting":true}
@@ -92,6 +96,7 @@ expect ^Test passed$
 client camera {"pos":[1039.5,201.05,1028.5],"yaw":0,"pitch":16}
 client wait_chunks
 client-step 60 wait_ticks {"ticks":60}
+completed-clock
 # The declared fallback model is obsidian for both physical carriers. Model identity and actual
 # center brightness use separate probes: expected model lookup may resolve a display instead.
 client camera {"pos":[1039.5,201.05,1028.5],"yaw":0,"pitch":16}
@@ -122,6 +127,7 @@ expect ^Test passed$
 client camera {"pos":[1039.5,201.05,1028.5],"yaw":0,"pitch":16}
 client wait_chunks
 client-step 60 wait_ticks {"ticks":60}
+completed-clock
 client camera {"pos":[1039.5,201.05,1028.5],"yaw":0,"pitch":16}
 client wait_chunks
 client assert_model {"pos":[1039,201,1032],"expected":"minecraft:block/obsidian"}
@@ -158,6 +164,7 @@ expect ^Test passed$
 client camera {"pos":[1039.5,201.05,1028.5],"yaw":0,"pitch":16}
 client wait_chunks
 client-step 60 wait_ticks {"ticks":60}
+completed-clock
 client camera {"pos":[1039.5,201.05,1028.5],"yaw":0,"pitch":16}
 client wait_chunks
 client assert_model {"pos":[1039,201,1032],"expected":"minecraft:block/obsidian"}
