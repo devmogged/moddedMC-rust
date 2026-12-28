@@ -16,11 +16,7 @@ use pumpkin_core::{
     entity::{EntityBase, interaction::InteractionEntity},
     world::{BlockCellSnapshot, World},
 };
-use pumpkin_data::{
-    BlockStateId,
-    data_component_impl::EquippableImpl,
-    item_stack::ItemStack,
-};
+use pumpkin_data::{BlockStateId, data_component_impl::EquippableImpl, item_stack::ItemStack};
 use pumpkin_inventory::native_menu::MenuSave;
 use pumpkin_inventory::{
     entity_equipment::EntityEquipment, player::player_inventory::PlayerInventory,
