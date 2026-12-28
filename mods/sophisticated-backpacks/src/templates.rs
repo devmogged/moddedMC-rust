@@ -67,6 +67,68 @@ mod tests {
     use super::*;
 
     #[test]
+    fn personal_template_preview_refuses_a_different_key_at_the_old_row() {
+        let mut source = PlayerTemplates::default();
+        let original = Settings::default();
+        assert!(source.save_numbered(0, original.clone()));
+        assert!(source.save_named("Bravo", original.clone()));
+        assert!(source.save_named("Charlie", original));
+        let bag = super::super::Bag::new(5);
+        let initial = Screen::new(View::List(0), &source, &bag, None).unwrap();
+        let selection = |index, page| View::Preview {
+            list: 0,
+            index,
+            page,
+            pack: None,
+        };
+        let index = NUMBERED_SLOTS;
+        assert!(selection(index, 0).is_personal_preview());
+        assert!(!View::List(0).is_personal_preview());
+        assert!(!View::Export(0).is_personal_preview());
+        let public = View::Preview {
+            list: 0,
+            index,
+            page: 0,
+            pack: Some(PackChoice {
+                generation: 1,
+                index: 0,
+            }),
+        };
+        assert!(!public.is_personal_preview());
+        let preview = Screen::new(selection(index, 0), &source, &bag, None).unwrap();
+        assert!(preview.matches_previous_personal_choice(&initial));
+        let next_page = Screen::new(selection(index, 1), &source, &bag, None).unwrap();
+        assert!(next_page.matches_previous_personal_choice(&preview));
+        let other_row = Screen::new(selection(index + 1, 0), &source, &bag, None).unwrap();
+        assert!(!other_row.matches_previous_personal_choice(&preview));
+
+        // A changed setting on the same exact key still receives the
+        // current preview and keeps the existing apply-time recheck.
+        let mut revised = Settings::default();
+        revised.no_sort.insert(1);
+        assert!(source.save_named("Bravo", revised.clone()));
+        let same = Screen::new(selection(index, 0), &source, &bag, None).unwrap();
+        assert!(same.matches_previous_personal_choice(&initial));
+        assert_eq!(same.selected().unwrap().1, revised);
+
+        // A save queued ahead of an old row click can shift the row.
+        assert!(source.save_named("Alpha", Settings::default()));
+        let inserted = Screen::new(selection(index, 0), &source, &bag, None).unwrap();
+        assert!(!inserted.matches_previous_personal_choice(&initial));
+        assert!(!inserted.matches_previous_personal_choice(&preview));
+        let numbered = Screen::new(selection(0, 0), &source, &bag, None).unwrap();
+        assert!(numbered.matches_previous_personal_choice(&initial));
+
+        source.named.remove("Alpha");
+        source.named.remove("Bravo");
+        let removed = Screen::new(selection(index, 0), &source, &bag, None).unwrap();
+        assert!(!removed.matches_previous_personal_choice(&initial));
+        source.named.remove("Charlie");
+        let missing = Screen::new(selection(index, 0), &source, &bag, None).unwrap();
+        assert!(!missing.matches_previous_personal_choice(&initial));
+    }
+
+    #[test]
     fn preserves_live_search_phrase_and_context() {
         let mut bag = super::super::Bag::new(0);
         bag.settings = serde_json::from_value(serde_json::json!({
@@ -202,6 +264,12 @@ pub(super) enum View {
         page: usize,
         pack: Option<PackChoice>,
     },
+}
+
+impl View {
+    pub(super) fn is_personal_preview(self) -> bool {
+        matches!(self, Self::Preview { pack: None, .. })
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -374,6 +442,53 @@ impl Screen {
             return None;
         };
         self.rows.get(index)?.as_ref()
+    }
+
+    fn matches_previous_personal_choice(&self, previous: &Self) -> bool {
+        let View::Preview {
+            list,
+            index,
+            pack: None,
+            ..
+        } = self.view
+        else {
+            return false;
+        };
+        let prior = match previous.view {
+            View::List(previous_list) if previous_list == list => {
+                previous.rows.get(index).and_then(Option::as_ref)
+            }
+            View::Preview {
+                list: previous_list,
+                index: previous_index,
+                pack: None,
+                ..
+            } if previous_list == list && previous_index == index => previous.selected(),
+            _ => None,
+        };
+        let Some((key, _)) = self.selected() else {
+            return false;
+        };
+        matches!(key, Key::Number(_) | Key::Name(_))
+            && prior.is_some_and(|(previous_key, _)| previous_key == key)
+    }
+
+    pub(super) fn checked_personal_preview(
+        view: View,
+        source: &PlayerTemplates,
+        bag: &super::Bag,
+        remember_search: Option<bool>,
+        context: super::Context,
+    ) -> Option<Self> {
+        let screen = Self::new(view, source, bag, remember_search)?;
+        let views = super::ACTIVE.lock().ok()?;
+        let previous = views.get(&context.root().0)?;
+        if previous.context != context {
+            return None;
+        }
+        screen
+            .matches_previous_personal_choice(previous.templates.as_ref()?)
+            .then_some(screen)
     }
 
     pub(super) fn title(&self) -> String {

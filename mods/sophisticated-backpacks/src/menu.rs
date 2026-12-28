@@ -758,6 +758,33 @@ pub(super) fn open(
         && (page < UPGRADES || page == processing::PAGE)
         && (processing::filtered_void(bag) | processing::automatic_compaction(world, bag));
     let bag = bag.clone();
+    // Personal preview requests must still refer to the exact old row.
+    // Check before the ordinary open path may publish a grown archive.
+    let checked_template_screen = match template_view.filter(|view| view.is_personal_preview()) {
+        Some(view) => {
+            let OpenRequest::From { context, .. } = request else {
+                return false;
+            };
+            let remember_search = guest_holder.is_none().then(|| {
+                bag.settings
+                    .search
+                    .remembers(|| templates::remember_for(world, owner.uuid))
+            });
+            let Some(screen) = templates::Screen::checked_personal_preview(
+                view,
+                &owner_templates,
+                &bag,
+                remember_search,
+                context,
+            ) else {
+                drop(store_lock);
+                player.action_bar("Template list changed. Reopen the template list.");
+                return false;
+            };
+            Some(screen)
+        }
+        None => None,
+    };
     let logged =
         matches!(
             request,
@@ -915,7 +942,9 @@ pub(super) fn open(
     ];
     let mut stacks = vec![None; SLOTS];
     let mut controls = Vec::new();
-    let template_screen = if let Some(view) = template_view {
+    let template_screen = if let Some(screen) = checked_template_screen {
+        Some(screen)
+    } else if let Some(view) = template_view {
         let remember_search = ctx.guest_holder.is_none().then(|| {
             bag.settings
                 .search
