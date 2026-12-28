@@ -159,16 +159,18 @@ def native_report(entries, *, preloaded=None):
     return dict(releases=releases, gaps=gaps)
 
 
-def plan_report(entries, allowed):
+def plan_report(entries, allowed, *, args=None):
     """Use the same release, method, registration and policy checks for every planning entry point."""
     from concurrent.futures import ThreadPoolExecutor
-    import os
     import port_plan
     from port_factory_receivers import reuse_class_tables
     from port_jar import reuse_release_metadata
     with reuse_release_metadata(), reuse_class_tables():
-        scan_jobs = min(len(entries), max(1, os.cpu_count() or 4), 8)
-        data = scan(entries, allowed, methods=True, allow_new=True, jobs=scan_jobs)
+        paired = any(isinstance(entry, dict) and "against" in entry for entry in entries)
+        # The planner's first pass uses the same host/queue ceiling as ordinary
+        # scans. Method pairs stay serial; retain the existing eight-job cap.
+        with port_capacity.batch_workers(args, 1 if paired else min(len(entries), 8), "scan") as scan_jobs:
+            data = scan(entries, allowed, methods=True, allow_new=True, jobs=scan_jobs)
         if not isinstance(data, dict) or "releases" not in data:
             native = native_report(entries)
             return port_plan.build(data, native, entries)
@@ -620,7 +622,7 @@ def main(argv=None):
                         print(f"{row['port']} ({', '.join(row['modules'])}) {detail}")
                 return port_audit.module_exit(rows, args.write)
             import port_plan
-            report = plan_report(entries, set(args.recipe_type))
+            report = plan_report(entries, set(args.recipe_type), args=args)
             if args.goal_adapters:
                 report = port_plan.shared_goals(report, args.select)
             if args.json:
