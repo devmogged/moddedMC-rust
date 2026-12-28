@@ -21,6 +21,40 @@ const WOODS: [(&str, &str); 10] = [
     ("cherry", "Cherry"),
 ];
 
+struct Settings {
+    ignore_overlap: bool,
+    change_names: bool,
+}
+
+impl Settings {
+    fn from_value(value: &serde_json::Value) -> Self {
+        Self {
+            ignore_overlap: value
+                .get("ignoreAntiOverlap")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false),
+            change_names: value
+                .get("changeNames")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(true),
+        }
+    }
+}
+
+// This is the existing native discovered-package rule for vanilla variants,
+// not the released Zeta runtime's loaded-mod/category decision.
+fn vanilla_variants_enabled(
+    enabled: bool,
+    ignore_overlap: bool,
+    mut present: impl FnMut(&str) -> Option<bool>,
+) -> bool {
+    enabled
+        && (ignore_overlap
+            || !["woodworks", "woodster", "carved_wood"]
+                .into_iter()
+                .any(|id| present(id) == Some(true)))
+}
+
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     items::require_vanilla_overrides()?.require_components()
 }
@@ -32,10 +66,18 @@ pub(crate) fn register(
 ) -> Result<(), RegistrationError> {
     let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     let enabled = module_enabled("variant-bookshelves.json");
-    let vanilla_enabled = enabled
-        && !["woodworks", "woodster", "carved_wood"]
-            .into_iter()
-            .any(|id| resources.packaged_mod_present(id) == Some(true));
+    let settings = if enabled {
+        std::fs::read_to_string(moddedmc_api::data_dir().join("variant-bookshelves.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+            .unwrap_or_default()
+    } else {
+        serde_json::Value::Null
+    };
+    let settings = Settings::from_value(&settings);
+    let vanilla_enabled = vanilla_variants_enabled(enabled, settings.ignore_overlap, |id| {
+        resources.packaged_mod_present(id)
+    });
     for (wood, name) in WOODS {
         if vanilla_enabled {
             register_one(
@@ -68,13 +110,7 @@ pub(crate) fn register(
         }
         return Ok(());
     }
-    let change_names =
-        std::fs::read_to_string(moddedmc_api::data_dir().join("variant-bookshelves.json"))
-            .ok()
-            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-            .and_then(|config| config.get("changeNames")?.as_bool())
-            .unwrap_or(true);
-    if change_names {
+    if settings.change_names {
         let patch = fastnbt::to_bytes(&fastnbt::nbt!({
             "id": "minecraft:bookshelf",
             "count": 1i32,
@@ -151,4 +187,65 @@ fn register_one(
         },
     )?;
     physics.set(registry, &id, 1.5, 1.5, false, physical)
+}
+
+#[cfg(test)]
+mod overlap_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn the_release_override_defaults_false_and_keeps_individual_name_setting() {
+        for input in [
+            serde_json::Value::Null,
+            json!({}),
+            json!({"ignoreAntiOverlap": "true"}),
+            json!({"ignoreAntiOverlap": 1}),
+            json!({"ignoreAntiOverlap": null}),
+        ] {
+            let settings = Settings::from_value(&input);
+            assert!(!settings.ignore_overlap);
+            assert!(settings.change_names);
+        }
+        let settings = Settings::from_value(&json!({
+            "ignoreAntiOverlap": true,
+            "changeNames": false
+        }));
+        assert!(settings.ignore_overlap);
+        assert!(!settings.change_names);
+        let settings = Settings::from_value(&json!({
+            "ignoreAntiOverlap": false,
+            "changeNames": false,
+            "unrelated": true
+        }));
+        assert!(!settings.ignore_overlap);
+        assert!(!settings.change_names);
+    }
+
+    #[test]
+    fn every_discovered_overlap_vetoes_only_without_the_override() {
+        for discovered in ["woodworks", "woodster", "carved_wood"] {
+            assert!(!vanilla_variants_enabled(true, false, |id| {
+                Some(id == discovered)
+            }));
+        }
+        let mut checked = Vec::new();
+        assert!(vanilla_variants_enabled(true, false, |id| {
+            checked.push(id.to_owned());
+            None
+        }));
+        assert_eq!(
+            checked,
+            ["woodworks", "woodster", "carved_wood"].map(String::from)
+        );
+        assert!(vanilla_variants_enabled(true, false, |_| Some(false)));
+        assert!(vanilla_variants_enabled(true, true, |_| {
+            panic!("explicit override skips discovery")
+        }));
+        for ignore in [false, true] {
+            assert!(!vanilla_variants_enabled(false, ignore, |_| {
+                panic!("disabled module skips discovery")
+            }));
+        }
+    }
 }
