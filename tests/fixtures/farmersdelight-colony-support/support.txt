@@ -1,0 +1,109 @@
+# Future opt-in Windows native dev-DLL support predicate test; not a strict packaged-only scenario.
+# Build exact matching Farmer's Delight package, host/bot, and existing host-sky-light fixture.
+# Samples are actual threshold witnesses, not assumed sky values or age claims.
+mods target\mods\farmersdelight.mmc target\fixtures\host_sky_light_fixture.dll
+start
+expect registered content block farmersdelight:brown_mushroom_colony
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1022 1022 1036 1034
+await-cmd 60 ^Test passed$ && execute if loaded 1022 298 1022 if loaded 1029 304 1028 if loaded 1030 299 1028 if loaded 1034 319 1033
+cmd time set noon
+
+# Closed stone chamber with a separate sturdy, non-solid-render glass floor tile.
+cmd fill 1022 298 1022 1029 304 1028 minecraft:stone
+cmd fill 1023 300 1023 1028 303 1027 minecraft:air
+cmd setblock 1027 299 1025 minecraft:glass
+
+# Open bright pads; their actual raw brightness and native tag membership are checked separately.
+cmd fill 1030 299 1028 1034 299 1033 minecraft:stone
+cmd fill 1030 300 1028 1034 319 1033 minecraft:air
+cmd setblock 1033 299 1031 farmersdelight:rich_soil
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 300 1023.5 0 60
+cmd clear tester
+cmd item replace entity tester hotbar.0 with farmersdelight:brown_mushroom_colony 4
+bot hotbar 0
+await-cmd 8 following entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 following entity data: \[\s*\{.*\}\s*\]$ && data get entity tester Inventory
+bot expect inventory-within 8 slot 36 farmersdelight:brown_mushroom_colony 4
+await 12 ^\[bot\] expect inventory ok slot 36 farmersdelight:brown_mushroom_colony 4$
+await-cmd 8 ^Found 4 matching item(?:s|\(s\))? on player tester$ && clear tester farmersdelight:brown_mushroom_colony 0
+
+# Dark, untagged stone: solid-render support; one paid placement.
+await-cmd 8 \b(?-i:FD5739DarkStoneBefore)$ && execute positioned 1026.5 300 1023.5 if entity @a[name=tester,distance=..0.25] if loaded 1025 299 1025 if loaded 1025 300 1025 if block 1025 299 1025 minecraft:stone unless block 1025 299 1025 #minecraft:mushroom_grow_block if block 1025 300 1025 minecraft:air if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"farmersdelight:brown_mushroom_colony",count:4}]}] run say FD5739DarkStoneBefore
+await-cmd 60 \b(?-i:abi light sample 1025 300 1025 sky=Some\((?:[0-9]|1[0-5])\) raw=Some\((?:[0-9]|1[0-2])\))$ && execute in minecraft:overworld run abi_light_sample 1025 300 1025
+bot use 1025 299 1025 up
+await 10 ^\[bot\] block ack 1$
+await-cmd 8 \b(?-i:FD5739DarkStoneAfter)$ && execute if loaded 1025 299 1025 if loaded 1025 300 1025 if block 1025 299 1025 minecraft:stone unless block 1025 299 1025 #minecraft:mushroom_grow_block if block 1025 300 1025 farmersdelight:brown_mushroom_colony if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"farmersdelight:brown_mushroom_colony",count:3}]}] run say FD5739DarkStoneAfter
+await-cmd 8 following entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 following entity data: \[\s*\{.*\}\s*\]$ && data get entity tester Inventory
+bot expect inventory-within 8 slot 36 farmersdelight:brown_mushroom_colony 3
+await 12 ^\[bot\] expect inventory ok slot 36 farmersdelight:brown_mushroom_colony 3$
+await-cmd 8 ^Found 3 matching item(?:s|\(s\))? on player tester$ && clear tester farmersdelight:brown_mushroom_colony 0
+
+# Dark, untagged glass: sturdy upper face is insufficient; no debit.
+await-cmd 8 \b(?-i:FD5739DarkGlassBefore)$ && execute positioned 1026.5 300 1023.5 if entity @a[name=tester,distance=..0.25] if loaded 1027 299 1025 if loaded 1027 300 1025 if block 1027 299 1025 minecraft:glass unless block 1027 299 1025 #minecraft:mushroom_grow_block if block 1027 300 1025 minecraft:air if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"farmersdelight:brown_mushroom_colony",count:3}]}] run say FD5739DarkGlassBefore
+await-cmd 60 \b(?-i:abi light sample 1027 300 1025 sky=Some\((?:[0-9]|1[0-5])\) raw=Some\((?:[0-9]|1[0-2])\))$ && execute in minecraft:overworld run abi_light_sample 1027 300 1025
+bot use 1027 299 1025 up
+await 10 ^\[bot\] block ack 2$
+await-cmd 8 \b(?-i:FD5739DarkGlassAfter)$ && execute if loaded 1027 299 1025 if loaded 1027 300 1025 if block 1027 299 1025 minecraft:glass unless block 1027 299 1025 #minecraft:mushroom_grow_block if block 1027 300 1025 minecraft:air if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"farmersdelight:brown_mushroom_colony",count:3}]}] run say FD5739DarkGlassAfter
+await-cmd 8 following entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 following entity data: \[\s*\{.*\}\s*\]$ && data get entity tester Inventory
+bot expect inventory-within 8 slot 36 farmersdelight:brown_mushroom_colony 3
+await 12 ^\[bot\] expect inventory ok slot 36 farmersdelight:brown_mushroom_colony 3$
+await-cmd 8 ^Found 3 matching item(?:s|\(s\))? on player tester$ && clear tester farmersdelight:brown_mushroom_colony 0
+
+cmd tp tester 1032.5 300 1029.5 0 60
+
+# Bright, untagged stone: low-light path refuses; no debit.
+await-cmd 8 \b(?-i:FD5739BrightStoneBefore)$ && execute positioned 1032.5 300 1029.5 if entity @a[name=tester,distance=..0.25] if loaded 1031 299 1031 if loaded 1031 300 1031 if block 1031 299 1031 minecraft:stone unless block 1031 299 1031 #minecraft:mushroom_grow_block if block 1031 300 1031 minecraft:air if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"farmersdelight:brown_mushroom_colony",count:3}]}] run say FD5739BrightStoneBefore
+await-cmd 60 \b(?-i:abi light sample 1031 300 1031 sky=Some\((?:[0-9]|1[0-5])\) raw=Some\((?:13|14|15)\))$ && execute in minecraft:overworld run abi_light_sample 1031 300 1031
+bot use 1031 299 1031 up
+await 10 ^\[bot\] block ack 3$
+await-cmd 8 \b(?-i:FD5739BrightStoneAfter)$ && execute if loaded 1031 299 1031 if loaded 1031 300 1031 if block 1031 299 1031 minecraft:stone unless block 1031 299 1031 #minecraft:mushroom_grow_block if block 1031 300 1031 minecraft:air if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"farmersdelight:brown_mushroom_colony",count:3}]}] run say FD5739BrightStoneAfter
+await-cmd 8 following entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 following entity data: \[\s*\{.*\}\s*\]$ && data get entity tester Inventory
+bot expect inventory-within 8 slot 36 farmersdelight:brown_mushroom_colony 3
+await 12 ^\[bot\] expect inventory ok slot 36 farmersdelight:brown_mushroom_colony 3$
+await-cmd 8 ^Found 3 matching item(?:s|\(s\))? on player tester$ && clear tester farmersdelight:brown_mushroom_colony 0
+
+# Bright, tagged rich soil: existing tag override admits; one paid placement.
+await-cmd 8 \b(?-i:FD5739BrightTaggedBefore)$ && execute positioned 1032.5 300 1029.5 if entity @a[name=tester,distance=..0.25] if loaded 1033 299 1031 if loaded 1033 300 1031 if block 1033 299 1031 farmersdelight:rich_soil if block 1033 299 1031 #minecraft:mushroom_grow_block if block 1033 300 1031 minecraft:air if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"farmersdelight:brown_mushroom_colony",count:3}]}] run say FD5739BrightTaggedBefore
+await-cmd 60 \b(?-i:abi light sample 1033 300 1031 sky=Some\((?:[0-9]|1[0-5])\) raw=Some\((?:13|14|15)\))$ && execute in minecraft:overworld run abi_light_sample 1033 300 1031
+bot use 1033 299 1031 up
+await 10 ^\[bot\] block ack 4$
+await-cmd 8 \b(?-i:FD5739BrightTaggedAfter)$ && execute if loaded 1033 299 1031 if loaded 1033 300 1031 if block 1033 299 1031 farmersdelight:rich_soil if block 1033 299 1031 #minecraft:mushroom_grow_block if block 1033 300 1031 farmersdelight:brown_mushroom_colony if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"farmersdelight:brown_mushroom_colony",count:2}]}] run say FD5739BrightTaggedAfter
+await-cmd 8 following entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 following entity data: \[\s*\{.*\}\s*\]$ && data get entity tester Inventory
+bot expect inventory-within 8 slot 36 farmersdelight:brown_mushroom_colony 2
+await 12 ^\[bot\] expect inventory ok slot 36 farmersdelight:brown_mushroom_colony 2$
+await-cmd 8 ^Found 2 matching item(?:s|\(s\))? on player tester$ && clear tester farmersdelight:brown_mushroom_colony 0
+cmd save-all flush
+await 30 \b(?-i:Saved the game)$
+bot quit
+stop
+expect ^\[scenario\] normal-stop exit-code=0$
+
+# Same cold world and offline identity; no grant, placement, light/setup rewrite or age assumption.
+start
+cmd forceload add 1022 1022 1036 1034
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 60 \b(?-i:abi light sample 1025 300 1025 sky=Some\((?:[0-9]|1[0-5])\) raw=Some\((?:[0-9]|1[0-2])\))$ && execute in minecraft:overworld run abi_light_sample 1025 300 1025
+await-cmd 60 \b(?-i:abi light sample 1027 300 1025 sky=Some\((?:[0-9]|1[0-5])\) raw=Some\((?:[0-9]|1[0-2])\))$ && execute in minecraft:overworld run abi_light_sample 1027 300 1025
+await-cmd 60 \b(?-i:abi light sample 1031 300 1031 sky=Some\((?:[0-9]|1[0-5])\) raw=Some\((?:13|14|15)\))$ && execute in minecraft:overworld run abi_light_sample 1031 300 1031
+await-cmd 60 \b(?-i:abi light sample 1033 300 1031 sky=Some\((?:[0-9]|1[0-5])\) raw=Some\((?:13|14|15)\))$ && execute in minecraft:overworld run abi_light_sample 1033 300 1031
+await-cmd 8 \b(?-i:FD5739Cold)$ && execute if loaded 1025 299 1025 if loaded 1025 300 1025 if block 1025 299 1025 minecraft:stone unless block 1025 299 1025 #minecraft:mushroom_grow_block if block 1025 300 1025 farmersdelight:brown_mushroom_colony if loaded 1027 299 1025 if loaded 1027 300 1025 if block 1027 299 1025 minecraft:glass unless block 1027 299 1025 #minecraft:mushroom_grow_block if block 1027 300 1025 minecraft:air if loaded 1031 299 1031 if loaded 1031 300 1031 if block 1031 299 1031 minecraft:stone unless block 1031 299 1031 #minecraft:mushroom_grow_block if block 1031 300 1031 minecraft:air if loaded 1033 299 1031 if loaded 1033 300 1031 if block 1033 299 1031 farmersdelight:rich_soil if block 1033 299 1031 #minecraft:mushroom_grow_block if block 1033 300 1031 farmersdelight:brown_mushroom_colony if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"farmersdelight:brown_mushroom_colony",count:2}]}] run say FD5739Cold
+await-cmd 8 following entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 following entity data: \[\s*\{.*\}\s*\]$ && data get entity tester Inventory
+bot expect inventory-within 8 slot 36 farmersdelight:brown_mushroom_colony 2
+await 12 ^\[bot\] expect inventory ok slot 36 farmersdelight:brown_mushroom_colony 2$
+await-cmd 8 ^Found 2 matching item(?:s|\(s\))? on player tester$ && clear tester farmersdelight:brown_mushroom_colony 0
+bot quit
+stop
+expect ^\[scenario\] normal-stop exit-code=0$
+reject-log (?i)panicked|trapped|failed to register|invalid definition|\[bot\] error
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
