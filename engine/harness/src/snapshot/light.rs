@@ -178,7 +178,10 @@ fn collect_chunk(
     validate_terrain_chunk(data, x, z)?;
     let actual_version = data.get("DataVersion");
     if !matches!(actual_version, Some(NbtTag::Int(value)) if *value == version.data_version) {
-        return Err(format!("expected a {} chunk DataVersion", version.minecraft));
+        return Err(format!(
+            "expected a {} chunk DataVersion",
+            version.minecraft
+        ));
     }
     if !matches!(data.get("isLightOn"), Some(NbtTag::Byte(1))) {
         return Err("chunk is not explicitly marked light-ready".into());

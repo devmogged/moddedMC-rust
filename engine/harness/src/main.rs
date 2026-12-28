@@ -538,7 +538,8 @@ fn compare_lights<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, Str
         coordinates => (coordinates, "26.3"),
     };
     let area = scenario::parse_area(&coordinates.join(" "))?;
-    let report = snapshot::compare_lights(Path::new(reference), Path::new(subject), area, minecraft)?;
+    let report =
+        snapshot::compare_lights(Path::new(reference), Path::new(subject), area, minecraft)?;
     for sample in &report.examples {
         let [x, y, z] = sample.position;
         println!(
