@@ -243,6 +243,9 @@ def strict_config_fixture(scenario_path: Path, arg: str) -> tuple[Path, str]:
     if relative.is_absolute() or ":" in source or not re.fullmatch(
             r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*", dest):
         raise ValueError("unsafe strict config fixture")
+    dest_parts = dest.split("/")
+    if _datapack_reserved(dest_parts) or any(part.endswith(".") for part in dest_parts):
+        raise ValueError("unsafe strict config fixture")
     source_path = no_symlink_path(scenario_path.parent / relative)
     if (not source_path.is_relative_to(ROOT / "tests" / "fixtures") or not source_path.is_file()
             or source_path.stat().st_size > 64 << 20):
