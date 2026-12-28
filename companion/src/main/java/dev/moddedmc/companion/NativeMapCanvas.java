@@ -115,7 +115,7 @@ public final class NativeMapCanvas {
 
     static Raster readRaster(CompoundTag data) {
         var root = data.getCompound(KEY).orElse(null);
-        if (root == null || root.getIntOr("version", 0) != 1) return null;
+        if (root == null || root.getDoubleOr("version", 0.0) != 1.0) return null;
         var colors = root.getIntArray("palette").orElse(null);
         var indices = root.getByteArray("indices").orElse(null);
         if (colors == null || colors.length == 0 || colors.length > 256

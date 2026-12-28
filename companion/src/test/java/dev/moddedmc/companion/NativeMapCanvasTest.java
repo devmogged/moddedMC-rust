@@ -130,6 +130,37 @@ class NativeMapCanvasTest {
     }
 
     @Test
+    void mathematicallyExactNumericVersionsStillSelectAValidRaster() {
+        var tag = root(1, new int[]{1}, new byte[PIXELS]);
+        assertNotNull(NativeMapCanvas.readRaster(data(tag)));
+        tag.putByte("version", (byte) 1);
+        assertNotNull(NativeMapCanvas.readRaster(data(tag)));
+        tag.putShort("version", (short) 1);
+        assertNotNull(NativeMapCanvas.readRaster(data(tag)));
+        tag.putLong("version", 1L);
+        assertNotNull(NativeMapCanvas.readRaster(data(tag)));
+        tag.putFloat("version", 1.0f);
+        assertNotNull(NativeMapCanvas.readRaster(data(tag)));
+        tag.putDouble("version", 1.0);
+        assertNotNull(NativeMapCanvas.readRaster(data(tag)));
+    }
+
+    @Test
+    void nonFiniteAndAdjacentNumericVersionsDoNotSelectAValidRaster() {
+        var tag = root(1, new int[]{1}, new byte[PIXELS]);
+        for (double version : new double[]{
+                Math.nextDown(1.0), Math.nextUp(1.0),
+                Double.NaN, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY
+        }) {
+            tag.putDouble("version", version);
+            var invalid = data(tag);
+            var before = invalid.copy();
+            assertNull(NativeMapCanvas.readRaster(invalid));
+            assertEquals(before, invalid);
+        }
+    }
+
+    @Test
     void paletteAndPixelCountsMustMatchExistingBounds() {
         for (int count : new int[]{0, 257}) {
             assertNull(NativeMapCanvas.readRaster(data(root(1, new int[count], new byte[PIXELS]))));
