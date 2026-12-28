@@ -1,6 +1,5 @@
 //! Independent implementation of the observable backpack item behavior.
 mod alchemy;
-use std::sync::Arc;
 mod automation;
 mod battery;
 mod battery_external;
@@ -51,6 +50,7 @@ mod settings;
 mod sleeping;
 mod stack_effects;
 mod storage_config;
+mod store_cache;
 mod tank;
 mod templates;
 mod tier_config;
@@ -92,6 +92,9 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap},
     sync::{LazyLock, Mutex, OnceLock},
+};
+use store_cache::{
+    STORE_CACHE, StoreFlags, read, read_shared, store_flags, with_cached_store, write,
 };
 
 const NS: &str = "sophisticatedbackpacks:";
@@ -2433,156 +2436,6 @@ fn marker(id: &str) -> Stack {
         ("count", Value::Int(1)),
     ]))
     .ok()
-}
-#[derive(Clone, Copy, Default)]
-struct StoreFlags {
-    has_bags: bool,
-    has_placed: bool,
-    has_sleeping: bool,
-    has_everlasting: bool,
-    has_magnet: bool,
-    has_pickup: bool,
-    has_feeding: bool,
-    has_alchemy: bool,
-    has_pump: bool,
-    has_xp_pump: bool,
-    has_refill: bool,
-    has_processing: bool,
-    has_cooking: bool,
-}
-
-struct CachedStore {
-    bytes: Vec<u8>,
-    store: Arc<Store>,
-    flags: StoreFlags,
-}
-
-fn compute_store_flags(store: &Store) -> StoreFlags {
-    let mut flags = StoreFlags {
-        has_bags: !store.bags.is_empty(),
-        has_placed: !store.placed.is_empty(),
-        has_sleeping: !store.sleeping.is_empty(),
-        ..StoreFlags::default()
-    };
-    for bag in store.bags.values() {
-        let valid = bag.valid();
-        for stack in bag.upgrades.iter().flatten() {
-            let Some(id) = single_item_id(stack) else {
-                continue;
-            };
-            let Some(name) = id.strip_prefix(NS) else {
-                continue;
-            };
-            match name {
-                "everlasting_upgrade" if valid => flags.has_everlasting = true,
-                "magnet_upgrade" | "advanced_magnet_upgrade" => flags.has_magnet = true,
-                "pickup_upgrade" | "advanced_pickup_upgrade" => flags.has_pickup = true,
-                "feeding_upgrade" | "advanced_feeding_upgrade" => flags.has_feeding = true,
-                "alchemy_upgrade" | "advanced_alchemy_upgrade" => flags.has_alchemy = true,
-                "pump_upgrade" | "advanced_pump_upgrade" => flags.has_pump = true,
-                "xp_pump_upgrade" => flags.has_xp_pump = true,
-                "refill_upgrade" | "advanced_refill_upgrade" => flags.has_refill = true,
-                "battery_upgrade"
-                | "tank_upgrade"
-                | "compacting_upgrade"
-                | "advanced_compacting_upgrade"
-                | "void_upgrade"
-                | "advanced_void_upgrade" => flags.has_processing = true,
-                "smelting_upgrade"
-                | "auto_smelting_upgrade"
-                | "smoking_upgrade"
-                | "auto_smoking_upgrade"
-                | "blasting_upgrade"
-                | "auto_blasting_upgrade" => {
-                    flags.has_processing = true;
-                    flags.has_cooking = true;
-                }
-                _ => {}
-            }
-        }
-    }
-    flags
-}
-
-static EMPTY_STORE: LazyLock<Arc<Store>> = LazyLock::new(|| Arc::new(Store::default()));
-
-static STORE_CACHE: TrackedMap<usize, CachedStore> = TrackedMap::new();
-
-fn with_cached_entry<R>(
-    world: World<'_>,
-    f: impl FnOnce(&Arc<Store>, StoreFlags) -> R,
-) -> Option<R> {
-    let host = HOST.get()?;
-    let key = *KEY.get()?;
-    let Some(bytes) = host.saved.read(&world, key) else {
-        if STORE_CACHE.has_entries()
-            && let Ok(mut cache) = STORE_CACHE.lock()
-        {
-            cache.remove(&world.id());
-        }
-        return Some(f(&EMPTY_STORE, StoreFlags::default()));
-    };
-    if let Ok(cache) = STORE_CACHE.lock()
-        && let Some(entry) = cache.get(&world.id())
-        && entry.bytes == bytes
-    {
-        return Some(f(&entry.store, entry.flags));
-    }
-    let store = Arc::new(Store::decode(&bytes)?);
-    let flags = compute_store_flags(&store);
-    let result = f(&store, flags);
-    if let Ok(mut cache) = STORE_CACHE.lock() {
-        cache.insert(
-            world.id(),
-            CachedStore {
-                bytes,
-                store,
-                flags,
-            },
-        );
-    }
-    Some(result)
-}
-
-fn with_cached_store<R>(world: World<'_>, f: impl FnOnce(&Store) -> R) -> Option<R> {
-    with_cached_entry(world, |store, _| f(store))
-}
-
-fn store_flags(world: World<'_>) -> StoreFlags {
-    with_cached_entry(world, |_, flags| flags).unwrap_or_default()
-}
-
-fn read_shared(world: World<'_>) -> Option<Arc<Store>> {
-    with_cached_entry(world, |store, _| Arc::clone(store))
-}
-
-fn read(world: World<'_>) -> Option<Store> {
-    with_cached_store(world, Clone::clone)
-}
-fn write(world: World<'_>, store: &Store) -> bool {
-    let Some(host) = HOST.get() else {
-        return false;
-    };
-    let Some(&key) = KEY.get() else {
-        return false;
-    };
-    store.encode().is_some_and(|bytes| {
-        let ok = host
-            .saved
-            .commit(&world, key, &bytes)
-            .unwrap_or_else(|| host.saved.write(&world, key, &bytes));
-        if ok && let Ok(mut cache) = STORE_CACHE.lock() {
-            cache.insert(
-                world.id(),
-                CachedStore {
-                    bytes,
-                    flags: compute_store_flags(store),
-                    store: Arc::new(store.clone()),
-                },
-            );
-        }
-        ok
-    })
 }
 fn player_bags(world: World<'_>, entity: Entity<'_>) -> impl Iterator<Item = Vec<u8>> {
     worn::carried(world, entity)
