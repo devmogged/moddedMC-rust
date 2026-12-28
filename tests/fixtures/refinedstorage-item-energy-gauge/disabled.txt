@@ -1,0 +1,35 @@
+# Opt-in Refined Storage authored long-gauge presentation controls; no observed graphical run.
+seed 2075
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file disabled.toml refinedstorage/refinedstorage.toml
+start
+cmd difficulty peaceful
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+client open_screen {"screen":"inventory"}
+
+# Independent fresh startup, same configured capacities and authored marked Long values.
+cmd item replace entity TestClient hotbar.0 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":4500000000L,Marker:207501}] 1
+cmd item replace entity TestClient hotbar.1 with refinedstorage:wireless_autocrafting_monitor[minecraft:custom_data={"refinedstorage:energy":4611686018427387904L,Marker:207502}] 1
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":4500000000L,Marker:207501}}}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":4611686018427387904L,Marker:207502}}}] run say RSG_DISABLED_HALF
+expect RSG_DISABLED_HALF$
+client read_screen {"tooltip_slot":36,"bar_slot":36}
+client assert_result {"pointer":"/slots/36/item","equals":"refinedstorage:wireless_grid"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client assert_result {"pointer":"/slots/36/bar/visible","equals":false}
+client assert_result {"pointer":"/slots/36/tooltip","equals":["Wireless Grid"]}
+client read_screen {"tooltip_slot":37,"bar_slot":37}
+client assert_result {"pointer":"/slots/37/item","equals":"refinedstorage:wireless_autocrafting_monitor"}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/37/bar/visible","equals":false}
+client assert_result {"pointer":"/slots/37/tooltip","equals":["Wireless Autocrafting Monitor"]}
+client close_screen
+client assert_no_render_errors
+client disconnect
+reject-log (?i)panic|panicked|Unknown or incomplete command|Failed to load resource pack
+stop

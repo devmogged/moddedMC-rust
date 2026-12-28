@@ -1,0 +1,156 @@
+# Opt-in Refined Storage authored long-gauge presentation controls; no observed graphical run.
+seed 2075
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file enabled.toml refinedstorage/refinedstorage.toml
+start
+cmd difficulty peaceful
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+client open_screen {"screen":"inventory"}
+
+# Authored absent preimage for both ordinary logical items, not a paid energy transfer.
+cmd item replace entity TestClient hotbar.0 with refinedstorage:wireless_grid 1
+cmd item replace entity TestClient hotbar.1 with refinedstorage:wireless_autocrafting_monitor 1
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:energy" if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"."refinedstorage:energy" run say RSG_ENABLED_ABSENT
+expect RSG_ENABLED_ABSENT$
+client read_screen {"tooltip_slot":36,"bar_slot":36}
+client assert_result {"pointer":"/slots/36/item","equals":"refinedstorage:wireless_grid"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client assert_result {"pointer":"/slots/36/bar","equals":{"visible":true,"width":0,"color":16711680}}
+client assert_result {"pointer":"/slots/36/tooltip","equals":["Wireless Grid","Stored: 0 / 9,000,000,000 (0%)"]}
+client read_screen {"tooltip_slot":37,"bar_slot":37}
+client assert_result {"pointer":"/slots/37/item","equals":"refinedstorage:wireless_autocrafting_monitor"}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/37/bar","equals":{"visible":true,"width":0,"color":16711680}}
+client assert_result {"pointer":"/slots/37/tooltip","equals":["Wireless Autocrafting Monitor","Stored: 0 / ∞ (0%)"]}
+
+# Authored zero preimage for both ordinary logical items, not a paid energy transfer.
+cmd item replace entity TestClient hotbar.0 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":0L}] 1
+cmd item replace entity TestClient hotbar.1 with refinedstorage:wireless_autocrafting_monitor[minecraft:custom_data={"refinedstorage:energy":0L}] 1
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":0L}}}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":0L}}}] run say RSG_ENABLED_ZERO
+expect RSG_ENABLED_ZERO$
+client read_screen {"tooltip_slot":36,"bar_slot":36}
+client assert_result {"pointer":"/slots/36/item","equals":"refinedstorage:wireless_grid"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client assert_result {"pointer":"/slots/36/bar","equals":{"visible":true,"width":0,"color":16711680}}
+client assert_result {"pointer":"/slots/36/tooltip","equals":["Wireless Grid","Stored: 0 / 9,000,000,000 (0%)"]}
+client read_screen {"tooltip_slot":37,"bar_slot":37}
+client assert_result {"pointer":"/slots/37/item","equals":"refinedstorage:wireless_autocrafting_monitor"}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/37/bar","equals":{"visible":true,"width":0,"color":16711680}}
+client assert_result {"pointer":"/slots/37/tooltip","equals":["Wireless Autocrafting Monitor","Stored: 0 / ∞ (0%)"]}
+
+# Authored half preimage for both ordinary logical items, not a paid energy transfer.
+cmd item replace entity TestClient hotbar.0 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":4500000000L}] 1
+cmd item replace entity TestClient hotbar.1 with refinedstorage:wireless_autocrafting_monitor[minecraft:custom_data={"refinedstorage:energy":4611686018427387904L}] 1
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":4500000000L}}}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":4611686018427387904L}}}] run say RSG_ENABLED_HALF
+expect RSG_ENABLED_HALF$
+client read_screen {"tooltip_slot":36,"bar_slot":36}
+client assert_result {"pointer":"/slots/36/item","equals":"refinedstorage:wireless_grid"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client assert_result {"pointer":"/slots/36/bar","equals":{"visible":true,"width":7,"color":16776960}}
+client assert_result {"pointer":"/slots/36/tooltip","equals":["Wireless Grid","Stored: 4,500,000,000 / 9,000,000,000 (50%)"]}
+client read_screen {"tooltip_slot":37,"bar_slot":37}
+client assert_result {"pointer":"/slots/37/item","equals":"refinedstorage:wireless_autocrafting_monitor"}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/37/bar","equals":{"visible":true,"width":7,"color":16776960}}
+client assert_result {"pointer":"/slots/37/tooltip","equals":["Wireless Autocrafting Monitor","Stored: 4,611,686,018,427,387,904 / ∞ (50%)"]}
+
+# Authored full preimage for both ordinary logical items, not a paid energy transfer.
+cmd item replace entity TestClient hotbar.0 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":9000000000L}] 1
+cmd item replace entity TestClient hotbar.1 with refinedstorage:wireless_autocrafting_monitor[minecraft:custom_data={"refinedstorage:energy":9223372036854775807L}] 1
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":9000000000L}}}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":9223372036854775807L}}}] run say RSG_ENABLED_FULL
+expect RSG_ENABLED_FULL$
+client read_screen {"tooltip_slot":36,"bar_slot":36}
+client assert_result {"pointer":"/slots/36/item","equals":"refinedstorage:wireless_grid"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client assert_result {"pointer":"/slots/36/bar","equals":{"visible":true,"width":13,"color":65280}}
+client assert_result {"pointer":"/slots/36/tooltip","equals":["Wireless Grid","Stored: 9,000,000,000 / 9,000,000,000 (100%)"]}
+client read_screen {"tooltip_slot":37,"bar_slot":37}
+client assert_result {"pointer":"/slots/37/item","equals":"refinedstorage:wireless_autocrafting_monitor"}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/37/bar","equals":{"visible":true,"width":13,"color":65280}}
+client assert_result {"pointer":"/slots/37/tooltip","equals":["Wireless Autocrafting Monitor","Stored: ∞ / ∞ (100%)"]}
+
+# Authored invalid preimage for both ordinary logical items, not a paid energy transfer.
+cmd item replace entity TestClient hotbar.0 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":7}] 1
+cmd item replace entity TestClient hotbar.1 with refinedstorage:wireless_autocrafting_monitor[minecraft:custom_data={"refinedstorage:energy":7}] 1
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":7}}}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":7}}}] run say RSG_ENABLED_INVALID
+expect RSG_ENABLED_INVALID$
+client read_screen {"tooltip_slot":36,"bar_slot":36}
+client assert_result {"pointer":"/slots/36/item","equals":"refinedstorage:wireless_grid"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client assert_result {"pointer":"/slots/36/bar/visible","equals":false}
+client assert_result {"pointer":"/slots/36/tooltip","equals":["Wireless Grid"]}
+client read_screen {"tooltip_slot":37,"bar_slot":37}
+client assert_result {"pointer":"/slots/37/item","equals":"refinedstorage:wireless_autocrafting_monitor"}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/37/bar/visible","equals":false}
+client assert_result {"pointer":"/slots/37/tooltip","equals":["Wireless Autocrafting Monitor"]}
+
+# Creative IDs remain unregistered for the extra gauge even with an otherwise valid authored Long.
+cmd item replace entity TestClient hotbar.2 with refinedstorage:creative_wireless_grid[minecraft:custom_data={"refinedstorage:energy":4500000000L,Marker:207503}] 1
+cmd item replace entity TestClient hotbar.3 with refinedstorage:creative_wireless_autocrafting_monitor[minecraft:custom_data={"refinedstorage:energy":4611686018427387904L,Marker:207504}] 1
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"refinedstorage:creative_wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":4500000000L,Marker:207503}}}] if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:creative_wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":4611686018427387904L,Marker:207504}}}] run say RSG_ENABLED_CREATIVE
+expect RSG_ENABLED_CREATIVE$
+client read_screen {"tooltip_slot":38,"bar_slot":38}
+client assert_result {"pointer":"/slots/38/item","equals":"refinedstorage:creative_wireless_grid"}
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client assert_result {"pointer":"/slots/38/bar/visible","equals":false}
+client assert_result {"pointer":"/slots/38/tooltip","equals":["Creative Wireless Grid"]}
+client read_screen {"tooltip_slot":39,"bar_slot":39}
+client assert_result {"pointer":"/slots/39/item","equals":"refinedstorage:creative_wireless_autocrafting_monitor"}
+client assert_result {"pointer":"/slots/39/count","equals":1}
+client assert_result {"pointer":"/slots/39/bar/visible","equals":false}
+client assert_result {"pointer":"/slots/39/tooltip","equals":["Creative Wireless Autocrafting Monitor"]}
+
+# Marked long preimages persist across a normal cold restart; no item use or debit is asserted.
+cmd item replace entity TestClient hotbar.0 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":4500000000L,Marker:207501}] 1
+cmd item replace entity TestClient hotbar.1 with refinedstorage:wireless_autocrafting_monitor[minecraft:custom_data={"refinedstorage:energy":4611686018427387904L,Marker:207502}] 1
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":4500000000L,Marker:207501}}}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":4611686018427387904L,Marker:207502}}}] run say RSG_ENABLED_RETAINED_BEFORE
+expect RSG_ENABLED_RETAINED_BEFORE$
+client read_screen {"tooltip_slot":36,"bar_slot":36}
+client assert_result {"pointer":"/slots/36/item","equals":"refinedstorage:wireless_grid"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client assert_result {"pointer":"/slots/36/bar","equals":{"visible":true,"width":7,"color":16776960}}
+client assert_result {"pointer":"/slots/36/tooltip","equals":["Wireless Grid","Stored: 4,500,000,000 / 9,000,000,000 (50%)"]}
+client read_screen {"tooltip_slot":37,"bar_slot":37}
+client assert_result {"pointer":"/slots/37/item","equals":"refinedstorage:wireless_autocrafting_monitor"}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/37/bar","equals":{"visible":true,"width":7,"color":16776960}}
+client assert_result {"pointer":"/slots/37/tooltip","equals":["Wireless Autocrafting Monitor","Stored: 4,611,686,018,427,387,904 / ∞ (50%)"]}
+client close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client open_screen {"screen":"inventory"}
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":4500000000L,Marker:207501}}}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":4611686018427387904L,Marker:207502}}}] run say RSG_ENABLED_RETAINED_AFTER
+expect RSG_ENABLED_RETAINED_AFTER$
+client read_screen {"tooltip_slot":36,"bar_slot":36}
+client assert_result {"pointer":"/slots/36/item","equals":"refinedstorage:wireless_grid"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client assert_result {"pointer":"/slots/36/bar","equals":{"visible":true,"width":7,"color":16776960}}
+client assert_result {"pointer":"/slots/36/tooltip","equals":["Wireless Grid","Stored: 4,500,000,000 / 9,000,000,000 (50%)"]}
+client read_screen {"tooltip_slot":37,"bar_slot":37}
+client assert_result {"pointer":"/slots/37/item","equals":"refinedstorage:wireless_autocrafting_monitor"}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/37/bar","equals":{"visible":true,"width":7,"color":16776960}}
+client assert_result {"pointer":"/slots/37/tooltip","equals":["Wireless Autocrafting Monitor","Stored: 4,611,686,018,427,387,904 / ∞ (50%)"]}
+client close_screen
+client assert_no_render_errors
+client disconnect
+reject-log (?i)panic|panicked|Unknown or incomplete command|Failed to load resource pack
+stop

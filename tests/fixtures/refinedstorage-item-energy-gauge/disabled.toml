@@ -1,0 +1,8 @@
+# Synthetic isolated presentation precondition only.
+requireEnergy = false
+
+[wirelessGrid]
+energyCapacity = 9000000000
+
+[wirelessAutocraftingMonitor]
+energyCapacity = 9223372036854775807
