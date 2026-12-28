@@ -199,6 +199,57 @@ tasks.register('verifyStockRuntimeArtifacts') {
         def pins = fullRuntime ? gradle.ext.mmcStockRuntimePins :
                 (gradle.ext.has('mmcLinuxNativePins') ? gradle.ext.mmcLinuxNativePins : [:])
         def seen = [] as Set
+        def ownedCompanion = null
+        if (fullRuntime && companionJar.present) {
+            // The reviewed Maven closure excludes the project's own Companion.
+            // The normal source launcher stages exactly one verified per-run JAR
+            // and records its source/version/digest before launching this task.
+            def runRoot = providers.environmentVariable('MODDEDMC_TESTKIT_RUN_DIR').orNull
+            if (!runRoot) throw new GradleException('Reviewed runtime requires the owned Companion run directory')
+            def run = java.nio.file.Path.of(runRoot)
+            def cache = new File(projectDir.parentFile, 'cache').toPath().toAbsolutePath().normalize()
+            if (!run.isAbsolute() || run != run.normalize() || run.toString() != runRoot ||
+                    run == cache || !run.startsWith(cache) ||
+                    !java.nio.file.Files.isDirectory(run, java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
+                    run.toRealPath() != run) {
+                throw new GradleException('Reviewed runtime requires a canonical Companion run directory')
+            }
+            def receiptPath = run.resolve('companion-build.json')
+            if (!java.nio.file.Files.isRegularFile(receiptPath, java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
+                    receiptPath.toRealPath() != receiptPath ||
+                    java.nio.file.Files.size(receiptPath) > 16384) {
+                throw new GradleException('Missing owned Companion build receipt')
+            }
+            def rawReceipt = java.nio.file.Files.newInputStream(receiptPath, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                    .withCloseable { it.readNBytes(16385) }
+            if (rawReceipt.length > 16384) throw new GradleException('Oversized owned Companion build receipt')
+            def receipt = new groovy.json.JsonSlurper().parse(rawReceipt)
+            def properties = new Properties()
+            file('../companion/gradle.properties').withInputStream { properties.load(it) }
+            def expectedSha = providers.environmentVariable('MMC_CLIENT_EXPECT_COMPANION_SHA256').orNull
+            if (!(receipt.schema instanceof Integer) || receipt.schema != 1 ||
+                    !(receipt.origin in ['local-cache', 'gradle-build']) ||
+                    receipt.id != 'moddedmc-companion' || receipt.minecraft != minecraft_version ||
+                    receipt.minecraft != properties.getProperty('minecraft_version') ||
+                    receipt.version != properties.getProperty('version') ||
+                    !(receipt.checkout_commit instanceof String) || !(receipt.checkout_commit ==~ /[0-9a-f]{40}/) ||
+                    !(receipt.input_sha256 instanceof String) || !(receipt.input_sha256 ==~ /[0-9a-f]{64}/) ||
+                    !(receipt.jar_sha256 instanceof String) || !(receipt.jar_sha256 ==~ /[0-9a-f]{64}/) ||
+                    !(receipt.cacheable_context instanceof Boolean) ||
+                    (receipt.origin == 'local-cache' && !receipt.cacheable_context) ||
+                    (expectedSha != null && expectedSha != receipt.jar_sha256)) {
+                throw new GradleException('Changed owned Companion build receipt')
+            }
+            def staged = java.nio.file.Path.of(companionJar.get())
+            if (staged != run.resolve("moddedmc-companion-${receipt.version}.jar") ||
+                    staged.toString() != companionJar.get() ||
+                    !java.nio.file.Files.isRegularFile(staged, java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
+                    staged.toRealPath() != staged) {
+                throw new GradleException('Reviewed runtime requires the exact staged Companion JAR')
+            }
+            ownedCompanion = [path: staged, sha256: receipt.jar_sha256]
+        }
+        def seenCompanion = false
         def artifacts = configurations.runtimeClasspath.incoming.artifactView {
             lenient(false)
         }.artifacts.artifacts
@@ -206,6 +257,31 @@ tasks.register('verifyStockRuntimeArtifacts') {
         artifacts.each { artifact ->
             def source = artifact.file
             if (!source.isFile()) throw new GradleException('Missing actual stock runtime artifact: ' + source.name)
+            def pin = pins[source.name]
+            def selectedCompanion = fullRuntime && ownedCompanion != null &&
+                    source.name == ownedCompanion.path.fileName.toString()
+            if (fullRuntime) {
+                def actualPath = source.toPath().toAbsolutePath()
+                if (!java.nio.file.Files.isRegularFile(actualPath, java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
+                        actualPath.toRealPath() != actualPath) {
+                    throw new GradleException('Linked reviewed stock runtime artifact: ' + source.name)
+                }
+                def component = artifact.id.componentIdentifier
+                if (selectedCompanion) {
+                    if (actualPath != ownedCompanion.path ||
+                            component instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier ||
+                            seenCompanion) {
+                        throw new GradleException('Changed or duplicate owned Companion runtime artifact')
+                    }
+                } else {
+                    if (pin == null) throw new GradleException('Unexpected reviewed runtime artifact: ' + source.name)
+                    if (pin.gav != null &&
+                            (!(component instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier) ||
+                                    [component.group, component.module, component.version].join(':') != pin.gav)) {
+                        throw new GradleException('Changed reviewed runtime component: ' + source.name)
+                    }
+                }
+            }
             def digest = java.security.MessageDigest.getInstance('SHA-256')
             long size = 0
             source.withInputStream { stream ->
@@ -217,15 +293,13 @@ tasks.register('verifyStockRuntimeArtifacts') {
                 }
             }
             def sha = digest.digest().encodeHex().toString()
-            def pin = pins[source.name]
-            if (fullRuntime) {
-                if (pin == null) throw new GradleException('Unexpected reviewed runtime artifact: ' + source.name)
-                def component = artifact.id.componentIdentifier
-                if (pin.gav != null &&
-                        (!(component instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier) ||
-                                [component.group, component.module, component.version].join(':') != pin.gav)) {
-                    throw new GradleException('Changed reviewed runtime component: ' + source.name)
+            if (selectedCompanion) {
+                if (size <= 0 || sha != ownedCompanion.sha256) {
+                    throw new GradleException('Changed owned Companion runtime artifact digest')
                 }
+                seenCompanion = true
+                logger.lifecycle('stock-runtime-companion ' + sha + ' ' + size + ' ' + source.name)
+                return
             }
             if (pin != null && (size != pin.size || sha != pin.sha256 || !seen.add(source.name))) {
                 throw new GradleException('Changed or duplicate selected Linux runtime classifier: ' + source.name)
@@ -234,8 +308,12 @@ tasks.register('verifyStockRuntimeArtifacts') {
         }
         if (seen != pins.keySet()) throw new GradleException(fullRuntime ?
                 'Missing selected stock runtime artifact' : 'Missing selected Linux runtime classifier')
+        if (fullRuntime && seenCompanion != (ownedCompanion != null)) {
+            throw new GradleException('Missing selected owned Companion runtime artifact')
+        }
         logger.lifecycle('Verified offline stock runtime artifacts: ' + artifacts.size() +
-                (fullRuntime ? '; exact reviewed runtime artifacts: ' : '; exact Linux native classifiers: ') + seen.size())
+                (fullRuntime ? '; exact reviewed runtime artifacts: ' : '; exact Linux native classifiers: ') + seen.size() +
+                (fullRuntime && seenCompanion ? '; exact staged Companion: 1' : ''))
     }
 }
 if (gradle.ext.has('mmcStockRuntimePins')) {
