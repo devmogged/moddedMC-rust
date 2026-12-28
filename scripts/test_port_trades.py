@@ -5,6 +5,8 @@ import json
 import tomllib
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import port_classfile
 import port_hooks
@@ -107,6 +109,42 @@ class MerchantFactories(unittest.TestCase):
         source["method_sha256"] = extra_report["offers"][0]["method_sha256"]
         with self.assertRaisesRegex(ValueError, "one direct"):
             trades.select(extra_report, extra, dict(ROOT=source))
+
+    def test_versioned_handler_cannot_authorize_native_purchase(self):
+        levels = "it/unimi/dsi/fastutil/ints/Int2ObjectMap"
+        body = [("STATIC",), ("LOAD", "0"), ("INVOKEVIRTUAL", EVENT, "getType", f"()L{trades.PROFESSION};"),
+                ("GETSTATIC", trades.PROFESSION, "FARMER", f"L{trades.PROFESSION};"), ("IF_ACMPNE", "18"),
+                ("LOAD", "0"), ("INVOKEVIRTUAL", EVENT, "getTrades", f"()L{levels};"), ("INT", "2"),
+                ("INVOKEINTERFACE", levels, "get", "(I)Ljava/lang/Object;"), ("CHECKCAST", "java/util/List"),
+                *BUY, trades.ADD, ("POP",), ("RETURN",)]
+        methods = {METHOD: body}
+        original = report(methods)["offers"][0]
+        policy = dict(ROOT=dict(handler=original["handler"], method_sha256=original["method_sha256"],
+                                field="sample/Food.ROOT", item="roots:veg/root"))
+        expected = trades.module(trades.select(report(methods), methods, policy))
+        for shadow, blocked in ((None, False), ("META-INF/versions/21/other/Food.class", False),
+                                ("META-INF/versions/non_numeric/sample/Food.class", False),
+                                ("META-INF/versions/21/sample/Food.class", True)):
+            with self.subTest(shadow=shadow):
+                hashes = {("class", "sample/Food.class"): "base"}
+                if shadow:
+                    hashes["class", shadow] = "shadow"
+                release = SimpleNamespace(sha256="exact", hashes=hashes)
+                with patch.object(trades, "Release", return_value=release), \
+                     patch.object(trades, "method_groups", return_value=iter([methods])):
+                    scanned, actual_methods = trades.scan("synthetic", expected="exact")
+                row, = scanned["offers"]
+                self.assertEqual(scanned["sha256"], "exact")
+                self.assertEqual(row["additions"], original["additions"])
+                self.assertIs(actual_methods, methods)
+                if blocked:
+                    self.assertNotIn("method_sha256", row)
+                    self.assertIn("version-specific", row["review"])
+                    with self.assertRaisesRegex(ValueError, "handler"):
+                        trades.select(scanned, actual_methods, policy)
+                else:
+                    self.assertEqual(row, original)
+                    self.assertEqual(trades.module(trades.select(scanned, actual_methods, policy)), expected)
 
     def test_hook_candidates_do_not_grant_server_coverage(self):
         for family, operation in (("VillagerTrades", "villager_trades"), ("WandererTrades", "wandering_trades")):
