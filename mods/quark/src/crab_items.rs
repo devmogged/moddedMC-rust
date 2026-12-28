@@ -28,6 +28,11 @@ impl Default for Config {
 }
 
 impl Config {
+    // None disables this module. Some(false) still enables its resilience effect.
+    fn enabled_brewing(&self) -> Option<bool> {
+        self.enabled.then_some(self.enable_brewing)
+    }
+
     fn load() -> Self {
         let file = moddedmc_api::data_dir().join("crabs.json");
         match fs::read_to_string(file) {
@@ -104,7 +109,7 @@ fn potion(form: &str, name: &str) -> Result<Vec<u8>, RegistrationError> {
     .map_err(|_| RegistrationError::InvalidDefinition)
 }
 
-fn register_brewing(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+fn register_resilience(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     effects::require()
         .map_err(missing)?
@@ -120,7 +125,11 @@ fn register_brewing(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 operation: EffectModifierOperation::AddValue,
             }],
             |_: World<'_>, _: Entity<'_>, _: EffectInstance| true,
-        )?;
+        )
+}
+
+fn register_brewing(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let missing = |_| RegistrationError::InvalidDefinition;
     let brewing = brewing::require().map_err(missing)?;
     for (name, duration, amplifier) in POTIONS {
         brewing.add_named_effect(reg, name, RESILIENCE, duration, amplifier)?;
@@ -157,9 +166,9 @@ fn register_brewing(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let config = Config::load();
-    if !config.enabled {
+    let Some(enable_brewing) = config.enabled_brewing() else {
         return Ok(());
-    }
+    };
     let unavailable = |_| RegistrationError::InvalidDefinition;
     let defaults = items::require_defaults().map_err(unavailable)?;
     for (item, nutrition, modifier) in [(RAW, 1i32, 0.3f32), (COOKED, 8, 0.8)] {
@@ -176,7 +185,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         .map_err(|_| RegistrationError::InvalidDefinition)?;
         defaults.add_item(registry, &item, &stack)?;
     }
-    if config.enable_brewing {
+    if enable_brewing {
         items::require().map_err(unavailable)?.add_item(
             registry,
             &Item {
@@ -186,6 +195,10 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
                 model: "quark:item/crab_shell",
             },
         )?;
+    }
+    // The released effect remains available to other sources even without brewing.
+    register_resilience(registry)?;
+    if enable_brewing {
         register_brewing(registry)?;
     }
     if config.add_fisherman_trade {
@@ -194,4 +207,41 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             .register(registry, &crate::release_trades::CRAB_LEG)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Config;
+
+    #[test]
+    fn resilience_registration_follows_module_not_brewing_flag() {
+        for (enabled, brewing, expected) in [
+            (false, false, None),
+            (false, true, None),
+            (true, false, Some(false)),
+            (true, true, Some(true)),
+        ] {
+            let config = Config::parse(&format!(
+                "{{\"enabled\":{enabled},\"enableBrewing\":{brewing},\"addCrabLegToFishermanTrades\":false}}"
+            ))
+            .unwrap();
+            assert_eq!(config.enabled_brewing(), expected);
+            assert!(!config.add_fisherman_trade);
+        }
+    }
+
+    #[test]
+    fn default_brewing_and_independent_released_settings_stay_unchanged() {
+        let defaults = Config::parse("{}").unwrap();
+        assert_eq!(defaults.enabled_brewing(), Some(true));
+        assert!(defaults.add_fisherman_trade);
+
+        let config = Config::parse(
+            r#"{"enableBrewing":false,"resilienceRequiredForAllEffects":true}"#,
+        )
+        .unwrap();
+        assert_eq!(config.enabled_brewing(), Some(false));
+        assert!(config.add_fisherman_trade);
+        assert!(Config::parse(r#"{"enableBrewing":"false"}"#).is_none());
+    }
 }
