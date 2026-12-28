@@ -116,7 +116,6 @@ use player_interaction::{
 };
 use runtime_tick::{redstone_connects, redstone_signal, tick};
 use stack::{Request, Stack};
-use storage_menu_controls::{storage_action, storage_controls};
 use std::{
     collections::HashMap,
     sync::{
@@ -124,6 +123,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
     },
 };
+use storage_menu_controls::{storage_action, storage_controls};
 
 const MENU_SLOTS: usize = 54;
 const PER_PAGE: usize = 45;

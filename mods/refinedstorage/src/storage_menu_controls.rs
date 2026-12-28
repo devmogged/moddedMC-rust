@@ -1,8 +1,8 @@
 use super::{
     Action, Control, Pos, Runtime, STORAGE_ACCESS, STORAGE_CLEAR, STORAGE_EXTRACT_DOWN,
     STORAGE_EXTRACT_UP, STORAGE_FILTER, STORAGE_FUZZY, STORAGE_INSERT_DOWN, STORAGE_INSERT_UP,
-    STORAGE_REDSTONE, STORAGE_REMOVE, STORAGE_RESOURCE, STORAGE_VOID, Stack, World,
-    cursor_ghost, decorated, fluid_storage, storage_policy,
+    STORAGE_REDSTONE, STORAGE_REMOVE, STORAGE_RESOURCE, STORAGE_VOID, Stack, World, cursor_ghost,
+    decorated, fluid_storage, storage_policy,
 };
 
 pub(super) fn storage_controls(
