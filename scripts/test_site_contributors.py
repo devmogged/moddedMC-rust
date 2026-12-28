@@ -1,12 +1,22 @@
 import importlib.util
+import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("site_contributors", Path(__file__).with_name("site-contributors.py"))
 stats = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(stats)
+
+
+def fixture_git_environment(base):
+    env = stats.git_read_environment()
+    template = base / "empty-template"
+    template.mkdir()
+    env["GIT_TEMPLATE_DIR"] = str(template)
+    return env
 
 
 class ContributorTests(unittest.TestCase):
@@ -78,9 +88,14 @@ class ContributorTests(unittest.TestCase):
 
     def test_real_history(self):
         with tempfile.TemporaryDirectory() as folder:
-            repo = Path(folder)
+            base = Path(folder)
+            repo = base / "history"
+            repo.mkdir()
+            env = fixture_git_environment(base)
+
             def git(*args):
-                subprocess.run(["git", "-C", folder, *args], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                subprocess.run(["git", "-C", str(repo), *args], check=True, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, env=env)
             git("init", "-b", "main")
             git("config", "user.name", "Noel Alex")
             git("config", "user.email", "local@example.test")
@@ -106,6 +121,69 @@ class ContributorTests(unittest.TestCase):
             self.assertEqual(sum(d["deletions"] for d in days), 1)
             self.assertEqual(sum(d["files"] for d in days), 2)
             self.assertEqual(days[0]["mods"], {"create": [3, 1, 2]})
+
+    def test_requested_history_ignores_ambient_git_redirect(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder).resolve()
+            public, caller = base / "public", base / "caller"
+            linked, bare = base / "linked", base / "bare.git"
+            env = fixture_git_environment(base)
+
+            def git(repo, *args):
+                return subprocess.check_output(["git", "-C", str(repo), *args], env=env,
+                                               stderr=subprocess.DEVNULL)
+
+            for repo, author, name in ((public, "Noel Alex", "visible.txt"),
+                                       (caller, "Owned Caller Sentinel", "sentinel.txt")):
+                repo.mkdir()
+                git(repo, "init", "-b", "main")
+                git(repo, "config", "user.name", author)
+                git(repo, "config", "user.email", "fixture@example.test")
+                git(repo, "config", "core.autocrlf", "false")
+                (repo / "nested").mkdir()
+                (repo / "nested" / name).write_bytes(b"owned fixture\n")
+                git(repo, "add", ".")
+                git(repo, "commit", "-m", "owned fixture")
+
+            expected = git(public, "rev-parse", "HEAD").decode().strip()
+            git(public, "worktree", "add", "--detach", str(linked), "HEAD")
+            git(base, "clone", "--bare", "--no-hardlinks", str(public), str(bare))
+
+            def caller_state():
+                return (git(caller, "rev-parse", "HEAD"),
+                        git(caller, "for-each-ref", "--format=%(refname) %(objectname)"),
+                        git(caller, "--no-optional-locks", "status", "--porcelain=v1"),
+                        (caller / ".git/config").read_bytes(), (caller / ".git/index").read_bytes(),
+                        (caller / "nested/sentinel.txt").read_bytes())
+
+            before = caller_state()
+            try:
+                with patch.dict(os.environ, {
+                    "GIT_DIR": str(caller / ".git"), "GIT_WORK_TREE": str(caller),
+                    "GIT_INDEX_FILE": str(caller / ".git/index"),
+                    "GIT_OBJECT_DIRECTORY": str(caller / ".git/objects"),
+                    "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "user.name",
+                    "GIT_CONFIG_VALUE_0": "Inherited Caller",
+                }):
+                    for requested in (public, public / "nested", linked, linked / "nested", bare):
+                        with self.subTest(requested=requested):
+                            result = stats.collect(requested, "HEAD")
+                            self.assertEqual(result["commit"], expected)
+                            self.assertEqual(result["reachable_commits"], 1)
+                            self.assertEqual([row["author"] for row in result["authors"]], ["Noel-Alex"])
+                            self.assertNotIn("sentinel", str(result))
+                            self.assertEqual(result["authors"][0]["days"][0]["additions"], 1)
+
+                # Even a checkout's own worktree redirection must not silently
+                # make a different tree the requested contributor context.
+                git(public, "config", "core.worktree", str(caller))
+                try:
+                    with self.assertRaisesRegex(ValueError, "checkout differs"):
+                        stats.collect(public, "HEAD")
+                finally:
+                    git(public, "config", "--unset", "core.worktree")
+            finally:
+                self.assertEqual(caller_state(), before)
 
 
 if __name__ == "__main__":
