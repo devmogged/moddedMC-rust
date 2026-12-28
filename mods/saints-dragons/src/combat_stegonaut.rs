@@ -212,15 +212,33 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
         .sqrt()
 }
 
+// Both the protectable-baby and pack-assist queries enumerate every nearby
+// Stegonaut before applying the existing caller's eligibility rules.
+fn nearby_candidates(
+    min: [f64; 3],
+    max: [f64; 3],
+    radius: f64,
+    source: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    query(
+        min.map(|v| v - radius),
+        max.map(|v| v + radius),
+        source,
+        moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
+    )
+}
+
 fn nearby(world: World<'_>, mob: Entity<'_>, radius: f64) -> Vec<i32> {
     let (Some(entities), Some(body)) = (ENTITIES.get(), mob.body()) else {
         return Vec::new();
     };
-    entities.entities_in(
-        world,
-        body.min.map(|v| v - radius),
-        body.max.map(|v| v + radius),
+    nearby_candidates(
+        body.min,
+        body.max,
+        radius,
         mob.id(),
+        |min, max, except, exclude| entities.entities_matching(world, min, max, except, exclude),
     )
 }
 
