@@ -213,7 +213,10 @@ mod overlap_tests {
             checked.push(id.to_owned());
             None
         }));
-        assert_eq!(checked, ["woodworks", "immersive_weathering"].map(String::from));
+        assert_eq!(
+            checked,
+            ["woodworks", "immersive_weathering"].map(String::from)
+        );
         assert!(leaf_variants_enabled(true, false, |_| Some(false)));
         assert!(leaf_variants_enabled(true, true, |_| {
             panic!("explicit override skips discovery")
