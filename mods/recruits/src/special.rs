@@ -557,12 +557,7 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
 
 // The released messenger uses a direct squared distance for both resolved
 // targets. Preserve the native offline-owner anchor fallback as it was.
-fn messenger_arrived(
-    from: [f64; 3],
-    to: [f64; 3],
-    returning: bool,
-    target_resolved: bool,
-) -> bool {
+fn messenger_arrived(from: [f64; 3], to: [f64; 3], returning: bool, target_resolved: bool) -> bool {
     if returning && !target_resolved {
         return distance(from, to).powi(2) <= 50.0;
     }
