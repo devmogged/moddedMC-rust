@@ -1,0 +1,165 @@
+# Opt-in count query acceptance: actual localized screen input, no resource transfer.
+# Authored fixture only, not an execution or actual localization/render receipt.
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd setblock 0 150 0 refinedstorage:grid
+cmd setblock 1 150 0 refinedstorage:creative_controller
+cmd setblock 2 150 0 refinedstorage:64b_fluid_storage_block
+cmd data merge block 2 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:1000L},{id:"minecraft:water",amount:2000L}]}}
+cmd setblock 1 150 1 refinedstorage:1k_storage_block
+cmd data merge block 1 150 1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:water_bucket",count:1},amount:1L},{item:{id:"minecraft:diamond",count:1},amount:3L},{item:{id:"minecraft:iron_ingot",count:1},amount:12L}]}}
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd clear TestClient
+completed-clock
+cmd execute if data block 1 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:water_bucket"},amount:1L}] if data block 1 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond"},amount:3L}] if data block 1 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_ingot"},amount:12L}] unless data block 1 150 1 refinedstorage_storage_block.items[3] if data block 2 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block 2 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 2 150 0 refinedstorage_storage_block.fluids[2] unless data entity TestClient Inventory[0] run say RSLC_PRE
+expect \bRSLC_PRE$
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":15}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+live 90000
+client use {"ticks":1}
+client wait_ticks {"ticks":12}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client screen_click {"dx":-50,"dy":-102}
+client type_text {"text":"=3"}
+client assert_result {"pointer":"/characters","equals":2}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client screen_click {"dx":-50,"dy":-102,"button":1}
+client type_text {"text":"=\u0663"}
+client assert_result {"pointer":"/characters","equals":2}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client screen_click {"dx":-50,"dy":-102,"button":1}
+client type_text {"text":">=\u0967\u0968"}
+client assert_result {"pointer":"/characters","equals":4}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":12}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client screen_click {"dx":-50,"dy":-102,"button":1}
+client type_text {"text":"=\u0661\u0968"}
+client assert_result {"pointer":"/characters","equals":3}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":12}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client screen_click {"dx":-50,"dy":-102,"button":1}
+client type_text {"text":"=\uff11\uff12"}
+client assert_result {"pointer":"/characters","equals":3}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":12}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client screen_click {"dx":-50,"dy":-102,"button":1}
+client type_text {"text":"=\u0967\u0968.\u0966"}
+client assert_result {"pointer":"/characters","equals":5}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client screen_click {"dx":-50,"dy":-102,"button":1}
+client type_text {"text":"=\u0663x"}
+client assert_result {"pointer":"/characters","equals":3}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client screen_click {"dx":-50,"dy":-102,"button":1}
+client type_text {"text":"=\u0669\u0662\u0662\u0663\u0663\u0667\u0662\u0660\u0663\u0666\u0668\u0665\u0664\u0667\u0667\u0665\u0668\u0660\u0668"}
+client assert_result {"pointer":"/characters","equals":20}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client screen_click {"dx":-50,"dy":-102,"button":1}
+client type_text {"text":"=\ud835\udfdb"}
+client assert_result {"pointer":"/characters","equals":2}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client screen_click {"dx":-50,"dy":-102,"button":1}
+client type_text {"text":"=3"}
+client assert_result {"pointer":"/characters","equals":2}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+# Switch to the existing fluid catalogue; the amount unit is native mB * 81.
+client slot_click {"slot":48,"button":0}
+client wait_ticks {"ticks":10}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client screen_click {"dx":-50,"dy":-102,"button":1}
+client type_text {"text":"#water @minecraft $water =162000"}
+client assert_result {"pointer":"/characters","equals":32}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client screen_click {"dx":-50,"dy":-102,"button":1}
+client type_text {"text":"#water @minecraft $water =\u0967\u096c\u0968\u0966\u0966\u0966"}
+client assert_result {"pointer":"/characters","equals":32}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client screen_click {"dx":-50,"dy":-102,"button":1}
+client type_text {"text":"#water @minecraft $water >\uff11\uff16\uff12\uff10\uff10\uff10"}
+client assert_result {"pointer":"/characters","equals":32}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client screen_click {"dx":-50,"dy":-102,"button":1}
+client type_text {"text":"#water @minecraft $water =\u0967\u096c\u0968\u0966\u0966\u0966x"}
+client assert_result {"pointer":"/characters","equals":33}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client screen_click {"dx":-50,"dy":-102,"button":1}
+client type_text {"text":"#water @minecraft $water =\ud835\udfd962000"}
+client assert_result {"pointer":"/characters","equals":32}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client screen_click {"dx":-50,"dy":-102,"button":1}
+client type_text {"text":"#water @minecraft $water =\uff11\uff16\uff12\uff10\uff10\uff10"}
+client assert_result {"pointer":"/characters","equals":32}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client close_screen
+client wait_ticks {"ticks":8}
+freeze
+completed-clock
+cmd execute if data block 1 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:water_bucket"},amount:1L}] if data block 1 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond"},amount:3L}] if data block 1 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_ingot"},amount:12L}] unless data block 1 150 1 refinedstorage_storage_block.items[3] if data block 2 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block 2 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 2 150 0 refinedstorage_storage_block.fluids[2] unless data entity TestClient Inventory[0] run say RSLC_POST
+expect \bRSLC_POST$
+client assert_no_render_errors
+client disconnect
+reject-log (?i)panicked|trapped|failed to register|content is disabled|\[bot\] error
+stop
