@@ -161,6 +161,20 @@ class TrioReceipt(unittest.TestCase):
         self.assertFalse(CHECK.ordinary_entry(SimpleNamespace(
             st_mode=0o040755, st_file_attributes=0x400), directory=True))
 
+    def test_start_registration_checks_share_one_order_independent_window(self):
+        for mode, flags in MODES.items():
+            path = ROOT / "tests/scenarios" / f"quark-disabled-advancement-trio-{mode.lower()}.txt"
+            lines = path.read_text(encoding="utf-8").splitlines()
+            for start in (i for i, line in enumerate(lines) if line == "start"):
+                end = lines.index("botstart tester", start)
+                expected = [f"reject registered content block quark:{item} \\("
+                            for (_, item, _, _, _, _), on in zip(MODS, flags) if not on]
+                positives = [f"registered content block quark:{item} \\({states} states\\)"
+                             for (_, item, _, _, states, _), on in zip(MODS, flags) if on]
+                if positives:
+                    expected.append("expect-all " + " && ".join(positives))
+                self.assertEqual(lines[start + 1:end], expected)
+
     def test_authored_scenes_natural_selection_precedes_named_recipe_and_no_cold_regrant(self):
         for mode, flags in MODES.items():
             path = ROOT / "tests/scenarios" / f"quark-disabled-advancement-trio-{mode.lower()}.txt"

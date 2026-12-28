@@ -6,9 +6,8 @@ config-file ../fixtures/quark-disabled-advancement-trio/disabled.json quark/chut
 config-file ../fixtures/quark-disabled-advancement-trio/enabled.json quark/redstone-randomizer.json
 config-file ../fixtures/quark-disabled-advancement-trio/enabled.json quark/grate.json
 start
-expect registered content block quark:gold_bars \(32 states\)
 reject registered content block quark:chute \(
-expect registered content block quark:redstone_randomizer \(12 states\)
+expect-all registered content block quark:gold_bars \(32 states\) && registered content block quark:redstone_randomizer \(12 states\)
 botstart tester
 await 45 \[bot\] joined as tester
 cmd difficulty peaceful
@@ -67,9 +66,8 @@ await 45 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Saved the game$
 bot quit
 stop
 start
-expect registered content block quark:gold_bars \(32 states\)
 reject registered content block quark:chute \(
-expect registered content block quark:redstone_randomizer \(12 states\)
+expect-all registered content block quark:gold_bars \(32 states\) && registered content block quark:redstone_randomizer \(12 states\)
 botstart tester
 await 45 \[bot\] joined as tester
 cmd say QA_SELECTIVE_COLD_READY
