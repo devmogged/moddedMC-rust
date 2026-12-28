@@ -1078,6 +1078,9 @@ impl Store {
         }
         let id = self.next_id()?;
         let mut bag = Bag::new(tier);
+        // A freshly bound carrier has no saved sort preference. Keep the
+        // legacy archive default separate from the released initial Name mode.
+        bag.settings.sort_mode = settings::SortMode::Name;
         mob_backpacks::bind(raw, &mut bag)?;
         let replacement = with_new_identity(raw, id)?;
         if self.reserve(tier)? != id {
@@ -2825,3 +2828,73 @@ moddedmc_api::export_mod!(Backpacks);
 
 #[cfg(test)]
 mod upgrade_redraw_tests;
+
+#[cfg(test)]
+#[test]
+fn fresh_bound_backpacks_start_with_name_without_rewriting_saved_sort_preferences() {
+    use settings::SortMode;
+
+    let raw = fastnbt::to_bytes(&fastnbt::nbt!({
+        "id": "sophisticatedbackpacks:backpack", "count": 1,
+        "components": {"minecraft:custom_name": "Marked",
+            "minecraft:custom_data": {"SortMarker": 17}}
+    }))
+    .unwrap();
+    let mut store = Store::default();
+    let (fresh, bound) = store.bind_fresh(&raw, 0).unwrap();
+    assert_eq!(store.bags[&fresh].settings.sort_mode, SortMode::Name);
+    assert_eq!(carrier(&bound), Some((0, Identity::Existing(fresh))));
+    assert_eq!(
+        custom_data(&bound).unwrap().get("SortMarker"),
+        Some(&Value::Int(17))
+    );
+    let fields = stack_fields(&bound).unwrap();
+    let Value::Compound(components) = &fields["components"] else {
+        panic!("expected components");
+    };
+    assert_eq!(
+        components["minecraft:custom_name"],
+        Value::String("Marked".into())
+    );
+    store.bags.get_mut(&fresh).unwrap().settings.no_sort.insert(7);
+
+    let (configured, _) = store.bind_fresh(&raw, 0).unwrap();
+    store.bags.get_mut(&configured).unwrap().settings.sort_mode = SortMode::Count;
+    let reserved = store.reserve(0).unwrap();
+    assert_eq!(store.bags[&reserved].settings.sort_mode, SortMode::Count);
+
+    let bytes = store.encode().unwrap();
+    assert!(store.bind_fresh(&bound, 0).is_none());
+    assert!(store.bind_fresh(&raw, 1).is_none());
+    assert_eq!(store.encode().unwrap(), bytes);
+    let restored = Store::decode(&bytes).unwrap();
+    assert_eq!(restored.bags[&fresh].settings.sort_mode, SortMode::Name);
+    assert!(restored.bags[&fresh].settings.no_sort.contains(&7));
+    assert_eq!(restored.bags[&configured].settings.sort_mode, SortMode::Count);
+    assert_eq!(restored.bags[&reserved].settings.sort_mode, SortMode::Count);
+
+    for omit_settings in [false, true] {
+        let mut legacy: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        let record = legacy["bags"]
+            .as_object_mut()
+            .unwrap()
+            .get_mut(&fresh.to_string())
+            .unwrap()
+            .as_object_mut()
+            .unwrap();
+        if omit_settings {
+            record.remove("settings");
+        } else {
+            record
+                .get_mut("settings")
+                .unwrap()
+                .as_object_mut()
+                .unwrap()
+                .remove("sort_mode");
+        }
+        let restored = Store::decode(&serde_json::to_vec(&legacy).unwrap()).unwrap();
+        let settings = &restored.bags[&fresh].settings;
+        assert_eq!(settings.sort_mode, SortMode::Count);
+        assert_eq!(settings.no_sort.contains(&7), !omit_settings);
+    }
+}
