@@ -1,5 +1,5 @@
 //! Stegonaut's persisted ground-pack leadership and following.
-use super::{distance, nearby, stegonaut};
+use super::{distance, stegonaut};
 use crate::{ENTITIES, MOB_AI, MOBS, cindervane_wild, eggs, family, taming};
 use moddedmc_api::{
     content::World,
@@ -190,6 +190,32 @@ fn pace(distance: f64) -> f64 {
     if distance > 10.0 { 1.1 } else { 0.7 }
 }
 
+// Ground following must consider every assigned live baby in the member's
+// own expanded body; a capped first page can hide an eligible baby.
+fn has_assigned_baby(
+    bounds: Option<([f64; 3], [f64; 3])>,
+    member_id: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+    assigned: impl FnMut(i32) -> bool,
+) -> bool {
+    let Some((min, max)) = bounds else {
+        return false;
+    };
+    let radius = 16.0;
+    if min.into_iter().zip(max).any(|(lo, hi)| {
+        !lo.is_finite()
+            || !hi.is_finite()
+            || lo > hi
+            || !(lo - radius).is_finite()
+            || !(hi + radius).is_finite()
+    }) {
+        return false;
+    }
+    super::nearby_candidates(min, max, radius, member_id, query)
+        .into_iter()
+        .any(assigned)
+}
+
 pub(crate) fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(ai), Some(mobs), Some(entities), Some(view)) =
         (MOB_AI.get(), MOBS.get(), ENTITIES.get(), mob.view())
@@ -209,14 +235,21 @@ pub(crate) fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         || mob.vehicle().is_some()
         || crate::breed::in_love(mob)
         || mob.water_contact().is_some_and(|(water, _, _)| water)
-        || nearby(world, mob, 16.0).into_iter().any(|id| {
-            entities.with_entity(world, id, |baby| {
-                stegonaut(baby)
-                    && eggs::is_juvenile(baby)
-                    && baby.flags() & ENTITY_ALIVE != 0
-                    && family::assigned_parent(baby) == Some(me.uuid)
-            }) == Some(true)
-        })
+        || has_assigned_baby(
+            mob.body().map(|body| (body.min, body.max)),
+            mob.id(),
+            |min, max, except, exclude| {
+                entities.entities_matching(world, min, max, except, exclude)
+            },
+            |id| {
+                entities.with_entity(world, id, |baby| {
+                    stegonaut(baby)
+                        && eggs::is_juvenile(baby)
+                        && baby.flags() & ENTITY_ALIVE != 0
+                        && family::assigned_parent(baby) == Some(me.uuid)
+                }) == Some(true)
+            },
+        )
     {
         return false;
     }
