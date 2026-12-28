@@ -804,7 +804,10 @@ mod vertical_flight_tests {
     fn lift_requires_current_flight_but_not_an_airborne_flag() {
         let lift = f64::from(0.2_f32);
         assert_eq!(vertical_flight_motion(0., true, true, Some(true)), lift);
-        assert_eq!(vertical_flight_motion(-1., true, true, Some(true)), -1. + lift);
+        assert_eq!(
+            vertical_flight_motion(-1., true, true, Some(true)),
+            -1. + lift
+        );
         assert_eq!(vertical_flight_motion(-1., false, false, Some(true)), -0.6);
         assert_eq!(vertical_flight_motion(-1., true, false, Some(true)), -1.);
         assert_eq!(vertical_flight_motion(0.25, false, true, None), 0.25);
