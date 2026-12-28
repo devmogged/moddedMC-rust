@@ -277,6 +277,34 @@ def _pid_alive(pid: int) -> bool:
         return False
 
 
+def select_modal_function_name(kind: str | None) -> str:
+    """Map job kind to its deployed Modal worker function."""
+    normalized = (kind or "").strip().lower()
+    if normalized == "stock":
+        return "run_stock_job"
+    if normalized == "native":
+        return "run_native_job"
+    return "run_build_or_native"
+
+
+def build_modal_invoke_runner(app_name: str, fn_name: str) -> str:
+    """Build the isolated child-process Modal invocation script with fallback for older deploys."""
+    return (
+        "import json, modal, sys\n"
+        "payload = json.loads(sys.stdin.read())\n"
+        f"fn_name = {fn_name!r}\n"
+        "try:\n"
+        f"    fn = modal.Function.from_name({app_name!r}, fn_name)\n"
+        "    res = fn.remote(payload)\n"
+        "except Exception as exc:\n"
+        "    if fn_name == 'run_native_job' and 'not found' in str(exc).lower():\n"
+        f"        res = modal.Function.from_name({app_name!r}, 'run_build_or_native').remote(payload)\n"
+        "    else:\n"
+        "        raise\n"
+        "print(json.dumps(res))\n"
+    )
+
+
 def estimate_job_cost_usd(modal_cfg: dict[str, Any], *, kind: str, elapsed_s: float) -> float:
     """Estimate Modal per-second cost using published CPU core + memory GiB rates."""
     if elapsed_s <= 0.0:
@@ -574,17 +602,11 @@ class ModalAccountPool:
     ) -> dict[str, Any]:
         """Invoke the deployed Modal worker function in an isolated child process with MODAL_PROFILE and stop propagation."""
         app_name = self.modal_cfg.get("app_name", DEFAULT_APP_NAME)
-        fn_name = "run_stock_job" if payload.get("kind") == "stock" else "run_build_or_native"
+        fn_name = select_modal_function_name(payload.get("kind"))
         env = dict(os.environ)
         env["MODAL_PROFILE"] = profile
         # Pass payload over stdin so no command-line length limits or argument leaks occur.
-        runner = (
-            "import json, modal, sys; "
-            "payload = json.loads(sys.stdin.read()); "
-            f"fn = modal.Function.from_name({app_name!r}, {fn_name!r}); "
-            "res = fn.remote(payload); "
-            "print(json.dumps(res))"
-        )
+        runner = build_modal_invoke_runner(app_name, fn_name)
         proc = subprocess.Popen(
             [sys.executable, "-B", "-c", runner],
             stdin=subprocess.PIPE,

@@ -2033,5 +2033,45 @@ class ModalProxyAndRouterTests(unittest.TestCase):
                     router.choose("build", local_slots_free=True)
 
 
+    def test_parallel_native_routing_warm_scaledown_and_prebuilt_binary_staging(self):
+        self.assertEqual(modal_proxy.select_modal_function_name("stock"), "run_stock_job")
+        self.assertEqual(modal_proxy.select_modal_function_name("native"), "run_native_job")
+        self.assertEqual(modal_proxy.select_modal_function_name("build"), "run_build_or_native")
+        self.assertEqual(modal_proxy.select_modal_function_name(None), "run_build_or_native")
+
+        runner_src = modal_proxy.build_modal_invoke_runner("moddedmc-worker", "run_native_job")
+        compile(runner_src, "<modal-runner>", "exec")
+        self.assertIn("run_native_job", runner_src)
+        self.assertIn("run_build_or_native", runner_src)
+
+        self.assertEqual(modal_worker.DEFAULT_NATIVE_MAX_CONTAINERS, 4)
+        self.assertGreaterEqual(modal_worker.DEFAULT_BUILD_SCALEDOWN_S, 10)
+        self.assertGreaterEqual(modal_worker.DEFAULT_NATIVE_SCALEDOWN_S, 10)
+        self.assertGreaterEqual(modal_worker.DEFAULT_STOCK_SCALEDOWN_S, 10)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cargo_cache = root / "cargo-cache"
+            pack_dir = cargo_cache / "target" / "pack"
+            pack_dir.mkdir(parents=True)
+            for name in ("pack-dev", "moddedmc-bot", "moddedmc-harness"):
+                (pack_dir / name).write_bytes(b"ELF-prebuilt-" + name.encode("ascii"))
+            (pack_dir / "unrelated-file").write_bytes(b"ignore")
+
+            eph_target = root / "ephemeral-target"
+            env = modal_worker.build_remote_env(
+                {},
+                cargo_cache_dir=cargo_cache,
+                stock_assets_dir=root / "stock",
+                cpus=4,
+                ephemeral_target_dir=eph_target,
+            )
+            self.assertEqual(env["CARGO_TARGET_DIR"], str(eph_target))
+            for name in ("pack-dev", "moddedmc-bot", "moddedmc-harness"):
+                staged_bin = eph_target / "pack" / name
+                self.assertTrue(staged_bin.exists(), f"missing staged binary {name}")
+                self.assertEqual(staged_bin.read_bytes(), b"ELF-prebuilt-" + name.encode("ascii"))
+            self.assertFalse((eph_target / "pack" / "unrelated-file").exists())
+
 if __name__ == "__main__":
     unittest.main()
