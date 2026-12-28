@@ -14,6 +14,8 @@ from port_ores import block_state_parts, configured_path, fields, path_for, read
 RULES = "patch-rules.json"
 KINDS = ("minecraft:random_patch", "minecraft:flower", "minecraft:no_bonemeal_flower")
 AIR = {"minecraft:air", "minecraft:cave_air", "minecraft:void_air"}
+# The pinned native worldgen JSON reader refuses sources above 8 MiB.
+MAX_NATIVE_BIOME_JSON = 8 << 20
 
 
 def integer(n, low, high):
@@ -334,6 +336,45 @@ def encode(value):
     return (json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode()
 
 
+def review_extra_local_memberships(local, expected_biomes, selected):
+    """An additional authored biome attachment needs explicit caller review."""
+    class ObjectPairs(list):
+        pass
+
+    for target, local_path in sorted(local.items()):
+        if target in expected_biomes or not target.partition("/")[2].startswith("worldgen/biome/"):
+            continue
+        path = safe_path(local_path)
+        with path.open("rb") as handle:
+            raw = handle.read(MAX_NATIVE_BIOME_JSON + 1)
+        if len(raw) > MAX_NATIVE_BIOME_JSON:
+            continue
+        try:
+            # Like biome_steps, retain top-level feature lists even if an
+            # unrelated effects object repeats keys (native JSON is last-wins).
+            value, _ = decode(raw, target, ObjectPairs)
+        except ValueError:
+            # This check is about extra literal memberships, not the native
+            # validity of unrelated local biome files.
+            continue
+        feature_fields = [v for k, v in value if k == "features"] if isinstance(value, ObjectPairs) else []
+        for groups in feature_fields:
+            if (type(groups) is not list or not all(type(step) is list
+                    and all(isinstance(name, str) for name in step) for step in groups)):
+                continue
+            for index, step in enumerate(groups):
+                canonical = set()
+                for name in step:
+                    try:
+                        canonical.add(item(name if ":" in name else "minecraft:" + name))
+                    except ValueError:
+                        continue
+                if extra := selected.intersection(canonical):
+                    detail = " (ambiguous duplicate features fields)" if len(feature_fields) > 1 else ""
+                    raise ValueError(f"{target}: review extra local patch membership at step {index}"
+                                     f"{detail} for {sorted(extra)}")
+
+
 def compare(release, port, before=None):
     rules_path = safe_path(port / RULES)
     policy = decode(rules_path.read_bytes(), rules_path)[0]
@@ -344,6 +385,9 @@ def compare(release, port, before=None):
         if files.keys() != old.keys() or used != previous:
             raise ValueError("review changed patch paths or biome memberships")
     local = local_data(port)
+    selected = set(policy["features"])
+    expected_biomes = {path for path, _ in used}
+    review_extra_local_memberships(local, expected_biomes, selected)
     pending = {}
     for target, value in files.items():
         legacy = target.replace("/worldgen/feature/", "/worldgen/configured_feature/")
@@ -357,8 +401,7 @@ def compare(release, port, before=None):
             if not before or current != decode(encode(old[target]), target)[1]:
                 raise ValueError(f"{target}: local edit or omission, check the previous release")
         pending[path] = encode(value)
-    selected = set(policy["features"])
-    for target in sorted({path for path, _ in used}):
+    for target in sorted(expected_biomes):
         if target not in local:
             raise ValueError(f"{target}: missing native biome")
         path = safe_path(local[target])
