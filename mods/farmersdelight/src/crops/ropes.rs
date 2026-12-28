@@ -505,18 +505,24 @@ fn can_feed(world: World<'_>, pos: Pos, crop: Crop, ids: &States) -> bool {
     false
 }
 
-pub(super) fn feed(world: World<'_>, mut pos: Pos, mut crop: Crop, ids: &States) -> bool {
+pub(super) fn feed(
+    world: World<'_>,
+    mut pos: Pos,
+    mut expected: u32,
+    mut crop: Crop,
+    ids: &States,
+) -> bool {
     if !can_feed(world, pos, crop, ids) {
         return false;
     }
     if crop.kind == TOMATO && crop.alternate {
-        return grow(world, pos, crop, 0, ids);
+        return grow(world, pos, expected, crop, 0, ids);
     }
     let mut rng = rand::rng();
     loop {
         let amount = rng.random_range(2..=5) / 2;
         if crop.age + amount <= 3 {
-            grow(world, pos, crop, amount, ids);
+            grow(world, pos, expected, crop, amount, ids);
             if rng.random_bool(0.3) {
                 climb(world, pos, crop.kind, ids);
             }
@@ -537,6 +543,7 @@ pub(super) fn feed(world: World<'_>, mut pos: Pos, mut crop: Crop, ids: &States)
         };
         crop = next;
         pos = above;
+        expected = state;
     }
     true
 }

@@ -458,7 +458,7 @@ fn random_tick(world: World<'_>, pos: Pos, state: u32) {
         return;
     };
     if crop.kind == TOMATO && crop.alternate {
-        grow(world, pos, crop, 0, ids);
+        grow(world, pos, state, crop, 0, ids);
         return;
     }
     let (light_pos, min_light) = match crop.kind {
@@ -480,7 +480,7 @@ fn random_tick(world: World<'_>, pos: Pos, state: u32) {
         _ => growth_denominator(world, pos, crop.kind, ids),
     };
     if rand::rng().random_range(0..chance) == 0 {
-        grow(world, pos, crop, 1, ids);
+        grow(world, pos, state, crop, 1, ids);
     }
     if matches!(crop.kind, TOMATO | HANGING) {
         ropes::climb(world, pos, crop.kind, ids);
@@ -493,16 +493,38 @@ fn panicle_growth_space(state: u32, air: &[Option<u32>; 3]) -> bool {
     state != moddedmc_api::abi::UNLOADED_STATE && air.contains(&Some(state))
 }
 
-fn grow(world: World<'_>, pos: Pos, crop: Crop, amount: u8, ids: &States) -> bool {
+fn compare_single_growth(
+    expected: u32,
+    next: u32,
+    compare: impl FnOnce(u32, u32) -> bool,
+) -> bool {
+    let unloaded = moddedmc_api::abi::UNLOADED_STATE;
+    expected != unloaded && next != unloaded && expected != next && compare(expected, next)
+}
+
+fn grow_cell(world: World<'_>, pos: Pos, expected: u32, next: u32) -> bool {
+    compare_single_growth(expected, next, |expected, next| {
+        world.compare_transition(update(pos, next), expected, None)
+    })
+}
+
+fn grow(world: World<'_>, pos: Pos, expected: u32, crop: Crop, amount: u8, ids: &States) -> bool {
     let age = crop.age + amount;
     if crop.kind == TOMATO && crop.alternate {
-        return world.write(&[update(pos, ids.by_age[HANGING][usize::from(crop.age)])]) == 1;
+        return grow_cell(
+            world,
+            pos,
+            expected,
+            ids.by_age[HANGING][usize::from(crop.age)],
+        );
     }
     if crop.kind == BUDDING && age > 3 {
-        return world.write(&[update(
+        return grow_cell(
+            world,
             pos,
+            expected,
             ids.by_age[TOMATO][usize::from((age - 4).min(3))],
-        )]) == 1;
+        );
     }
     if crop.kind == RICE && age > 3 {
         let upper = offset(pos, 0, 1, 0);
@@ -525,7 +547,14 @@ fn grow(world: World<'_>, pos: Pos, crop: Crop, amount: u8, ids: &States) -> boo
                     .is_some_and(|top| top.kind == PANICLES && top.age < 3) =>
             {
                 if let Some(&top) = ids.crops.get(&state) {
-                    return grow(world, upper, top, rand::rng().random_range(2..=5) / 3, ids);
+                    return grow(
+                        world,
+                        upper,
+                        state,
+                        top,
+                        rand::rng().random_range(2..=5) / 3,
+                        ids,
+                    );
                 }
             }
             _ => {}
@@ -537,10 +566,12 @@ fn grow(world: World<'_>, pos: Pos, crop: Crop, amount: u8, ids: &States) -> boo
         return false;
     }
     amount == 0
-        || world.write(&[update(
+        || grow_cell(
+            world,
             pos,
+            expected,
             ids.by_age[crop.kind][usize::from(age.min(max))],
-        )]) == 1
+        )
 }
 
 pub(super) fn boost(world: World<'_>, pos: Pos, state: u32) -> bool {
@@ -549,7 +580,7 @@ pub(super) fn boost(world: World<'_>, pos: Pos, state: u32) -> bool {
         return false;
     };
     if matches!(crop.kind, TOMATO | HANGING) {
-        return ropes::feed(world, pos, crop, ids);
+        return ropes::feed(world, pos, state, crop, ids);
     }
     if crop.kind == RICE
         && at(world, offset(pos, 0, 1, 0))
@@ -563,7 +594,7 @@ pub(super) fn boost(world: World<'_>, pos: Pos, state: u32) -> bool {
         PANICLES => rand::rng().random_range(2..=5) / 3,
         _ => rand::rng().random_range(2..=5),
     };
-    grow(world, pos, crop, amount, ids) || crop.kind == RICE
+    grow(world, pos, state, crop, amount, ids) || crop.kind == RICE
 }
 
 fn harvest(args: &mut UseBlock<'_>) -> BlockUseResult {
@@ -719,7 +750,33 @@ fn check_support(world: World<'_>, tick: u64, events: &[ContentEvent]) {
 
 #[cfg(test)]
 mod tests {
-    use super::panicle_growth_space;
+    use super::{compare_single_growth, panicle_growth_space};
+
+    #[test]
+    fn single_growth_carries_expected_and_next_and_respects_refusal() {
+        for accepted in [false, true] {
+            let calls = std::cell::Cell::new(0);
+            assert_eq!(
+                compare_single_growth(17, 29, |expected, next| {
+                    assert_eq!((expected, next), (17, 29));
+                    calls.set(calls.get() + 1);
+                    accepted
+                }),
+                accepted
+            );
+            assert_eq!(calls.get(), 1);
+        }
+    }
+
+    #[test]
+    fn single_growth_refuses_unresolved_or_identical_state_ids() {
+        let unloaded = moddedmc_api::abi::UNLOADED_STATE;
+        for (expected, next) in [(unloaded, 29), (17, unloaded), (17, 17)] {
+            assert!(!compare_single_growth(expected, next, |_, _| {
+                panic!("invalid states must not reach compare-and-replace")
+            }));
+        }
+    }
 
     #[test]
     fn panicle_growth_accepts_only_resolved_loaded_air_states() {
