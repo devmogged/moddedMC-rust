@@ -422,6 +422,28 @@ pub(crate) fn relay_palette(definition: Definition) -> bool {
             == Some("refinedstorage:relay")
 }
 
+/// Opting a Relay into native sneak-use must not make ordinary held items
+/// bind, open a device, or stop their former item-use/placement path.
+pub(crate) fn relay_sneak_result(
+    definition: Definition,
+    sneaking: bool,
+    with_item: bool,
+    main_hand: bool,
+    held_count: impl FnOnce() -> u32,
+    offhand_nonempty: impl FnOnce() -> bool,
+    attempt: impl FnOnce() -> Option<BlockUseResult>,
+) -> Option<BlockUseResult> {
+    if !sneaking || !with_item || !relay_palette(definition) {
+        return None;
+    }
+    if held_count() > 0 {
+        return Some(attempt().unwrap_or(BlockUseResult::Pass));
+    }
+    // With an empty main hand, an occupied offhand made vanilla skip the
+    // block callback before Relay opt-in. Do not open a menu on that packet.
+    (main_hand && offhand_nonempty()).then_some(BlockUseResult::Pass)
+}
+
 fn recolor_target(definition: Definition, color: &str) -> Option<&'static str> {
     if !DYES.contains(&color) {
         return None;
@@ -516,6 +538,94 @@ pub(crate) fn finish(recipe: &Finish<'_>) -> Option<Finished> {
 #[cfg(test)]
 mod recolor_tests {
     use super::*;
+
+    #[test]
+    fn relay_sneak_held_dispatch_keeps_item_fallthrough_and_exact_recolor_outcomes() {
+        let relay = Definition::new("refinedstorage:red_relay", "Relay", Role::Relay, "");
+        for main_hand in [false, true] {
+            for outcome in [
+                None,
+                Some(BlockUseResult::Success),
+                Some(BlockUseResult::Fail),
+            ] {
+                assert_eq!(
+                    relay_sneak_result(
+                        relay,
+                        true,
+                        true,
+                        main_hand,
+                        || 1,
+                        || panic!("occupied clicked hand needs no opposite-hand query"),
+                        || outcome,
+                    ),
+                    Some(outcome.unwrap_or(BlockUseResult::Pass))
+                );
+            }
+        }
+
+        assert_eq!(
+            relay_sneak_result(
+                relay,
+                true,
+                true,
+                true,
+                || 0,
+                || true,
+                || panic!("empty clicked hand cannot recolor"),
+            ),
+            Some(BlockUseResult::Pass)
+        );
+        assert_eq!(
+            relay_sneak_result(
+                relay,
+                true,
+                true,
+                true,
+                || 0,
+                || false,
+                || panic!("both empty hands keep the previous block path"),
+            ),
+            None
+        );
+        assert_eq!(
+            relay_sneak_result(
+                relay,
+                true,
+                true,
+                false,
+                || 0,
+                || panic!("empty offhand already uses the old offhand pass"),
+                || panic!("empty clicked hand cannot recolor"),
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn relay_sneak_dispatch_ignores_ordinary_empty_use_and_other_families() {
+        let relay = Definition::new("refinedstorage:relay", "Relay", Role::Relay, "");
+        let grid = Definition::new("refinedstorage:grid", "Grid", Role::Grid, "");
+        let guessed = Definition::new("refinedstorage:fake_relay", "Relay", Role::Relay, "");
+        for (definition, sneaking, with_item) in [
+            (relay, false, true),
+            (relay, true, false),
+            (grid, true, true),
+            (guessed, true, true),
+        ] {
+            assert_eq!(
+                relay_sneak_result(
+                    definition,
+                    sneaking,
+                    with_item,
+                    true,
+                    || panic!("not an admitted Relay held-use route"),
+                    || panic!("not an admitted Relay held-use route"),
+                    || panic!("not an admitted Relay held-use route"),
+                ),
+                None
+            );
+        }
+    }
 
     #[test]
     fn relay_recolor_targets_every_exact_registered_color_and_no_op() {

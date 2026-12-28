@@ -14,6 +14,12 @@ enum Family {
     Portable,
 }
 
+impl Family {
+    const fn allows_sneak_use(self) -> bool {
+        matches!(self, Self::Manager | Self::Relay)
+    }
+}
+
 struct Definition {
     id: &'static str,
     name: &'static str,
@@ -489,7 +495,7 @@ pub(crate) fn register(
                 map_color: None,
             },
         )?;
-        if def.family == Family::Manager {
+        if def.family.allows_sneak_use() {
             content.allow_sneak_use(registry, def.id)?;
         }
         if def.family == Family::Portable {
@@ -549,6 +555,23 @@ mod released_geometry_tests {
 #[cfg(test)]
 mod configuration_family_tests {
     use super::*;
+
+    #[test]
+    fn sneak_use_registers_every_relay_and_manager_but_not_portable_grid() {
+        let mut admitted = 0;
+        let mut portables = 0;
+        for definition in BLOCKS {
+            if definition.family.allows_sneak_use() {
+                assert!(configuration_family(definition.id).is_some());
+                admitted += 1;
+            } else {
+                assert!(definition.family == Family::Portable);
+                assert!(configuration_family(definition.id).is_none());
+                portables += 1;
+            }
+        }
+        assert_eq!((admitted, portables), (32, 2));
+    }
 
     #[test]
     fn configuration_families_use_exact_release_catalog_ids() {

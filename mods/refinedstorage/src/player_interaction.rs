@@ -11,6 +11,22 @@ pub(super) fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some((definition, _)) = blocks::kind(api.content, ctx.state) else {
         return BlockUseResult::Pass;
     };
+    // The Relay registration now admits crouch+held use. Preserve the
+    // previous skip for non-dyes and no-ops before ordinary binding/menu code.
+    if let Some(result) = colors::relay_sneak_result(
+        definition,
+        ctx.sneaking,
+        ctx.with_item,
+        ctx.main_hand,
+        || ctx.stack.count(),
+        || {
+            ctx.player
+                .is_some_and(|player| player.player_inventory_item(40).is_some())
+        },
+        || colors::recolor(api.content, api.stacks, definition, ctx),
+    ) {
+        return result;
+    }
     let held = if ctx.with_item && ctx.stack.count() > 0 {
         ctx.stack.read().and_then(|bytes| Stack::parse(&bytes))
     } else {
@@ -58,15 +74,6 @@ pub(super) fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     if ctx.sneaking && ctx.with_item && colors::has_palette(definition.base()) {
         return colors::recolor(api.content, api.stacks, definition, ctx)
             .unwrap_or(BlockUseResult::Pass);
-    }
-    // Separately registered Relay colors retain their existing fallthrough
-    // for non-dye/no-op uses. Return only an actual recolor outcome.
-    if ctx.sneaking
-        && ctx.with_item
-        && colors::relay_palette(definition)
-        && let Some(result) = colors::recolor(api.content, api.stacks, definition, ctx)
-    {
-        return result;
     }
     if !ctx.main_hand
         && !(definition.role == Role::StorageMonitor && ctx.with_item && ctx.stack.count() > 0)
