@@ -39,11 +39,11 @@ mod charged_bucket;
 pub(crate) mod combined_banks;
 mod disk_records;
 pub(super) use catalogue_queries::pattern_fluids;
-pub(crate) use catalogue_queries::{network_amount, prepare_records};
 use catalogue_queries::{
     aggregate_linked_catalogue, aggregate_network, aggregate_targets, linked_tanks,
     pattern_fluid_outputs,
 };
+pub(crate) use catalogue_queries::{network_amount, prepare_records};
 pub(crate) use charged_bucket::can_open as charged_receiver_available;
 pub use disk_records::{
     change_disk, change_drive, decode_history, decode_records, encode_history, encode_records,
