@@ -214,6 +214,7 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
 
 // Both the protectable-baby and pack-assist queries enumerate every nearby
 // Stegonaut before applying the existing caller's eligibility rules.
+// The qualified scope is the two targeting calls in this parent module.
 fn nearby_candidates(
     min: [f64; 3],
     max: [f64; 3],
