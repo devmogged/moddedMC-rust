@@ -280,6 +280,13 @@ def package_inputs_match(changes):
 
 
 def verify(root, receipt, base, approved=()):
+    # An explicitly malformed empty object/string must not silently
+    # become an empty package list and yield a ready host-only receipt.
+    if not isinstance(receipt, dict):
+        raise ValueError("receipt must be a JSON object")
+    package_receipts = receipt.get("packages", [])
+    if not isinstance(package_receipts, list):
+        raise ValueError("receipt packages must be a JSON array")
     old = recorded_commit(root, receipt["root"])
     new = object_id(root, base + "^{commit}")
     expect_engine(root, old, receipt["engine"])
@@ -297,7 +304,7 @@ def verify(root, receipt, base, approved=()):
     host["input_match"] = not changes["runtime_or_unclassified"]
     host["status"] = "host_compatible" if host["input_match"] else "host_inputs_need_review"
     packages = []
-    for pkg in receipt.get("packages", []):
+    for pkg in package_receipts:
         mod = pkg["mod"]
         if not re.fullmatch(r"[a-z0-9-]+", mod):
             raise ValueError(f"invalid mod slug: {mod}")
