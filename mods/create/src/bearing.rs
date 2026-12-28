@@ -209,6 +209,7 @@ pub struct MechanicalBearing {
     contact_origin: Option<Pos>,
     assemble_next_tick: bool,
     previous_speed: f32,
+    angle_flush_countdown: u8,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -833,7 +834,31 @@ impl MechanicalBearing {
             let windmill_step =
                 windmill.then_some(if self.data.angle == before { 0.0 } else { step });
             self.show(world, axis, windmill_step);
-            dirty |= speed != 0.0;
+            // Large steady-state contraptions avoid re-serializing hundreds of blocks every tick
+            // when only the angle advanced; flush immediately on any structural or state change.
+            const LARGE_CONTRAPTION_BLOCKS: usize = 64;
+            const LARGE_ANGLE_FLUSH_INTERVAL: u8 = 20;
+            let large_angle_only = !dirty
+                && previous_speed == speed
+                && self.data.sequenced_angle_limit.is_none()
+                && self
+                    .data
+                    .contraption
+                    .as_ref()
+                    .is_some_and(|c| c.blocks.block_list.len() > LARGE_CONTRAPTION_BLOCKS);
+            if speed != 0.0 {
+                if large_angle_only {
+                    if self.angle_flush_countdown == 0 {
+                        self.angle_flush_countdown = LARGE_ANGLE_FLUSH_INTERVAL - 1;
+                        dirty = true;
+                    } else {
+                        self.angle_flush_countdown -= 1;
+                    }
+                } else {
+                    self.angle_flush_countdown = 0;
+                    dirty = true;
+                }
+            }
         }
         dirty
     }

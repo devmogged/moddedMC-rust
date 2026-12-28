@@ -387,6 +387,7 @@ pub(super) fn settle_parcel(
     // Only the private/carried block inventories and first movement flags were
     // changed. Keep other in-flight actor state and collision caches on the train.
     std::mem::swap(&mut live.block_list, &mut body.block_list);
+    live.invalidate_geometry();
     if cue {
         visit.cue(world);
     }
