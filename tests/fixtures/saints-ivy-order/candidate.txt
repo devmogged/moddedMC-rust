@@ -1,0 +1,34 @@
+# Opt-in paired deterministic offer-order/payment receipt, not stochastic RNG acceptance.
+mods target/mods/saints-ivy-order/saints-dragons.mmc
+datapack tests/fixtures/saints-ivy-order/datapack ivy-order
+start
+steps saints-ivy-order-setup
+await-cmd 15 IVY_PRE_ROW0$ && execute if data entity @e[tag=ivy_order_probe,limit=1] Offers.Recipes[0].sell{id:"minecraft:stick",count:3} run say IVY_PRE_ROW0
+await-cmd 15 following entity data: "minecraft:stick"$ && data get entity @e[tag=ivy_order_probe,limit=1] Offers.Recipes[0].sell.id
+await-cmd 15 IVY_PRE_ROW0_END$ && execute if data entity @e[tag=ivy_order_probe,limit=1] Offers.Recipes[0].sell{id:"minecraft:stick",count:3} run say IVY_PRE_ROW0_END
+await-cmd 15 IVY_PRE_ROW1$ && execute if data entity @e[tag=ivy_order_probe,limit=1] Offers.Recipes[1].sell{id:"minecraft:iron_nugget",count:4} run say IVY_PRE_ROW1
+await-cmd 15 following entity data: "minecraft:iron_nugget"$ && data get entity @e[tag=ivy_order_probe,limit=1] Offers.Recipes[1].sell.id
+await-cmd 15 IVY_PRE_ROW1_END$ && execute if data entity @e[tag=ivy_order_probe,limit=1] Offers.Recipes[1].sell{id:"minecraft:iron_nugget",count:4} run say IVY_PRE_ROW1_END
+steps saints-ivy-order-paid
+await-cmd 15 IVY_PAID_ROW0$ && execute if data entity @e[tag=ivy_order_probe,limit=1] Offers.Recipes[0].sell{id:"minecraft:stick",count:3} run say IVY_PAID_ROW0
+await-cmd 15 following entity data: "minecraft:stick"$ && data get entity @e[tag=ivy_order_probe,limit=1] Offers.Recipes[0].sell.id
+await-cmd 15 IVY_PAID_ROW0_END$ && execute if data entity @e[tag=ivy_order_probe,limit=1] Offers.Recipes[0].sell{id:"minecraft:stick",count:3} run say IVY_PAID_ROW0_END
+await-cmd 15 IVY_PAID_ROW1$ && execute if data entity @e[tag=ivy_order_probe,limit=1] Offers.Recipes[1].sell{id:"minecraft:iron_nugget",count:4} run say IVY_PAID_ROW1
+await-cmd 15 following entity data: "minecraft:iron_nugget"$ && data get entity @e[tag=ivy_order_probe,limit=1] Offers.Recipes[1].sell.id
+await-cmd 15 IVY_PAID_ROW1_END$ && execute if data entity @e[tag=ivy_order_probe,limit=1] Offers.Recipes[1].sell{id:"minecraft:iron_nugget",count:4} run say IVY_PAID_ROW1_END
+bot quit
+stop
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+reject-log (?i)panic|panicked|\[bot\] error
+start
+steps saints-ivy-order-cold
+await-cmd 15 IVY_COLD_ROW0$ && execute if data entity @e[tag=ivy_order_probe,limit=1] Offers.Recipes[0].sell{id:"minecraft:stick",count:3} run say IVY_COLD_ROW0
+await-cmd 15 following entity data: "minecraft:stick"$ && data get entity @e[tag=ivy_order_probe,limit=1] Offers.Recipes[0].sell.id
+await-cmd 15 IVY_COLD_ROW0_END$ && execute if data entity @e[tag=ivy_order_probe,limit=1] Offers.Recipes[0].sell{id:"minecraft:stick",count:3} run say IVY_COLD_ROW0_END
+await-cmd 15 IVY_COLD_ROW1$ && execute if data entity @e[tag=ivy_order_probe,limit=1] Offers.Recipes[1].sell{id:"minecraft:iron_nugget",count:4} run say IVY_COLD_ROW1
+await-cmd 15 following entity data: "minecraft:iron_nugget"$ && data get entity @e[tag=ivy_order_probe,limit=1] Offers.Recipes[1].sell.id
+await-cmd 15 IVY_COLD_ROW1_END$ && execute if data entity @e[tag=ivy_order_probe,limit=1] Offers.Recipes[1].sell{id:"minecraft:iron_nugget",count:4} run say IVY_COLD_ROW1_END
+bot quit
+stop
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+reject-log (?i)panic|panicked|\[bot\] error

@@ -1,0 +1,24 @@
+# Ivy fixed-offer reload ID order: opt-in paired receipt
+
+**Draft readiness only. No game run or result is claimed.** This isolates the terminal `.json` sort issue in #5736, not all trade, payment, restock or stochastic RNG parity.
+
+The two synthetic datapack files have exactly one fixed offer each:
+- `qa:ivy_trades/a.json`: paper ×2 → stick ×3, five maximum uses.
+- `qa:ivy_trades/a-.json`: copper ingot ×1 → iron nugget ×4, five maximum uses.
+
+Their stripped reload IDs order `a` before `a-`, whereas the previous literal full-path order put `a-.json` first. The `qa` namespace precedes the bundled `saintsdragons` default. The two arms differ only in the six exact row observations (three phases, two indices; each condition/query/fence trio follows the same action). Both perform exactly the same paper purchase in Survival. The native merchant screen defaults selection to zero and searches for a matching offered cost at that selection (engine d06740eb `merchant_screen_handler.rs` ab0e15aa). Both arms require the same actual authored paper offer uses 0→1, the untouched copper offer uses 0, exactly seven existing offers including the fixed stock hearty meal at index 2, exact inventory slots/counts and no nearby dropped items. The cold boot does not summon, pay again, initialize the inventory, or reopen the merchant. The actor is the exact synthetic logical Ivy UUID [I;5736,20261228,11,99] on both boots; the same offline fixture player must retain their UUID and paid result. No stochastic count/selection is asserted for the four ordinary egg offers.
+
+## Future matched execution
+
+Use the exact baseline Saints tree `f463209fa6c97cdcc69095dc1f76e1acb02a5212` and candidate product `89a31de7583761632db5d7c77cfbd892d1cffa4e` (Ivy trade source `d438a622`), with the same exact host and bot built for the common engine `d06740ebd2739f98afb125ea2f076abf1cb89037` and compatible source tree. Do not reuse an unverified release or old runtime. These are 26.4.1 fixtures: the new datapack declares data format 129.0. Use ordinary packaged-only builds of the registered Saints crate, no original-assets feature, no external asset jar or audio/media retrieval. Require distinct baseline/candidate package SHA-256 values with exact source/build receipts, same host/bot hashes, same fixture bytes and seed. Build and execute only in owned fresh isolated directories; never point at an existing player or world.
+
+For each arm, stage only its regular `saints-dragons.mmc` under a separate owned `-ModsDirectory`. Use the fixture checkout's exact `scripts/scenario.ps1` ab983d2a runner (current 64f6672e adds only a config-file overlap check; these scenes have no config staging), `-Scenario tests/fixtures/saints-ivy-order/<arm>.txt -RunDir run/<unique-absent-arm> -Exe <matched-host> -BotExe <matched-bot> -ModsDirectory <owned-arm-package-folder> -Seed 8471 -Port <unused-owned-loopback-port> -Keep -NoCache -FailFast -PackagedAssetsOnly -RequiredMmcCount 1`. Distinct arm directories and ports; no cache reuse, no actual previous save. Capture **both stdout/stderr** and real PowerShell child exit status in separate owned files (status exactly `0` for acceptance). Keep the complete actual `scenario.log`, both boots' world and mods, stdout/stderr, status, and input/output SHA-256 manifests even on failure. Record input hashes before and after, including both scenario files, the three shared steps, the three data pack files, and verify the retained copied datapack bytes against those inputs. Retain full original and final world state; no unrelated data.
+
+The scene checks the four exact native stop failure strings after both actual stop/drains. It correlates unique marker commands with actual typed conditions and raw order reads. Run the local read-only receipt verifier on each actual retained transcript, log, independently computed package SHA256 and recorded status:
+
+```
+python scripts/saints_ivy_order_receipt.py baseline <baseline-transcript> <baseline-scenario.log> <baseline-sha256> <baseline-exit-code-file>
+python scripts/saints_ivy_order_receipt.py candidate <candidate-transcript> <candidate-scenario.log> <candidate-sha256> <candidate-exit-code-file>
+```
+
+The verifier requires complete selected-arm commands, ordered forward-only actual raw log lines within the correct boots, exact known actor and offline player identity, matching package digest for both boots and the runner's terminal raw-log digest/normal-stop/exit status. It checks the supplied receipts, not build provenance on its own. Review actual retained artifacts, both successful statuses and input/output SHA-256 custody before claiming this matched fixed-order/payment/cold result. Do not use the synthetic parser unit data as actual logs. Stochastic draw allocation, natural restocking timing, graphical trading and other #201 parity remain separate.

@@ -1,0 +1,17 @@
+{
+  "trades": [
+    {
+      "cost_a": {
+        "item": "minecraft:paper",
+        "count": 2
+      },
+      "result": {
+        "item": "minecraft:stick",
+        "count": 3
+      },
+      "max_uses": 5,
+      "xp": 0,
+      "price_multiplier": 0
+    }
+  ]
+}

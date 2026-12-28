@@ -1,0 +1,26 @@
+# Pay the same uniquely matching paper offer, regardless of its order.
+bot inventory-click 31 left
+await 15 \[bot\] did: inventory-click 31 left$
+bot inventory-click 0 left
+await 15 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 15 slot 0 minecraft:paper 2
+await 18 \[bot\] did: expect inventory-within 15 slot 0 minecraft:paper 2$
+bot expect inventory-within 15 slot 2 minecraft:stick 3
+await 18 \[bot\] did: expect inventory-within 15 slot 2 minecraft:stick 3$
+bot inventory-click 2 left
+await 15 \[bot\] did: inventory-click 2 left$
+bot inventory-click 32 left
+await 15 \[bot\] did: inventory-click 32 left$
+bot expect inventory-within 15 slot 32 minecraft:stick 3
+await 18 \[bot\] did: expect inventory-within 15 slot 32 minecraft:stick 3$
+bot inventory-close
+await 15 \[bot\] did: inventory-close$
+await-cmd 15 IVY_PAID_KIND$ && execute if entity @e[tag=ivy_order_probe,nbt={UUID:[I;5736,20261228,11,99],data:{moddedmc:{mob:"saintsdragons:ivy_oleander"}}},limit=1] run say IVY_PAID_KIND
+await-cmd 15 ^Test passed[.,]\s*count:\s*1$ && execute if entity @e[tag=ivy_order_probe]
+await-cmd 15 following entity data: \[I;\s*5736\s*,\s*20261228\s*,\s*11\s*,\s*99\s*\]$ && data get entity @e[tag=ivy_order_probe,limit=1] UUID
+await-cmd 15 IVY_PAID_ID_END$ && execute if entity @e[tag=ivy_order_probe,nbt={UUID:[I;5736,20261228,11,99]},limit=1] run say IVY_PAID_ID_END
+await-cmd 15 IVY_PAID_A_1$ && execute if data entity @e[tag=ivy_order_probe,limit=1] Offers.Recipes[{buy:{id:"minecraft:paper",count:2},sell:{id:"minecraft:stick",count:3},uses:1,maxUses:5}] run say IVY_PAID_A_1
+await-cmd 15 IVY_PAID_B_0$ && execute if data entity @e[tag=ivy_order_probe,limit=1] Offers.Recipes[{buy:{id:"minecraft:copper_ingot",count:1},sell:{id:"minecraft:iron_nugget",count:4},uses:0,maxUses:5}] run say IVY_PAID_B_0
+await-cmd 15 IVY_PAID_TOTAL$ && execute if data entity @e[tag=ivy_order_probe,limit=1] Offers.Recipes[6] unless data entity @e[tag=ivy_order_probe,limit=1] Offers.Recipes[7] if data entity @e[tag=ivy_order_probe,limit=1] Offers.Recipes[2].sell{id:"saintsdragons:hearty_dragon_meal",count:6} run say IVY_PAID_TOTAL
+await-cmd 15 IVY_PAID_INVENTORY$ && execute if data entity ivy_order Inventory[{Slot:2b,id:"minecraft:stick",count:3}] unless data entity ivy_order Inventory[{id:"minecraft:paper"}] unless data entity ivy_order Inventory[{id:"minecraft:copper_ingot"}] unless data entity ivy_order Inventory[{id:"minecraft:iron_nugget"}] run say IVY_PAID_INVENTORY
+await-cmd 15 IVY_PAID_NO_DROP$ && execute positioned 1026.5 224 1027.5 unless entity @e[type=minecraft:item,distance=..6] run say IVY_PAID_NO_DROP
