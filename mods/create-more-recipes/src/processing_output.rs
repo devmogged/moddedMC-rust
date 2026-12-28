@@ -102,14 +102,40 @@ fn distinct_component_aliases(patch: &Json) -> bool {
     true
 }
 
+fn custom_model_data_preserved(expected: &Value, saved: &Value) -> bool {
+    let (Value::Compound(expected), Value::Compound(saved)) = (expected, saved) else {
+        return false;
+    };
+    // The native codec writes all four lists even when they were omitted.
+    // It can silently discard entries with the wrong NBT element type.
+    let keys = ["floats", "flags", "strings", "colors"];
+    if expected.keys().any(|key| !keys.contains(&key.as_str())) || saved.len() != keys.len() {
+        return false;
+    }
+    let empty = Value::List(Vec::new());
+    keys.into_iter().all(|key| {
+        let authored = expected.get(key).unwrap_or(&empty);
+        matches!(authored, Value::List(_)) && saved.get(key) == Some(authored)
+    })
+}
+
 fn component_preserved(key: &str, expected: &Value, readback: &[u8]) -> bool {
     // Keep the existing policy for other component codecs. These literal
-    // values have an exact, known saved-NBT representation.
-    if !custom_data_key(key) && !max_stack_size_key(key) {
+    // values have a known saved-NBT representation.
+    let custom_model_data = matches!(key, "minecraft:custom_model_data" | "custom_model_data");
+    if !custom_data_key(key) && !max_stack_size_key(key) && !custom_model_data {
         return true;
     }
-    fastnbt::from_bytes::<HashMap<String, Value>>(readback)
-        .is_ok_and(|saved| saved.get("value") == Some(expected))
+    let Ok(saved) = fastnbt::from_bytes::<HashMap<String, Value>>(readback) else {
+        return false;
+    };
+    if custom_model_data {
+        saved
+            .get("value")
+            .is_some_and(|value| custom_model_data_preserved(expected, value))
+    } else {
+        saved.get("value") == Some(expected)
+    }
 }
 
 impl ProcessingOutput {
@@ -398,5 +424,80 @@ mod tests {
             &expected,
             &one
         ));
+    }
+
+    #[test]
+    fn custom_model_data_requires_the_authored_lists_to_survive_native_readback() {
+        let authored = |key: &str, value| {
+            let raw = json!({"item":"paper","components":{(key):value}});
+            let fields = ProcessingOutput::parse(&raw).unwrap().fields().unwrap();
+            let Value::Compound(patch) = &fields["components"] else {
+                panic!("expected a component patch");
+            };
+            patch[key].clone()
+        };
+        let native = |value| fastnbt::to_bytes(&HashMap::from([("value", value)])).unwrap();
+        let empty = json_to_nbt(&json!({"floats":[],"flags":[],"strings":[],"colors":[]})).unwrap();
+        let populated = json_to_nbt(&json!({
+            "floats":[], "flags":[true,false], "strings":["b","a"], "colors":[-1,16711935]
+        }))
+        .unwrap();
+        for key in ["minecraft:custom_model_data", "custom_model_data"] {
+            for value in [json!({}), json!({"floats":[],"strings":[]})] {
+                assert!(component_preserved(
+                    key,
+                    &authored(key, value),
+                    &native(empty.clone())
+                ));
+            }
+            let value = authored(
+                key,
+                json!({"flags":[true,false],"strings":["b","a"],"colors":[-1,16711935]}),
+            );
+            assert!(component_preserved(key, &value, &native(populated.clone())));
+
+            // Numeric JSON floats lower to Doubles (or Ints), not the Float
+            // tags the native reader needs. Presence of an empty component
+            // must not be enough to admit the recipe.
+            let decimal = authored(key, json!({"floats":[1.25]}));
+            let Value::Compound(fields) = &decimal else {
+                panic!("expected an authored model-data compound");
+            };
+            assert_eq!(fields["floats"], Value::List(vec![Value::Double(1.25)]));
+            for value in [
+                json!({"floats":[1.25]}),
+                json!({"floats":[1]}),
+                json!({"flags":[1]}),
+                json!({"strings":[1]}),
+                json!({"colors":["red"]}),
+                json!({"strings":"wrong type"}),
+                json!({"unknown":[]}),
+                json!(1),
+            ] {
+                assert!(!component_preserved(
+                    key,
+                    &authored(key, value),
+                    &native(empty.clone())
+                ));
+            }
+            for value in [
+                json!({"flags":[true]}),
+                json!({"flags":[false,true],"strings":["b","a"],"colors":[-1,16711935]}),
+                json!({"flags":[true,false],"strings":["a","b"],"colors":[-1,16711935]}),
+                json!({"flags":[true,false],"strings":["b","a"],"colors":[16711935,-1]}),
+            ] {
+                assert!(!component_preserved(
+                    key,
+                    &authored(key, value),
+                    &native(populated.clone())
+                ));
+            }
+            assert!(!component_preserved(key, &value, b"invalid"));
+            assert!(!component_preserved(
+                key,
+                &value,
+                &native(Value::Compound(HashMap::new()))
+            ));
+        }
     }
 }
