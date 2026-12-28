@@ -475,6 +475,68 @@ class FilterTest(unittest.TestCase):
                 self.assertEqual(local.read_bytes(), local_prior)
                 self.assertEqual(jar.read_bytes(), jar_prior)
 
+    def test_stripped_shaped_native_first_retained_row_has_single_byte_symbols(self):
+        path = "data/demo/recipe/shaped_width.json"
+        local = self.root / "resources" / path
+        local.parent.mkdir(parents=True)
+        rust = self.root / port_filters.OUTPUT
+        expected = {path.removeprefix("data/"): ("mod", "addon")}
+        error = "migrated native shaped first row has multibyte symbols"
+
+        def value(serializer, pattern, retained=False):
+            raw = {"type": serializer, "pattern": pattern,
+                   "key": {symbol: "stick" for symbol in sorted(set("".join(pattern)) - {" "})},
+                   "result": {"id": "paper"}}
+            if retained:
+                raw["neoforge:conditions"] = [ADDON]
+            return raw
+
+        for serializer in ("minecraft:crafting_shaped", "crafting_shaped"):
+            for original, current, invalid in (
+                    (["S"], ["é"], True),
+                    (["S"], ["   ", " é ", "   "], True),
+                    (["SS"], [" é ", " T "], True),
+                    (["é"], [" T "], False),  # source symbols can be migrated
+                    (["SS"], [" T ", " é "], False),  # only first native row determines width
+                    (["S"], ["   ", " T ", "   "], False)):
+                with self.subTest(serializer=serializer, original=original, current=current):
+                    jar = self.archive(self.root / "shaped_width.jar",
+                                       {path: value(serializer, original, True)})
+                    local.write_text(json.dumps(value(serializer, current)))
+                    release = port_jar.Release(jar, normalize=False)
+                    if invalid:
+                        with self.assertRaisesRegex(ValueError, error):
+                            port_filters.prerequisite_paths(release, self.root, set())
+                    else:
+                        self.assertEqual(port_filters.prerequisite_paths(release, self.root, set()), expected)
+
+            jar = self.archive(self.root / "shaped_width.jar",
+                               {path: value(serializer, ["é"], True)})
+            args = [str(jar), "--port", str(self.root), "--package-prerequisites", "--write"]
+            local.write_text(json.dumps(value(serializer, [" T "])))
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(port_filters.main(args), 0)
+            prior = rust.read_bytes()
+            local.write_text(json.dumps(value(serializer, ["   ", " é ", "   "])))
+            local_prior = local.read_bytes()
+            jar_prior = jar.read_bytes()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as errors:
+                self.assertEqual(port_filters.main(args), 2)
+            self.assertIn(error, errors.getvalue())
+            self.assertEqual(rust.read_bytes(), prior)
+            self.assertEqual(local.read_bytes(), local_prior)
+            self.assertEqual(jar.read_bytes(), jar_prior)
+
+        # Retained conditions and unrelated serializers are not this migrated
+        # ordinary-shaped admission route.
+        for serializer, retained in (("minecraft:crafting_shaped", True),
+                                     ("demo:custom_crafting", False)):
+            raw = value(serializer, ["S"], True)
+            jar = self.archive(self.root / "shaped_width.jar", {path: raw})
+            local.write_text(json.dumps(value(serializer, ["é"], retained)))
+            release = port_jar.Release(jar, normalize=False)
+            self.assertEqual(port_filters.prerequisite_paths(release, self.root, set()), expected)
+
     def test_shaped_slot_guard_does_not_change_other_prerequisite_routes(self):
         path = "data/demo/recipe/shaped_inputs.json"
         local = self.root / "resources" / path

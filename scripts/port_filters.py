@@ -136,6 +136,13 @@ def prerequisite_paths(release, port, deferred):
                     raise ValueError(f"{name}: invalid migrated shaped ingredient slots")
                 if occupied[0] != occupied[1]:
                     raise ValueError(f"{name}: migrated shaped ingredient slot count differs from release")
+                # The pinned native dynamic matcher measures its first shrunk
+                # row in UTF-8 bytes, but grid width and occupied slots are
+                # counts of cells. Shrinking can remove only ASCII spaces;
+                # every non-ASCII symbol in the first occupied row survives.
+                first_native = next(row for row in patterns[1] if any(symbol != " " for symbol in row))
+                if not first_native.isascii():
+                    raise ValueError(f"{name}: migrated native shaped first row has multibyte symbols")
         paths[name] = guard
     return paths
 
