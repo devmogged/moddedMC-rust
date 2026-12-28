@@ -186,12 +186,24 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
 fn dropped_search_bounds(at: [f64; 3]) -> ([f64; 3], [f64; 3]) {
     (at.map(|v| v + 0.5 - 9.), at.map(|v| v + 0.5 + 9.))
 }
+fn dropped_candidates(
+    at: [f64; 3],
+    wolf: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    let (min, max) = dropped_search_bounds(at);
+    if (0..3).any(|i| !min[i].is_finite() || !max[i].is_finite() || min[i] > max[i]) {
+        return Vec::new();
+    }
+    query(min, max, wolf, 0)
+}
+
 fn dropped(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
     let st = stacks::require().ok()?;
     let es = entities::require().ok()?;
     let at = mob.view()?.position;
-    let (min, max) = dropped_search_bounds(at);
-    es.entities_in(world, min, max, mob.id())
+    let query = |min, max, except, exclude| es.entities_matching(world, min, max, except, exclude);
+    dropped_candidates(at, mob.id(), query)
         .into_iter()
         .filter_map(|id| {
             es.with_entity(world, id, |e| {
@@ -644,5 +656,38 @@ mod pollination_tests {
         assert!(state.start_shake(6));
         assert_eq!(state.shake, 106);
         assert_eq!(state.pollination_hill, None);
+    }
+}
+
+#[cfg(test)]
+mod dropped_query_tests {
+    use super::dropped_candidates;
+
+    #[test]
+    fn dropped_query_keeps_point_center_and_late_item_order() {
+        let ids = dropped_candidates([-2.25, 10.0, 34.75], 701, |min, max, except, exclude| {
+            assert_eq!(min, [-10.75, 1.5, 26.25]);
+            assert_eq!(max, [7.25, 19.5, 44.25]);
+            assert_eq!(except, 701);
+            assert_eq!(exclude, 0);
+            (1..=300).collect()
+        });
+        assert_eq!(ids, (1..=300).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn nonfinite_dropped_query_never_runs() {
+        for at in [
+            [f64::NAN, 0.0, 0.0],
+            [0.0, f64::INFINITY, 0.0],
+            [0.0, 0.0, f64::NEG_INFINITY],
+        ] {
+            assert!(
+                dropped_candidates(at, 701, |_, _, _, _| {
+                    panic!("invalid bounds must not query")
+                })
+                .is_empty()
+            );
+        }
     }
 }
