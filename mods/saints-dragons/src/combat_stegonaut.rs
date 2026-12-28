@@ -1988,3 +1988,66 @@ mod nearby_query_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod pack_target_tests {
+    use super::first_usable_pack_target;
+
+    #[test]
+    fn unusable_current_target_falls_back_to_the_attacker() {
+        let mut checked = Vec::new();
+        let chosen = first_usable_pack_target(
+            Some(10),
+            Some(20),
+            |id| {
+                checked.push(id);
+                id == 20
+            },
+            |id| {
+                assert_eq!(id, 20);
+                true
+            },
+        );
+        assert_eq!(chosen, Some(20));
+        assert_eq!(checked, vec![10, 20]);
+    }
+
+    #[test]
+    fn first_usable_target_wins_before_the_range_recheck() {
+        for in_range in [true, false] {
+            let chosen = first_usable_pack_target(
+                Some(10),
+                Some(20),
+                |id| {
+                    assert_eq!(id, 10);
+                    true
+                },
+                |id| {
+                    assert_eq!(id, 10);
+                    in_range
+                },
+            );
+            // A generally valid target outside the assist range rejects this
+            // packmate; the original does not try the second target then.
+            assert_eq!(chosen, in_range.then_some(10));
+        }
+    }
+
+    #[test]
+    fn absent_or_unusable_targets_do_not_run_a_range_check() {
+        let never_pick = |_: i32| -> bool { panic!("no target") };
+        let never_range = |_: i32| -> bool { panic!("no range") };
+        assert_eq!(
+            first_usable_pack_target(None, None, never_pick, never_range),
+            None
+        );
+        assert_eq!(
+            first_usable_pack_target(Some(10), Some(20), |_| false, never_range),
+            None
+        );
+        assert_eq!(
+            first_usable_pack_target(None, Some(20), |_| true, |_| true),
+            Some(20)
+        );
+    }
+}
