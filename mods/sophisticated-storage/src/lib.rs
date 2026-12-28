@@ -953,6 +953,9 @@ fn change_inventory(mut event: ManagedChange<'_>) {
             if change.feeding {
                 feeding::changed(world, container.position);
             }
+            if change.alchemy {
+                alchemy::changed(world, container.position);
+            }
             if change.view {
                 pages::schedule_view_mode(world, event.change.player_uuid, view);
             }

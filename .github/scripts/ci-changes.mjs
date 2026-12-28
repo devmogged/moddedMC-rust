@@ -99,7 +99,8 @@ export function classify(paths) {
     /\.md$/i.test(path) || /^docs\//.test(path));
   for (const path of files) {
     // Changes to CI itself must exercise every workspace.
-    if (/^\.github\/(scripts\/ci-changes\.|workflows\/ci\.yml$)/.test(path)) return full();
+    if (/^\.github\/(scripts\/ci-changes\.|workflows\/ci\.yml$)/.test(path) ||
+        path === '.github/scripts/engine-test-packages.sh') return full();
     if (/\.md$/i.test(path) || /^(docs\/|\.github\/)/.test(path)) continue;
     if (importerOnly && importerScriptInputs.has(path)) continue;
     if (/^(companion\/|client-testkit\/|api\/|engine\/moddedmc-host\/src\/(?:companion|content_pack)(?:\/|\.rs$))/.test(path)) {

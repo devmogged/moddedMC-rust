@@ -24,6 +24,11 @@ cmd tp 00000000-0000-0000-0000-000000004308 -1.2 150 3.5
 cmd data get entity 00000000-0000-0000-0000-000000004308 Pos
 client-step 4 entity_presentation {"entity":"00000000-0000-0000-0000-000000004308","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:lobster"},"ranges":{"stride_amount":[0.05,2]}}
 client-step 5 entity_presentation {"entity":"00000000-0000-0000-0000-000000004308","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:lobster"}}
+# Frame the resting lobster under the surface after measuring the move.
+cmd gamemode spectator TestClient
+client camera {"pos":[-2.65,150,5.1],"yaw":-138,"pitch":34}
+client wait_chunks
+client wait_ticks {"ticks":5}
 client screenshot {"name":"lobster-rig-motion","hide_hud":true}
 client assert_no_render_errors
 stop

@@ -75,6 +75,7 @@ test('mixed importer changes retain the original conservative native checks', ()
     ['rust-toolchain.toml', native],
     ['.github/workflows/ci.yml', all],
     ['.github/scripts/ci-changes.mjs', all],
+    ['.github/scripts/engine-test-packages.sh', all],
     ['.github/workflows/labels.yml', native],
     ['scripts/port_unreviewed_future.py', native],
     ['scripts/test_port_unreviewed_future.py', native],
@@ -138,7 +139,7 @@ test('unknown paths retain native checks without enabling Java', () => {
 });
 
 test('CI edits and undiffable refs select every check', () => {
-  for (const path of ['.github/workflows/ci.yml', '.github/scripts/ci-changes.mjs', '.github/scripts/ci-changes.test.mjs']) {
+  for (const path of ['.github/workflows/ci.yml', '.github/scripts/ci-changes.mjs', '.github/scripts/ci-changes.test.mjs', '.github/scripts/engine-test-packages.sh']) {
     assert.deepEqual(classify([path]), all, path);
   }
   assert.deepEqual(classify(null), all);

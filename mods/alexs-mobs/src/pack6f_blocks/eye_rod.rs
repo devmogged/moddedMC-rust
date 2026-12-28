@@ -40,7 +40,8 @@ pub(super) fn tick(
         return false;
     };
     let furnace = super::is_furnace(&name);
-    let inventory = furnace || passive_lift::single_inventory(&name);
+    let stacked = name.split('[').next() == Some(super::CAPSID);
+    let inventory = stacked || furnace || passive_lift::single_inventory(&name);
     if !inventory
         && !matches!(
             name.as_str(),
@@ -48,7 +49,7 @@ pub(super) fn tick(
         )
     {
         // Prior lift behavior remains active, but don't infer that an unqualified capability
-        // (including another Capsid or a double chest) refused the Eye.
+        // (including a double chest) refused the Eye.
         return false;
     }
     let Some(due) = track.eye.step(before.incarnation, now) else {
@@ -56,7 +57,15 @@ pub(super) fn tick(
     };
     track.rise = CapsidRise::default();
     if track.eye.offer_due(inventory) {
-        let outcome = if furnace {
+        let outcome = if stacked {
+            world
+                .entity_snapshot(above)
+                .filter(|snapshot| snapshot.state == upper)
+                .ok_or(())
+                .and_then(|snapshot| {
+                    super::offer_capsid(world, (pos, before, data), (above, &snapshot))
+                })
+        } else if furnace {
             super::offer_furnace(world, (pos, before, data), (above, upper))
         } else {
             passive_lift::offer(world, (pos, before, data), (above, upper))

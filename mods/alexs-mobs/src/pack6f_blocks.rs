@@ -1058,54 +1058,97 @@ fn tick_capsid_lift(
     if !rise.attempt(lower.incarnation, upper.incarnation) {
         return;
     }
-    let Ok(destination) = fastnbt::from_bytes::<Capsid>(&upper.nbt) else {
-        return;
-    };
-    let (Some(bytes), Ok(stacks), Ok(cas)) = (
-        source
-            .stack
-            .as_ref()
-            .and_then(|stack| fastnbt::to_bytes(stack).ok()),
-        stacks::require(),
-        multi_entity_cas::require(),
-    ) else {
-        return;
-    };
-    let Some(info) = stacks.info(&bytes) else {
-        return;
-    };
-    let Some((cleared, mut received)) = source.lift_into(&destination, info.max_count, |upper| {
-        fastnbt::to_bytes(upper).ok().is_some_and(|upper| {
-            stacks.matches_components(&bytes, &upper, true, true) == Some(true)
-        })
-    }) else {
-        return;
-    };
-    if !received.bind_current_stack() {
-        return;
-    }
-    let (Some(debit), Some(credit)) = (cleared.replacement(lower), received.replacement(&upper))
-    else {
-        return;
-    };
+    let _outcome = offer_capsid(world, (lower_pos, lower, source), (upper_pos, &upper));
+}
 
-    // One durable decision owns the entire tagged stack; never clear the
-    // lower cell or insert into the upper separately if this rejects.
-    cas.compare(
-        world,
-        &[
-            Participant {
-                position: lower_pos,
-                expected: lower,
-                replacement: &debit,
-            },
-            Participant {
-                position: upper_pos,
-                expected: &upper,
-                replacement: &credit,
-            },
-        ],
-    );
+/// Only a verified receiver refusal permits a separate Eye hatch.
+/// Unknown components, malformed counts and lost comparisons must retry.
+fn settle_capsid_offer(
+    source: &Capsid,
+    destination: &Capsid,
+    inspect: impl Fn(&[u8]) -> Option<(u32, u32)>,
+    matches: impl FnOnce(&[u8], &[u8]) -> Option<bool>,
+    commit: impl FnOnce(Capsid, Capsid) -> bool,
+) -> Result<bool, ()> {
+    let checked = |cell: &Capsid| {
+        let item = cell.stack.as_ref()?;
+        cell.item_id()?;
+        let bytes = fastnbt::to_bytes(item).ok()?;
+        let (count, maximum) = inspect(&bytes)?;
+        let limit = maximum.min(64);
+        if !(1..=limit).contains(&count)
+            || item.get("count") != Some(&Value::Int(i32::try_from(count).ok()?))
+        {
+            return None;
+        }
+        Some((bytes, count, limit))
+    };
+    let (bytes, count, limit) = checked(source).ok_or(())?;
+    if destination.stack.is_some() {
+        let (existing, held, upper_limit) = checked(destination).ok_or(())?;
+        if source.item_id() != destination.item_id() {
+            return Ok(false);
+        }
+        if !matches(&bytes, &existing).ok_or(())? {
+            return Ok(false);
+        }
+        if limit != upper_limit {
+            return Err(());
+        }
+        if count.checked_add(held).ok_or(())? > limit {
+            return Ok(false);
+        }
+    }
+    // Native components have already matched. lift_into additionally
+    // rejects unequal opaque saved payloads, which are never discarded.
+    let (cleared, received) = source.lift_into(destination, limit, |_| true).ok_or(())?;
+    commit(cleared, received).then_some(true).ok_or(())
+}
+
+fn offer_capsid(
+    world: World<'_>,
+    (lower_pos, lower, source): (Pos, &EntitySnapshot, &Capsid),
+    (upper_pos, upper): (Pos, &EntitySnapshot),
+) -> Result<bool, ()> {
+    if lower.incarnation == 0 || upper.incarnation == 0 {
+        return Err(());
+    }
+    let destination = fastnbt::from_bytes::<Capsid>(&upper.nbt).map_err(|_| ())?;
+    let items = stacks::require().map_err(|_| ())?;
+    let cas = multi_entity_cas::require().map_err(|_| ())?;
+    settle_capsid_offer(
+        source,
+        &destination,
+        |bytes| items.info(bytes).map(|info| (info.count, info.max_count)),
+        |a, b| items.matches_components(a, b, true, true),
+        |cleared, mut received| {
+            if !received.bind_current_stack() {
+                return false;
+            }
+            let (Some(debit), Some(credit)) =
+                (cleared.replacement(lower), received.replacement(upper))
+            else {
+                return false;
+            };
+            // One durable decision owns the entire tagged stack; never clear the
+            // lower cell or insert into the upper separately if this rejects.
+            cas.compare(
+                world,
+                &[
+                    Participant {
+                        position: lower_pos,
+                        expected: lower,
+                        replacement: &debit,
+                    },
+                    Participant {
+                        position: upper_pos,
+                        expected: upper,
+                        replacement: &credit,
+                    },
+                ],
+            )
+        },
+    )
 }
 
 fn is_furnace(selector: &str) -> bool {
@@ -1460,6 +1503,88 @@ mod capsid_conservation_tests {
         assert!(plan_capsid_intake(&target, different, 3, |_| true).is_none());
         assert!(plan_capsid_intake(&target, input(2).stack.unwrap(), 4, |_| true).is_none());
         assert_eq!(target.stack, input(2).stack);
+    }
+
+    #[test]
+    fn stacked_offer_distinguishes_refusal_from_uncertain_settlement() {
+        let inspect = |bytes: &[u8]| {
+            let item = fastnbt::from_bytes::<super::super::MobNbt>(bytes).ok()?;
+            let Value::Int(count) = item.get("count")? else {
+                return None;
+            };
+            Some((u32::try_from(*count).ok()?, 3))
+        };
+        let source = input(2);
+        let target = input(1);
+        let never = |_: Capsid, _: Capsid| panic!("unexpected payment");
+        let result = settle_capsid_offer(
+            &source,
+            &target,
+            inspect,
+            |_, _| Some(true),
+            |cleared, received| {
+                assert!(cleared.stack.is_none());
+                assert_eq!(received.stack, input(3).stack);
+                assert_eq!(received.transform, target.transform);
+                true
+            },
+        );
+        assert_eq!(result, Ok(true));
+        assert_eq!(
+            settle_capsid_offer(&source, &input(2), inspect, |_, _| Some(true), never),
+            Ok(false)
+        );
+        let mut different = input(1);
+        different
+            .stack
+            .as_mut()
+            .unwrap()
+            .insert("components".into(), Value::Compound(HashMap::new()));
+        assert_eq!(
+            settle_capsid_offer(&source, &different, inspect, |_, _| Some(false), never),
+            Ok(false)
+        );
+        assert_eq!(
+            settle_capsid_offer(&source, &different, inspect, |_, _| Some(true), never),
+            Err(())
+        );
+        assert_eq!(
+            settle_capsid_offer(&source, &target, inspect, |_, _| None, never),
+            Err(())
+        );
+        assert_eq!(
+            settle_capsid_offer(&source, &target, inspect, |_, _| Some(true), |_, _| false),
+            Err(())
+        );
+        assert_eq!(
+            settle_capsid_offer(&source, &input(0), inspect, |_, _| Some(true), never),
+            Err(())
+        );
+        assert_eq!(
+            settle_capsid_offer(&source, &target, |_| None, |_, _| Some(true), never),
+            Err(())
+        );
+        assert_eq!(source.stack, input(2).stack);
+        assert_eq!(target.stack, input(1).stack);
+    }
+
+    #[test]
+    fn stacked_offer_moves_an_exact_marked_stack_to_an_empty_receiver() {
+        let source = input(2);
+        assert_eq!(
+            settle_capsid_offer(
+                &source,
+                &Capsid::default(),
+                |_| Some((2, 64)),
+                |_, _| panic!("empty receiver"),
+                |cleared, received| {
+                    assert!(cleared.stack.is_none());
+                    assert_eq!(received.stack, source.stack);
+                    true
+                },
+            ),
+            Ok(true)
+        );
     }
 
     #[test]
