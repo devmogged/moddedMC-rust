@@ -126,7 +126,29 @@ struct Pickup {
     candidate: Option<Candidate>,
 }
 
-fn prepare(world: World<'_>, center: Pos, at: [f64; 3], now: i64) -> Option<Candidate> {
+// MoveToBlockGoal visits 0,+1,-1,+2,-2... on each signed axis.
+fn alternating_index(offset: i32) -> u32 {
+    offset.unsigned_abs() * 2 - u32::from(offset > 0)
+}
+
+fn search_order(center: Pos, candidate: Pos) -> Option<(u32, u32, u32, u32)> {
+    let dx = candidate.x.checked_sub(center.x)?;
+    let dz = candidate.z.checked_sub(center.z)?;
+    // The released vertical loop starts at 0 and tests k - 1, through ±6.
+    let k = candidate.y.checked_sub(center.y)?.checked_add(1)?;
+    let ring = dx.unsigned_abs().max(dz.unsigned_abs());
+    if ring >= 20 || k.unsigned_abs() > 6 {
+        return None;
+    }
+    Some((
+        alternating_index(k),
+        ring,
+        alternating_index(dx),
+        alternating_index(dz),
+    ))
+}
+
+fn prepare(world: World<'_>, center: Pos, now: i64) -> Option<Candidate> {
     let pool = states();
     if pool.is_empty() {
         return None;
@@ -136,23 +158,12 @@ fn prepare(world: World<'_>, center: Pos, at: [f64; 3], now: i64) -> Option<Cand
         .match_loaded_blocks(world, center, 30, pool, 4096)?;
     let selected = matches
         .into_iter()
-        .filter(|entry| {
-            entry.pos.x.abs_diff(center.x) <= 20
-                && entry.pos.z.abs_diff(center.z) <= 20
-                && entry.pos.y.abs_diff(center.y) <= 6
-        })
-        .min_by(|a, b| {
-            let d = |pos: Pos| {
-                pos.center()
-                    .into_iter()
-                    .zip(at)
-                    .map(|(x, y)| (x - y).powi(2))
-                    .sum::<f64>()
-            };
-            d(a.pos)
-                .total_cmp(&d(b.pos))
-                .then_with(|| (a.pos.y, a.pos.x, a.pos.z).cmp(&(b.pos.y, b.pos.x, b.pos.z)))
-        })?;
+        // The loaded palette query is unordered and refuses overflow. Its
+        // radius contains all released offsets; rank the actual hits in the
+        // released vertical/ring order rather than by Euclidean distance.
+        .filter_map(|entry| search_order(center, entry.pos).map(|rank| (rank, entry)))
+        .min_by_key(|(rank, _)| *rank)?
+        .1;
     Some(Candidate {
         pos: selected.pos,
         state: selected.state,
@@ -174,7 +185,7 @@ impl StatefulGoal for Pickup {
             return false;
         };
         self.next_probe = now.saturating_add(2 * i64::from(40 + roll));
-        self.candidate = prepare(world, Pos { x, y, z }, at.position, now);
+        self.candidate = prepare(world, Pos { x, y, z }, now);
         self.candidate.is_some()
     }
 
@@ -254,5 +265,47 @@ impl StatefulGoal for Pickup {
         if let Ok(ai) = mob_ai::require() {
             ai.stop(mob);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn next_signed(offset: i32) -> i32 {
+        if offset > 0 { -offset } else { 1 - offset }
+    }
+
+    #[test]
+    fn indexed_rank_matches_every_released_move_to_block_offset() {
+        let center = Pos { x: -32, y: 150, z: 17 };
+        let mut expected = Vec::new();
+        let mut k = 0;
+        while k <= 6 {
+            for ring in 0..20 {
+                let mut m = 0;
+                while m <= ring {
+                    let mut n = if m < ring && m > -ring { ring } else { 0 };
+                    while n <= ring {
+                        expected.push(Pos {
+                            x: center.x + m,
+                            y: center.y + k - 1,
+                            z: center.z + n,
+                        });
+                        n = next_signed(n);
+                    }
+                    m = next_signed(m);
+                }
+            }
+            k = next_signed(k);
+        }
+        assert_eq!(expected.len(), 13 * 39 * 39);
+        let mut indexed = expected.clone();
+        indexed.reverse();
+        indexed.sort_by_key(|pos| search_order(center, *pos).unwrap());
+        assert_eq!(indexed, expected);
+        assert!(search_order(center, Pos { y: center.y - 7, ..center }).is_some());
+        assert!(search_order(center, Pos { y: center.y + 6, ..center }).is_none());
+        assert!(search_order(center, Pos { x: center.x - 20, ..center }).is_none());
     }
 }
