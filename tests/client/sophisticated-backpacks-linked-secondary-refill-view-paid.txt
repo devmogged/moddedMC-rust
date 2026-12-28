@@ -1,0 +1,558 @@
+# packages: sophisticated-backpacks.mmc
+# Same-tier linked placed primary Refill, different visitor's live physical secondary cargo and marked cursor.
+seed 2204
+area 0 148 0 15 160 15
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 11 150 4
+expect ^Test passed$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:block_drops true
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 6
+cmd execute if block 4 150 4 minecraft:air if block 11 150 4 minecraft:air if block 14 150 7 minecraft:air if block 7 150 4 minecraft:air if block 7 150 6 minecraft:air if block 4 149 4 minecraft:smooth_stone if block 11 149 4 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LREF_ARENA_READY
+expect \bLREF_ARENA_READY$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 150 6.5 180 35
+client wait_position {"pos":[4.5,150,6.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={LinkedRefillPaid:6991}] 1
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:refill_upgrade[minecraft:custom_data={LinkedRefillPaid:6992}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:stone[minecraft:custom_data={LinkedRefillPaid:6993}] 64
+cmd item replace entity TestClient hotbar.3 with minecraft:stone[minecraft:custom_data={LinkedRefillPaid:6993}] 8
+cmd item replace entity TestClient hotbar.4 with minecraft:emerald[minecraft:custom_data={LinkedRefillPaid:6994}] 1
+cmd item replace entity TestClient hotbar.5 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={LinkedRefillPaid:6995}] 1
+cmd item replace entity TestClient hotbar.6 with sophisticatedcore:ender_linker[minecraft:custom_data={LinkedRefillPaid:6996}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6991}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:refill_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6992}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stone",count:8,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6994}}}] if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6995}}}] if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6996}}}] unless data entity TestClient Inventory[{Slot:7b}] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LREF_REAL_FUNDING
+expect \bLREF_REAL_FUNDING$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[4.5,156,7]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (1/3)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/84/count","equals":8}
+client-step 16 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":8}
+cmd execute unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] run say LREF_RESERVE_PAID
+expect \bLREF_RESERVE_PAID$
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack - Upgrades"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"sophisticatedbackpacks:refill_upgrade"}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:refill_upgrade"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+cmd execute unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] run say LREF_UPGRADE_PAID
+expect \bLREF_UPGRADE_PAID$
+client-step 16 slot_click {"slot":20,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/83/count","equals":64}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/cursor/count","equals":64}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/cursor/count","equals":64}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] run say LREF_GHOST_UNSPENT
+expect \bLREF_GHOST_UNSPENT$
+client-step 8 close_screen
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect TestClient has the following entity data: \[B;\s*-?\d+b(?:,\s*-?\d+b){7}\]$
+client hotbar_select {"slot":5}
+cmd execute if data entity TestClient {SelectedItemSlot:5}
+expect ^Test passed$
+client look_at {"pos":[4.5,156,7]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Netherite Backpack (1/3)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 8 close_screen
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd data get entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data"
+expect TestClient has the following entity data: \[B;\s*-?\d+b(?:,\s*-?\d+b){7}\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 165 tick\(s\)$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6991}}}] if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6995}}}] if block 4 150 4 minecraft:air run say LREF_PRIMARY_PAYER
+expect \bLREF_PRIMARY_PAYER$
+client look_at {"pos":[4.5,149.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,4]}
+client-step 16 use {"ticks":1,"sneaking":true}
+cmd execute if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6995}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LREF_PRIMARY_PLACED
+expect \bLREF_PRIMARY_PLACED$
+cmd data get block 4 150 4 carrier
+expect ^4, 150, 4 has the following block data: \[B;.*\]$
+cmd tp TestClient 11.5 150 6.5 180 35
+client wait_position {"pos":[11.5,150,6.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":5}
+cmd execute if data entity TestClient {SelectedItemSlot:5}
+expect ^Test passed$
+cmd execute if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6995}}}] if block 11 150 4 minecraft:air run say LREF_SECONDARY_PAYER
+expect \bLREF_SECONDARY_PAYER$
+client look_at {"pos":[11.5,149.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,149,4]}
+client-step 16 use {"ticks":1,"sneaking":true}
+cmd execute if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6996}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LREF_BOTH_PLACED
+expect \bLREF_BOTH_PLACED$
+cmd data get block 11 150 4 carrier
+expect ^11, 150, 4 has the following block data: \[B;.*\]$
+cmd tp TestClient 4.5 150 6.5 180 35
+client wait_position {"pos":[4.5,150,6.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":6}
+cmd execute if data entity TestClient {SelectedItemSlot:6}
+expect ^Test passed$
+client look_at {"pos":[4.5,150.23,4.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client-step 16 use {"ticks":1}
+cmd execute if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6996}}}] if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data" run say LREF_PRIMARY_LINK_BOUND
+expect \bLREF_PRIMARY_LINK_BOUND$
+cmd tp TestClient 11.5 150 6.5 180 35
+client wait_position {"pos":[11.5,150,6.5],"tolerance":0.01}
+client wait_chunks
+client look_at {"pos":[11.5,150.23,4.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,150,4]}
+client-step 16 use {"ticks":1}
+cmd execute if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] run say LREF_SECONDARY_LINK_PAID
+expect \bLREF_SECONDARY_LINK_PAID$
+cmd data get block 4 150 4 carrier
+expect ^4, 150, 4 has the following block data: \[B;.*\]$
+cmd data get block 11 150 4 carrier
+expect ^11, 150, 4 has the following block data: \[B;.*\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 229 tick\(s\)$
+bot join RefillRecipient
+cmd gamemode survival RefillRecipient
+cmd tp RefillRecipient 12.5 150 7.5 -90 35
+bot RefillRecipient await-teleport
+bot RefillRecipient expect pos 12.5 150 7.5 within 0.01
+cmd item replace entity RefillRecipient hotbar.1 with minecraft:stone[minecraft:custom_data={LinkedRefillPaid:6993}] 64
+bot RefillRecipient hotbar 1
+cmd execute if data entity RefillRecipient {SelectedItemSlot:1}
+expect ^Test passed$
+cmd data get entity RefillRecipient UUID
+expect RefillRecipient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity RefillRecipient Inventory
+expect RefillRecipient has the following entity data: \[(?:\{.*\})?\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6994}}}] run say LREF_RECIPIENT_FUNDED
+expect \bLREF_RECIPIENT_FUNDED$
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8}
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity TestClient Inventory[{Slot:8b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6994}}}] run say LREF_VISITOR_EMPTY_HAND
+expect \bLREF_VISITOR_EMPTY_HAND$
+client look_at {"pos":[11.5,150.23,4.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,150,4]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Secondary linked Netherite Backpack (1/3)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":8}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client-step 16 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":8}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Secondary linked Netherite Backpack (1/3)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":8}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity TestClient Inventory[{Slot:4b}] run say LREF_SECONDARY_CURSOR_HELD
+expect \bLREF_SECONDARY_CURSOR_HELD$
+completed-clock
+cmd time query gametime
+expect ^The game time is 261 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] if block 14 150 7 minecraft:air if block 14 149 7 minecraft:smooth_stone run say LREF_FAR_REAL_PAYER
+expect \bLREF_FAR_REAL_PAYER$
+bot RefillRecipient place 14 149 7 up
+tick 40
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:63,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] if block 14 150 7 minecraft:stone unless data entity TestClient Inventory[{Slot:4b}] run say LREF_SECONDARY_FAR_NO_REFILL
+expect \bLREF_SECONDARY_FAR_NO_REFILL$
+completed-clock
+cmd time query gametime
+expect ^The game time is 301 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":8}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Secondary linked Netherite Backpack (1/3)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":8}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+cmd tp RefillRecipient 5.5 150 4.5 -90 35
+bot RefillRecipient await-teleport
+bot RefillRecipient expect pos 5.5 150 4.5 within 0.01
+tick 40
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] if block 14 150 7 minecraft:stone unless data entity TestClient Inventory[{Slot:4b}] run say LREF_PRIMARY_RANGE_REFILLED
+expect \bLREF_PRIMARY_RANGE_REFILLED$
+completed-clock
+cmd time query gametime
+expect ^The game time is 341 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Secondary linked Netherite Backpack (1/3)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] if block 14 150 7 minecraft:stone if block 7 150 4 minecraft:air if block 7 149 4 minecraft:smooth_stone run say LREF_WARM_REAL_PAYER
+expect \bLREF_WARM_REAL_PAYER$
+bot RefillRecipient place 7 149 4 up
+tick 40
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] if block 14 150 7 minecraft:stone if block 7 150 4 minecraft:stone unless data entity TestClient Inventory[{Slot:4b}] run say LREF_WARM_PRIMARY_REFILLED
+expect \bLREF_WARM_PRIMARY_REFILLED$
+completed-clock
+cmd time query gametime
+expect ^The game time is 381 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":6}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Secondary linked Netherite Backpack (1/3)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":6}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] if block 14 150 7 minecraft:stone if block 7 150 4 minecraft:stone if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6994}}}] run say LREF_WARM_CURSOR_RETURNED
+expect \bLREF_WARM_CURSOR_RETURNED$
+client-step 8 close_screen
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd data get block 4 150 4 carrier
+expect ^4, 150, 4 has the following block data: \[B;.*\]$
+cmd data get block 11 150 4 carrier
+expect ^11, 150, 4 has the following block data: \[B;.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity RefillRecipient UUID
+expect RefillRecipient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity RefillRecipient Inventory
+expect RefillRecipient has the following entity data: \[(?:\{.*\})?\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 405 tick\(s\)$
+client disconnect
+restart
+client join
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+bot join RefillRecipient
+completed-clock
+cmd time query gametime
+expect ^The game time is 405 tick\(s\)$
+cmd execute if loaded 4 150 4 if loaded 11 150 4
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] if block 14 150 7 minecraft:stone if block 7 150 4 minecraft:stone if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6994}}}] run say LREF_COLD_PLACED_CUSTODY
+expect \bLREF_COLD_PLACED_CUSTODY$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity RefillRecipient UUID
+expect RefillRecipient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity RefillRecipient Inventory
+expect RefillRecipient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get block 4 150 4 carrier
+expect ^4, 150, 4 has the following block data: \[B;.*\]$
+cmd data get block 11 150 4 carrier
+expect ^11, 150, 4 has the following block data: \[B;.*\]$
+cmd tp TestClient 11.5 150 6.5 180 35
+client wait_position {"pos":[11.5,150,6.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8}
+expect ^Test passed$
+client look_at {"pos":[11.5,150.23,4.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,150,4]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Secondary linked Netherite Backpack (1/3)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":6}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client-step 16 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Secondary linked Netherite Backpack (1/3)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":6}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+cmd tp RefillRecipient 5.5 150 6.5 -90 35
+bot RefillRecipient await-teleport
+bot RefillRecipient expect pos 5.5 150 6.5 within 0.01
+bot RefillRecipient hotbar 1
+cmd execute if data entity RefillRecipient {SelectedItemSlot:1}
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] if block 14 150 7 minecraft:stone if block 7 150 4 minecraft:stone if block 7 150 6 minecraft:air unless data entity TestClient Inventory[{Slot:4b}] if block 7 149 6 minecraft:smooth_stone run say LREF_COLD_REAL_PAYER
+expect \bLREF_COLD_REAL_PAYER$
+bot RefillRecipient place 7 149 6 up
+tick 40
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] if block 14 150 7 minecraft:stone if block 7 150 4 minecraft:stone if block 7 150 6 minecraft:stone unless data entity TestClient Inventory[{Slot:4b}] run say LREF_COLD_PRIMARY_REFILLED
+expect \bLREF_COLD_PRIMARY_REFILLED$
+completed-clock
+cmd time query gametime
+expect ^The game time is 477 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Secondary linked Netherite Backpack (1/3)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6994}}}] run say LREF_COLD_CURSOR_RETURNED
+expect \bLREF_COLD_CURSOR_RETURNED$
+client-step 8 close_screen
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd tp TestClient 4.5 150 6.5 180 35
+client wait_position {"pos":[4.5,150,6.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8}
+expect ^Test passed$
+client look_at {"pos":[4.5,150.23,4.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Primary linked Netherite Backpack (1/3)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/84/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/cursor/count","equals":5}
+client-step 16 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stone",count:5,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6994}}}] run say LREF_CANONICAL_RESERVE_RETURNED
+expect \bLREF_CANONICAL_RESERVE_RETURNED$
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Primary linked Netherite Backpack - Upgrades"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:refill_upgrade"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:refill_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6992}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stone",count:5,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6994}}}] run say LREF_CANONICAL_UPGRADE_RETURNED
+expect \bLREF_CANONICAL_UPGRADE_RETURNED$
+client-step 8 close_screen
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+client hotbar_select {"slot":7}
+cmd execute if data entity TestClient {SelectedItemSlot:7}
+expect ^Test passed$
+cmd execute if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{Slot:7b}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:refill_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6992}}}] run say LREF_PRIMARY_PICKUP_EMPTY
+expect \bLREF_PRIMARY_PICKUP_EMPTY$
+client-step 8 sneak {"ticks":4,"phase":"hold"}
+client look_at {"pos":[4.5,150.23,4.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client-step 16 use {"ticks":1}
+client-step 6 sneak {"ticks":1,"phase":"release"}
+cmd execute if block 4 150 4 minecraft:air if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block if data entity TestClient Inventory[{Slot:7b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6991}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:refill_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6992}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LREF_PRIMARY_SHELL_RETURNED
+expect \bLREF_PRIMARY_SHELL_RETURNED$
+cmd data get entity TestClient Inventory[{Slot:7b}].components."minecraft:custom_data"."moddedmc:data"
+expect TestClient has the following entity data: \[B;\s*-?\d+b(?:,\s*-?\d+b){7}\]$
+cmd tp TestClient 11.5 150 6.5 180 35
+client wait_position {"pos":[11.5,150,6.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8}
+expect ^Test passed$
+cmd execute if block 4 150 4 minecraft:air if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block if data entity TestClient Inventory[{Slot:7b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6991}}}] unless data entity TestClient Inventory[{Slot:8b}] run say LREF_SECONDARY_PICKUP_EMPTY
+expect \bLREF_SECONDARY_PICKUP_EMPTY$
+client-step 8 sneak {"ticks":4,"phase":"hold"}
+client look_at {"pos":[11.5,150.23,4.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,150,4]}
+client-step 16 use {"ticks":1}
+client-step 6 sneak {"ticks":1,"phase":"release"}
+cmd execute if block 4 150 4 minecraft:air if block 11 150 4 minecraft:air if data entity TestClient Inventory[{Slot:7b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6991}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6995}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:refill_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6992}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LREF_SECONDARY_SHELL_RETURNED
+expect \bLREF_SECONDARY_SHELL_RETURNED$
+cmd data get entity TestClient Inventory[{Slot:8b}].components."minecraft:custom_data"."moddedmc:data"
+expect TestClient has the following entity data: \[B;\s*-?\d+b(?:,\s*-?\d+b){7}\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 minecraft:air if block 11 150 4 minecraft:air if block 14 150 7 minecraft:stone if block 7 150 4 minecraft:stone if block 7 150 6 minecraft:stone if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stone",count:5,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6994}}}] if data entity TestClient Inventory[{Slot:7b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6991}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6995}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:refill_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6992}}}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] run say LREF_WARM_FINITE_NO_COPY
+expect \bLREF_WARM_FINITE_NO_COPY$
+cmd clear TestClient minecraft:stone 0
+expect Found 69 matching item
+cmd clear RefillRecipient minecraft:stone 0
+expect Found 64 matching item
+cmd clear TestClient sophisticatedbackpacks:netherite_backpack 0
+expect Found 2 matching item
+cmd clear TestClient sophisticatedbackpacks:refill_upgrade 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:emerald 0
+expect Found 1 matching item
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity RefillRecipient Inventory
+expect RefillRecipient has the following entity data: \[(?:\{.*\})?\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is 649 tick\(s\)$
+client disconnect
+restart
+client join
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+bot join RefillRecipient
+completed-clock
+cmd time query gametime
+expect ^The game time is 649 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 minecraft:air if block 11 150 4 minecraft:air if block 14 150 7 minecraft:stone if block 7 150 4 minecraft:stone if block 7 150 6 minecraft:stone if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stone",count:5,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6994}}}] if data entity TestClient Inventory[{Slot:7b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6991}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6995}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:refill_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6992}}}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] run say LREF_FINAL_COLD_FINITE_NO_COPY
+expect \bLREF_FINAL_COLD_FINITE_NO_COPY$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity RefillRecipient UUID
+expect RefillRecipient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory[{Slot:7b}].components."minecraft:custom_data"."moddedmc:data"
+expect TestClient has the following entity data: \[B;\s*-?\d+b(?:,\s*-?\d+b){7}\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity TestClient Inventory[{Slot:8b}].components."minecraft:custom_data"."moddedmc:data"
+expect TestClient has the following entity data: \[B;\s*-?\d+b(?:,\s*-?\d+b){7}\]$
+cmd data get entity RefillRecipient Inventory
+expect RefillRecipient has the following entity data: \[(?:\{.*\})?\]$
+cmd clear TestClient minecraft:stone 0
+expect Found 69 matching item
+cmd clear RefillRecipient minecraft:stone 0
+expect Found 64 matching item
+cmd clear TestClient sophisticatedbackpacks:netherite_backpack 0
+expect Found 2 matching item
+cmd clear TestClient sophisticatedbackpacks:refill_upgrade 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:emerald 0
+expect Found 1 matching item
+completed-clock
+cmd time query gametime
+expect ^The game time is 649 tick\(s\)$
+client disconnect
+stop
