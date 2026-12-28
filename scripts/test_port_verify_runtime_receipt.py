@@ -455,6 +455,27 @@ class ReceiptTest(unittest.TestCase):
                 verifier.package_path(root, str(path), (root,))
             self.assertEqual(verifier.package_path(root, str(path), (path,)), path)
 
+    def test_recorded_host_abi_reads_unique_literal_from_exact_host_source(self):
+        fixture = Path("inert-fixture")
+        host = "a" * 40
+        for abi in (0, 1, 17, 0xFFFFFFFF):
+            text = f"//! Historical API\npub const ABI_VERSION: u32 = {abi};\n"
+            with (self.subTest(abi=abi),
+                  patch.object(verifier, "git", return_value=text) as read):
+                self.assertEqual(verifier.recorded_host_abi(fixture, host), abi)
+                read.assert_called_once_with(fixture, "cat-file", "blob", f"{host}:api/src/abi.rs")
+
+        for text in (
+                "", "// pub const ABI_VERSION: u32 = 1;\n",
+                "/*\npub const ABI_VERSION: u32 = 1;\n*/\n",
+                "pub const ABI_VERSION: u32 = 1 + 1;\n",
+                "pub const ABI_VERSION: u64 = 1;\n",
+                "pub const ABI_VERSION: u32 = 4294967296;\n",
+                "pub const ABI_VERSION: u32 = 1;\npub const ABI_VERSION: u32 = 2;\n"):
+            with (self.subTest(source=text), patch.object(verifier, "git", return_value=text),
+                  self.assertRaisesRegex(ValueError, "no unique supported ABI_VERSION literal")):
+                verifier.recorded_host_abi(fixture, host)
+
     def test_package_receipt_array_rejects_malformed_types_before_reads(self):
         # The real verify() must refuse explicit empty non-array values,
         # which previously skipped the package loop. No Git or artifact reads.
@@ -476,6 +497,7 @@ class ReceiptTest(unittest.TestCase):
         # host and package; all external Git/file operations are mocked.
         before = "a" * 40
         pin = "b" * 40
+        after = "c" * 40
         fixture = Path("inert-fixture")
         receipt = {"root": before, "engine": pin, "api": before,
                    "path": "target/host-aaaaaaaa", "host": "1" * 64, "bot": "2" * 64}
@@ -489,9 +511,10 @@ class ReceiptTest(unittest.TestCase):
                 verifier, recorded_commit=DEFAULT, object_id=DEFAULT,
                 expect_engine=DEFAULT, expect=DEFAULT, checkout_engine=DEFAULT,
                 scope=DEFAULT, engine_pin=DEFAULT, digest=DEFAULT,
-                package_path=DEFAULT, archive_receipt=DEFAULT) as mocks:
+                package_path=DEFAULT, archive_receipt=DEFAULT, git=DEFAULT) as mocks:
             mocks["recorded_commit"].side_effect = lambda root, ref: ref
-            mocks["object_id"].return_value = before
+            mocks["object_id"].return_value = after
+            mocks["git"].return_value = "pub const ABI_VERSION: u32 = 1;\n"
             mocks["checkout_engine"].return_value = {"root_head": before, "nested_head": pin}
             mocks["scope"].side_effect = lambda root, old, new, *, host: verifier.note_changes([], host=host)
             mocks["engine_pin"].return_value = pin
@@ -506,13 +529,30 @@ class ReceiptTest(unittest.TestCase):
             self.assertEqual((result["outcome"], code), ("ready", 0))
             mocks["package_path"].assert_not_called()
             mocks["archive_receipt"].assert_not_called()
+            mocks["git"].assert_not_called()
             listed = verifier.verify(fixture, receipt | {"packages": [package]}, "HEAD")
+            self.assertEqual(listed["base"], after)
+            mocks["git"].assert_called_once_with(fixture, "cat-file", "blob",
+                                                  f"{before}:api/src/abi.rs")
             self.assertEqual(listed["packages"][0]["mod"], package["mod"])
             self.assertEqual(listed["packages"][0]["archive"], archived)
             result, code = verifier.preflight_outcome(listed)
             self.assertEqual((result["outcome"], code), ("ready", 0))
             mocks["package_path"].assert_called_once_with(fixture, package["path"], ())
             mocks["archive_receipt"].assert_called_once_with(Path("inert-example.mmc"), package)
+
+            # Refuse all incompatible declared packages before reading even
+            # the first compatible artifact or invoking the archive checker.
+            for key in ("checkout_engine", "digest", "package_path", "archive_receipt", "git"):
+                mocks[key].reset_mock()
+            wrong = package | {"abi": 2}
+            mocks["archive_receipt"].return_value = archived | {"abi": 2}
+            with self.assertRaisesRegex(ValueError, "package ABI 2 does not match selected host ABI 1"):
+                verifier.verify(fixture, receipt | {"packages": [package, wrong]}, "HEAD")
+            mocks["git"].assert_called_once_with(fixture, "cat-file", "blob",
+                                                  f"{before}:api/src/abi.rs")
+            for key in ("checkout_engine", "digest", "package_path", "archive_receipt"):
+                mocks[key].assert_not_called()
 
     def test_preflight_never_reports_gameplay(self):
         for matches, code, expected in ((True, 0, "ready"), (False, 1, "stale_inputs")):
