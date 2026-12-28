@@ -1,0 +1,91 @@
+# Future isolated native paid/refusal/Creative growth scene; no recorded execution.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-glow-lichen-growth-proof/config.json quark/glimmering-weald.json
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1027 105 1027 if loaded 1032 105 1027 if loaded 1027 105 1033
+cmd fill 1024 104 1024 1038 104 1038 minecraft:stone
+cmd fill 1024 105 1024 1038 110 1038 minecraft:air
+cmd setblock 1027 105 1027 quark:glow_lichen_growth
+cmd setblock 1026 105 1027 minecraft:stone
+cmd setblock 1028 105 1027 minecraft:stone
+cmd setblock 1027 105 1028 minecraft:stone
+cmd setblock 1032 105 1027 quark:glow_lichen_growth
+cmd setblock 1031 105 1027 minecraft:stone
+cmd setblock 1033 105 1027 minecraft:stone
+cmd setblock 1032 105 1028 minecraft:stone
+cmd setblock 1032 104 1026 minecraft:air
+cmd setblock 1027 105 1033 quark:glow_lichen_growth
+cmd setblock 1026 105 1033 minecraft:stone
+cmd setblock 1028 105 1033 minecraft:stone
+cmd setblock 1027 105 1034 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+cmd gamemode survival tester
+cmd tp tester 1027.5 105 1025.3 0 29.5
+await 15 \[bot\] teleported to .*1027\.5.*1025\.3
+wait 0.5
+cmd item replace entity tester hotbar.0 with minecraft:bone_meal[minecraft:custom_data={GlowGrowth:73}] 2
+bot hotbar 0
+
+# Approach from north through the only eligible neighbor; source outline top is 0.375.
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] LG_PAID_READY$ && execute if block 1027 105 1027 quark:glow_lichen_growth if block 1027 104 1027 minecraft:stone if block 1027 105 1026 minecraft:air if block 1027 104 1026 minecraft:stone if block 1026 105 1027 minecraft:stone if block 1028 105 1027 minecraft:stone if block 1027 105 1028 minecraft:stone if block 1026 105 1026 minecraft:air if block 1028 105 1026 minecraft:air if block 1026 105 1028 minecraft:air if block 1028 105 1028 minecraft:air if block 1027 106 1027 minecraft:air if block 1027 106 1026 minecraft:air if data entity tester {Inventory:[{Slot:0b,id:"minecraft:bone_meal",count:2,components:{"minecraft:custom_data":{GlowGrowth:73}}]} if data entity tester {SelectedItemSlot:0} run say LG_PAID_READY
+bot use 1027 105 1027 up main 0.5 0.375 0.5
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] LG_PAID_BEGIN$ && execute if block 1027 105 1027 quark:glow_lichen_growth if block 1027 104 1027 minecraft:stone if block 1027 105 1026 quark:glow_lichen_growth if block 1027 104 1026 minecraft:stone if block 1026 105 1027 minecraft:stone if block 1028 105 1027 minecraft:stone if block 1027 105 1028 minecraft:stone if block 1026 105 1026 minecraft:air if block 1028 105 1026 minecraft:air if block 1026 105 1028 minecraft:air if block 1028 105 1028 minecraft:air if block 1027 106 1027 minecraft:air if block 1027 106 1026 minecraft:air if data entity tester {Inventory:[{Slot:0b,id:"minecraft:bone_meal",count:1,components:{"minecraft:custom_data":{GlowGrowth:73}}]} if data entity tester {SelectedItemSlot:0} run say LG_PAID_BEGIN
+cmd data get entity tester Inventory[{Slot:0b,id:"minecraft:bone_meal"}].count
+await 15 ^.+ has the following entity data: 1$
+cmd say LG_PAID_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] LG_PAID_END$
+await-cmd 5 ^Found 1 matching item && clear tester minecraft:bone_meal 0
+
+# Same source/angle, now no eligible neighbor. Ordinary fallback must not spend another marked item.
+bot use 1027 105 1027 up main 0.5 0.375 0.5
+await 8 \[bot\] did: use 1027 105 1027 up main
+wait 0.75
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] LG_BLOCKED_BEGIN$ && execute if block 1027 105 1027 quark:glow_lichen_growth if block 1027 104 1027 minecraft:stone if block 1027 105 1026 quark:glow_lichen_growth if block 1027 104 1026 minecraft:stone if block 1026 105 1027 minecraft:stone if block 1028 105 1027 minecraft:stone if block 1027 105 1028 minecraft:stone if block 1026 105 1026 minecraft:air if block 1028 105 1026 minecraft:air if block 1026 105 1028 minecraft:air if block 1028 105 1028 minecraft:air if block 1027 106 1027 minecraft:air if block 1027 106 1026 minecraft:air if data entity tester {Inventory:[{Slot:0b,id:"minecraft:bone_meal",count:1,components:{"minecraft:custom_data":{GlowGrowth:73}}]} if data entity tester {SelectedItemSlot:0} run say LG_BLOCKED_BEGIN
+cmd data get entity tester Inventory[{Slot:0b,id:"minecraft:bone_meal"}].count
+await 15 ^.+ has the following entity data: 1$
+cmd say LG_BLOCKED_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] LG_BLOCKED_END$
+await-cmd 5 ^Found 1 matching item && clear tester minecraft:bone_meal 0
+
+# Separate source has a horizontal air cell but missing sturdy support below it.
+cmd tp tester 1032.5 105 1025.3 0 29.5
+await 15 \[bot\] teleported to .*1032\.5.*1025\.3
+wait 0.5
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] LG_UNSUPPORTED_READY$ && execute if block 1032 105 1027 quark:glow_lichen_growth if block 1032 104 1027 minecraft:stone if block 1032 105 1026 minecraft:air if block 1032 104 1026 minecraft:air if block 1031 105 1027 minecraft:stone if block 1033 105 1027 minecraft:stone if block 1032 105 1028 minecraft:stone if block 1031 105 1026 minecraft:air if block 1033 105 1026 minecraft:air if block 1031 105 1028 minecraft:air if block 1033 105 1028 minecraft:air if block 1032 106 1027 minecraft:air if block 1032 106 1026 minecraft:air if data entity tester {Inventory:[{Slot:0b,id:"minecraft:bone_meal",count:1,components:{"minecraft:custom_data":{GlowGrowth:73}}]} if data entity tester {SelectedItemSlot:0} run say LG_UNSUPPORTED_READY
+bot use 1032 105 1027 up main 0.5 0.375 0.5
+await 8 \[bot\] did: use 1032 105 1027 up main
+wait 0.75
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] LG_UNSUPPORTED_BEGIN$ && execute if block 1032 105 1027 quark:glow_lichen_growth if block 1032 104 1027 minecraft:stone if block 1032 105 1026 minecraft:air if block 1032 104 1026 minecraft:air if block 1031 105 1027 minecraft:stone if block 1033 105 1027 minecraft:stone if block 1032 105 1028 minecraft:stone if block 1031 105 1026 minecraft:air if block 1033 105 1026 minecraft:air if block 1031 105 1028 minecraft:air if block 1033 105 1028 minecraft:air if block 1032 106 1027 minecraft:air if block 1032 106 1026 minecraft:air if data entity tester {Inventory:[{Slot:0b,id:"minecraft:bone_meal",count:1,components:{"minecraft:custom_data":{GlowGrowth:73}}]} if data entity tester {SelectedItemSlot:0} run say LG_UNSUPPORTED_BEGIN
+cmd data get entity tester Inventory[{Slot:0b,id:"minecraft:bone_meal"}].count
+await 15 ^.+ has the following entity data: 1$
+cmd say LG_UNSUPPORTED_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] LG_UNSUPPORTED_END$
+await-cmd 5 ^Found 1 matching item && clear tester minecraft:bone_meal 0
+
+# A separate supported-air source in Creative; keep the earlier paid stack untouched.
+cmd item replace entity tester hotbar.1 with minecraft:bone_meal[minecraft:custom_data={GlowGrowth:74}] 1
+cmd gamemode creative tester
+cmd tp tester 1027.5 105 1031.3 0 29.5
+await 15 \[bot\] teleported to .*1027\.5.*1031\.3
+wait 0.5
+bot hotbar 1
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] LG_CREATIVE_READY$ && execute if block 1027 105 1033 quark:glow_lichen_growth if block 1027 104 1033 minecraft:stone if block 1027 105 1032 minecraft:air if block 1027 104 1032 minecraft:stone if block 1026 105 1033 minecraft:stone if block 1028 105 1033 minecraft:stone if block 1027 105 1034 minecraft:stone if block 1026 105 1032 minecraft:air if block 1028 105 1032 minecraft:air if block 1026 105 1034 minecraft:air if block 1028 105 1034 minecraft:air if block 1027 106 1033 minecraft:air if block 1027 106 1032 minecraft:air if data entity tester {Inventory:[{Slot:0b,id:"minecraft:bone_meal",count:1,components:{"minecraft:custom_data":{GlowGrowth:73}}]} if data entity tester {Inventory:[{Slot:1b,id:"minecraft:bone_meal",count:1,components:{"minecraft:custom_data":{GlowGrowth:74}}]} if data entity tester {SelectedItemSlot:1} run say LG_CREATIVE_READY
+bot use 1027 105 1033 up main 0.5 0.375 0.5
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] LG_CREATIVE_BEGIN$ && execute if block 1027 105 1033 quark:glow_lichen_growth if block 1027 104 1033 minecraft:stone if block 1027 105 1032 quark:glow_lichen_growth if block 1027 104 1032 minecraft:stone if block 1026 105 1033 minecraft:stone if block 1028 105 1033 minecraft:stone if block 1027 105 1034 minecraft:stone if block 1026 105 1032 minecraft:air if block 1028 105 1032 minecraft:air if block 1026 105 1034 minecraft:air if block 1028 105 1034 minecraft:air if block 1027 106 1033 minecraft:air if block 1027 106 1032 minecraft:air if data entity tester {Inventory:[{Slot:0b,id:"minecraft:bone_meal",count:1,components:{"minecraft:custom_data":{GlowGrowth:73}}]} if data entity tester {Inventory:[{Slot:1b,id:"minecraft:bone_meal",count:1,components:{"minecraft:custom_data":{GlowGrowth:74}}]} if data entity tester {SelectedItemSlot:1} run say LG_CREATIVE_BEGIN
+cmd data get entity tester Inventory[{Slot:0b,id:"minecraft:bone_meal"}].count
+await 15 ^.+ has the following entity data: 1$
+cmd data get entity tester Inventory[{Slot:1b,id:"minecraft:bone_meal"}].count
+await 15 ^.+ has the following entity data: 1$
+cmd say LG_CREATIVE_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] LG_CREATIVE_END$
+await-cmd 5 ^Found 2 matching item && clear tester minecraft:bone_meal 0
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] LG_FINAL_PAID$ && execute if block 1027 105 1027 quark:glow_lichen_growth if block 1027 104 1027 minecraft:stone if block 1027 105 1026 quark:glow_lichen_growth if block 1027 104 1026 minecraft:stone if block 1026 105 1027 minecraft:stone if block 1028 105 1027 minecraft:stone if block 1027 105 1028 minecraft:stone if block 1026 105 1026 minecraft:air if block 1028 105 1026 minecraft:air if block 1026 105 1028 minecraft:air if block 1028 105 1028 minecraft:air if block 1027 106 1027 minecraft:air if block 1027 106 1026 minecraft:air if data entity tester {Inventory:[{Slot:0b,id:"minecraft:bone_meal",count:1,components:{"minecraft:custom_data":{GlowGrowth:73}}}]} if data entity tester {Inventory:[{Slot:1b,id:"minecraft:bone_meal",count:1,components:{"minecraft:custom_data":{GlowGrowth:74}}}]} if data entity tester {SelectedItemSlot:1} run say LG_FINAL_PAID
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] LG_FINAL_UNSUPPORTED$ && execute if block 1032 105 1027 quark:glow_lichen_growth if block 1032 104 1027 minecraft:stone if block 1032 105 1026 minecraft:air if block 1032 104 1026 minecraft:air if block 1031 105 1027 minecraft:stone if block 1033 105 1027 minecraft:stone if block 1032 105 1028 minecraft:stone if block 1031 105 1026 minecraft:air if block 1033 105 1026 minecraft:air if block 1031 105 1028 minecraft:air if block 1033 105 1028 minecraft:air if block 1032 106 1027 minecraft:air if block 1032 106 1026 minecraft:air if data entity tester {Inventory:[{Slot:0b,id:"minecraft:bone_meal",count:1,components:{"minecraft:custom_data":{GlowGrowth:73}}}]} if data entity tester {Inventory:[{Slot:1b,id:"minecraft:bone_meal",count:1,components:{"minecraft:custom_data":{GlowGrowth:74}}}]} if data entity tester {SelectedItemSlot:1} run say LG_FINAL_UNSUPPORTED
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
