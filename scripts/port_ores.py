@@ -14,6 +14,10 @@ from port_jar import Release, canonical, decode, local_data, safe_path, write_fi
 
 ROOT = "neoforge/biome_modifier/"
 BIOMES = {"#minecraft:is_overworld", "#minecraft:is_nether", "#minecraft:is_end"}
+# Pinned native generation_step accepts these steps in addition to underground_ores.
+NON_ORE_STEPS = ("raw_generation", "lakes", "local_modifications", "underground_structures",
+                 "surface_structures", "strongholds", "underground_decoration", "fluid_springs",
+                 "vegetal_decoration", "top_layer_modification")
 
 
 def fields(value, *names):
@@ -273,6 +277,17 @@ def declared_dependencies(release, root):
     return paths
 
 
+def non_ore_dependencies(release):
+    """Collect explicit local ownership outside ore admission; do not stage these roots."""
+    paths = set()
+    for root, (value, _) in release.data.items():
+        if (root.partition("/")[2].startswith(ROOT) and root not in release.issues
+                and isinstance(value, dict) and value.get("type") == "neoforge:add_features"
+                and value.get("step") in NON_ORE_STEPS):
+            paths.update(declared_dependencies(release, root))
+    return paths
+
+
 def compare(after, before, port, patterns=(), filters=()):
     # Compare the entire three-file chain even when only the leaf changed.
     # Retired members can still affect existing worlds and need a decision.
@@ -298,6 +313,12 @@ def compare(after, before, port, patterns=(), filters=()):
         shared.update(declared_dependencies(after, root))
         if before:
             shared.update(declared_dependencies(before, root))
+    # Other recognized native generation steps can reference the same placed
+    # or configured feature. They are not ore selection/report candidates;
+    # keep their current and retired explicit dependencies outside writes.
+    non_ore_shared = non_ore_dependencies(after)
+    if before:
+        non_ore_shared.update(non_ore_dependencies(before))
     for row in selected:
         if "review" in row:
             continue
@@ -320,9 +341,10 @@ def compare(after, before, port, patterns=(), filters=()):
                 continue
             if current == digest:
                 status[target] = "match"
-            elif target in shared:
+            elif target in shared or target in non_ore_shared:
                 status[target] = "shared"
-                row["review"] = f"select all ore additions using {target}"
+                row["review"] = (f"review non-ore additions using {target}" if target in non_ore_shared
+                                 else f"select all ore additions using {target}")
             elif current != prior:
                 status[target] = "local edit" if current else "local omission"
                 row["review"] = f"review {target} before replacing this feature"
