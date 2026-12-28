@@ -1,0 +1,155 @@
+# Opt-in actual Relay in-world dye dispatch discriminator. Not run.
+# Future isolated bot must have MODDEDMC_BOT_HARNESS=1 for actual block ACKs.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1026 100 1025 if loaded 1027 100 1025 if loaded 1026 101 1025
+cmd difficulty peaceful
+cmd fill 1020 100 1020 1031 106 1031 minecraft:air
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+cmd setblock 1026 100 1025 refinedstorage:relay[active=false,direction=east]
+cmd setblock 1027 100 1025 refinedstorage:1k_storage_block
+await-cmd 10 ^Test passed$ && execute if block 1026 100 1025 refinedstorage:relay[active=true,direction=east]
+cmd data merge block 1026 100 1025 {rm:2,RelayDyeProof:{Token:731,Keep:1b}}
+await-cmd 10 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RELAY_DYE_INITIAL$ && execute if block 1026 100 1025 refinedstorage:relay[active=true,direction=east] if data block 1026 100 1025 {rm:2,RelayDyeProof:{Token:731,Keep:1b}} run say RELAY_DYE_INITIAL
+await-cmd 8 following block data: 2$ && data get block 1026 100 1025 rm
+await-cmd 8 following block data: 731$ && data get block 1026 100 1025 RelayDyeProof.Token
+await-cmd 8 following block data: 1b$ && data get block 1026 100 1025 RelayDyeProof.Keep
+botstart alice
+await 20 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1026.5 100 1023.5
+await 10 \[bot\] teleported to .*1026\.5.*1023\.5
+cmd clear alice
+await-cmd 8 entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity alice UUID
+# Real Survival use of the default Relay with two marked red dyes. Only one pays.
+cmd item replace entity alice hotbar.0 with minecraft:red_dye[minecraft:custom_data={RelayDyeToken:11}] 2
+bot hotbar 0
+bot input sneak
+await-cmd 10 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RELAY_DYE_RED_FUNDS$ && execute if block 1026 100 1025 refinedstorage:relay[active=true,direction=east] if data block 1026 100 1025 {rm:2,RelayDyeProof:{Token:731,Keep:1b}} if data entity alice Inventory[{Slot:0b,id:"minecraft:red_dye",count:2,components:{"minecraft:custom_data":{RelayDyeToken:11}}}] unless data entity alice Inventory[1] run say RELAY_DYE_RED_FUNDS
+bot use 1026 100 1025 north
+await 10 ^\[bot\] block ack 1$
+await-cmd 10 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RELAY_DYE_PAID_RED$ && execute if block 1026 100 1025 refinedstorage:red_relay[active=true,direction=east] if data block 1026 100 1025 {rm:2,RelayDyeProof:{Token:731,Keep:1b}} if data entity alice Inventory[{Slot:0b,id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{RelayDyeToken:11}}}] unless data entity alice Inventory[1] run say RELAY_DYE_PAID_RED
+await-cmd 8 following block data: 2$ && data get block 1026 100 1025 rm
+await-cmd 8 following block data: 731$ && data get block 1026 100 1025 RelayDyeProof.Token
+await-cmd 8 following block data: 1b$ && data get block 1026 100 1025 RelayDyeProof.Keep
+# A same-color crouch-held dye must pass, not debit or open the device.
+bot menu-mark closed
+await 10 ^\[bot\] menu mark ok closed generation \d+$
+bot use 1026 100 1025 north
+await 10 ^\[bot\] block ack 2$
+bot menu-mark closed
+await 10 ^\[bot\] menu mark ok closed generation \d+$
+await-cmd 10 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RELAY_DYE_NOOP_RED$ && execute if block 1026 100 1025 refinedstorage:red_relay[active=true,direction=east] if data block 1026 100 1025 {rm:2,RelayDyeProof:{Token:731,Keep:1b}} if data entity alice Inventory[{Slot:0b,id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{RelayDyeToken:11}}}] unless data entity alice Inventory[1] run say RELAY_DYE_NOOP_RED
+await-cmd 8 following block data: 2$ && data get block 1026 100 1025 rm
+await-cmd 8 following block data: 731$ && data get block 1026 100 1025 RelayDyeProof.Token
+await-cmd 8 following block data: 1b$ && data get block 1026 100 1025 RelayDyeProof.Keep
+# A clicked-empty main hand with nonempty offhand still skips the device; do not open or consume.
+cmd item replace entity alice weapon.offhand with minecraft:stick[minecraft:custom_data={RelayDyeToken:16}] 2
+bot hotbar 8
+bot input sneak
+await-cmd 10 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RELAY_DYE_OFFHAND_FUNDS$ && execute if block 1026 100 1025 refinedstorage:red_relay[active=true,direction=east] if data block 1026 100 1025 {rm:2,RelayDyeProof:{Token:731,Keep:1b}} if data entity alice Inventory[{Slot:0b,id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{RelayDyeToken:11}}}] if data entity alice Inventory[{Slot:-106b,id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{RelayDyeToken:16}}}] unless data entity alice Inventory[{Slot:8b}] unless data entity alice Inventory[2] run say RELAY_DYE_OFFHAND_FUNDS
+bot use 1026 100 1025 north main
+await 10 ^\[bot\] block ack 3$
+bot menu-mark closed
+await 10 ^\[bot\] menu mark ok closed generation \d+$
+await-cmd 10 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RELAY_DYE_OFFHAND_PASS$ && execute if block 1026 100 1025 refinedstorage:red_relay[active=true,direction=east] if data block 1026 100 1025 {rm:2,RelayDyeProof:{Token:731,Keep:1b}} if data entity alice Inventory[{Slot:0b,id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{RelayDyeToken:11}}}] if data entity alice Inventory[{Slot:-106b,id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{RelayDyeToken:16}}}] unless data entity alice Inventory[{Slot:8b}] unless data entity alice Inventory[2] run say RELAY_DYE_OFFHAND_PASS
+await-cmd 8 following block data: 2$ && data get block 1026 100 1025 rm
+await-cmd 8 following block data: 731$ && data get block 1026 100 1025 RelayDyeProof.Token
+await-cmd 8 following block data: 1b$ && data get block 1026 100 1025 RelayDyeProof.Keep
+cmd item replace entity alice weapon.offhand with minecraft:air
+await-cmd 8 ^Test passed$ && execute unless data entity alice Inventory[{Slot:-106b}]
+bot hotbar 0
+# Previously skipped ordinary crouch-held block-item placement must remain reachable.
+cmd item replace entity alice hotbar.0 with minecraft:polished_andesite[minecraft:custom_data={RelayDyeToken:21}] 2
+await-cmd 10 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RELAY_DYE_BLOCK_FUNDS$ && execute if block 1026 100 1025 refinedstorage:red_relay[active=true,direction=east] if data block 1026 100 1025 {rm:2,RelayDyeProof:{Token:731,Keep:1b}} if data entity alice Inventory[{Slot:0b,id:"minecraft:polished_andesite",count:2,components:{"minecraft:custom_data":{RelayDyeToken:21}}}] unless data entity alice Inventory[1] run say RELAY_DYE_BLOCK_FUNDS
+bot use 1026 100 1025 north
+await 10 ^\[bot\] block ack 4$
+bot menu-mark closed
+await 10 ^\[bot\] menu mark ok closed generation \d+$
+await-cmd 10 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RELAY_DYE_ORDINARY_PLACED$ && execute if block 1026 100 1025 refinedstorage:red_relay[active=true,direction=east] if data block 1026 100 1025 {rm:2,RelayDyeProof:{Token:731,Keep:1b}} if data entity alice Inventory[{Slot:0b,id:"minecraft:polished_andesite",count:1,components:{"minecraft:custom_data":{RelayDyeToken:21}}}] unless data entity alice Inventory[1] if block 1026 100 1024 minecraft:polished_andesite run say RELAY_DYE_ORDINARY_PLACED
+await-cmd 8 following block data: 2$ && data get block 1026 100 1025 rm
+await-cmd 8 following block data: 731$ && data get block 1026 100 1025 RelayDyeProof.Token
+await-cmd 8 following block data: 1b$ && data get block 1026 100 1025 RelayDyeProof.Keep
+# Remove only the disposable adjacent fixture block after observing its real paid placement.
+cmd setblock 1026 100 1024 minecraft:air
+# Ordinary non-sneak empty-hand menu remains available, with the exact Low signal icon.
+bot input none
+bot hotbar 8
+bot menu-mark closed
+await 10 ^\[bot\] menu mark ok closed generation \d+$
+bot use 1026 100 1025 north
+await 10 ^\[bot\] block ack 5$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] expect inventory ok menu 90 after generation \d+: window \d+ generation \d+$
+bot expect inventory-within 12 slot 45 minecraft:redstone 1
+await 15 ^\[bot\] expect inventory ok slot 45 minecraft:redstone 1$
+bot inventory-close
+bot menu-mark closed
+await 10 ^\[bot\] menu mark ok closed generation \d+$
+await-cmd 10 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RELAY_DYE_ORDINARY_MENU$ && execute if block 1026 100 1025 refinedstorage:red_relay[active=true,direction=east] if data block 1026 100 1025 {rm:2,RelayDyeProof:{Token:731,Keep:1b}} if data entity alice Inventory[{Slot:0b,id:"minecraft:polished_andesite",count:1,components:{"minecraft:custom_data":{RelayDyeToken:21}}}] unless data entity alice Inventory[1] run say RELAY_DYE_ORDINARY_MENU
+# Actual Low-signal relay turns inactive before a different colored Relay is dyed.
+cmd setblock 1026 101 1025 minecraft:redstone_block
+await-cmd 10 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RELAY_DYE_LOW_OFF$ && execute if block 1026 100 1025 refinedstorage:red_relay[active=false,direction=east] if data block 1026 100 1025 {rm:2,RelayDyeProof:{Token:731,Keep:1b}} run say RELAY_DYE_LOW_OFF
+await-cmd 8 following block data: 2$ && data get block 1026 100 1025 rm
+await-cmd 8 following block data: 731$ && data get block 1026 100 1025 RelayDyeProof.Token
+await-cmd 8 following block data: 1b$ && data get block 1026 100 1025 RelayDyeProof.Keep
+cmd item replace entity alice hotbar.0 with minecraft:blue_dye[minecraft:custom_data={RelayDyeToken:31}] 2
+bot hotbar 0
+bot input sneak
+await-cmd 10 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RELAY_DYE_BLUE_FUNDS$ && execute if block 1026 100 1025 refinedstorage:red_relay[active=false,direction=east] if data block 1026 100 1025 {rm:2,RelayDyeProof:{Token:731,Keep:1b}} if data entity alice Inventory[{Slot:0b,id:"minecraft:blue_dye",count:2,components:{"minecraft:custom_data":{RelayDyeToken:31}}}] unless data entity alice Inventory[1] run say RELAY_DYE_BLUE_FUNDS
+bot use 1026 100 1025 north
+await 10 ^\[bot\] block ack 6$
+await-cmd 10 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RELAY_DYE_PAID_BLUE$ && execute if block 1026 100 1025 refinedstorage:blue_relay[active=false,direction=east] if data block 1026 100 1025 {rm:2,RelayDyeProof:{Token:731,Keep:1b}} if data entity alice Inventory[{Slot:0b,id:"minecraft:blue_dye",count:1,components:{"minecraft:custom_data":{RelayDyeToken:31}}}] unless data entity alice Inventory[1] run say RELAY_DYE_PAID_BLUE
+await-cmd 8 following block data: 2$ && data get block 1026 100 1025 rm
+await-cmd 8 following block data: 731$ && data get block 1026 100 1025 RelayDyeProof.Token
+await-cmd 8 following block data: 1b$ && data get block 1026 100 1025 RelayDyeProof.Keep
+# The actual registered default is light-blue. Creative retains all three marked dyes.
+cmd gamemode creative alice
+cmd item replace entity alice hotbar.0 with minecraft:light_blue_dye[minecraft:custom_data={RelayDyeToken:41}] 3
+await-cmd 10 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RELAY_DYE_DEFAULT_FUNDS$ && execute if block 1026 100 1025 refinedstorage:blue_relay[active=false,direction=east] if data block 1026 100 1025 {rm:2,RelayDyeProof:{Token:731,Keep:1b}} if data entity alice Inventory[{Slot:0b,id:"minecraft:light_blue_dye",count:3,components:{"minecraft:custom_data":{RelayDyeToken:41}}}] unless data entity alice Inventory[1] run say RELAY_DYE_DEFAULT_FUNDS
+bot use 1026 100 1025 north
+await 10 ^\[bot\] block ack 7$
+await-cmd 10 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RELAY_DYE_CREATIVE_DEFAULT$ && execute if block 1026 100 1025 refinedstorage:relay[active=false,direction=east] if data block 1026 100 1025 {rm:2,RelayDyeProof:{Token:731,Keep:1b}} if data entity alice Inventory[{Slot:0b,id:"minecraft:light_blue_dye",count:3,components:{"minecraft:custom_data":{RelayDyeToken:41}}}] unless data entity alice Inventory[1] run say RELAY_DYE_CREATIVE_DEFAULT
+await-cmd 8 following block data: 2$ && data get block 1026 100 1025 rm
+await-cmd 8 following block data: 731$ && data get block 1026 100 1025 RelayDyeProof.Token
+await-cmd 8 following block data: 1b$ && data get block 1026 100 1025 RelayDyeProof.Keep
+# Restore actual Low-signal activity, then pay the last Survival red dye for the cold colored control.
+cmd setblock 1026 101 1025 minecraft:air
+await-cmd 10 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RELAY_DYE_ACTIVE_AGAIN$ && execute if block 1026 100 1025 refinedstorage:relay[active=true,direction=east] if data block 1026 100 1025 {rm:2,RelayDyeProof:{Token:731,Keep:1b}} run say RELAY_DYE_ACTIVE_AGAIN
+cmd gamemode survival alice
+cmd item replace entity alice hotbar.0 with minecraft:red_dye[minecraft:custom_data={RelayDyeToken:51}] 2
+await-cmd 10 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RELAY_DYE_FINAL_FUNDS$ && execute if block 1026 100 1025 refinedstorage:relay[active=true,direction=east] if data block 1026 100 1025 {rm:2,RelayDyeProof:{Token:731,Keep:1b}} if data entity alice Inventory[{Slot:0b,id:"minecraft:red_dye",count:2,components:{"minecraft:custom_data":{RelayDyeToken:51}}}] unless data entity alice Inventory[1] run say RELAY_DYE_FINAL_FUNDS
+bot use 1026 100 1025 north
+await 10 ^\[bot\] block ack 8$
+await-cmd 10 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RELAY_DYE_FINAL_RED$ && execute if block 1026 100 1025 refinedstorage:red_relay[active=true,direction=east] if data block 1026 100 1025 {rm:2,RelayDyeProof:{Token:731,Keep:1b}} if data entity alice Inventory[{Slot:0b,id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{RelayDyeToken:51}}}] unless data entity alice Inventory[1] run say RELAY_DYE_FINAL_RED
+await-cmd 8 following block data: 2$ && data get block 1026 100 1025 rm
+await-cmd 8 following block data: 731$ && data get block 1026 100 1025 RelayDyeProof.Token
+await-cmd 8 following block data: 1b$ && data get block 1026 100 1025 RelayDyeProof.Keep
+await-cmd 8 entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity alice UUID
+bot input none
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+
+# Cold boot the same untouched colored Relay, network and actual paid player inventory.
+start
+await 30 moddedmc: loaded refinedstorage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1026 100 1025 if loaded 1027 100 1025
+botstart alice
+await 20 \[bot\] joined as alice
+await-cmd 8 entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity alice UUID
+await-cmd 10 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RELAY_DYE_COLD_RED$ && execute if block 1026 100 1025 refinedstorage:red_relay[active=true,direction=east] if data block 1026 100 1025 {rm:2,RelayDyeProof:{Token:731,Keep:1b}} if data entity alice Inventory[{Slot:0b,id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{RelayDyeToken:51}}}] unless data entity alice Inventory[1] run say RELAY_DYE_COLD_RED
+await-cmd 8 following block data: 2$ && data get block 1026 100 1025 rm
+await-cmd 8 following block data: 731$ && data get block 1026 100 1025 RelayDyeProof.Token
+await-cmd 8 following block data: 1b$ && data get block 1026 100 1025 RelayDyeProof.Keep
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error|Unknown or incomplete command|moddedmc: (?:using local |cannot read local asset JAR)
