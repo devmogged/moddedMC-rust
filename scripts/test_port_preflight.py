@@ -339,6 +339,45 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
             finally:
                 DefaultFixture.tearDownClass()
 
+    def test_warm_compare_methods_matches_cold_and_recovers_after_bad_frame(self):
+        import struct
+        import port_classfile
+        from port_test_fixture import JavaFixture
+
+        class _Build(JavaFixture):
+            def runTest(self):
+                pass
+
+        b1, b2 = _Build(), _Build()
+        b1.setUp()
+        b2.setUp()
+        try:
+            b1.compile_fixture({"demo/Sample": "public class Sample { public int a() { return 1; } }"})
+            b2.compile_fixture({"demo/Sample": "public class Sample { public int a() { return 2; } public int b() { return 3; } }"})
+            raw1 = (b1.root / "demo/Sample.class").read_bytes()
+            raw2 = (b2.root / "demo/Sample.class").read_bytes()
+            pair_same = bytearray(struct.pack(">I", len(raw1)) + raw1 + struct.pack(">I", len(raw1)) + raw1)
+            pair_diff = bytearray(struct.pack(">I", len(raw1)) + raw1 + struct.pack(">I", len(raw2)) + raw2)
+
+            cold_same = port_classfile.read_classes("CompareMethods", pair_same)
+            cold_diff = port_classfile.read_classes("CompareMethods", pair_diff)
+            with mock.patch.object(port_classfile.subprocess, "Popen", wraps=port_classfile.subprocess.Popen) as launches:
+                with port_classfile.reuse_registration_process():
+                    warm_same = port_classfile.read_classes("CompareMethods", pair_same)
+                    warm_diff = port_classfile.read_classes("CompareMethods", pair_diff)
+                    self.assertEqual(warm_same, cold_same)
+                    self.assertEqual(warm_diff, cold_diff)
+                    self.assertEqual(launches.call_count, 1)
+                    oversized = bytearray(struct.pack(">I", (33 << 20)))
+                    with self.assertRaisesRegex(ValueError, "CompareMethods failed"):
+                        port_classfile.read_classes("CompareMethods", oversized)
+                    recovered = port_classfile.read_classes("CompareMethods", pair_diff)
+                    self.assertEqual(recovered, cold_diff)
+                    self.assertEqual(launches.call_count, 2)
+        finally:
+            b1.tearDown()
+            b2.tearDown()
+
 
 if __name__ == "__main__":
     unittest.main()
