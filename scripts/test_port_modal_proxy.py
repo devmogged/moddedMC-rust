@@ -1217,6 +1217,169 @@ class ModalProxyAndRouterTests(unittest.TestCase):
                 self.assertEqual(pool._collect_cohort_stage_paths(root, root, [], str(plan)),
                                  ["cache/cohort.json"])
 
+    def delta_apply_fixture(self, *, diff=b"", files=(), plans=(), subdiffs=()):
+        def encoded(raw):
+            return base64.b64encode(gzip.compress(raw, compresslevel=6)).decode("ascii")
+
+        def diff_row(raw):
+            return {"diff_sha256": hashlib.sha256(raw).hexdigest(),
+                    "diff_gz_b64": encoded(raw) if raw else ""}
+
+        def entry(rel, raw):
+            return {"path": rel, "sha256": hashlib.sha256(raw).hexdigest(),
+                    "data_b64": encoded(raw)}
+
+        return {"schema": 1, "base_commit": "a" * 40, **diff_row(diff),
+                "untracked": [entry(rel, raw) for rel, raw in files],
+                "staged_plans": [entry(rel, raw) for rel, raw in plans],
+                "submodule_diffs": {rel: diff_row(raw) for rel, raw in subdiffs}}
+
+    def test_apply_delta_expansion_caps_and_sequential_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            child = root / "engine"
+            child.mkdir()
+            (child / ".git").write_bytes(b"owned mocked submodule")
+            source = root / "source.py"
+            staged = root / "cache" / "plan.json"
+            ordinary = self.delta_apply_fixture(
+                diff=b"ab", files=[("source.py", b"1234")], plans=[("cache/plan.json", b"{}")],
+                subdiffs=[("engine", b"xy")],
+            )
+            self.assertEqual((port_delta.DEFAULT_MAX_DELTA_BYTES, port_delta.DEFAULT_MAX_FILE_BYTES,
+                              port_delta.DEFAULT_MAX_PLAN_BYTES), (16 << 20, 4 << 20, 2 << 20))
+            applied, observed = [], []
+            original_read = gzip.GzipFile.read
+
+            def fake_git(where, *args, input_bytes=None):
+                if args == ("rev-parse", "--verify", "HEAD"):
+                    self.assertEqual(where, root)
+                    return subprocess.CompletedProcess(args, 0, stdout=b"a" * 40, stderr=b"")
+                self.assertEqual(args, ("apply", "--binary", "--whitespace=nowarn"))
+                self.assertIn(where, (root, child))
+                applied.append((where, input_bytes))
+                return subprocess.CompletedProcess(args, 0, stdout=b"", stderr=b"")
+
+            def bounded_read(stream, size):
+                self.assertGreaterEqual(size, 1)
+                self.assertLessEqual(size, 11)
+                observed.append(size)
+                return original_read(stream, size)
+
+            with (mock.patch.object(port_delta, "DEFAULT_MAX_DELTA_BYTES", 10),
+                  mock.patch.object(port_delta, "DEFAULT_MAX_FILE_BYTES", 4),
+                  mock.patch.object(port_delta, "DEFAULT_MAX_PLAN_BYTES", 2),
+                  mock.patch.object(port_delta, "_git", side_effect=fake_git),
+                  mock.patch.object(gzip.GzipFile, "read", autospec=True, side_effect=bounded_read)):
+                result = port_delta.apply_delta(root, ordinary)
+                self.assertEqual(result, {"base_commit": "a" * 40, "applied_diff_bytes": 2,
+                                         "untracked_written": 1, "staged_plans_written": 1,
+                                         "submodule_diffs_applied": 1})
+                self.assertEqual(applied, [(root, b"ab"), (child, b"xy")])
+                self.assertEqual(observed, [11, 5, 3, 3])
+                self.assertEqual(source.read_bytes(), b"1234")
+                self.assertEqual(staged.read_bytes(), b"{}")
+
+                # Each oversize entry is rejected before its own write/apply
+                # even though its declared SHA matches the full payload.
+                for payload, label, reads in (
+                    (self.delta_apply_fixture(diff=b"x" * 11), "root diff", [11]),
+                    (self.delta_apply_fixture(files=[("source.py", b"12345")]), "untracked file", [5]),
+                    (self.delta_apply_fixture(plans=[("cache/plan.json", b"123")]), "staged plan", [3]),
+                    (self.delta_apply_fixture(subdiffs=[("engine", b"x" * 11)]), "submodule diff", [11]),
+                ):
+                    with self.subTest(label=label):
+                        applied.clear()
+                        observed.clear()
+                        with self.assertRaisesRegex(ValueError, "expanded delta exceeds.*" + label):
+                            port_delta.apply_delta(root, payload)
+                        self.assertEqual(applied, [])
+                        self.assertEqual(observed, reads)
+                        self.assertEqual(source.read_bytes(), b"1234")
+                        self.assertEqual(staged.read_bytes(), b"{}")
+
+                # Aggregate exhaustion before a later submodule diff retains
+                # the existing partial-apply order, not whole-delta rollback.
+                applied.clear()
+                observed.clear()
+                payload = self.delta_apply_fixture(
+                    diff=b"abc", files=[("source.py", b"abcd")], plans=[("cache/plan.json", b"[]")],
+                    subdiffs=[("engine", b"xy")],
+                )
+                with self.assertRaisesRegex(ValueError, "expanded delta exceeds.*submodule diff"):
+                    port_delta.apply_delta(root, payload)
+                self.assertEqual(observed, [11, 5, 3, 2])
+                self.assertEqual(applied, [(root, b"abc")])
+                self.assertEqual(source.read_bytes(), b"abcd")
+                self.assertEqual(staged.read_bytes(), b"[]")
+
+                applied.clear()
+                observed.clear()
+                payload = self.delta_apply_fixture(diff=b"x" * 8, files=[("source.py", b"123")])
+                with self.assertRaisesRegex(ValueError, "expanded delta exceeds.*untracked file"):
+                    port_delta.apply_delta(root, payload)
+                self.assertEqual(observed, [11, 3])
+                self.assertEqual(applied, [(root, b"x" * 8)])
+                self.assertEqual(source.read_bytes(), b"abcd")
+
+                applied.clear()
+                observed.clear()
+                payload = self.delta_apply_fixture(
+                    diff=b"x" * 8, files=[("source.py", b"q")], plans=[("cache/plan.json", b"{}")])
+                with self.assertRaisesRegex(ValueError, "expanded delta exceeds.*staged plan"):
+                    port_delta.apply_delta(root, payload)
+                self.assertEqual(observed, [11, 3, 2])
+                self.assertEqual(applied, [(root, b"x" * 8)])
+                self.assertEqual(source.read_bytes(), b"q")
+                self.assertEqual(staged.read_bytes(), b"[]")
+
+                # Zero remaining accepts empty real entries. Uninitialized
+                # submodule deltas remain skipped without expanding them.
+                applied.clear()
+                observed.clear()
+                payload = self.delta_apply_fixture(
+                    diff=b"x" * 10, files=[("source.py", b"")], plans=[("cache/plan.json", b"")],
+                    subdiffs=[("absent", b"x" * 20)],
+                )
+                result = port_delta.apply_delta(root, payload)
+                self.assertEqual(result["submodule_diffs_applied"], 0)
+                self.assertEqual(observed, [11, 1, 1])
+                self.assertEqual(applied, [(root, b"x" * 10)])
+                self.assertEqual(source.read_bytes(), b"")
+                self.assertEqual(staged.read_bytes(), b"")
+
+                wrong = self.delta_apply_fixture(files=[("source.py", b"z")])
+                wrong["untracked"][0]["sha256"] = "0" * 64
+                observed.clear()
+                with self.assertRaisesRegex(ValueError, "untracked file SHA-256 mismatch"):
+                    port_delta.apply_delta(root, wrong)
+                self.assertEqual(observed, [5])
+                self.assertEqual(source.read_bytes(), b"")
+
+    def test_apply_delta_default_staged_boundary_is_enforced_before_write(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            cap = port_delta.DEFAULT_MAX_PLAN_BYTES
+            raw = b"x" * cap
+            staged = root / "cache" / "plan.json"
+            head = subprocess.CompletedProcess([], 0, stdout=b"a" * 40, stderr=b"")
+            original_read = gzip.GzipFile.read
+            observed = []
+
+            def bounded_read(stream, size):
+                observed.append(size)
+                return original_read(stream, size)
+
+            with (mock.patch.object(port_delta, "_git", return_value=head) as git,
+                  mock.patch.object(gzip.GzipFile, "read", autospec=True, side_effect=bounded_read)):
+                port_delta.apply_delta(root, self.delta_apply_fixture(plans=[("cache/plan.json", raw)]))
+                with self.assertRaisesRegex(ValueError, "expanded delta exceeds.*staged plan"):
+                    port_delta.apply_delta(root, self.delta_apply_fixture(plans=[("cache/plan.json", raw + b"1")]))
+                self.assertEqual(observed, [cap + 1, cap + 1])
+                self.assertEqual([call.args[1:] for call in git.call_args_list],
+                                 [("rev-parse", "--verify", "HEAD")] * 2)
+            self.assertEqual(staged.read_bytes(), raw)
+
     def test_hard_timeout_kills_hung_remote_job(self):
         with tempfile.TemporaryDirectory() as tmp:
             cwd = Path(tmp)

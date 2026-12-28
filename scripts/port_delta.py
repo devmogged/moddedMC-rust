@@ -417,6 +417,15 @@ def pack_delta(
     return payload
 
 
+def _bounded_delta_payload(encoded, limit: int, label: str) -> bytes:
+    """Materialize at most the expanded default delta budget plus one byte."""
+    with gzip.GzipFile(fileobj=io.BytesIO(base64.b64decode(encoded)), mode="rb") as archive:
+        data = archive.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"expanded delta exceeds byte limit: {label}")
+    return data
+
+
 def apply_delta(worktree_dir: Path | str, delta: dict[str, Any]) -> dict[str, Any]:
     """Apply a packed delta onto an ephemeral worktree checked out at `base_commit`."""
     if not isinstance(delta, dict) or delta.get("schema") != 1:
@@ -429,8 +438,13 @@ def apply_delta(worktree_dir: Path | str, delta: dict[str, Any]) -> dict[str, An
     if actual_head != delta["base_commit"]:
         raise ValueError(f"worktree HEAD {actual_head} does not match delta base_commit {delta['base_commit']}")
 
+    # The production sender uses the default root/submodule, per-file and
+    # staged-plan budget. Check actual expanded bytes at the receiver too.
+    # This does not bound encoded input or the effects of a Git patch.
     diff_gz_b64 = delta.get("diff_gz_b64") or ""
-    diff_bytes = gzip.decompress(base64.b64decode(diff_gz_b64)) if diff_gz_b64 else b""
+    diff_bytes = (_bounded_delta_payload(diff_gz_b64, DEFAULT_MAX_DELTA_BYTES, "root diff")
+                  if diff_gz_b64 else b"")
+    total = len(diff_bytes)
     if hashlib.sha256(diff_bytes).hexdigest() != delta.get("diff_sha256"):
         raise ValueError("delta diff SHA-256 mismatch")
 
@@ -454,13 +468,15 @@ def apply_delta(worktree_dir: Path | str, delta: dict[str, Any]) -> dict[str, An
                 break
             if parent.is_symlink():
                 raise ValueError(f"symlink in delta destination path: {rel}")
-        data = gzip.decompress(base64.b64decode(entry["data_b64"]))
+        limit = min(DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_DELTA_BYTES - total)
+        data = _bounded_delta_payload(entry["data_b64"], limit, f"untracked file {rel}")
         if hashlib.sha256(data).hexdigest() != entry["sha256"]:
             raise ValueError(f"untracked file SHA-256 mismatch: {rel}")
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(data)
         if entry.get("executable") and os.name != "nt":
             dest.chmod(0o755)
+        total += len(data)
         written += 1
 
     staged_written = 0
@@ -474,11 +490,13 @@ def apply_delta(worktree_dir: Path | str, delta: dict[str, Any]) -> dict[str, An
                 break
             if parent.is_symlink():
                 raise ValueError(f"symlink in staged plan path: {rel}")
-        data = gzip.decompress(base64.b64decode(entry["data_b64"]))
+        limit = min(DEFAULT_MAX_PLAN_BYTES, DEFAULT_MAX_DELTA_BYTES - total)
+        data = _bounded_delta_payload(entry["data_b64"], limit, f"staged plan {rel}")
         if hashlib.sha256(data).hexdigest() != entry["sha256"]:
             raise ValueError(f"staged plan SHA-256 mismatch: {rel}")
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(data)
+        total += len(data)
         staged_written += 1
 
     sub_applied = 0
@@ -487,7 +505,8 @@ def apply_delta(worktree_dir: Path | str, delta: dict[str, Any]) -> dict[str, An
         if not (sub_dir / ".git").exists():
             continue
         s_gz = sdiff.get("diff_gz_b64") or ""
-        s_bytes = gzip.decompress(base64.b64decode(s_gz)) if s_gz else b""
+        s_bytes = (_bounded_delta_payload(s_gz, DEFAULT_MAX_DELTA_BYTES - total, f"submodule diff {sub_rel}")
+                   if s_gz else b"")
         if hashlib.sha256(s_bytes).hexdigest() != sdiff.get("diff_sha256"):
             raise ValueError(f"submodule diff SHA-256 mismatch: {sub_rel}")
         if s_bytes:
@@ -497,6 +516,7 @@ def apply_delta(worktree_dir: Path | str, delta: dict[str, Any]) -> dict[str, An
                     f"git apply failed on submodule {sub_rel}: {res.stderr.decode(errors='replace')[:400]}"
                 )
             sub_applied += 1
+        total += len(s_bytes)
 
     return {
         "base_commit": actual_head,
