@@ -230,7 +230,21 @@ fn nearby_candidates(
     )
 }
 
+// The child pack module retains its original bounded query until separately
+// reviewed for its leader, capacity and follow-suppression behavior.
 fn nearby(world: World<'_>, mob: Entity<'_>, radius: f64) -> Vec<i32> {
+    let (Some(entities), Some(body)) = (ENTITIES.get(), mob.body()) else {
+        return Vec::new();
+    };
+    entities.entities_in(
+        world,
+        body.min.map(|v| v - radius),
+        body.max.map(|v| v + radius),
+        mob.id(),
+    )
+}
+
+fn complete_nearby(world: World<'_>, mob: Entity<'_>, radius: f64) -> Vec<i32> {
     let (Some(entities), Some(body)) = (ENTITIES.get(), mob.body()) else {
         return Vec::new();
     };
@@ -294,7 +308,7 @@ fn baby_threat(world: World<'_>, mob: Entity<'_>) -> (bool, Option<i32>) {
     };
     let mut protecting = false;
     let mut newest: Option<(i32, i64)> = None;
-    for id in nearby(world, mob, 16.0) {
+    for id in complete_nearby(world, mob, 16.0) {
         let result = entities
             .with_entity(world, id, |baby| {
                 (stegonaut(baby)
@@ -365,7 +379,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         state.poll = 20 + crate::ai::random(20) as i32;
         if pack::participates(mob) {
             let leader = pack::leader(mob).and_then(|uuid| MOBS.get()?.by_uuid(world, &uuid));
-            let candidates = leader.into_iter().chain(nearby(world, mob, 48.0));
+            let candidates = leader.into_iter().chain(complete_nearby(world, mob, 48.0));
             for other_id in candidates {
                 let threat = entities
                     .with_entity(world, other_id, |other| {
