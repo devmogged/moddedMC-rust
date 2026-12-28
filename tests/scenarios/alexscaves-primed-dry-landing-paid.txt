@@ -45,6 +45,8 @@ await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 # Paid A actual Survival placement onto removable ordinary support; player remains on a separate high stand.
 cmd tp primekeeper 1032.5 168 1035.5 180 27
 await-all 20 Teleported primekeeper && \[bot\] teleported to
+bot expect block-within 25 1032 167 1035 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 167 1035 smooth_stone$
 bot physics-tick 2
 await 20 ^\[bot\] did: physics-tick 2$
 await-cmd 45 ^.+ has the following entity data: \[1032\.5d,\s*168d,\s*1035\.5d\]$ && data get entity @a[name=primekeeper,x=1032.5,y=168,z=1035.5,distance=..0.02,limit=1] Pos
@@ -88,6 +90,8 @@ await-cmd 45 ^.+ has the following entity data: \[1032\.5d,\s*(?:168|167\.9[0-9]
 await-cmd 45 ^.+ has the following entity data: \[0d,\s*-?[0-9]+(?:\.[0-9]+)?d,\s*0d\]$ && data get entity @e[type=alexscaves:nuclear_bomb,tag=dryprime_a,limit=1] Motion
 cmd tp primekeeper 1304.5 150 1034.5 180 27
 await-all 20 Teleported primekeeper && \[bot\] teleported to
+bot expect block-within 25 1304 149 1034 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1304 149 1034 smooth_stone$
 bot physics-tick 2
 await 20 ^\[bot\] did: physics-tick 2$
 await-cmd 45 ^.+ has the following entity data: \[1304\.5d,\s*150d,\s*1034\.5d\]$ && data get entity @a[name=primekeeper,x=1304.5,y=150,z=1034.5,distance=..0.02,limit=1] Pos
@@ -118,6 +122,8 @@ await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:nu
 # Paid B actual Survival placement onto removable ordinary support; player remains on a separate high stand.
 cmd tp primekeeper 1160.5 180 1035.5 180 27
 await-all 20 Teleported primekeeper && \[bot\] teleported to
+bot expect block-within 25 1160 179 1035 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1160 179 1035 smooth_stone$
 bot physics-tick 2
 await 20 ^\[bot\] did: physics-tick 2$
 await-cmd 45 ^.+ has the following entity data: \[1160\.5d,\s*180d,\s*1035\.5d\]$ && data get entity @a[name=primekeeper,x=1160.5,y=180,z=1035.5,distance=..0.02,limit=1] Pos
@@ -161,6 +167,8 @@ await-cmd 45 ^.+ has the following entity data: \[1160\.5d,\s*(?:180|179\.9[0-9]
 await-cmd 45 ^.+ has the following entity data: \[0d,\s*-?[0-9]+(?:\.[0-9]+)?d,\s*0d\]$ && data get entity @e[type=alexscaves:nuclear_bomb,tag=dryprime_b,limit=1] Motion
 cmd tp primekeeper 1304.5 150 1034.5 180 27
 await-all 20 Teleported primekeeper && \[bot\] teleported to
+bot expect block-within 25 1304 149 1034 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1304 149 1034 smooth_stone$
 bot physics-tick 2
 await 20 ^\[bot\] did: physics-tick 2$
 await-cmd 45 ^.+ has the following entity data: \[1304\.5d,\s*150d,\s*1034\.5d\]$ && data get entity @a[name=primekeeper,x=1304.5,y=150,z=1034.5,distance=..0.02,limit=1] Pos
