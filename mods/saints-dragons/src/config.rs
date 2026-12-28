@@ -436,8 +436,7 @@ mod ivy_restock_settings_tests {
             (72001, 72000),
             (i64::from(i32::MAX), 72000),
         ] {
-            let root =
-                toml::from_str::<Value>(&format!("ivyRestockInterval = {value}")).unwrap();
+            let root = toml::from_str::<Value>(&format!("ivyRestockInterval = {value}")).unwrap();
             assert_eq!(restock_interval_from(Some(&root)), expected);
         }
     }
