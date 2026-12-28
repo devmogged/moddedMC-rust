@@ -1,0 +1,95 @@
+# Opt-in UTF-16 item-grid name/tie observations. Authored, not run.
+# Vanilla item IDs distinguish rows; names are exact SNBT scalar escapes, not glyph tests.
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd setblock 0 150 0 refinedstorage:grid
+cmd setblock 1 150 0 refinedstorage:creative_controller
+cmd setblock 2 150 0 refinedstorage:1k_storage_block
+cmd data merge block 2 150 0 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:dirt",count:1,components:{"minecraft:custom_name":"A\uE000"}},amount:2L},{item:{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_name":"0"}},amount:3L},{item:{id:"minecraft:stone",count:1,components:{"minecraft:custom_name":"A\U0001F642"}},amount:2L},{item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_name":"A"}},amount:2L},{item:{id:"minecraft:sand",count:1,components:{"minecraft:custom_name":"A\u2003"}},amount:2L}]}}
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd clear TestClient
+completed-clock
+cmd execute if data block 2 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:dirt",count:1,components:{"minecraft:custom_name":"A\uE000"}},amount:2L}] if data block 2 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_name":"0"}},amount:3L}] if data block 2 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",count:1,components:{"minecraft:custom_name":"A\U0001F642"}},amount:2L}] if data block 2 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_name":"A"}},amount:2L}] if data block 2 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:sand",count:1,components:{"minecraft:custom_name":"A\u2003"}},amount:2L}] unless data block 2 150 0 refinedstorage_storage_block.items[5] unless data entity TestClient Inventory[0] run say RSUTF16_PRE
+expect \bRSUTF16_PRE$
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":15}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:hopper"}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"A"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:sand"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"A\u2003"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/2/count","equals":2}
+client assert_result {"pointer":"/slots/2/properties/name","equals":"A\ud83d\ude42"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:dirt"}
+client assert_result {"pointer":"/slots/3/count","equals":2}
+client assert_result {"pointer":"/slots/3/properties/name","equals":"A\ue000"}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/4/count","equals":3}
+client assert_result {"pointer":"/slots/4/properties/name","equals":"0"}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client-step 10 slot_click {"slot":51,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:name_tag"}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"0"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"A"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:sand"}
+client assert_result {"pointer":"/slots/2/count","equals":2}
+client assert_result {"pointer":"/slots/2/properties/name","equals":"A\u2003"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/3/count","equals":2}
+client assert_result {"pointer":"/slots/3/properties/name","equals":"A\ud83d\ude42"}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:dirt"}
+client assert_result {"pointer":"/slots/4/count","equals":2}
+client assert_result {"pointer":"/slots/4/properties/name","equals":"A\ue000"}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client-step 10 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:name_tag"}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:red_dye"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:dirt"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"A\ue000"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"A\ud83d\ude42"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:sand"}
+client assert_result {"pointer":"/slots/2/count","equals":2}
+client assert_result {"pointer":"/slots/2/properties/name","equals":"A\u2003"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/3/count","equals":2}
+client assert_result {"pointer":"/slots/3/properties/name","equals":"A"}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/4/count","equals":3}
+client assert_result {"pointer":"/slots/4/properties/name","equals":"0"}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client close_screen
+completed-clock
+cmd execute if data block 2 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:dirt",count:1,components:{"minecraft:custom_name":"A\uE000"}},amount:2L}] if data block 2 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_name":"0"}},amount:3L}] if data block 2 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",count:1,components:{"minecraft:custom_name":"A\U0001F642"}},amount:2L}] if data block 2 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_name":"A"}},amount:2L}] if data block 2 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:sand",count:1,components:{"minecraft:custom_name":"A\u2003"}},amount:2L}] unless data block 2 150 0 refinedstorage_storage_block.items[5] unless data entity TestClient Inventory[0] run say RSUTF16_POST
+expect \bRSUTF16_POST$
+client assert_no_render_errors
+client disconnect
+reject-log (?i)panicked|trapped|failed to register|content is disabled|\[bot\] error
+stop
