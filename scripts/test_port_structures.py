@@ -731,6 +731,84 @@ class TestStructures(unittest.TestCase):
             structures.stage(self.root / "blocked-cycle.zip", release, report, files)
         self.assertEqual(structures.cyclic_exclusions({town: {town: structures.SET}}), {town})
 
+    def test_known_local_exclusion_depth_bounds_longest_path_and_preserves_opaque_tail(self):
+        engine = self.root / "minecraft/worldgen/structure_set/villages.json"
+        engine.parent.mkdir(parents=True)
+        engine.write_bytes(b"{}")
+        limit = structures.MAX_LOCAL_EXCLUSION_DEPTH
+        self.assertEqual(limit, 32)
+
+        def member(index):
+            return f"worldgen/structure_set/chain_{index}.json"
+
+        def path(index):
+            return "demo/" + member(index)
+
+        def fixture(depth, *, shared=False):
+            rows = data()
+            root = rows["worldgen/structure_set/town.json"]
+            for index in range(depth + 1):
+                target = f"demo:chain_{index + 1}" if index < depth else "minecraft:villages"
+                if shared and index == 0:
+                    target = ["demo:chain_1", "demo:chain_2"]
+                rows[member(index)] = dict(root, placement=dict(
+                    root["placement"], spacing=1, separation=0, frequency=1.0,
+                    exclusion_zone=dict(other_set=target, chunk_count=0)))
+            return rows
+
+        for depth, shared in ((1, False), (limit, False), (limit, True)):
+            with self.subTest(depth=depth, shared=shared):
+                rows = fixture(depth, shared=shared)
+                release = self.jar("local-exclusion-depth.jar", rows)
+                report, files = structures.inspect(release, patterns=(path(0),))
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                self.assertIn("minecraft/worldgen/structure_set/villages.json", row["engine"])
+                output = self.root / f"local-exclusion-depth-{depth}-{shared}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    for index in range(depth + 1):
+                        self.assertEqual(archive.read("data/" + path(index)),
+                                         json.dumps(rows[member(index)]).encode())
+
+        output = self.root / "blocked-local-exclusion-depth.zip"
+        diagnostic = "local structure-set exclusion depth above bounded admission"
+        for depth in (limit + 1, 70):
+            with self.subTest(depth=depth):
+                rows = fixture(depth)
+                release = self.jar("deep-local-exclusion.jar", rows)
+                report, files = structures.inspect(release, patterns=(path(0),))
+                row, = report["sets"]
+                self.assertIn(diagnostic, row["review"][path(0)])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
+
+                # The shared downstream suffix is still a legal independent
+                # selection: only its own longest known-local path matters.
+                tail = depth - limit
+                report, files = structures.inspect(release, patterns=(path(tail),))
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                self.assertNotIn(path(0), row["resources"])
+                tail_output = self.root / f"local-exclusion-tail-{depth}.zip"
+                structures.stage(tail_output, release, report, files)
+                with zipfile.ZipFile(tail_output) as archive:
+                    self.assertEqual(archive.read("data/" + path(tail)),
+                                     json.dumps(rows[member(tail)]).encode())
+
+        rows = fixture(limit + 1)
+        rows[member(limit + 1)]["placement"]["exclusion_zone"] = dict(
+            other_set="demo:chain_0", chunk_count=0)
+        release = self.jar("deep-local-exclusion-cycle.jar", rows)
+        report, files = structures.inspect(release, patterns=(path(0),))
+        row, = report["sets"]
+        self.assertIn("cyclic local structure-set", row["review"][path(0)])
+        self.assertNotIn(diagnostic, row["review"][path(0)])
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(output, release, report, files)
+        self.assertFalse(output.exists())
+
     def test_structure_exclusion_tags_remain_unresolved(self):
         rows = data()
         town = "demo/worldgen/structure_set/town.json"
