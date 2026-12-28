@@ -1309,12 +1309,9 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     };
     match check.kind {
         ORCA | SHARK => {
-            check.position.y > 45
-                && check.position.y < world.sea_level().unwrap_or(63)
-                && water()
-                && (check.kind != ORCA || super::random(6) == 0)
+            check.position.y > 45 && check.position.y < world.sea_level().unwrap_or(63) && water()
         }
-        SUNBIRD => super::random(6) == 0,
+        SUNBIRD => true,
         ENDERGRADE => {
             let below = moddedmc_api::Pos {
                 y: check.position.y - 1,
