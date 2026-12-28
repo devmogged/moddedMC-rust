@@ -295,6 +295,67 @@ class OreImportTest(unittest.TestCase):
         self.assertEqual(report["ores"][0]["status"][TARGET], "shared")
         self.assertEqual([path.read_bytes() for path in paths], previous)
 
+    def test_non_ore_step_protects_current_shared_placement_without_admission(self):
+        old = self.jar("before-non-ore.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 3)
+        paths = [self.output / key for key in (ROOT, PLACED, TARGET)]
+        previous = [path.read_bytes() for path in paths]
+
+        other = ROOT.replace("metal", "plants")
+        self.data[other] = dict(self.modifier, step="vegetal_decoration",
+                                features=["demo:unrelated", "demo:metal"])
+        self.modifier["biomes"] = "#minecraft:is_nether"
+        self.steps[0]["count"] = 4
+
+        # Non-ore native consumers never enter ore admission or the wildcard
+        # report. Their explicit local dependencies still need protection.
+        report = self.run_import("--write", "--against", old, status=1)
+        self.assertEqual([row["root"] for row in report["ores"]], [ROOT])
+        self.assertEqual(report["ores"][0]["status"][PLACED], "shared")
+        self.assertIn("non-ore", report["ores"][0]["review"])
+        self.assertEqual(report["ores"][0]["status"][ROOT], "update")
+        self.assertEqual([path.read_bytes() for path in paths], previous)
+        self.assertFalse((self.output / other).exists())
+
+        # Unknown steps are not native members; tags, foreign and unrelated
+        # literal IDs do not imply ownership of the selected local feature.
+        self.data[other]["step"] = "unknown_step"
+        unrelated = ROOT.replace("metal", "unrelated")
+        self.data[unrelated] = dict(self.modifier, step="surface_structures",
+                                    features=["demo:unrelated", "#demo:metal", "foreign:metal"])
+        report = self.run_import("--write", "--against", old)
+        self.assertEqual([row["root"] for row in report["ores"]], [ROOT])
+        self.assertEqual(report["ores"][0]["status"][PLACED], "update")
+        self.assertEqual(report["pending"], 2)
+        self.assertFalse((self.output / other).exists())
+        self.assertFalse((self.output / unrelated).exists())
+
+    def test_retired_non_ore_step_protects_previous_shared_configured_feature(self):
+        self.assertEqual(self.run_import("--write")["pending"], 3)
+        other = ROOT.replace("metal", "plants")
+        second = PLACED.replace("metal", "plants")
+        self.data[other] = dict(self.modifier, step="surface_structures", features="demo:plants")
+        self.data[second] = dict(feature="demo:vein", placement=self.steps)
+        old = self.jar("before-retired-non-ore.jar")
+        # These independent native records were staged separately. Retiring
+        # the source does not delete their existing local data.
+        for key in (other, second):
+            path = self.output / key
+            path.write_text(json.dumps(self.data[key], indent=2) + "\n", encoding="utf-8")
+        paths = [self.output / key for key in (ROOT, PLACED, TARGET, other, second)]
+        previous = [path.read_bytes() for path in paths]
+
+        del self.data[other]
+        del self.data[second]
+        self.config["size"] = 12
+        self.modifier["biomes"] = "#minecraft:is_nether"
+        report = self.run_import("--write", "--against", old, status=1)
+        self.assertEqual([row["root"] for row in report["ores"]], [ROOT])
+        self.assertEqual(report["ores"][0]["status"][TARGET], "shared")
+        self.assertIn("non-ore", report["ores"][0]["review"])
+        self.assertEqual(report["ores"][0]["status"][ROOT], "update")
+        self.assertEqual([path.read_bytes() for path in paths], previous)
+
     def test_absolute_trapezoid_ore_height_stages_exact_provider_and_updates(self):
         interval = self.steps[2]["height"]
         interval["type"] = "minecraft:trapezoid"
