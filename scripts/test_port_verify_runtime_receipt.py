@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import DEFAULT, patch
 import warnings
 from zipfile import ZipFile
 
@@ -454,6 +454,65 @@ class ReceiptTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unapproved"):
                 verifier.package_path(root, str(path), (root,))
             self.assertEqual(verifier.package_path(root, str(path), (path,)), path)
+
+    def test_package_receipt_array_rejects_malformed_types_before_reads(self):
+        # The real verify() must refuse explicit empty non-array values,
+        # which previously skipped the package loop. No Git or artifact reads.
+        with (patch.object(verifier, "recorded_commit", side_effect=AssertionError("invalid receipt reached Git")) as git,
+              patch.object(verifier, "digest", side_effect=AssertionError("invalid receipt reached artifact")) as digest):
+            for wrong in ({}, "", None, False, 0, 0.0, {"mod": "example"}, "example"):
+                with (self.subTest(packages=wrong),
+                      self.assertRaisesRegex(ValueError, "receipt packages must be a JSON array")):
+                    verifier.verify(Path("inert-fixture"), {"packages": wrong}, "HEAD")
+            for wrong in (None, [], "", False):
+                with (self.subTest(receipt=wrong),
+                      self.assertRaisesRegex(ValueError, "receipt must be a JSON object")):
+                    verifier.verify(Path("inert-fixture"), wrong, "HEAD")
+            git.assert_not_called()
+            digest.assert_not_called()
+
+    def test_package_receipt_array_keeps_absent_empty_and_list_paths(self):
+        # Exercise the actual verify/preflight flow with an inert accepted
+        # host and package; all external Git/file operations are mocked.
+        before = "a" * 40
+        pin = "b" * 40
+        fixture = Path("inert-fixture")
+        receipt = {"root": before, "engine": pin, "api": before,
+                   "path": "target/host-aaaaaaaa", "host": "1" * 64, "bot": "2" * 64}
+        package = {"mod": "example", "root": before, "tree": before,
+                   "api": before, "engine": pin, "path": "target/mods-proof/example.mmc",
+                   "id": "example", "version": "1", "abi": 1,
+                   "sha256": "3" * 64, "dll_sha256": "4" * 64}
+        archived = {"id": "example", "version": "1", "abi": 1,
+                    "sha256": "3" * 64, "dll_sha256": "4" * 64, "entries": 2}
+        with patch.multiple(
+                verifier, recorded_commit=DEFAULT, object_id=DEFAULT,
+                expect_engine=DEFAULT, expect=DEFAULT, checkout_engine=DEFAULT,
+                scope=DEFAULT, engine_pin=DEFAULT, digest=DEFAULT,
+                package_path=DEFAULT, archive_receipt=DEFAULT) as mocks:
+            mocks["recorded_commit"].side_effect = lambda root, ref: ref
+            mocks["object_id"].return_value = before
+            mocks["checkout_engine"].return_value = {"root_head": before, "nested_head": pin}
+            mocks["scope"].side_effect = lambda root, old, new, *, host: verifier.note_changes([], host=host)
+            mocks["engine_pin"].return_value = pin
+            mocks["digest"].side_effect = lambda root, path, expected, *, host: expected
+            mocks["package_path"].return_value = Path("inert-example.mmc")
+            mocks["archive_receipt"].return_value = archived
+            missing = verifier.verify(fixture, receipt, "HEAD")
+            empty = verifier.verify(fixture, receipt | {"packages": []}, "HEAD")
+            self.assertEqual(missing, empty)
+            self.assertEqual(empty["packages"], [])
+            result, code = verifier.preflight_outcome(empty)
+            self.assertEqual((result["outcome"], code), ("ready", 0))
+            mocks["package_path"].assert_not_called()
+            mocks["archive_receipt"].assert_not_called()
+            listed = verifier.verify(fixture, receipt | {"packages": [package]}, "HEAD")
+            self.assertEqual(listed["packages"][0]["mod"], package["mod"])
+            self.assertEqual(listed["packages"][0]["archive"], archived)
+            result, code = verifier.preflight_outcome(listed)
+            self.assertEqual((result["outcome"], code), ("ready", 0))
+            mocks["package_path"].assert_called_once_with(fixture, package["path"], ())
+            mocks["archive_receipt"].assert_called_once_with(Path("inert-example.mmc"), package)
 
     def test_preflight_never_reports_gameplay(self):
         for matches, code, expected in ((True, 0, "ready"), (False, 1, "stale_inputs")):
