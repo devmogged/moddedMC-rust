@@ -286,7 +286,7 @@ fn remote_direction([forward, backward, left, right, jump, sneak]: [u8; 6]) -> (
 // Railways 1.7.4 creates no conductor listener for a pair of empty samples.
 fn configured_strengths(bindings: &[u8], mut strengths: [u8; 6]) -> Option<[u8; 6]> {
     let samples = create_wireless_inputs::decode(bindings)?;
-    for (strength, pair) in strengths.iter_mut().zip(samples.chunks_exact(2)) {
+    for (strength, pair) in strengths.iter_mut().zip(samples.as_chunks::<2>().0) {
         if pair.iter().all(|sample| sample.item.is_none()) {
             *strength = 0;
         }
