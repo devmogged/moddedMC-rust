@@ -11,7 +11,7 @@ use std::{
 
 use crate::{
     oracle::{self, Oracle},
-    scenario::{Scenario, queued_goals_kind, stock_info_payload},
+    scenario::{Scenario, StateFeedback, StatePredicate, queued_goals_kind, stock_info_payload},
 };
 
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(45);
@@ -192,6 +192,15 @@ impl Process {
         until_log(&self.events, &self.log, label, timeout, done)
     }
 
+    fn until_before(
+        &self,
+        label: &str,
+        deadline: Instant,
+        done: impl FnMut(&str) -> bool,
+    ) -> Result<Vec<String>, String> {
+        until_log_before(&self.events, &self.log, label, deadline, done)
+    }
+
     fn finish(&mut self) -> Result<(), String> {
         self.finish_with_timeout(BOOT_TIMEOUT)
     }
@@ -254,6 +263,31 @@ fn until_log(
     }
 }
 
+// The ordinary reader uses a relative timeout per receive. A busy event
+// queue can still supply a value at zero remaining time. The explicitly
+// deadline-bound paid observer must stop independently of queue activity.
+fn until_log_before(
+    events: &Receiver<String>,
+    log: &Path,
+    label: &str,
+    deadline: Instant,
+    mut done: impl FnMut(&str) -> bool,
+) -> Result<Vec<String>, String> {
+    let mut lines = Vec::new();
+    loop {
+        let line = events
+            .recv_timeout(state_remaining(deadline)?)
+            .map_err(|e| format!("waiting for {label} in {}: {e}", log.display()))?;
+        state_remaining(deadline)?;
+        let matched = done(&line);
+        state_remaining(deadline)?;
+        if matched {
+            return Ok(lines);
+        }
+        lines.push(line);
+    }
+}
+
 fn wait_for_server_ready(
     events: &Receiver<String>,
     log: &Path,
@@ -299,6 +333,15 @@ struct QueuedGoalsObservation {
     start: usize,
     kind: String,
     deadline: Instant,
+}
+
+#[derive(Debug)]
+pub struct StateReceipt {
+    pub game_time: u64,
+    pub before_receipt: i32,
+    pub after_receipt: i32,
+    pub attempts: u32,
+    pub response: String,
 }
 
 pub struct Server {
@@ -613,6 +656,19 @@ impl Server {
         command: &str,
         timeout: Duration,
     ) -> Result<Vec<String>, String> {
+        self.command_fenced(command, timeout, None)
+    }
+
+    fn command_before(&mut self, command: &str, deadline: Instant) -> Result<Vec<String>, String> {
+        self.command_fenced(command, state_remaining(deadline)?, Some(deadline))
+    }
+
+    fn command_fenced(
+        &mut self,
+        command: &str,
+        timeout: Duration,
+        deadline: Option<Instant>,
+    ) -> Result<Vec<String>, String> {
         self.fence += 1;
         let marker = format!("harness_fence_{}", self.fence);
         self.process.send(command)?;
@@ -621,9 +677,13 @@ impl Server {
         let marker = format!("Found no elements matching {marker}");
         let vanilla = self.vanilla;
         let legacy_console = self.legacy_console;
-        let raw = self.process.until(command, timeout, |line| {
-            feedback(line, vanilla, legacy_console).is_some_and(|text| text == marker)
-        })?;
+        let done =
+            |line: &str| feedback(line, vanilla, legacy_console).is_some_and(|text| text == marker);
+        let raw = if let Some(deadline) = deadline {
+            self.process.until_before(command, deadline, done)?
+        } else {
+            self.process.until(command, timeout, done)?
+        };
         let mut output = Vec::new();
         let mut continuation = false;
         for line in raw {
@@ -818,6 +878,22 @@ impl Server {
     /// handlers. The owner echoes a unique request number in its one response.
     /// No separate console marker can overtake this command's asynchronous reply.
     pub fn await_completed_clock(&mut self, elapsed: u64) -> Result<(u64, i32), String> {
+        self.await_completed_clock_scoped(elapsed, None)
+    }
+
+    fn await_completed_clock_until(
+        &mut self,
+        elapsed: u64,
+        deadline: Instant,
+    ) -> Result<(u64, i32), String> {
+        self.await_completed_clock_scoped(elapsed, Some(deadline))
+    }
+
+    fn await_completed_clock_scoped(
+        &mut self,
+        elapsed: u64,
+        strict_deadline: Option<Instant>,
+    ) -> Result<(u64, i32), String> {
         if self.vanilla {
             return Err("completed-clock requires a native server".into());
         }
@@ -825,7 +901,7 @@ impl Server {
             .origin
             .checked_add(elapsed)
             .ok_or("game clock overflow")?;
-        let deadline = Instant::now() + COMMAND_TIMEOUT;
+        let deadline = strict_deadline.unwrap_or_else(|| Instant::now() + COMMAND_TIMEOUT);
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
@@ -844,20 +920,26 @@ impl Server {
                 .send(&format!("tick query completed {receipt}"))?;
             let mut observed = None;
             let legacy_console = self.legacy_console;
-            let raw = self.process.until(
-                "completed-clock",
-                deadline.saturating_duration_since(Instant::now()),
-                |line| {
-                    let Some(text) = feedback(line, false, legacy_console) else {
-                        return false;
-                    };
-                    if !text.starts_with(prefix.as_str()) {
-                        return false;
-                    }
-                    observed = completed_clock_response(text, receipt);
-                    true
-                },
-            )?;
+            let done = |line: &str| {
+                let Some(text) = feedback(line, false, legacy_console) else {
+                    return false;
+                };
+                if !text.starts_with(prefix.as_str()) {
+                    return false;
+                }
+                observed = completed_clock_response(text, receipt);
+                true
+            };
+            let raw = if strict_deadline.is_some() {
+                self.process
+                    .until_before("completed-clock", deadline, done)?
+            } else {
+                self.process.until(
+                    "completed-clock",
+                    deadline.saturating_duration_since(Instant::now()),
+                    done,
+                )?
+            };
             // The matched receipt remains in the actual process log but is not
             // a candidate for later unrelated authored history assertions.
             self.history.extend(raw);
@@ -879,6 +961,71 @@ impl Server {
                     ));
                 }
             }
+        }
+    }
+
+    fn verify_state_clock(
+        &mut self,
+        elapsed: u64,
+        deadline: Instant,
+    ) -> Result<(u64, i32), String> {
+        let status = self.command_before("tick query", deadline)?;
+        if status.first().map(String::as_str) != Some("The game is frozen") {
+            return Err(format!(
+                "await-state requires a frozen native clock: {status:?}"
+            ));
+        }
+        let (age, receipt) = self.await_completed_clock_until(elapsed, deadline)?;
+        let output = self.command_before("time query gametime", deadline)?;
+        if !state_raw_clock_matches(&output, age) {
+            return Err(format!(
+                "await-state raw game age must be {age}: {output:?}"
+            ));
+        }
+        state_remaining(deadline)?;
+        Ok((age, receipt))
+    }
+
+    /// Explicit, read-only paid-state observation after one actual use tap.
+    /// The original marker command is not run here and is never retried.
+    pub fn await_paid_state(
+        &mut self,
+        predicate: &StatePredicate,
+        elapsed: u64,
+        timeout_ms: u64,
+    ) -> Result<StateReceipt, String> {
+        if self.vanilla || !(1..=30000).contains(&timeout_ms) {
+            return Err("invalid or non-native paid state observation".into());
+        }
+        let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+        let (age, before_receipt) = self.verify_state_clock(elapsed, deadline)?;
+        let mut attempts = 0;
+        loop {
+            let output = self.command_before(predicate.query(), deadline)?;
+            attempts += 1;
+            let matched = state_condition_reply(&output, predicate.feedback())?;
+            // Only this newly fenced query can prove readiness. Internal
+            // feedback remains in complete raw log, not in a later expect scope.
+            self.expect_cursor = self.history.len();
+            state_remaining(deadline)?;
+            if matched {
+                let (after, after_receipt) = self.verify_state_clock(elapsed, deadline)?;
+                if after != age {
+                    return Err("paid state observation advanced the frozen game clock".into());
+                }
+                self.expect_cursor = self.history.len();
+                return Ok(StateReceipt {
+                    game_time: age,
+                    before_receipt,
+                    after_receipt,
+                    attempts,
+                    response: output
+                        .into_iter()
+                        .next()
+                        .ok_or("missing paid state reply")?,
+                });
+            }
+            thread::sleep(POLL.min(state_remaining(deadline)?));
         }
     }
 
@@ -1041,6 +1188,50 @@ fn consume_startup(
 
 // 26.1 uses modern command names but still prints command replies directly
 // through MinecraftServer, without the newer "System chat: " prefix.
+fn state_remaining(deadline: Instant) -> Result<Duration, String> {
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+        return Err("paid state observation deadline exceeded".into());
+    }
+    Ok(remaining)
+}
+
+fn positive_state_count(line: &str, prefix: &str) -> bool {
+    line.strip_prefix(prefix).is_some_and(|value| {
+        value
+            .parse::<i32>()
+            .is_ok_and(|n| n > 0 && n.to_string() == value)
+    })
+}
+
+fn state_condition_reply(output: &[String], feedback: StateFeedback) -> Result<bool, String> {
+    // A failed earlier condition forks to no recipients, so the unique
+    // completed console fence may carry zero normal response lines.
+    match output {
+        [] => Ok(false),
+        [line] => match feedback {
+            StateFeedback::Boolean | StateFeedback::NoEntityCount if line == "Test passed" => {
+                Ok(true)
+            }
+            StateFeedback::Boolean | StateFeedback::EntityCount if line == "Test failed" => {
+                Ok(false)
+            }
+            StateFeedback::EntityCount if positive_state_count(line, "Test passed. Count: ") => {
+                Ok(true)
+            }
+            StateFeedback::NoEntityCount if positive_state_count(line, "Test failed. Count: ") => {
+                Ok(false)
+            }
+            _ => Err(format!("unexpected paid state response: {output:?}")),
+        },
+        _ => Err(format!("ambiguous paid state response: {output:?}")),
+    }
+}
+
+fn state_raw_clock_matches(output: &[String], age: u64) -> bool {
+    matches!(output, [line] if line == &format!("The game time is {age} tick(s)"))
+}
+
 fn console_remaining(deadline: Instant) -> Result<Duration, String> {
     let remaining = deadline.saturating_duration_since(Instant::now());
     if remaining.is_zero() {
@@ -1268,16 +1459,160 @@ fn upper_first(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        CompletedClockResponse, capture_console_line, completed_clock_response, consume_startup,
-        feedback, hide_owned_slot_feedback, matches_goal_info, scoped_console_line,
-        selected_hotbar_response, stock_info_payload, until_log, uses_legacy_console,
-        wait_for_server_ready,
+        CompletedClockResponse, StateFeedback, capture_console_line, completed_clock_response,
+        consume_startup, feedback, hide_owned_slot_feedback, matches_goal_info,
+        scoped_console_line, selected_hotbar_response, state_condition_reply,
+        state_raw_clock_matches, state_remaining, stock_info_payload, until_log, until_log_before,
+        uses_legacy_console, wait_for_server_ready,
     };
     use std::{
         path::Path,
         sync::mpsc,
         time::{Duration, Instant},
     };
+
+    #[test]
+    fn paid_state_reply_is_exact_typed_and_fails_closed_on_ambiguous_or_invalid_output()
+    -> Result<(), String> {
+        use StateFeedback::{Boolean, EntityCount, NoEntityCount};
+        let response = |line: &str, kind| state_condition_reply(&[line.to_owned()], kind);
+        assert!(!state_condition_reply(&[], Boolean)?);
+        assert!(response("Test passed", Boolean)?);
+        assert!(!response("Test failed", Boolean)?);
+        // Actual Blaze/Chain single-entity predicate wording.
+        assert!(response("Test passed. Count: 1", EntityCount)?);
+        assert!(!response("Test failed", EntityCount)?);
+        assert!(response("Test passed", NoEntityCount)?);
+        assert!(!response("Test failed. Count: 1", NoEntityCount)?);
+        for (line, kind) in [
+            ("Test passed. Count: 1", Boolean),
+            ("Test passed", EntityCount),
+            ("Test passed. Count: 0", EntityCount),
+            ("Test passed. Count: 01", EntityCount),
+            ("Test failed. Count: -1", NoEntityCount),
+            ("Test passed.", NoEntityCount),
+            ("No entity was found", NoEntityCount),
+            ("That position is not loaded", Boolean),
+            ("Incorrect argument for command", Boolean),
+            ("Test passed\nTest failed", Boolean),
+        ] {
+            assert!(response(line, kind).is_err(), "{line}");
+        }
+        assert!(
+            state_condition_reply(&["Test passed".into(), "Test failed".into()], Boolean).is_err()
+        );
+        assert!(state_raw_clock_matches(
+            &["The game time is 1191 tick(s)".into()],
+            1191
+        ));
+        assert!(!state_raw_clock_matches(
+            &["The game time is 1190 tick(s)".into()],
+            1191
+        ));
+        assert!(!state_raw_clock_matches(
+            &[
+                "The game time is 1191 tick(s)".into(),
+                "The game time is 1190 tick(s)".into()
+            ],
+            1191
+        ));
+        assert!(state_remaining(Instant::now()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn paid_state_absolute_deadline_refuses_buffered_events_after_expiry() -> Result<(), String> {
+        let (send, events) = mpsc::channel();
+        for line in ["unrelated first", "unrelated second", "matching late"] {
+            send.send(line.to_owned())
+                .map_err(|error| error.to_string())?;
+        }
+        let deadline = Instant::now() + Duration::from_millis(250);
+        let mut observed_first = false;
+        let result = until_log_before(
+            &events,
+            Path::new("console.log"),
+            "paid state",
+            deadline,
+            |line| {
+                assert_eq!(line, "unrelated first");
+                observed_first = true;
+                std::thread::sleep(
+                    deadline.saturating_duration_since(Instant::now()) + Duration::from_millis(2),
+                );
+                false
+            },
+        );
+        assert!(result.is_err());
+        // The current reply was already buffered; zero-time receive must
+        // never keep draining it (nor any continuous unrelated input).
+        let next = events.try_recv().map_err(|error| error.to_string())?;
+        if observed_first || next != "unrelated first" {
+            assert_eq!(next, "unrelated second");
+        } else {
+            // A heavily descheduled test may expire before the first read.
+            assert_eq!(
+                events.try_recv().map_err(|error| error.to_string())?,
+                "unrelated second"
+            );
+        }
+        assert!(
+            until_log_before(
+                &events,
+                Path::new("console.log"),
+                "expired paid state",
+                Instant::now(),
+                |line| line == "matching late"
+            )
+            .is_err()
+        );
+        assert_eq!(
+            events.try_recv().map_err(|error| error.to_string())?,
+            "matching late"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn paid_state_observation_uses_fresh_fence_and_never_accepts_stale_positive()
+    -> Result<(), String> {
+        let (send, events) = mpsc::channel();
+        let stale = "Test passed";
+        let fence1 = "Found no elements matching harness_fence_1";
+        let fence2 = "Found no elements matching harness_fence_2";
+        let fence3 = "Found no elements matching harness_fence_3";
+        for line in [stale, fence1, fence2, "Test passed", fence3] {
+            send.send(line.to_owned())
+                .map_err(|error| error.to_string())?;
+        }
+        drop(send);
+        let read = |end: &str| {
+            until_log(
+                &events,
+                Path::new("console.log"),
+                "paid state fence",
+                Duration::from_secs(1),
+                |line| line == end,
+            )
+        };
+        let previous = read(fence1)?;
+        assert!(state_condition_reply(
+            &previous,
+            StateFeedback::NoEntityCount
+        )?);
+        let missing = read(fence2)?;
+        assert!(!state_condition_reply(
+            &missing,
+            StateFeedback::NoEntityCount
+        )?);
+        let current = read(fence3)?;
+        assert!(state_condition_reply(
+            &current,
+            StateFeedback::NoEntityCount
+        )?);
+        assert!(read("Found no elements matching harness_fence_4").is_err());
+        Ok(())
+    }
 
     #[test]
     fn queued_console_fence_and_observer_refuse_stale_or_wrong_kind_info() -> Result<(), String> {

@@ -27,7 +27,7 @@ use crate::{
     oracle,
     process::{Server, ServerProgram},
     runner::{Bot, expect, rejection},
-    scenario::{self, Action, ClientAction, Fixture, LogRejection, Scenario},
+    scenario::{self, Action, ClientAction, Fixture, LogRejection, Scenario, StatePredicate},
 };
 
 const USERNAME: &str = "TestClient";
@@ -324,6 +324,10 @@ impl Run<'_> {
                 timeout_ms,
             } => Some(self.queued_goals_receipt(command, kind, *timeout_ms)?),
             Action::AwaitConsole(regex) => Some(self.await_console_receipt(regex)?),
+            Action::AwaitState {
+                timeout_ms,
+                predicate,
+            } => Some(self.await_state_receipt(predicate.as_ref(), *timeout_ms)?),
             Action::RejectLog(_) => {
                 // Do not claim success from a live partial console or history.
                 // Keep executing through the authored normal disconnect/stop.
@@ -410,6 +414,31 @@ impl Run<'_> {
         let line = server.await_goals_observation(regex)?;
         let age = server.verify_queued_goals_clock(self.elapsed)?;
         Ok(json!({"line":line,"frozen_game_time":age}))
+    }
+
+    fn await_state_receipt(
+        &mut self,
+        predicate: Option<&StatePredicate>,
+        timeout_ms: u64,
+    ) -> Result<Value, String> {
+        if self.live.is_some()
+            || !self.connected
+            || !matches!(self.options.subject, ServerProgram::Pumpkin(_))
+        {
+            return Err("await-state requires an active authenticated stock actor and frozen native subject".into());
+        }
+        let predicate = predicate.ok_or("unbound paid state predicate")?;
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        let receipt = server.await_paid_state(predicate, self.elapsed, timeout_ms)?;
+        Ok(json!({
+            "predicate": predicate.query(),
+            "marker": predicate.marker(),
+            "frozen_game_time": receipt.game_time,
+            "before_completed_receipt": receipt.before_receipt,
+            "after_completed_receipt": receipt.after_receipt,
+            "attempts": receipt.attempts,
+            "response": receipt.response,
+        }))
     }
 
     fn completed_clock(&mut self) -> Result<Value, String> {
@@ -1198,6 +1227,31 @@ fn finish_batch_item(
     Ok(())
 }
 
+fn paid_tap_observed(steps: &[StepReport]) -> bool {
+    let Some(last) = steps.last() else {
+        return false;
+    };
+    let tap = if last.step.starts_with("client read_screen ") {
+        if last.status != Status::Pass
+            || !last
+                .result
+                .as_ref()
+                .is_some_and(|value| value.get("class").is_some_and(Value::is_null))
+        {
+            return false;
+        }
+        steps.get(steps.len().saturating_sub(2))
+    } else {
+        Some(last)
+    };
+    tap.is_some_and(|step| {
+        step.status == Status::Pass
+            && step.result.as_ref().is_some_and(|value| {
+                value["mapping"] == "key.use" && value["phase"] == "tap" && value["ticks"] == 1
+            })
+    })
+}
+
 fn run_steps(
     scenario: &scenario::Scenario,
     source: &str,
@@ -1209,6 +1263,14 @@ fn run_steps(
         let start = Instant::now();
         let (status, result, detail) = if skip {
             (Status::NotRun, None, None)
+        } else if matches!(step.action, Action::AwaitState { .. })
+            && !paid_tap_observed(&report.steps)
+        {
+            (
+                Status::Fail,
+                None,
+                Some("await-state needs an actual successful current use tap receipt".into()),
+            )
         } else {
             match state.step(&step.action, &mut report.metrics) {
                 Ok(result) => result,
@@ -1278,6 +1340,59 @@ fn finish_run(
 fn exclusive_console_file(metadata: &fs::Metadata) -> bool {
     use std::os::unix::fs::MetadataExt as _;
     metadata.is_file() && metadata.nlink() == 1
+}
+
+#[test]
+fn paid_state_requires_real_current_use_tap_and_optional_exact_closed_screen_receipt() {
+    let report_step = |step: &str, status, result| StepReport {
+        line: 1,
+        step: step.into(),
+        status,
+        detail: None,
+        elapsed_ms: 0,
+        result,
+        artifacts: Vec::new(),
+    };
+    let use_tap = || {
+        report_step(
+            r#"client use {"phase":"tap"}"#,
+            Status::Pass,
+            Some(json!({"mapping":"key.use","phase":"tap","ticks":1})),
+        )
+    };
+    let read = || {
+        report_step(
+            r#"client read_screen {"expected_class":null}"#,
+            Status::Pass,
+            Some(json!({"class":null})),
+        )
+    };
+    assert!(paid_tap_observed(&[use_tap()]));
+    assert!(paid_tap_observed(&[use_tap(), read()]));
+    assert!(!paid_tap_observed(&[]));
+    assert!(!paid_tap_observed(&[read()]));
+    assert!(!paid_tap_observed(&[
+        use_tap(),
+        report_step("tick 1", Status::Pass, None)
+    ]));
+    assert!(!paid_tap_observed(&[report_step(
+        "client use",
+        Status::ManualReview,
+        Some(json!({"mapping":"key.use","phase":"tap","ticks":1}))
+    )]));
+    assert!(!paid_tap_observed(&[report_step(
+        "client use",
+        Status::Pass,
+        Some(json!({"mapping":"key.attack","phase":"tap","ticks":1}))
+    )]));
+    assert!(!paid_tap_observed(&[
+        use_tap(),
+        report_step(
+            r#"client read_screen {"expected_class":null}"#,
+            Status::Pass,
+            Some(json!({"class":"Screen"}))
+        )
+    ]));
 }
 
 fn reject_complete_console(

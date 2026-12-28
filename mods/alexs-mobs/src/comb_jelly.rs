@@ -486,6 +486,21 @@ fn turn(yaw: f32, target: f32) -> f32 {
     }
 }
 
+fn shallow_water(
+    depths: Option<[f64; 2]>,
+    height: Option<f64>,
+    fallback: impl FnOnce() -> bool,
+) -> bool {
+    match (depths, height) {
+        (Some([water, _]), Some(height))
+            if water.is_finite() && water >= 0.0 && height.is_finite() && height > 0.0 =>
+        {
+            water < height
+        }
+        _ => fallback(),
+    }
+}
+
 fn swim_motion(
     mut motion: [f64; 3],
     target: Option<[f64; 3]>,
@@ -557,12 +572,16 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                 s.target = Some(center(q));
             }
         }
-        // EntityCombJelly.tick compares actual fluid height with the full body.
-        // A flowing layer and a submerged floor contact must not act like a wall.
-        let height = mob
-            .body()
-            .map_or(f64::from(0.8_f32), |b| b.max[1] - b.min[1]);
-        let shallow = mob.fluid_depths().is_some_and(|[depth, _]| depth < height);
+        // Prefer native water depth and current body height when both are valid.
+        // Preserve the legacy point-fluid fallback when either is unavailable.
+        let height = mob.body().map(|body| body.max[1] - body.min[1]);
+        let shallow = shallow_water(mob.fluid_depths(), height, || {
+            let top = Pos {
+                y: (v.position[1] + 0.8).floor() as i32,
+                ..p
+            };
+            !water(world, p) || !water(world, top)
+        });
         if shallow {
             s.target = None;
         }
@@ -656,5 +675,55 @@ mod tests {
         assert_eq!(surface, [0.09, -0.02, 0.]);
         let (wall, _) = swim_motion(after_travel, None, false, Some(true), 0.);
         assert_eq!(wall, [0.09, f64::from(0.2_f32), 0.]);
+    }
+}
+
+#[cfg(test)]
+mod shallow_water_tests {
+    use super::shallow_water;
+
+    #[test]
+    fn valid_native_water_depth_is_authoritative_and_strict() {
+        for (depths, height, expected) in [
+            ([0.0, 4.0], 0.8, true),
+            ([0.4, 0.0], 0.8, true),
+            ([0.8, 0.0], 0.8, false),
+            ([1.2, 0.0], 0.8, false),
+            ([0.4, f64::NAN], 0.3, false),
+        ] {
+            assert_eq!(
+                shallow_water(Some(depths), Some(height), || {
+                    panic!("valid water depth and height must not read point fluids")
+                }),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn unavailable_or_invalid_water_readings_use_exact_fallback() {
+        for (depths, height) in [
+            (None, Some(0.8)),
+            (Some([0.4, 0.0]), None),
+            (Some([-0.1, 0.0]), Some(0.8)),
+            (Some([f64::NAN, 0.0]), Some(0.8)),
+            (Some([f64::INFINITY, 0.0]), Some(0.8)),
+            (Some([0.4, 0.0]), Some(0.0)),
+            (Some([0.4, 0.0]), Some(-0.8)),
+            (Some([0.4, 0.0]), Some(f64::NAN)),
+            (Some([0.4, 0.0]), Some(f64::INFINITY)),
+        ] {
+            for expected in [false, true] {
+                let mut calls = 0;
+                assert_eq!(
+                    shallow_water(depths, height, || {
+                        calls += 1;
+                        expected
+                    }),
+                    expected
+                );
+                assert_eq!(calls, 1);
+            }
+        }
     }
 }
