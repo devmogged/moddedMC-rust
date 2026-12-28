@@ -112,13 +112,12 @@ unsafe extern "C" fn publish(raw: WorldRef, pos: Pos, max_distance: u16, snapsho
         return false;
     };
     if !*crate::content_pack::REPORT_MODELS {
+        let Some(current_kind) = kind(world, block_pos) else {
+            return false;
+        };
         let active = crate::lock(&ACTIVE);
         if let Some(entry) = active.get(&(world.uuid, block_pos))
-            && std::ptr::eq(entry.entity.as_ptr(), Arc::as_ptr(&entity))
-            && entry.distance == max_distance
-            && entry.alternate.is_none()
-            && entry.raw_data.as_deref() == raw_bytes
-            && entry.data.is_some() == raw_bytes.is_some()
+            && entry.can_reuse_publish(&entity, current_kind.as_ref(), max_distance, raw_bytes)
         {
             return true;
         }
@@ -337,6 +336,21 @@ fn store_live(
 }
 
 impl Snapshot {
+    fn can_reuse_publish(
+        &self,
+        entity: &Arc<dyn BlockEntity>,
+        kind: &str,
+        distance: u16,
+        raw_bytes: Option<&[u8]>,
+    ) -> bool {
+        std::ptr::eq(self.entity.as_ptr(), Arc::as_ptr(entity))
+            && self.kind.as_ref() == kind
+            && self.distance == distance
+            && self.alternate.is_none()
+            && self.raw_data.as_deref() == raw_bytes
+            && self.data.is_some() == raw_bytes.is_some()
+    }
+
     fn update(
         &mut self,
         entity: Weak<dyn BlockEntity>,
@@ -491,5 +505,51 @@ pub fn tick(server: &Server) {
     }
     if active.capacity() > 64 && active.len().saturating_mul(4) < active.capacity() {
         active.shrink_to_fit();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pumpkin_core::block::entities::sign::SignBlockEntity;
+
+    use super::*;
+
+    #[test]
+    fn unchanged_publish_requires_the_current_logical_kind() {
+        let entity: Arc<dyn BlockEntity> = Arc::new(SignBlockEntity::empty(BlockPos::ZERO));
+        let standing = "farmersdelight:canvas_sign";
+        let wall = "farmersdelight:canvas_wall_sign";
+        let appearance = r#"{"sign":{"text_brightness":0.6}}"#;
+        let raw = appearance.as_bytes();
+        let mut entry = Snapshot {
+            entity: Arc::downgrade(&entity),
+            kind: Cow::Borrowed(standing),
+            data: Some(appearance.into()),
+            raw_data: Some(raw.into()),
+            distance: 64,
+            dirty: false,
+            viewers: Vec::new(),
+            alternate: None,
+        };
+
+        assert!(entry.can_reuse_publish(&entity, standing, 64, Some(raw)));
+        assert!(!entry.can_reuse_publish(&entity, wall, 64, Some(raw)));
+        assert!(!entry.can_reuse_publish(&entity, standing, 65, Some(raw)));
+        assert!(!entry.can_reuse_publish(&entity, standing, 64, Some(b"{}")));
+        let other: Arc<dyn BlockEntity> = Arc::new(SignBlockEntity::empty(BlockPos::ZERO));
+        assert!(!entry.can_reuse_publish(&other, standing, 64, Some(raw)));
+
+        // Normal store updates the logical kind even when appearance and
+        // the native sign object are unchanged.
+        entry.update(
+            Arc::downgrade(&entity),
+            Cow::Borrowed(wall),
+            Some(appearance.into()),
+            64,
+        );
+        assert!(entry.dirty);
+        assert_eq!(entry.kind.as_ref(), wall);
+        assert!(entry.can_reuse_publish(&entity, wall, 64, Some(raw)));
+        assert!(!entry.can_reuse_publish(&entity, standing, 64, Some(raw)));
     }
 }
