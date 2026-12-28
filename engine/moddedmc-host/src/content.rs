@@ -10967,6 +10967,18 @@ impl BlockBehaviour for Behaviour {
         }
     }
 
+    fn legacy_landing_restitution(&self, block: &Block, living: bool) -> Option<f64> {
+        runtime_block(block.id)
+            .and_then(|block| block.callbacks()?.landing_bounce)
+            .map(|[living_restitution, nonliving]| {
+                if living {
+                    living_restitution
+                } else {
+                    nonliving
+                }
+            })
+    }
+
     fn is_pathfindable(&self, state: &BlockState, computation: PathComputationType) -> bool {
         if let Some(chest) = native_chest_behaviour(state.id.to_block()) {
             return chest.is_pathfindable(state, computation);

@@ -166,6 +166,86 @@ class PatchImportTest(unittest.TestCase):
         self.assertEqual(self.run_import("--check")["pending"], [])
         self.assertEqual(extra.read_bytes(), oversized)
 
+    def test_extra_local_placed_consumer_blocks_changed_configured_feature_only(self):
+        previous = self.jar("before-shared-configured.jar")
+        self.run_import("--write")
+        extra = self.data / "demo/worldgen/placed_feature/local_flowers.json"
+        extra.write_bytes((self.data / PLACED).read_bytes())
+        extra_biome = self.data / "demo/worldgen/biome/local_patch_consumer.json"
+        extra_biome.write_text(self.biome.read_text(encoding="utf-8").replace(
+            "demo:flowers", "demo:local_flowers"), encoding="utf-8")
+        # An independently authored placed feature is not selected by this
+        # policy. With no changed configured holder, leave it alone.
+        watched = (self.biome, self.data / TARGET, self.data / PLACED, extra, extra_biome)
+        before = {path: path.read_bytes() for path in watched}
+        self.assertEqual(self.run_import("--check")["pending"], [])
+        self.assertEqual({path: path.read_bytes() for path in watched}, before)
+
+        self.entries[0]["weight"] = 4
+        self.steps[0]["count"]["value"]["max_inclusive"] = 5
+        after = self.jar("changed-shared-configured.jar")
+        with redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit) as exit:
+            port_patches.main([str(after), "--port", str(self.port), "--against", str(previous), "--write"])
+        self.assertEqual(exit.exception.code, 2)
+        self.assertIn("review shared configured patch", errors.getvalue())
+        self.assertIn("local_flowers.json", errors.getvalue())
+        self.assertEqual({path: path.read_bytes() for path in watched}, before)
+
+        # The author, not the importer, can replace that shared reference.
+        unrelated = dict(json.loads(extra.read_bytes()), feature="demo:independent")
+        extra.write_text(json.dumps(unrelated), encoding="utf-8")
+        unrelated_bytes = extra.read_bytes()
+        self.run_import("--against", str(previous), "--write")
+        feature = json.loads((self.data / TARGET).read_text())["config"]["feature"]["feature"]
+        self.assertEqual(feature["config"]["features"][0]["weight"], 4)
+        self.assertEqual(json.loads((self.data / PLACED).read_text())["placement"][0]["count"]["max_inclusive"], 5)
+        self.assertEqual(extra.read_bytes(), unrelated_bytes)
+
+    def test_extra_local_placed_consumer_default_namespace_and_duplicate_feature_fields(self):
+        minecraft_source = SOURCE.replace("demo/", "minecraft/", 1)
+        minecraft_placed = PLACED.replace("demo/", "minecraft/", 1)
+        minecraft_target = TARGET.replace("demo/", "minecraft/", 1)
+        self.source[minecraft_source] = self.source.pop(SOURCE)
+        self.source[minecraft_placed] = dict(self.source.pop(PLACED), feature="minecraft:patch")
+        self.source[BIOME] = dict(features=[[], ["minecraft:flowers", "minecraft:grass", "minecraft:stone"]])
+        self.policy["features"] = ["minecraft:flowers"]
+        self.rules.write_text(json.dumps(self.policy), encoding="utf-8")
+        previous = self.jar("before-shared-alias.jar")
+        self.run_import("--write")
+        extra = self.data / "minecraft/worldgen/placed_feature/local_alias.json"
+        foreign = self.data / "demo/worldgen/placed_feature/foreign_alias.json"
+        foreign.parent.mkdir(parents=True)
+        foreign.write_text('{"feature":"patch","placement":[]}', encoding="utf-8")
+        self.patch["config"]["tries"] = 22
+
+        for raw in (b'{"feature":"patch","placement":[]}',
+                    b'{"feature":"patch","placement":[],"note":1,"note":2}',
+                    b'{"feature":"patch","feature":"other","placement":[]}',
+                    b'{"feature":"other","feature":"patch","placement":[]}'):
+            with self.subTest(raw=raw):
+                extra.write_bytes(raw)
+                watched = (self.biome, self.data / minecraft_target, self.data / minecraft_placed, extra, foreign)
+                before = {path: path.read_bytes() for path in watched}
+                report = port_patches.audit(Release(self.jar()), self.port, Release(previous))
+                self.assertEqual(report["status"], "review")
+                self.assertIn("review shared configured patch", report["reason"])
+                self.assertEqual({path: path.read_bytes() for path in watched}, before)
+
+        # Bare IDs are not relative to a foreign namespace. Nonliteral or
+        # missing-placement definitions do not establish this dependency.
+        for raw in (b'{"feature":"#minecraft:patch","placement":[]}',
+                    b'{"feature":{"type":"minecraft:patch"},"placement":[]}',
+                    b'{"feature":"patch"}',
+                    b'{"feature":"other","placement":[]}'):
+            extra.write_bytes(raw)
+            report = port_patches.audit(Release(self.jar()), self.port, Release(previous))
+            self.assertEqual(report["status"], "differs")
+            self.assertEqual(extra.read_bytes(), raw)
+        extra.write_text('{"feature":"other","placement":[]}', encoding="utf-8")
+        self.run_import("--against", str(previous), "--write")
+        self.assertEqual(json.loads((self.data / minecraft_target).read_text())["config"]["tries"], 22)
+        self.assertEqual(foreign.read_text(encoding="utf-8"), '{"feature":"patch","placement":[]}')
+
     def test_generated_worldgen_json_byte_boundary_and_exact_existing_encoding(self):
         ordinary = {"text": "café 🌱", "numbers": [1, 2], "nested": {"enabled": True}}
         expected = (json.dumps(ordinary, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
