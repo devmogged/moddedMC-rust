@@ -171,6 +171,26 @@ class MossbackByteReceipt(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "command/expectation"):
             self.verify("candidate", out, raw)
 
+    def test_exact_server_marker_allows_the_native_logger_prefix(self):
+        out, raw = synthetic("candidate")
+        out = [line.replace("ok: [Server] ", "ok: [Not Secure] [Server] ") for line in out]
+        raw = [line.replace("[Server] ", "[Not Secure] [Server] ") for line in raw]
+        ages, _, _ = self.verify("candidate", out, raw)
+        self.assertEqual(ages, AGES["candidate"])
+
+    def test_exact_server_marker_not_adjacent_prefix_or_command_echo(self):
+        for impostor in (
+            "[Server] XMB_NEGATIVE_SPAWN",
+            "execute if entity @e run say MB_NEGATIVE_SPAWN",
+            "[Server] mb_negative_spawn",
+            "[bot] chat: [Server] MB_NEGATIVE_SPAWN",
+        ):
+            out, raw = synthetic("candidate")
+            raw[raw.index("[Server] MB_NEGATIVE_SPAWN")] = impostor
+            out[out.index("ok: [Server] MB_NEGATIVE_SPAWN")] = "ok: " + impostor
+            with self.subTest(impostor=impostor), self.assertRaisesRegex(ValueError, "server announcement"):
+                self.verify("candidate", out, raw)
+
     def test_missing_or_reordered_actual_reply(self):
         for operation in ("missing", "reordered"):
             out, raw = synthetic("candidate")

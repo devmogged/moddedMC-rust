@@ -127,6 +127,13 @@ def verify(arm, transcript, log, expected_sha, exit_code):
             if len(matches) != 1 or not re.search(pattern, matches[0], re.I):
                 raise ValueError("missing or mismatched command/expectation receipt")
             reply = matches[0]
+            # A marker suffix alone can also match a command echo or an adjacent
+            # prefix. The pinned console say source announces "[Server] <marker>".
+            if pattern.startswith("MB_"):
+                marker = re.fullmatch(r"(MB_[A-Z0-9_]+)\$", pattern)
+                if (marker is None or reply.startswith("[bot]")
+                        or re.search(r"(?:^|\s)\[Server\] " + re.escape(marker[1]) + r"$", reply) is None):
+                    raise ValueError("marker is not an exact server announcement")
             try:
                 raw_cursor = raw.index(reply, raw_cursor, stop_at) + 1
             except ValueError as exc:
