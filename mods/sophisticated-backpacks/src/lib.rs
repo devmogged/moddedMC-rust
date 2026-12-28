@@ -25,6 +25,8 @@ mod menu_actions;
 mod mob_backpacks;
 mod mob_catcher;
 mod nerfs;
+#[cfg(test)]
+mod pickup_return_tests;
 mod placed_transfer;
 mod player_upgrades;
 mod processing;
