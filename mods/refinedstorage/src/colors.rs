@@ -418,7 +418,8 @@ pub(crate) fn has_palette(base: &str) -> bool {
 /// Relay variants are registered separately from the original color families.
 pub(crate) fn relay_palette(definition: Definition) -> bool {
     definition.role == Role::Relay
-        && crate::release_catalog::configuration_family(definition.id) == Some("refinedstorage:relay")
+        && crate::release_catalog::configuration_family(definition.id)
+            == Some("refinedstorage:relay")
 }
 
 fn recolor_target(definition: Definition, color: &str) -> Option<&'static str> {
