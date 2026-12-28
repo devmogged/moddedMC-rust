@@ -296,7 +296,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         if ridden || s.tempt_cooldown > 0 {
             return false;
         }
-        let nearest = items::nearest(world, mob, 10., |player| LURE.attracts(player));
+        let nearest = items::nearest_player(world, mob, 10., |player| LURE.attracts(player));
         if phase == goal_phase::TICK
             && let Some((_, at)) = nearest
         {

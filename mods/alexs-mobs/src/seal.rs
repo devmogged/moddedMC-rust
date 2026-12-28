@@ -724,7 +724,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             if s.tempt_delay > 0 {
                 return false;
             }
-            let Some((_, at)) = items::nearest(world, mob, 10., |e| LURE.attracts(e)) else {
+            let Some((_, at)) = items::nearest_player(world, mob, 10., |e| LURE.attracts(e)) else {
                 return false;
             };
             if moving {

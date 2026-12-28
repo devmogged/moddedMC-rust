@@ -676,7 +676,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
     }
     if key == TEMPT || key == MATE {
         let target = if key == TEMPT {
-            nearest(world, e, 10., |o| LURE.attracts(o))
+            super::pack2_items::nearest_player(world, e, 10., |o| LURE.attracts(o))
         } else if !s.egg && m.age(e) == Some(0) && m.is_in_love(e) == Some(true) {
             nearest(world, e, 8., |o| {
                 m.kind(o) == Some(KIND)

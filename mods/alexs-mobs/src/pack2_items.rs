@@ -163,6 +163,7 @@ pub fn nearest(
 ) -> Option<(i32, [f64; 3])> {
     let api = entities::require().ok()?;
     let at = mob.view()?.position;
+    let max_d2 = range * range;
     api.entities_in(
         world,
         at.map(|v| v - range),
@@ -173,11 +174,37 @@ pub fn nearest(
     .filter_map(|id| {
         api.with_entity(world, id, |e| {
             let p = e.view()?.position;
-            (distance(at, p) <= range && accept(e)).then_some((id, p))
+            let d2 = distance_squared(at, p);
+            (d2 <= max_d2 && accept(e)).then_some((id, p, d2))
         })
         .flatten()
     })
-    .min_by(|a, b| distance(at, a.1).total_cmp(&distance(at, b.1)))
+    .min_by(|a, b| a.2.total_cmp(&b.2))
+    .map(|(id, p, _)| (id, p))
+}
+pub fn nearest_player(
+    world: World<'_>,
+    mob: Entity<'_>,
+    range: f64,
+    accept: impl Fn(Entity<'_>) -> bool,
+) -> Option<(i32, [f64; 3])> {
+    let api = entities::require().ok()?;
+    let at = mob.view()?.position;
+    let max_d2 = range * range;
+    let self_id = mob.id();
+    api.players(world)
+        .into_iter()
+        .filter(|&id| id != self_id)
+        .filter_map(|id| {
+            api.with_entity(world, id, |e| {
+                let p = e.view()?.position;
+                let d2 = distance_squared(at, p);
+                (d2 <= max_d2 && accept(e)).then_some((id, p, d2))
+            })
+            .flatten()
+        })
+        .min_by(|a, b| a.2.total_cmp(&b.2))
+        .map(|(id, p, _)| (id, p))
 }
 pub fn pickup(
     world: World<'_>,
@@ -210,11 +237,32 @@ pub fn pickup_stack(
     ) else {
         return false;
     };
-    let Some((id, p)) = nearest(world, mob, range, |e| {
-        e.view()
-            .is_some_and(|v| v.kind & entities::ENTITY_ITEM != 0)
-            && stacks.entity_stack(e).is_some_and(|b| accept(&b))
-    }) else {
+    let at = view.position;
+    let max_d2 = range * range;
+    let Some((id, p)) = api
+        .entities_matching(
+            world,
+            at.map(|v| v - range),
+            at.map(|v| v + range),
+            mob.id(),
+            entities::ENTITY_HANGING | entities::ENTITY_PUSH_IGNORED | entities::ENTITY_IS_PLAYER,
+        )
+        .into_iter()
+        .filter_map(|id| {
+            api.with_entity(world, id, |e| {
+                let v = e.view()?;
+                if v.kind & entities::ENTITY_ITEM == 0 {
+                    return None;
+                }
+                let d2 = distance_squared(at, v.position);
+                (d2 <= max_d2 && stacks.entity_stack(e).is_some_and(|b| accept(&b)))
+                    .then_some((id, v.position, d2))
+            })
+            .flatten()
+        })
+        .min_by(|a, b| a.2.total_cmp(&b.2))
+        .map(|(id, p, _)| (id, p))
+    else {
         return false;
     };
     if distance(view.position, p) > reach {
