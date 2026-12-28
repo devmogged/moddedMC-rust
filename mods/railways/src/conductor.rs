@@ -283,6 +283,17 @@ fn remote_direction([forward, backward, left, right, jump, sneak]: [u8; 6]) -> (
     )
 }
 
+// Railways 1.7.4 creates no conductor listener for a pair of empty samples.
+fn configured_strengths(bindings: &[u8], mut strengths: [u8; 6]) -> Option<[u8; 6]> {
+    let samples = create_wireless_inputs::decode(bindings)?;
+    for (strength, pair) in strengths.iter_mut().zip(samples.chunks_exact(2)) {
+        if pair.iter().all(|sample| sample.item.is_none()) {
+            *strength = 0;
+        }
+    }
+    Some(strengths)
+}
+
 fn remote_walk(world: World<'_>, mob: Entity<'_>, state: &State) {
     let (Some(bindings), Some(view), Ok(wireless)) = (
         state.wireless_bindings.as_ref(),
@@ -293,7 +304,10 @@ fn remote_walk(world: World<'_>, mob: Entity<'_>, state: &State) {
     };
     let bytes: Vec<u8> = bindings.iter().map(|&b| b as u8).collect();
     let [x, y, z] = view.position.map(|n| n.floor() as i32);
-    let Some(strengths) = wireless.strengths(world, Pos { x, y, z }, &bytes) else {
+    let Some(strengths) = wireless
+        .strengths(world, Pos { x, y, z }, &bytes)
+        .and_then(|strengths| configured_strengths(&bytes, strengths))
+    else {
         return;
     };
     if mob.vehicle().is_some() {
@@ -587,5 +601,77 @@ fn drop_schedules(world: World<'_>, conductor: Entity<'_>) {
         job_stack(load(conductor).job),
     ) {
         stacks.spawn(world, view.position, [0.0, 0.1, 0.0], &stack);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use moddedmc_api::services::create_wireless_inputs::{FrequencySample, SAMPLES, encode};
+
+    fn empty_samples() -> [FrequencySample; SAMPLES] {
+        std::array::from_fn(|_| FrequencySample {
+            item: None,
+            dye: -1,
+        })
+    }
+
+    fn item(id: &str, dye: i32) -> FrequencySample {
+        FrequencySample {
+            item: Some(id.to_owned()),
+            dye,
+        }
+    }
+
+    #[test]
+    fn conductor_strengths_ignore_only_pairs_with_both_slots_empty() {
+        let mut samples = empty_samples();
+        samples[0] = item("minecraft:stick", -1);
+        samples[3] = item("minecraft:paper", 0x112233);
+        samples[4] = item("minecraft:stone", -1);
+        samples[5] = item("minecraft:feather", 0x334455);
+        // A dye value cannot make an absent item into a configured frequency.
+        samples[8].dye = 0x556677;
+        let bindings = encode(&samples).unwrap();
+        assert_eq!(
+            configured_strengths(&bindings, [1, 2, 3, 4, 5, 6]),
+            Some([1, 2, 3, 0, 0, 0])
+        );
+
+        let empty = encode(&empty_samples()).unwrap();
+        assert_eq!(configured_strengths(&empty, [15; 6]), Some([0; 6]));
+    }
+
+    #[test]
+    fn unassigned_controller_channels_do_not_drive_a_partial_binding() {
+        let mut samples = empty_samples();
+        samples[0] = item("minecraft:stick", -1);
+        let bindings = encode(&samples).unwrap();
+        let observed = [0, 15, 15, 15, 15, 15];
+        assert_eq!(remote_direction(observed), ([0.0, 0.0, 1.0], 15.0));
+        let masked = configured_strengths(&bindings, observed).unwrap();
+        assert_eq!(remote_direction(masked), ([0.0; 3], 0.0));
+
+        let observed = [8, 15, 15, 15, 15, 15];
+        let masked = configured_strengths(&bindings, observed).unwrap();
+        assert_eq!(masked, [8, 0, 0, 0, 0, 0]);
+        assert_eq!(remote_direction(masked), remote_direction([8, 0, 0, 0, 0, 0]));
+    }
+
+    #[test]
+    fn conductor_strengths_refuse_malformed_bindings() {
+        let valid = encode(&empty_samples()).unwrap();
+        let mut trailing = valid.clone();
+        trailing.push(0);
+        let mut wrong_version = valid.clone();
+        wrong_version[0] = 2;
+        for malformed in [
+            &[][..],
+            &valid[..valid.len() - 1],
+            trailing.as_slice(),
+            wrong_version.as_slice(),
+        ] {
+            assert_eq!(configured_strengths(malformed, [15; 6]), None);
+        }
     }
 }
