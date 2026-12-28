@@ -1185,6 +1185,16 @@ fn sweep_distance(attack: i32, aim: [f64; 3], delta: [f64; 3]) -> Option<f64> {
         .then_some(dist)
 }
 
+// DragonMeleeGeometry enumerates every living entity in the forward sweep.
+fn mounted_sweep_candidates(
+    min: [f64; 3],
+    max: [f64; 3],
+    source: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    query(min, max, source, moddedmc_api::abi::ENTITY_NON_LIVING)
+}
+
 fn rider_melee(world: World<'_>, mob: Entity<'_>, aim: [f64; 3], attack: i32) {
     let (Some(entities), Some(v), Some(b)) = (ENTITIES.get(), mob.view(), mob.body()) else {
         return;
@@ -1203,7 +1213,9 @@ fn rider_melee(world: World<'_>, mob: Entity<'_>, aim: [f64; 3], attack: i32) {
     let min = std::array::from_fn(|i| origin[i].min(end[i]) - inflate);
     let max = std::array::from_fn(|i| origin[i].max(end[i]) + inflate);
     let mut targets = Vec::new();
-    for id in entities.entities_in(world, min, max, mob.id()) {
+    for id in mounted_sweep_candidates(min, max, mob.id(), |lo, hi, except, exclude| {
+        entities.entities_matching(world, lo, hi, except, exclude)
+    }) {
         let dist = entities
             .with_entity(world, id, |target| {
                 if !melee_target(world, mob, target, true) {
