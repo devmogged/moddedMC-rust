@@ -239,12 +239,11 @@ impl Interface {
                 InputResult::Blocked => continue,
                 InputResult::Pending => return None,
                 InputResult::Transfer(replacement, edit) => {
-                    // The released insert operation tests its source again
-                    // after the paid transfer and moves a finished cartridge
-                    // to the first free output in that same work cycle.
-                    // Keep other transfer modes on their existing path.
-                    let destination = if !self.extract
-                        && cartridge_ready(&disk::load_cartridge(&replacement)?, self)
+                    // The released operation rechecks readiness after the
+                    // paid transfer: no allowed resources left on the insert
+                    // cartridge, or a full finite extract cartridge. This
+                    // does not infer exhaustion of the network source.
+                    let destination = if cartridge_ready(&disk::load_cartridge(&replacement)?, self)
                     {
                         (INPUTS..SLOTS)
                             .find(|&i| self.disks[i].is_none())

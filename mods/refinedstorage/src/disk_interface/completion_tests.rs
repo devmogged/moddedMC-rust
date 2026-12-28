@@ -345,24 +345,180 @@ fn paid_fluid_insert_with_full_tray_keeps_cartridge_until_space() -> Result<(), 
             .is_some_and(|stack| stack.raw == empty.raw)
     );
 
-    // This insert-only correction must not change the existing extract-mode
-    // partial-transfer publication path, even when the disk becomes full.
-    let before = marked_fluid_disk(3, 63_000, 0).ok_or("extract input")?;
+    Ok(())
+}
+
+#[test]
+fn paid_fluid_extract_completes_when_finite_cartridge_becomes_full() -> Result<(), &'static str> {
+    let before = marked_fluid_disk(3, 62_000, 0).ok_or("extract input")?;
+    let partial = marked_fluid_disk(3, 63_000, 0).ok_or("extract partial")?;
     let full = marked_fluid_disk(3, 64_000, 0).ok_or("extract full")?;
+    let other = marked_fluid_disk(4, 0, 0).ok_or("other output")?;
     let mut state = Interface {
         extract: true,
         ..Default::default()
     };
     state.disks[0] = Some(before);
+    state.disks[3] = Some(other.clone());
     assert_eq!(
-        state.prepare_work(|_, _, _| InputResult::Transfer(full.clone(), 10)),
+        state.prepare_work(|_, _, _| InputResult::Transfer(partial.clone(), 10)),
         Some(Some(10))
     );
     assert!(
         state.disks[0]
             .as_ref()
-            .is_some_and(|stack| stack.raw == full.raw)
+            .is_some_and(|stack| stack.raw == partial.raw)
     );
     assert!(state.disks[4].is_none());
+    assert_eq!(
+        state.prepare_work(|_, _, _| InputResult::Transfer(full.clone(), 11)),
+        Some(Some(11))
+    );
+    assert!(state.disks[0].is_none());
+    assert!(
+        state.disks[3]
+            .as_ref()
+            .is_some_and(|stack| stack.raw == other.raw)
+    );
+    assert!(
+        state.disks[4]
+            .as_ref()
+            .is_some_and(|stack| stack.raw == full.raw)
+    );
+    assert!(state.disks[5].is_none());
+    assert_eq!(state.disks.iter().flatten().count(), 2);
+    Ok(())
+}
+
+#[test]
+fn paid_item_extract_completes_when_finite_cartridge_becomes_full() -> Result<(), &'static str> {
+    let before = marked_disk(5, 1_016).ok_or("extract input")?;
+    let partial = marked_disk(5, 1_020).ok_or("extract partial")?;
+    let full = marked_disk(5, 1_024).ok_or("extract full")?;
+    let other = marked_disk(6, 0).ok_or("other output")?;
+    let mut state = Interface {
+        extract: true,
+        ..Default::default()
+    };
+    state.disks[0] = Some(before);
+    state.disks[3] = Some(other.clone());
+    assert_eq!(
+        state.prepare_work(|_, _, _| InputResult::Transfer(partial.clone(), 12)),
+        Some(Some(12))
+    );
+    assert!(
+        state.disks[0]
+            .as_ref()
+            .is_some_and(|stack| stack.raw == partial.raw)
+    );
+    assert!(state.disks[4].is_none());
+    assert_eq!(
+        state.prepare_work(|_, _, _| InputResult::Transfer(full.clone(), 13)),
+        Some(Some(13))
+    );
+    assert!(state.disks[0].is_none());
+    assert!(
+        state.disks[3]
+            .as_ref()
+            .is_some_and(|stack| stack.raw == other.raw)
+    );
+    assert!(
+        state.disks[4]
+            .as_ref()
+            .is_some_and(|stack| stack.raw == full.raw)
+    );
+    assert!(state.disks[5].is_none());
+    assert_eq!(state.disks.iter().flatten().count(), 2);
+    Ok(())
+}
+
+#[test]
+fn paid_full_extract_waits_for_space_and_creative_is_not_full() -> Result<(), &'static str> {
+    for (before, full) in [
+        (marked_disk(7, 1_020), marked_disk(7, 1_024)),
+        (
+            marked_fluid_disk(7, 63_000, 0),
+            marked_fluid_disk(7, 64_000, 0),
+        ),
+    ] {
+        let before = before.ok_or("extract input")?;
+        let full = full.ok_or("extract full")?;
+        let mut state = Interface {
+            extract: true,
+            ..Default::default()
+        };
+        state.disks[0] = Some(before);
+        for (slot, disk) in state.disks.iter_mut().enumerate().skip(INPUTS) {
+            *disk = Some(marked_disk(slot as i32, 0).ok_or("output")?);
+        }
+        let tray = state.disks[INPUTS..].to_vec();
+        assert_eq!(
+            state.prepare_work(|_, _, _| InputResult::Transfer(full.clone(), 14)),
+            Some(Some(14))
+        );
+        assert!(
+            state.disks[0]
+                .as_ref()
+                .is_some_and(|stack| stack.raw == full.raw)
+        );
+        assert!(
+            state.disks[INPUTS..]
+                .iter()
+                .zip(&tray)
+                .all(|(left, right)| {
+                    left.as_ref()
+                        .zip(right.as_ref())
+                        .is_some_and(|(left, right)| left.raw == right.raw)
+                })
+        );
+        state.disks[4] = None;
+        assert_eq!(
+            state.prepare_work(|_, _, _| InputResult::<u32>::Ready),
+            Some(None)
+        );
+        assert!(state.disks[0].is_none());
+        assert!(
+            state.disks[4]
+                .as_ref()
+                .is_some_and(|stack| stack.raw == full.raw)
+        );
+    }
+
+    for tier in [disk::Tier::Creative, disk::Tier::FluidCreative] {
+        let mut contents = disk::Disk::empty(tier);
+        let before = Stack::parse(&disk::cartridge_item(&contents).ok_or("creative input bytes")?)
+            .ok_or("creative input")?;
+        if tier.fluid() {
+            contents.fluids.push(fluid_storage::Record {
+                resource: Resource {
+                    id: "minecraft:water".into(),
+                    components: Compound::new(),
+                },
+                amount: 1_000,
+            });
+        } else {
+            contents.items.push(disk::Record {
+                sample: Stack::of("minecraft:diamond").ok_or("sample")?,
+                count: 4,
+            });
+        }
+        let partial = disk::replace_cartridge_contents(&before, &contents).ok_or("creative paid")?;
+        let mut state = Interface {
+            extract: true,
+            ..Default::default()
+        };
+        state.disks[0] = Some(before);
+        assert!(!cartridge_ready(&contents, &state));
+        assert_eq!(
+            state.prepare_work(|_, _, _| InputResult::Transfer(partial.clone(), 15)),
+            Some(Some(15))
+        );
+        assert!(
+            state.disks[0]
+                .as_ref()
+                .is_some_and(|stack| stack.raw == partial.raw)
+        );
+        assert!(state.disks[INPUTS..].iter().all(Option::is_none));
+    }
     Ok(())
 }
