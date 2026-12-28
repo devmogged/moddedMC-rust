@@ -22,7 +22,8 @@ MARKER_BYTES = hashlib.sha256(CLASS_BYTES).hexdigest().encode("ascii") + b"\n"
 
 
 def node(mode, *, uid=UID, links=1, size=0, mtime=1, dev=1, ino=1, attributes=0):
-    return SimpleNamespace(st_mode=mode, st_uid=uid, st_nlink=links, st_size=size, st_mtime_ns=mtime,\n                           st_dev=dev, st_ino=ino, st_file_attributes=attributes)
+    return SimpleNamespace(st_mode=mode, st_uid=uid, st_nlink=links, st_size=size, st_mtime_ns=mtime,
+                           st_dev=dev, st_ino=ino, st_file_attributes=attributes)
 
 
 def missing_unless_known(nodes):
