@@ -1,0 +1,93 @@
+# Opt-in released conductor vent startup-limit discriminator; original vent scene stays unchanged.
+# MODDEDMC_BOT_HARNESS=1 is required for actual block acknowledgements.
+mods target/mods/create.mmc target/mods/railways.mmc
+config-file limit-one.toml railways-server.toml
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2309.5 100 2319.5 180 25
+await 10 \[bot\] teleported to .*2309\.5.*2319\.5
+await-cmd 20 ^Test passed$ && execute if loaded 2304 99 2310 if loaded 2316 104 2323
+cmd fill 2304 99 2310 2316 99 2323 minecraft:stone
+cmd fill 2304 100 2310 2316 104 2323 minecraft:air
+cmd gamemode survival tester
+cmd setblock 2309 100 2317 railways:conductor_vent
+cmd setblock 2309 100 2316 railways:conductor_vent
+cmd setblock 2310 100 2316 railways:conductor_vent
+await-cmd 20 ^Test passed$ && execute if loaded 2309 100 2317 if loaded 2309 100 2316 if loaded 2310 100 2316 if loaded 2311 100 2316 if loaded 2311 101 2316
+cmd item replace entity tester hotbar.0 with minecraft:polished_andesite[minecraft:custom_data={VentProof:31}]
+await 8 Replaced a slot on tester with \[Polished Andesite\]
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:polished_andesite",count:1,components:{"minecraft:custom_data":{VentProof:31}}}]
+bot use 2309 100 2317 south
+await 10 ^\[bot\] block ack 1$
+await-cmd 8 block data: "minecraft:polished_andesite"$ && data get block 2309 100 2317 Material.Name
+await-cmd 8 No items were found && clear tester minecraft:polished_andesite 0
+cmd item replace entity tester armor.head with railways:blue_conductor_cap[minecraft:custom_name={text:"sus"},minecraft:custom_data={VentProof:41}]
+await 8 Replaced a slot on tester
+await-cmd 12 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] VENT_LIMIT_READY$ && execute if entity @a[name=tester,x=2309.5,y=100,z=2319.5,distance=..0.1] if data entity tester Inventory[{Slot:103b,id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{VentProof:41}}}] unless data entity tester Inventory[{id:"minecraft:polished_andesite"}] run say VENT_LIMIT_READY
+await-cmd 8 entity data: \[2309\.5d, 100d, 2319\.5d\]$ && data get entity tester Pos
+await-cmd 8 entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity tester UUID
+await-cmd 8 block data: "minecraft:polished_andesite"$ && data get block 2309 100 2317 Material.Name
+await-cmd 8 entity data: \[\{.*VentProof: 41.*\}\]$ && data get entity tester Inventory
+# At limit 1, the two extra vents exhaust the loop before its terminal-cell check.
+bot use 2309 100 2317 south
+await 10 ^\[bot\] block ack 2$
+await-cmd 12 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] VENT_LIMIT_ONE_REFUSED$ && execute if entity @a[name=tester,x=2309.5,y=100,z=2319.5,distance=..0.1] if data entity tester Inventory[{Slot:103b,id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{VentProof:41}}}] unless data entity tester Inventory[{id:"minecraft:polished_andesite"}] run say VENT_LIMIT_ONE_REFUSED
+await-cmd 8 entity data: \[2309\.5d, 100d, 2319\.5d\]$ && data get entity tester Pos
+await-cmd 8 entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity tester UUID
+await-cmd 8 block data: "minecraft:polished_andesite"$ && data get block 2309 100 2317 Material.Name
+await-cmd 8 entity data: \[\{.*VentProof: 41.*\}\]$ && data get entity tester Inventory
+# Atomically stage limit 2 while this process still holds its initialized startup config.
+config-update limit-two.toml railways-server.toml
+bot use 2309 100 2317 south
+await 10 ^\[bot\] block ack 3$
+await-cmd 12 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] VENT_LIMIT_UPDATE_REFUSED$ && execute if entity @a[name=tester,x=2309.5,y=100,z=2319.5,distance=..0.1] if data entity tester Inventory[{Slot:103b,id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{VentProof:41}}}] unless data entity tester Inventory[{id:"minecraft:polished_andesite"}] run say VENT_LIMIT_UPDATE_REFUSED
+await-cmd 8 entity data: \[2309\.5d, 100d, 2319\.5d\]$ && data get entity tester Pos
+await-cmd 8 entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity tester UUID
+await-cmd 8 block data: "minecraft:polished_andesite"$ && data get block 2309 100 2317 Material.Name
+await-cmd 8 entity data: \[\{.*VentProof: 41.*\}\]$ && data get entity tester Inventory
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+
+# Cold boot the same paid material, player and cap; no reseeding or teleport to the entrance.
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 20 ^Test passed$ && execute if loaded 2309 100 2317 if loaded 2309 100 2316 if loaded 2310 100 2316 if loaded 2311 100 2316 if loaded 2311 101 2316
+await-cmd 12 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] VENT_LIMIT_COLD_READY$ && execute if entity @a[name=tester,x=2309.5,y=100,z=2319.5,distance=..0.1] if data entity tester Inventory[{Slot:103b,id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{VentProof:41}}}] unless data entity tester Inventory[{id:"minecraft:polished_andesite"}] run say VENT_LIMIT_COLD_READY
+await-cmd 8 entity data: \[2309\.5d, 100d, 2319\.5d\]$ && data get entity tester Pos
+await-cmd 8 entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity tester UUID
+await-cmd 8 block data: "minecraft:polished_andesite"$ && data get block 2309 100 2317 Material.Name
+await-cmd 8 entity data: \[\{.*VentProof: 41.*\}\]$ && data get entity tester Inventory
+# At limit 2, the third iteration may choose the real air exit.
+bot use 2309 100 2317 south
+await 10 \[bot\] teleported to .*2311\.5.*2316\.5
+await 10 ^\[bot\] block ack 1$
+await-cmd 12 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] VENT_LIMIT_TWO_ACCEPTED$ && execute if entity @a[name=tester,x=2311.5,y=100,z=2316.5,distance=..0.1] if data entity tester Inventory[{Slot:103b,id:"railways:blue_conductor_cap",count:1,components:{"minecraft:custom_data":{VentProof:41}}}] unless data entity tester Inventory[{id:"minecraft:polished_andesite"}] run say VENT_LIMIT_TWO_ACCEPTED
+await-cmd 8 entity data: \[2311\.5d, 100d, 2316\.5d\]$ && data get entity tester Pos
+await-cmd 8 entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity tester UUID
+await-cmd 8 block data: "minecraft:polished_andesite"$ && data get block 2309 100 2317 Material.Name
+await-cmd 8 entity data: \[\{.*VentProof: 41.*\}\]$ && data get entity tester Inventory
+# Original Survival recovery control, now with an exact retained material marker.
+cmd tp tester 2309.5 100 2319.5 180 25
+await 10 \[bot\] teleported to .*2309\.5.*2319\.5
+cmd item replace entity tester armor.head with minecraft:air
+cmd item replace entity tester hotbar.0 with create:wrench
+await 8 Replaced a slot on tester with \[Wrench\]
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:wrench",count:1}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{id:"minecraft:polished_andesite"}]
+bot use 2309 100 2317 south
+await 10 ^\[bot\] block ack 2$
+await-cmd 8 Found 1 matching item && clear tester minecraft:polished_andesite 0
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:polished_andesite",count:1,components:{"minecraft:custom_data":{VentProof:31}}}] if data entity tester Inventory[{Slot:0b,id:"create:wrench",count:1}] unless data block 2309 100 2317 Material
+await-cmd 8 entity data: \[\{.*VentProof: 31.*\}\]$ && data get entity tester Inventory
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error|moddedmc: (?:using local |cannot read local asset JAR)
