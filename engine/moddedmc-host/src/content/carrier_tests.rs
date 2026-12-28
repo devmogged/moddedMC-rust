@@ -592,3 +592,104 @@ fn lazy_default_entity_blocks_respect_skip_tick_events() {
         &ticks
     ));
 }
+
+fn trapdoor_registration(id: &str) -> (usize, Registration) {
+    use pumpkin_data::block_properties::{BlockProperties, OakTrapdoorLikeProperties};
+
+    let all = Block::IRON_TRAPDOOR.states;
+    let mut registration =
+        test_registration(id, Block::IRON_TRAPDOOR.default_state, all.len(), false);
+    for (state, physical) in registration.1.states.iter_mut().zip(all.iter()) {
+        state.physical = physical;
+        state.properties = Arc::new(
+            OakTrapdoorLikeProperties::from_state_id(physical.id)
+                .to_props()
+                .iter()
+                .map(|prop| (prop.key_str().to_owned(), prop.value_str().to_owned()))
+                .collect(),
+        );
+    }
+    registration
+}
+
+#[test]
+fn dedicated_trapdoor_wire_power_is_family_identity_not_logical_power() -> io::Result<()> {
+    use pumpkin_data::block_properties::{BlockProperties, OakTrapdoorLikeProperties};
+
+    let mut blocks = [
+        trapdoor_registration("create:framed_glass_trapdoor"),
+        trapdoor_registration("create:train_trapdoor"),
+    ];
+    for (_, block) in &blocks {
+        assert!(crate::content_trapdoors::has_trapdoor_shape(&block.states));
+    }
+    let defs = block_definitions(&mut blocks, &mut BTreeMap::new())?;
+    assert_eq!(defs.len(), 2);
+    assert_eq!(defs[0].name, "create:framed_glass_trapdoor");
+    assert_eq!(defs[1].name, "create:train_trapdoor");
+    for (definition, family) in defs.iter().zip([false, true]) {
+        assert_eq!(definition.states.len(), 64);
+        for state in &definition.states {
+            let mut logical = OakTrapdoorLikeProperties::from_state_id(state.physical.id);
+            logical.powered = !logical.powered;
+            let opposite_power = logical.to_state_id(&Block::IRON_TRAPDOOR);
+            let opposite = definition
+                .states
+                .iter()
+                .find(|other| other.physical.id == opposite_power)
+                .ok_or_else(|| io::Error::other("missing opposite logical power selector"))?;
+            assert_eq!(state.carrier, opposite.carrier);
+            logical.powered = family;
+            assert_eq!(
+                state.carrier,
+                logical.to_state_id(crate::content_trapdoors::CARRIER)
+            );
+        }
+    }
+    for (first, second) in defs[0].states.iter().zip(&defs[1].states) {
+        assert_ne!(first.carrier, second.carrier);
+    }
+    for (_, block) in &blocks {
+        for state in &block.states {
+            assert!(state.visual.trapdoor);
+            assert!(!state.visual.model.is_empty());
+            assert!(state.visual.rotating_model.is_empty());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn framed_trapdoor_retains_terrain_model_among_three_families() -> io::Result<()> {
+    // Synthetic registration shapes and model names only. This reproduces the
+    // lexical order of enabled Alex's Caves and Create trapdoor registrations;
+    // no package, asset, connected atlas, or game is opened.
+    let mut blocks = [
+        trapdoor_registration("alexscaves:pewen_trapdoor"),
+        trapdoor_registration("create:framed_glass_trapdoor"),
+        trapdoor_registration("create:train_trapdoor"),
+    ];
+    for (_, block) in &blocks {
+        assert!(crate::content_trapdoors::has_trapdoor_shape(&block.states));
+    }
+    let defs = block_definitions(&mut blocks, &mut BTreeMap::new())?;
+    assert_eq!(defs.len(), 3);
+    assert_eq!(defs[1].name, "create:framed_glass_trapdoor");
+    let framed = &blocks[1].1.states;
+    assert_eq!(framed.len(), 64);
+    assert!(framed.iter().all(|state| state.visual.trapdoor));
+    // The current connected texture catalog collects only state.visual.model.
+    // A bounded display-only fallback discards that terrain selection and
+    // cannot satisfy the original family's connected face contract.
+    let model = &framed[0].visual;
+    assert!(
+        framed.iter().all(|state| {
+            !state.visual.model.is_empty() && state.visual.rotating_model.is_empty()
+        }),
+        "framed trapdoor lost its terrain model: model={:?}, rotating_model={:?}, bounded={}",
+        model.model,
+        model.rotating_model,
+        model.bounded
+    );
+    Ok(())
+}
