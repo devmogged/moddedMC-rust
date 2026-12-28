@@ -275,14 +275,16 @@ def checkout_engine(root):
 
 def recorded_host_abi(root, ref):
     # Read the exact immutable selected host's API source, not today's base
-    # or the package's claimed value. Only the known literal declaration is
-    # supported; this is not a general Rust parser.
+    # or the package's claimed value. Only the known top-level literal and
+    # its reviewed header shape are supported; this is not a Rust parser.
     source = git(root, "cat-file", "blob", f"{ref}:api/src/abi.rs")
     declarations = re.findall(r"\bconst\s+ABI_VERSION\b", source)
     values = list(re.finditer(
         r"^pub const ABI_VERSION: u32 = ([0-9]{1,10});\r?$", source, re.MULTILINE))
     if (len(declarations) != 1 or len(values) != 1
-            or "/*" in source[:values[0].start()]
+            or any(line.strip() and not line.lstrip().startswith("//")
+                   and line != "use std::ffi::c_void;"
+                   for line in source[:values[0].start()].splitlines())
             or int(values[0].group(1)) > 0xFFFFFFFF):
         raise ValueError("selected host API has no unique supported ABI_VERSION literal")
     return int(values[0].group(1))

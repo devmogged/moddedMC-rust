@@ -459,7 +459,8 @@ class ReceiptTest(unittest.TestCase):
         fixture = Path("inert-fixture")
         host = "a" * 40
         for abi in (0, 1, 17, 0xFFFFFFFF):
-            text = f"//! Historical API\npub const ABI_VERSION: u32 = {abi};\n"
+            text = (f"//! Historical API\n\nuse std::ffi::c_void;\n\n"
+                    f"/// Major version.\npub const ABI_VERSION: u32 = {abi};\n")
             with (self.subTest(abi=abi),
                   patch.object(verifier, "git", return_value=text) as read):
                 self.assertEqual(verifier.recorded_host_abi(fixture, host), abi)
@@ -468,6 +469,9 @@ class ReceiptTest(unittest.TestCase):
         for text in (
                 "", "// pub const ABI_VERSION: u32 = 1;\n",
                 "/*\npub const ABI_VERSION: u32 = 1;\n*/\n",
+                'const TEXT: &str = r#"\npub const ABI_VERSION: u32 = 1;\n"#;\n',
+                "mod hidden {\npub const ABI_VERSION: u32 = 1;\n}\n",
+                "#[cfg(unix)]\npub const ABI_VERSION: u32 = 1;\n",
                 "pub const ABI_VERSION: u32 = 1 + 1;\n",
                 "pub const ABI_VERSION: u64 = 1;\n",
                 "pub const ABI_VERSION: u32 = 4294967296;\n",
