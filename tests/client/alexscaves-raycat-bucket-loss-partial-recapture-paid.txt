@@ -43,6 +43,19 @@ cmd item replace entity TestClient hotbar.6 with alexscaves:raygun[minecraft:cus
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:axolotl_spawn_egg",count:1,components:{"minecraft:custom_data":{RaycatPaid:611}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{RaycatPaid:612}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_golem_spawn_egg",count:1,components:{"minecraft:custom_data":{RaycatPaid:613}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:spawn_egg_raycat",count:1,components:{"minecraft:custom_data":{RaycatPaid:614}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{RaycatPaid:615}}}] if data entity TestClient Inventory[{Slot:6b,id:"alexscaves:raygun",count:1,components:{"minecraft:custom_data":{RaycatPaid:616}}}] unless entity @e[type=minecraft:axolotl,name="Raycat Bucket A"] unless entity @e[type=minecraft:iron_golem,name="Raycat Probe B"] unless entity @e[type=alexscaves:raycat,name="Raycat Patient"] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:611}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:612}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:613}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:614}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:615}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:616}}}}] run say RAY_RECAPTURE_FUNDED
 expect \bRAY_RECAPTURE_FUNDED$
 client hotbar_select {"slot":0}
+client assert_model {"pos":[1032,150,1031],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1032,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1032.5,151,1031.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
 client look_at {"pos":[1032.5,149.99,1032.5]}
 client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1032],"face":"up"}}
 client-step 1 use {"phase":"tap"}
