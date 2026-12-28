@@ -1244,6 +1244,14 @@ fn finish_run(
     )
 }
 
+// Stable Unix ownership only; a multiply linked file cannot establish a
+// distinct complete boot-console record. This is not a path-race guarantee.
+#[cfg(unix)]
+fn exclusive_console_file(metadata: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    metadata.is_file() && metadata.nlink() == 1
+}
+
 fn reject_complete_console(
     directory: &Path,
     restarts: usize,
@@ -1275,13 +1283,22 @@ fn reject_complete_console(
     }
     for name in &names {
         let path = server.join(name);
-        if !fs::symlink_metadata(&path)
-            .map_err(|error| error.to_string())?
-            .is_file()
-        {
+        let metadata = fs::symlink_metadata(&path).map_err(|error| error.to_string())?;
+        if !metadata.is_file() {
             return Err(format!("missing or linked owned server console: {name}"));
         }
+        #[cfg(unix)]
+        if !exclusive_console_file(&metadata) {
+            return Err(format!("hardlinked owned server console: {name}"));
+        }
         let file = fs::File::open(&path).map_err(|error| format!("reading {name}: {error}"))?;
+        #[cfg(unix)]
+        {
+            let opened = file.metadata().map_err(|error| format!("reading {name}: {error}"))?;
+            if !exclusive_console_file(&opened) {
+                return Err(format!("invalid or hardlinked opened server console: {name}"));
+            }
+        }
         let mut nonempty = false;
         for (index, line) in BufReader::new(file).lines().enumerate() {
             let line = line.map_err(|error| format!("reading {name}: {error}"))?;
@@ -1472,6 +1489,63 @@ fn reached_stock_log_rejection_checks_all_complete_boot_logs_before_report_pass(
     finalize_log_rejections(&scenario, &mut skipped, 1);
     skipped.finalize();
     assert_eq!(skipped.status, Status::NotRun);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn stock_log_rejection_requires_distinct_single_link_boot_files()
+-> Result<(), Box<dyn std::error::Error>> {
+    let source = "area 0 0 0 1 1 1\nstart\nexpect ordinary\nrestart\nreject-log panicked\nstop";
+    let scenario = scenario::parse_client(source)?;
+    let temp = tempfile::tempdir()?;
+    let server = temp.path().join("server");
+    fs::create_dir(&server)?;
+    let first = server.join("console-1.log");
+    let last = server.join("console.log");
+    let outside = temp.path().join("outside-fixture.txt");
+    fs::write(&outside, "ordinary unrelated synthetic text\n")?;
+    fs::hard_link(&outside, &first)?;
+    fs::write(&last, "ordinary final boot\n")?;
+    let make_report = || stock_log_guard_report(&scenario, source, temp.path());
+    let verify_refusal = || {
+        let mut linked = make_report();
+        finalize_log_rejections(&scenario, &mut linked, 1);
+        linked.finalize();
+        assert_eq!(linked.status, Status::Fail);
+        assert_eq!(linked.steps[3].status, Status::Fail);
+        assert!(linked.steps[3].result.is_none());
+        assert!(
+            linked.steps[3]
+                .detail
+                .as_deref()
+                .is_some_and(|detail| detail.contains("hardlinked owned server console"))
+        );
+    };
+    verify_refusal();
+    assert_eq!(fs::read_to_string(&outside)?, "ordinary unrelated synthetic text\n");
+    fs::remove_file(&first)?;
+    fs::write(&first, "ordinary first boot\n")?;
+    fs::remove_file(&last)?;
+    // The expected names exist, but sharing the inode cannot establish two
+    // distinct owned boot files.
+    fs::hard_link(&first, &last)?;
+    verify_refusal();
+    assert_eq!(fs::read_to_string(&first)?, "ordinary first boot\n");
+
+    fs::remove_file(&last)?;
+    fs::write(&last, "ordinary final boot\n")?;
+    let mut ordinary = make_report();
+    finalize_log_rejections(&scenario, &mut ordinary, 1);
+    ordinary.finalize();
+    assert_eq!(ordinary.status, Status::Pass);
+    assert_eq!(
+        ordinary.steps[3].result,
+        Some(json!({
+            "checked_server_console_logs": ["console-1.log", "console.log"]
+        }))
+    );
+    assert_eq!(fs::read_to_string(&outside)?, "ordinary unrelated synthetic text\n");
     Ok(())
 }
 
