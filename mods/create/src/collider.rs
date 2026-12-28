@@ -2,7 +2,7 @@
 
 use moddedmc_api::{
     Pos,
-    abi::{ENTITY_IS_PLAYER, ENTITY_NO_PHYSICS, ENTITY_PASSENGER},
+    abi::{ENTITY_IS_PLAYER, ENTITY_NO_PHYSICS, ENTITY_NON_LIVING, ENTITY_PASSENGER},
     content::{CollisionBox, World},
     entities::{
         ENTITY_ALIVE, ENTITY_HANGING, ENTITY_ITEM, ENTITY_LIVING, ENTITY_PLAYER,
@@ -469,7 +469,11 @@ pub(crate) fn grounded_train_contacts(
         query.min,
         query.max,
         -1,
-        ENTITY_HANGING | ENTITY_NO_PHYSICS | ENTITY_PUSH_IGNORED | ENTITY_PASSENGER,
+        ENTITY_HANGING
+            | ENTITY_NO_PHYSICS
+            | ENTITY_PUSH_IGNORED
+            | ENTITY_PASSENGER
+            | ENTITY_NON_LIVING,
     ) {
         entities.with_entity(world, id, |entity| {
             let Some(view) = entity.view() else { return };

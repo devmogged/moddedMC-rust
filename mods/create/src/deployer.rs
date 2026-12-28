@@ -544,7 +544,7 @@ fn target_entity(world: World<'_>, target: Pos) -> Option<i32> {
     let min = [target.x, target.y, target.z].map(f64::from);
     let max = min.map(|value| value + 1.0);
     let targets: Vec<_> = entities
-        .entities_in(world, min, max, -1)
+        .entities_matching(world, min, max, -1, moddedmc_api::abi::ENTITY_PUSH_IGNORED)
         .into_iter()
         .filter(|&id| {
             entities
