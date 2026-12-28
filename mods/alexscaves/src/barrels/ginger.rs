@@ -1,4 +1,4 @@
-//! Resident ground-item collection and Gingerbarrel payment from Caves 2.0.2.
+//! Ordinary ground-item collection and Gingerbarrel payment from Caves 2.0.2.
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::{Mutex, OnceLock, PoisonError},
@@ -102,7 +102,7 @@ fn pick_up(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<()> {
     let stacks = stacks::require().ok()?;
     entities::require().ok()?.with_entity(world, id, |item| {
         let raw = stacks.entity_stack(item)?;
-        eligible(&raw)?;
+        eligible(&raw, mob)?;
         if !api.pick_up_one(world, mob, item, &raw) {
             return None;
         }
@@ -144,7 +144,7 @@ fn occupied(mob: Entity<'_>) -> Option<Vec<u8>> {
 
 fn available(mob: Entity<'_>) -> bool {
     mob.flags() & abi::ENTITY_ALIVE != 0
-        && !crate::confection_oven::oven_born(mob)
+        && crate::confection_oven::delivery_mode(mob).is_some()
         && mob_ai::require().is_ok_and(|ai| ai.target(mob).is_none())
 }
 
@@ -159,9 +159,10 @@ fn tagged(item: &Nbt) -> bool {
     name(item).is_some_and(|id| tags::require().is_ok_and(|t| t.contains("item", TAG, id)))
 }
 
-fn eligible(raw: &[u8]) -> Option<Nbt> {
+fn eligible(raw: &[u8], mob: Entity<'_>) -> Option<Nbt> {
+    let oven = crate::confection_oven::delivery_mode(mob)?;
     let item = fastnbt::from_bytes(raw).ok()?;
-    tagged(&item).then_some(crate::workstations::normalize_stack(item))
+    (oven || tagged(&item)).then_some(crate::workstations::normalize_stack(item))
 }
 
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -202,7 +203,7 @@ impl StatefulGoal for Pickup {
             .filter_map(|id| {
                 entities
                     .with_entity(world, id, |item| {
-                        eligible(&stacks.entity_stack(item)?)?;
+                        eligible(&stacks.entity_stack(item)?, mob)?;
                         Some((id, distance(view.position, item.view()?.position)))
                     })
                     .flatten()
@@ -229,7 +230,7 @@ impl StatefulGoal for Pickup {
         let action = entities.with_entity(world, id, |item| {
             let at = item.view()?.position;
             let raw = stacks.entity_stack(item)?;
-            eligible(&raw)?;
+            eligible(&raw, mob)?;
             let d = distance(at, view.position);
             if d > 400. {
                 return None;
@@ -355,14 +356,18 @@ fn settle(world: World<'_>, mob: Entity<'_>, at: Pos, token: u64) -> Option<bool
     if inventory.nbt.contains_key("LootTable") {
         return None;
     }
-    if insert(&mut inventory.slots, eligible(&raw)?).is_some() {
+    let oven = crate::confection_oven::delivery_mode(mob)?;
+    if insert(&mut inventory.slots, eligible(&raw, mob)?).is_some() {
         return None;
     }
-    let remainder = armor(&mut inventory.slots, || mob.combat_random_float())?
-        .as_ref()
-        .map(fastnbt::to_bytes)
-        .transpose()
-        .ok()?;
+    // Only residents turn nine distinct sweets into armor. Oven actors pay
+    // the exact ordinary held stack into the same real barrel, then stop.
+    let remainder = if oven {
+        None
+    } else {
+        armor(&mut inventory.slots, || mob.combat_random_float())?
+    };
+    let remainder = remainder.as_ref().map(fastnbt::to_bytes).transpose().ok()?;
     Some(
         inventory_menu::require_managed_mob_delivery()
             .ok()?
@@ -443,7 +448,7 @@ impl StatefulGoal for Deposit {
         if now < self.next || !available(mob) {
             return false;
         }
-        let Some(item) = occupied(mob).and_then(|raw| eligible(&raw)) else {
+        let Some(item) = occupied(mob).and_then(|raw| eligible(&raw, mob)) else {
             return false;
         };
         self.next = now.saturating_add(20 + i64::from(mob.combat_random_int(30).unwrap_or(0)));
