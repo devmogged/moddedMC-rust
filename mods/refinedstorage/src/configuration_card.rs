@@ -361,6 +361,91 @@ fn encode(item: &Stack, card: Card) -> Option<Vec<u8>> {
     (bytes.len() <= moddedmc_api::abi::MAX_STACK_BYTES).then_some(bytes)
 }
 
+fn portable_label(kind: &str) -> Option<&'static str> {
+    match kind {
+        "refinedstorage:portable_grid" => Some("Portable Grid"),
+        "refinedstorage:creative_portable_grid" => Some("Creative Portable Grid"),
+        _ => None,
+    }
+}
+
+fn capture_portable(kind: &str, root: &Compound) -> Option<Card> {
+    portable_label(kind)?;
+    let redstone = crate::portable_grid::configuration_redstone(root)?;
+    Some(Card {
+        kind: kind.into(),
+        config: Compound::from([("rm".into(), Value::Int(redstone.id().into()))]),
+    })
+}
+
+fn apply_portable(card: &Card, kind: &str, root: &mut Compound) -> Option<()> {
+    portable_label(kind)?;
+    (card.kind == kind).then_some(())?;
+    crate::portable_grid::apply_configuration_redstone(root, &card.config)
+}
+
+/// The placed Portable Grid is an independent storage device, not a network
+/// node. Its ordinary sneaking-with-item callback reaches the card after the
+/// host's use permission checks. Keep this separate from the network path.
+fn use_portable(
+    ctx: &mut UseOnBlock<'_>,
+    snapshot: &moddedmc_api::content::EntitySnapshot,
+    kind: &str,
+) -> UseResult {
+    let Some(label) = portable_label(kind) else {
+        return UseResult::Consume;
+    };
+    let Some(player) = ctx.player.and_then(|entity| entity.as_player()) else {
+        return UseResult::Consume;
+    };
+    if !ctx.sneaking
+        || crate::security_manager::player_uuid(&player).is_none()
+        || !ctx
+            .world
+            .dimension_id()
+            .is_some_and(|dimension| crate::within_reach(&player, dimension, ctx.position))
+    {
+        return UseResult::Consume;
+    }
+    let Ok(mut root) = fastnbt::from_bytes::<Compound>(&snapshot.nbt) else {
+        return UseResult::Consume;
+    };
+    let Some(item) = ctx.stack.read().as_deref().and_then(Stack::parse) else {
+        return UseResult::Consume;
+    };
+    let Some(card) = decode(&item) else {
+        ctx.action_bar("Invalid configuration card");
+        return UseResult::Consume;
+    };
+    let Some(card) = card else {
+        let copied = capture_portable(kind, &root).and_then(|card| encode(&item, card));
+        if copied.is_some_and(|bytes| ctx.stack.write(&bytes)) {
+            ctx.action_bar(&format!("Copied configuration: {label}"));
+        } else {
+            ctx.action_bar("Configuration could not be copied");
+        }
+        return UseResult::Consume;
+    };
+    if card.kind != kind {
+        ctx.action_bar("Configuration card is configured for a different block type");
+        return UseResult::Consume;
+    }
+    if apply_portable(&card, kind, &mut root).is_none() {
+        ctx.action_bar("Invalid configuration card");
+        return UseResult::Consume;
+    }
+    let Ok(replacement) = fastnbt::to_bytes(&root) else {
+        return UseResult::Consume;
+    };
+    if ctx.world.compare_entity(ctx.position, snapshot, &replacement) {
+        ctx.action_bar("Applied configuration");
+        UseResult::Success
+    } else {
+        ctx.action_bar("Configuration target changed");
+        UseResult::Consume
+    }
+}
+
 pub fn use_on(ctx: &mut UseOnBlock<'_>) -> UseResult {
     if ctx.item != ID {
         return UseResult::Pass;
@@ -378,7 +463,8 @@ pub fn use_on(ctx: &mut UseOnBlock<'_>) -> UseResult {
         return UseResult::Consume;
     };
     let Some((definition, _)) = blocks::kind(api.content, snapshot.state) else {
-        return UseResult::Consume;
+        return crate::release_catalog::portable_id(api.content, snapshot.state)
+            .map_or(UseResult::Consume, |kind| use_portable(ctx, &snapshot, kind));
     };
     if !player.as_player().is_some_and(|player| {
         crate::security_manager::can_open(api, ctx.world, ctx.position, definition.role, &player)
@@ -1285,4 +1371,110 @@ fn external_and_storage_cards_keep_editor_mode_local_and_typed_policy() {
             assert_eq!(target.get("synthetic_witness"), Some(&sentinel));
         }
     }
+}
+
+#[test]
+fn placed_portable_cards_copy_only_redstone_and_preserve_exact_owned_image() {
+    use crate::disk::{self, Disk, Tier};
+
+    fn root(mode: i32, amount: u32, name: &str, charge: i64) -> Compound {
+        let mut disk = Disk::empty(Tier::OneK);
+        assert_eq!(
+            disk.insert(&Stack::of("minecraft:diamond").unwrap(), amount),
+            amount
+        );
+        Compound::from([
+            ("rm".into(), Value::Int(mode)),
+            (
+                "inv".into(),
+                Value::Compound(
+                    fastnbt::from_bytes(&disk::cartridge_item(&disk).unwrap()).unwrap(),
+                ),
+            ),
+            ("stored".into(), Value::Long(charge)),
+            ("CustomName".into(), Value::String(name.into())),
+            ("marker".into(), Value::Int(i32::try_from(amount).unwrap())),
+        ])
+    }
+
+    let ordinary = "refinedstorage:portable_grid";
+    let creative = "refinedstorage:creative_portable_grid";
+    let original = root(1, 7, "source", 250);
+    for (kind, other) in [(ordinary, creative), (creative, ordinary)] {
+        let card = capture_portable(kind, &original).unwrap();
+        assert_eq!(card.kind, kind);
+        assert_eq!(card.config, Compound::from([("rm".into(), Value::Int(1))]));
+        let item = Stack::of(ID).unwrap();
+        let carried = Stack::parse(&encode(&item, card).unwrap()).unwrap();
+        let card = decode(&carried).unwrap().unwrap();
+
+        let mut target = root(2, 3, "target", 90);
+        let before = target.clone();
+        assert_eq!(apply_portable(&card, other, &mut target), None);
+        assert_eq!(target, before);
+        assert_eq!(
+            apply_portable(&card, "refinedstorage:grid", &mut target),
+            None
+        );
+        assert_eq!(target, before);
+
+        // Even unrelated extra data in a manually supplied card cannot replace
+        // this target's contents, charge or metadata.
+        let supplied = Card {
+            kind: card.kind.clone(),
+            config: original.clone(),
+        };
+        let mut expected = before;
+        expected.insert("rm".into(), Value::Int(1));
+        assert_eq!(apply_portable(&card, kind, &mut target), Some(()));
+        assert_eq!(target, expected);
+        assert_eq!(apply_portable(&supplied, kind, &mut target), Some(()));
+        assert_eq!(target, expected);
+    }
+    assert!(capture_portable("refinedstorage:portable_grid_red", &original).is_none());
+}
+
+#[test]
+fn placed_portable_card_refuses_invalid_images_and_uses_existing_rm_defaults() {
+    let kind = "refinedstorage:portable_grid";
+    let default = capture_portable(kind, &Compound::new()).unwrap();
+    assert_eq!(default.config, Compound::from([("rm".into(), Value::Int(0))]));
+    let original = Compound::from([
+        ("rm".into(), Value::Int(2)),
+        ("stored".into(), Value::Long(7)),
+        ("marker".into(), Value::Int(73)),
+    ]);
+    for (key, value) in [
+        ("rm", Value::Byte(1)),
+        ("rm", Value::Int(3)),
+        ("rm", Value::Int(256)),
+        ("stored", Value::Long(-1)),
+        ("stored", Value::Int(7)),
+        ("inv", Value::String("invalid".into())),
+    ] {
+        let mut invalid = original.clone();
+        invalid.insert(key.into(), value);
+        assert!(capture_portable(kind, &invalid).is_none());
+        let before = invalid.clone();
+        assert_eq!(apply_portable(&default, kind, &mut invalid), None);
+        assert_eq!(invalid, before);
+    }
+    for mode in [Value::Int(-1), Value::Int(3), Value::Int(256), Value::Byte(1)] {
+        let mut target = original.clone();
+        let invalid = Card {
+            kind: kind.into(),
+            config: Compound::from([("rm".into(), mode)]),
+        };
+        assert_eq!(apply_portable(&invalid, kind, &mut target), None);
+        assert_eq!(target, original);
+    }
+    let mut target = original.clone();
+    let omitted = Card {
+        kind: kind.into(),
+        config: Compound::new(),
+    };
+    assert_eq!(apply_portable(&omitted, kind, &mut target), Some(()));
+    let mut expected = original;
+    expected.insert("rm".into(), Value::Int(0));
+    assert_eq!(target, expected);
 }

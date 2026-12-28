@@ -78,11 +78,7 @@ impl State {
             _ => return None,
         };
         let energy = energy::stored_energy(root, portable_energy().capacity)?;
-        let redstone = match root.get("rm") {
-            None => Redstone::Ignore,
-            Some(Value::Int(mode)) => Redstone::from_id(i8::try_from(*mode).ok()?)?,
-            _ => return None,
-        };
+        let redstone = read_redstone(root)?;
         Some(Self {
             disk,
             energy,
@@ -120,6 +116,28 @@ impl State {
         self.disk = Some(disk::replace_cartridge_contents(self.disk.as_ref()?, disk)?);
         Some(())
     }
+}
+
+fn read_redstone(root: &Compound) -> Option<Redstone> {
+    match root.get("rm") {
+        None => Some(Redstone::Ignore),
+        Some(Value::Int(mode)) => Redstone::from_id(i8::try_from(*mode).ok()?),
+        _ => None,
+    }
+}
+
+/// Read only the card's setting from a valid placed Portable Grid image.
+pub(crate) fn configuration_redstone(root: &Compound) -> Option<Redstone> {
+    Some(State::read(root)?.redstone)
+}
+
+/// Validate the existing image, then change only the configuration mode.
+/// In particular, do not rewrite the disk, bounded charge or name metadata.
+pub(crate) fn apply_configuration_redstone(root: &mut Compound, config: &Compound) -> Option<()> {
+    State::read(root)?;
+    let redstone = read_redstone(config)?;
+    root.insert("rm".into(), Value::Int(redstone.id().into()));
+    Some(())
 }
 
 fn item_root(stack: &Stack) -> Option<Compound> {
