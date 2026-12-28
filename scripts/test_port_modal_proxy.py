@@ -1057,17 +1057,17 @@ class ModalProxyAndRouterTests(unittest.TestCase):
 
         # The plan collector must check the actual selected file custody
         # BEFORE parsing its plan text.
-        with mock.patch.object(Path, "read_text", side_effect=AssertionError("aliased plan read")):
+        with mock.patch.object(Path, "open", side_effect=AssertionError("aliased plan open")):
             with self.assertRaisesRegex(ValueError, "ambiguous delta source custody"):
                 pool._collect_cohort_stage_paths(repo, repo, [], str(staged_alias))
         plan.write_text(json.dumps({"tasks": [{"manifest": str(staged_alias)}]}), encoding="utf-8")
-        original_text = Path.read_text
+        original_open = Path.open
 
-        def ordinary_plan_text(path, *args, **kwargs):
+        def ordinary_plan_open(path, *args, **kwargs):
             self.assertEqual(path, plan)
-            return original_text(path, *args, **kwargs)
+            return original_open(path, *args, **kwargs)
 
-        with mock.patch.object(Path, "read_text", autospec=True, side_effect=ordinary_plan_text):
+        with mock.patch.object(Path, "open", autospec=True, side_effect=ordinary_plan_open):
             with self.assertRaisesRegex(ValueError, "ambiguous delta source custody"):
                 pool._collect_cohort_stage_paths(repo, repo, [], str(plan))
         self.assertEqual(outside_file.read_bytes(), b'{"tasks":[]}')
@@ -1134,6 +1134,88 @@ class ModalProxyAndRouterTests(unittest.TestCase):
         self.assertEqual([row["path"] for row in clean["staged_plans"]], ["cache/plan.json"])
         self.assertEqual(gzip.decompress(base64.b64decode(clean["staged_plans"][0]["data_b64"])), b"{}")
         self.assertEqual(foreign.read_bytes(), b"{}")
+
+    def test_modal_plan_discovery_enforces_existing_byte_bound_before_reading(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            cache = root / "cache"
+            cache.mkdir()
+            plan, manifest = cache / "cohort.json", cache / "manifest.json"
+            limit = port_delta.DEFAULT_MAX_PLAN_BYTES
+            self.assertEqual(limit, 2 << 20)
+            start = b'\xef\xbb\xbf{"tasks":[{"manifest":"cache/manifest.json"}],"padding":"'
+            end = b'"}'
+            exact = start + b"x" * (limit - len(start) - len(end)) + end
+            manifest_exact = b"{}" + b" " * (limit - 2)
+            plan.write_bytes(exact)
+            manifest.write_bytes(manifest_exact)
+            pool = object.__new__(modal_proxy.ModalAccountPool)
+            original_open = Path.open
+            observed = []
+
+            class Observe:
+                def __init__(self, stream):
+                    self.stream = stream
+
+                def __enter__(self):
+                    self.stream.__enter__()
+                    return self
+
+                def __exit__(self, *args):
+                    return self.stream.__exit__(*args)
+
+                def read(self, amount):
+                    observed.append(amount)
+                    return self.stream.read(amount)
+
+            def plan_open(path, mode):
+                self.assertEqual(path, plan)
+                self.assertEqual(mode, "rb")
+                return Observe(original_open(path, mode))
+
+            with (mock.patch.object(Path, "read_text", side_effect=AssertionError("unbounded plan read")),
+                  mock.patch.object(Path, "open", autospec=True, side_effect=plan_open)):
+                self.assertEqual(pool._collect_cohort_stage_paths(root, root, [], str(plan)),
+                                 ["cache/cohort.json", "cache/manifest.json"])
+            self.assertEqual(observed, [limit + 1])
+            observed.clear()
+
+            # Still valid JSON, but beyond the explicit plan staging cap.
+            plan.write_bytes(exact + b" ")
+            with (mock.patch.object(Path, "open", side_effect=AssertionError("oversized plan open")),
+                  mock.patch.object(modal_proxy.json, "loads", side_effect=AssertionError("oversized decode"))):
+                with self.assertRaisesRegex(ValueError, "selected staged plan exceeds.*cohort.json"):
+                    pool._collect_cohort_stage_paths(root, root, [], str(plan))
+
+            # A referenced manifest is admitted using the same cap before
+            # packaging, and discovery never opens its content.
+            plan.write_bytes(exact)
+            manifest.write_bytes(manifest_exact + b" ")
+            with mock.patch.object(Path, "open", autospec=True, side_effect=plan_open):
+                with self.assertRaisesRegex(ValueError, "selected staged plan exceeds.*manifest.json"):
+                    pool._collect_cohort_stage_paths(root, root, [], str(plan))
+            self.assertEqual(observed, [limit + 1])
+
+            # A modeled extra byte after the size observation is refused
+            # before decoding. No live concurrent-file claim is made.
+            modeled = mock.MagicMock()
+            modeled.__enter__.return_value = modeled
+            modeled.read.return_value = exact + b" "
+            with (mock.patch.object(Path, "open", return_value=modeled),
+                  mock.patch.object(modal_proxy.json, "loads", side_effect=AssertionError("oversized decode"))):
+                with self.assertRaisesRegex(ValueError, "selected staged plan exceeds.*cohort.json"):
+                    pool._collect_cohort_stage_paths(root, root, [], str(plan))
+            modeled.read.assert_called_once_with(limit + 1)
+
+            # Keep old valid and malformed small plan parsing behavior.
+            manifest.write_bytes(b"{}")
+            plan.write_text('{"tasks":[{"manifest":"cache/manifest.json"}]}', encoding="utf-8")
+            self.assertEqual(pool._collect_cohort_stage_paths(root, root, [], str(plan)),
+                             ["cache/cohort.json", "cache/manifest.json"])
+            for invalid in (b"?", b"\xff"):
+                plan.write_bytes(invalid)
+                self.assertEqual(pool._collect_cohort_stage_paths(root, root, [], str(plan)),
+                                 ["cache/cohort.json"])
 
     def test_hard_timeout_kills_hung_remote_job(self):
         with tempfile.TemporaryDirectory() as tmp:
