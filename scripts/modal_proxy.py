@@ -18,6 +18,7 @@ import re
 import shutil
 import signal
 import sqlite3
+import stat
 import subprocess
 import sys
 import tempfile
@@ -695,13 +696,16 @@ class ModalAccountPool:
         def _add_path(raw: str) -> Path | None:
             p = Path(raw)
             resolved = p.resolve() if p.is_absolute() else (workdir / p).resolve()
-            if not resolved.is_file() or not resolved.is_relative_to(root):
+            if not resolved.is_relative_to(root):
                 return None
             rel = resolved.relative_to(root).as_posix()
             if rel not in seen and port_delta._is_safe_staged_plan(rel):
+                source = port_delta._delta_source(root, rel, explicit=True)
+                if source is None or not stat.S_ISREG(source[1].st_mode):
+                    return None
                 seen.add(rel)
                 staged.append(rel)
-                return resolved
+                return source[0]
             return None
 
         for cand in candidates:

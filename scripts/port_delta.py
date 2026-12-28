@@ -261,6 +261,32 @@ def _is_safe_staged_plan(rel_posix: str) -> bool:
     return True
 
 
+def _delta_source(root: Path, rel: str, *, explicit: bool = False):
+    # Stable custody for bytes selected for the delta payload, not the
+    # earlier Git identity or tracked diff. Do not follow a linked parent.
+    relative = _validate_rel_path(rel)
+    candidate = root
+    for index, part in enumerate(relative.parts):
+        candidate = candidate / part
+        try:
+            info = candidate.lstat()
+        except FileNotFoundError:
+            return None
+        leaf = index == len(relative.parts) - 1
+        if leaf and not explicit and stat.S_ISLNK(info.st_mode):
+            # Keep the untracked link-leaf skip policy in pack_delta.
+            return candidate, info
+        reparse = getattr(info, "st_file_attributes", 0) & getattr(
+            stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+        if (reparse or stat.S_ISLNK(info.st_mode)
+                or (not leaf and not stat.S_ISDIR(info.st_mode))
+                or (leaf and stat.S_ISREG(info.st_mode) and info.st_nlink != 1)):
+            raise ValueError(f"ambiguous delta source custody: {rel}")
+        if leaf:
+            return candidate, info
+    return None
+
+
 def pack_delta(
     checkout_root: Path | str,
     *,
@@ -295,11 +321,10 @@ def pack_delta(
         if _is_excluded_untracked(rel):
             skipped_untracked.append(rel)
             continue
-        target = root / _validate_rel_path(rel)
-        try:
-            st = target.lstat()
-        except FileNotFoundError:
+        source = _delta_source(root, rel)
+        if source is None:
             continue
+        target, st = source
         if not stat.S_ISREG(st.st_mode):
             skipped_untracked.append(rel)
             continue
@@ -326,11 +351,10 @@ def pack_delta(
             norm = norm[2:]
         if norm in seen_staged or not _is_safe_staged_plan(norm):
             continue
-        target = root / _validate_rel_path(norm)
-        try:
-            st = target.lstat()
-        except FileNotFoundError:
+        source = _delta_source(root, norm, explicit=True)
+        if source is None:
             continue
+        target, st = source
         if not stat.S_ISREG(st.st_mode) or st.st_size > DEFAULT_MAX_PLAN_BYTES:
             continue
         data = target.read_bytes()
