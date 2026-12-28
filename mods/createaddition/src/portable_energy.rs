@@ -2,7 +2,7 @@
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{self, Block, Content, ContentEvent, Placement, ShapeBox, State, World},
-    services::create_mounted_energy::{self, MountedEnergy},
+    services::create_mounted_energy::{self, BASE_CAA_BEARING_SLOT, MountedEnergy},
     services::stationary_energy::settlement,
 };
 use std::{collections::HashMap, sync::OnceLock};
@@ -51,6 +51,18 @@ fn transfer_limit_with(amount: i32, receive: bool, settings: &crate::config::Set
         settings.pei_max_output
     })
 }
+fn ordinary_base_input_defaults(settings: &crate::config::Settings) -> bool {
+    let defaults = crate::config::DEFAULT;
+    settings.accumulator_capacity == defaults.accumulator_capacity
+        && settings.accumulator_max_input == defaults.accumulator_max_input
+        && settings.accumulator_max_output == defaults.accumulator_max_output
+        && settings.pei_max_input == defaults.pei_max_input
+}
+
+fn mounted_quote_admitted(slot: u32, settings: &crate::config::Settings) -> bool {
+    slot != BASE_CAA_BEARING_SLOT || ordinary_base_input_defaults(settings)
+}
+
 pub(crate) fn transfer(
     world: World<'_>,
     pos: Pos,
@@ -59,13 +71,19 @@ pub(crate) fn transfer(
     simulate: bool,
 ) -> i32 {
     MOUNTED.get().map_or(0, |m| {
-        m.transfer(
-            world,
-            pos,
-            transfer_limit(amount, receive),
-            receive,
-            simulate,
-        )
+        let amount = transfer_limit(amount, receive);
+        let moved = m.transfer(world, pos, amount, receive, simulate);
+        // Preserve the external owner route first. The new base bearing has
+        // no direct unsourced transfer; only this default-rate simulation
+        // can quote it for StationaryEnergy's existing finite settlement.
+        if moved == 0 && receive && simulate && amount > 0
+            && ordinary_base_input_defaults(crate::config::get())
+        {
+            return m.quote(world, pos, true)
+                .filter(|quote| quote.slot == BASE_CAA_BEARING_SLOT)
+                .map_or(0, |quote| i32::try_from(quote.available.min(i64::from(amount))).unwrap_or(0));
+        }
+        moved
     })
 }
 pub(crate) fn quote(
@@ -74,6 +92,9 @@ pub(crate) fn quote(
     receive: bool,
 ) -> Option<moddedmc_api::services::stationary_energy::StoreQuote> {
     let mut quote = MOUNTED.get()?.quote(world, pos, receive)?;
+    if !mounted_quote_admitted(quote.slot, crate::config::get()) {
+        return None;
+    }
     quote.available = quote
         .available
         .min(i64::from(transfer_limit(i32::MAX, receive)));
@@ -81,6 +102,7 @@ pub(crate) fn quote(
 }
 pub(crate) fn settle(request: settlement::Request, decision: settlement::Decision<'_>) {
     if let Some(owner) = MOUNTED.get()
+        && mounted_quote_admitted(request.store.slot, crate::config::get())
         && request.amount <= i64::from(transfer_limit(i32::MAX, request.receive))
     {
         owner.settle(decision);
@@ -201,4 +223,25 @@ pub(crate) fn register(
         return Err(RegistrationError::InvalidDefinition);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod ordinary_base_input_tests {
+    use super::*;
+
+    #[test]
+    fn base_bearing_quote_only_admits_default_receiver_and_source_rates() {
+        let defaults = crate::config::DEFAULT;
+        assert!(mounted_quote_admitted(BASE_CAA_BEARING_SLOT, &defaults));
+        for settings in [
+            crate::config::Settings { accumulator_capacity: 1_000_000, ..defaults },
+            crate::config::Settings { accumulator_max_input: 1_000, ..defaults },
+            crate::config::Settings { accumulator_max_output: 1_000, ..defaults },
+            crate::config::Settings { pei_max_input: 1_000, ..defaults },
+        ] {
+            assert!(!ordinary_base_input_defaults(&settings));
+            assert!(!mounted_quote_admitted(BASE_CAA_BEARING_SLOT, &settings));
+            assert!(mounted_quote_admitted(u32::MAX, &settings));
+        }
+    }
 }

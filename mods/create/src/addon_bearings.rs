@@ -58,6 +58,21 @@ fn docked_owner(entries: &mut Entries, world: World<'_>, target: Pos) -> Option<
     found
 }
 
+/// A retained same-world external claimant fences the new ordinary native
+/// route even while its controller is stale or pending. The old external
+/// owner lookup remains unchanged; failure to inspect is not absence.
+pub(crate) fn has_energy_dock(world: World<'_>, target: Pos) -> Option<bool> {
+    let mut lock = ENTRIES.try_lock().ok()?;
+    Some(lock.as_mut().is_some_and(|entries| {
+        entries.iter_mut().any(|(&(id, _), entry)| {
+            id == world.id()
+                && entry.bearing.data.mounted_blocks().is_some_and(|body| {
+                    crate::addon_mounted_energy::connected(body, world, target)
+                })
+        })
+    }))
+}
+
 /// Read-only presentation of the external bearing's already admitted energy docks.
 pub(crate) fn visit_energy_visuals(
     world: World<'_>,

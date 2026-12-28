@@ -62,6 +62,12 @@ impl Contact {
             self.powered
         }
     }
+
+    // Both released contact blocks connect wire on every real side except
+    // their front, independently of the output signal being currently on.
+    fn wire_connects(self, direction: u8) -> bool {
+        direction < 6 && self.facing != direction ^ 1
+    }
 }
 
 fn contacts(elevator: bool) -> Vec<Contact> {
@@ -463,7 +469,7 @@ pub(crate) fn use_contact(context: &UseBlock<'_>, states: &StateIds) -> Option<B
 pub fn connects(id: u32, direction: u8) -> bool {
     crate::states()
         .and_then(|states| states.contacts.get(&id))
-        .is_some_and(|contact| contact.source() && contact.facing != direction ^ 1)
+        .is_some_and(|contact| contact.wire_connects(direction))
 }
 
 pub fn signal(query: &RedstoneQuery<'_>) -> u8 {
@@ -879,4 +885,28 @@ pub fn movement_speed(rpm: f32, diff: f32, previous: f32) -> f32 {
 
 pub const fn shaft_axis(facing: u8) -> u8 {
     face_axis(facing) ^ 2
+}
+
+#[cfg(test)]
+mod wire_tests {
+    use super::*;
+
+    #[test]
+    fn released_contact_wire_shape_is_independent_of_signal() {
+        for elevator in [false, true] {
+            for contact in contacts(elevator) {
+                for direction in 0..6 {
+                    assert_eq!(
+                        contact.wire_connects(direction),
+                        contact.facing != direction ^ 1,
+                    );
+                }
+                assert!(!contact.wire_connects(6));
+                assert_eq!(
+                    contact.source(),
+                    if elevator { contact.powering } else { contact.powered },
+                );
+            }
+        }
+    }
 }

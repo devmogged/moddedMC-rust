@@ -657,10 +657,17 @@ impl Mounted {
             }
             .map(|(_, extension)| extension)
         });
-        let shown = self
-            .parts
-            .stroke
-            .mounted(world.game_time(), extension, self.kind.motion());
+        // CAA's carried renderer chooses the middle model from its settled
+        // animation, including a stable zero extension, not dock admission.
+        // Leave every other native/add-on interface on its existing policy.
+        let light_when_settled =
+            matches!(self.kind, Kind::Energy("createaddition:portable_energy_interface"));
+        let shown = self.parts.stroke.mounted(
+            world.game_time(),
+            extension,
+            self.kind.motion(),
+            light_when_settled,
+        );
         self.parts.show(
             world,
             self.local,

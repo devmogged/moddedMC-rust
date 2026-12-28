@@ -1,0 +1,190 @@
+# -Seed 20270115
+# Nondefault accumulator input is an explicit native base-bearing refusal, not released custom rate parity; a separate actual stationary receiver proves the configured 1000 FE rate.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+config-file ../fixtures/create-base-bearing-caa-rate-refusal/createaddition-common.toml createaddition/createaddition-common.toml
+start frozen
+await 30 moddedmc: loaded create\b
+await 30 moddedmc: loaded createaddition\b
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7995001: [0-9]+ tick\(s\)$ && tick query completed 7995001
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+await-cmd 30 \bBearingEnergyRateArena$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 unless data entity tester Inventory[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless entity @e[type=minecraft:marker,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say BearingEnergyRateArena
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd fill 4 153 2 7 153 2 minecraft:smooth_stone
+cmd setblock 5 150 5 create:creative_motor[facing=up]
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7995002: [0-9]+ tick\(s\)$ && tick query completed 7995002
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:creative_motor.*at 5 150 5 Speed=16 Stress= && kinetics 5 150 5
+await-cmd 30 ^create:creative_motor.*at 5 150 5 Speed=0 Stress= && kinetics 5 150 5 0
+cmd tick sprint 2t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7995003: [0-9]+ tick\(s\)$ && tick query completed 7995003
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd setblock 5 151 5 create:mechanical_bearing[facing=up]
+cmd setblock 5 152 5 createaddition:modular_accumulator[bottom=true,top=true]
+cmd setblock 6 152 5 createaddition:portable_energy_interface[facing=east]
+cmd setblock 8 152 5 createaddition:portable_energy_interface[facing=west]
+cmd setblock 8 151 5 createaddition:modular_accumulator[bottom=true,top=true]
+cmd setblock 12 150 12 createaddition:modular_accumulator[bottom=true,top=true]
+cmd setblock 13 150 12 createaddition:creative_energy
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7995004: [0-9]+ tick\(s\)$ && tick query completed 7995004
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:mechanical_bearing.*at 5 151 5 Speed=0 Stress= && kinetics 5 151 5
+cmd data merge block 12 150 12 {EnergyContent:{energy:0},BearingEnergyRateControl:9926}
+await-cmd 30 ^.*\b12, 150, 12 has the following block data: 0$ && data get block 12 150 12 EnergyContent.energy
+await-cmd 30 \bBearingEnergyRateControlZero$ && execute if block 12 150 12 createaddition:modular_accumulator[bottom=true,top=true] if block 13 150 12 createaddition:creative_energy if data block 12 150 12 {EnergyContent:{energy:0},EnergyCapacity:2000000,BearingEnergyRateControl:9926} run say BearingEnergyRateControlZero
+cmd tick sprint 1t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7995005: [0-9]+ tick\(s\)$ && tick query completed 7995005
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBearingEnergyRateConfigActuallyApplied$ && execute if block 12 150 12 createaddition:modular_accumulator[bottom=true,top=true] if block 13 150 12 createaddition:creative_energy if data block 12 150 12 {EnergyContent:{energy:1000},EnergyCapacity:2000000,BearingEnergyRateControl:9926} run say BearingEnergyRateConfigActuallyApplied
+await-cmd 30 ^.*\b12, 150, 12 has the following block data: 1000$ && data get block 12 150 12 EnergyContent.energy
+cmd setblock 13 150 12 minecraft:air
+cmd data merge block 5 152 5 {EnergyContent:{energy:1990000},BearingEnergyControl:9922}
+cmd data merge block 8 151 5 {EnergyContent:{energy:15000},BearingEnergySource:9923}
+await-cmd 30 Replaced a slot on tester with \[Super Glue\]$ && item replace entity tester hotbar.4 with create:super_glue[minecraft:custom_data={BearingEnergy:9924}] 1
+await-cmd 30 Replaced a slot on tester with \[Stick\]$ && item replace entity tester hotbar.8 with minecraft:stick[minecraft:custom_data={BearingEnergy:9925}] 1
+cmd tp tester 5.5 154 2.5 0 45
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 154 2.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot hotbar 4
+await 8 ^\[bot\] did: hotbar 4$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7995006: [0-9]+ tick\(s\)$ && tick query completed 7995006
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBearingEnergyRatePlacedFinite$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{BearingEnergy:9924}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BearingEnergy:9925}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{Slot:-106b}] if data entity tester {SelectedItemSlot:4} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if loaded 5 150 5 if loaded 5 151 5 if loaded 5 152 5 if loaded 6 152 5 if loaded 8 151 5 if loaded 8 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] unless data block 5 151 5 Bearing.Contraption if block 5 152 5 createaddition:modular_accumulator[bottom=true,top=true] if data block 5 152 5 {EnergyContent:{energy:1990000},EnergyCapacity:2000000,Size:1,Height:1,BearingEnergyControl:9922} if block 6 152 5 createaddition:portable_energy_interface[facing=east] if block 8 151 5 createaddition:modular_accumulator[bottom=true,top=true] if data block 8 151 5 {EnergyContent:{energy:15000},EnergyCapacity:2000000,Size:1,Height:1,BearingEnergySource:9923} if block 8 152 5 createaddition:portable_energy_interface[facing=west] if block 9 152 5 minecraft:air if block 7 152 5 minecraft:air unless entity @e[type=minecraft:marker,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 12 150 12 {EnergyContent:{energy:1000},EnergyCapacity:2000000,Size:1,Height:1,BearingEnergyRateControl:9926} if block 13 150 12 minecraft:air run say BearingEnergyRatePlacedFinite
+await-cmd 30 ^.*\b5, 152, 5 has the following block data: 1990000$ && data get block 5 152 5 EnergyContent.energy
+await-cmd 30 ^.*\b8, 151, 5 has the following block data: 15000$ && data get block 8 151 5 EnergyContent.energy
+await-cmd 30 ^.*\b5, 152, 5 has the following block data: \{.*\}$ && data get block 5 152 5
+await-cmd 30 ^.*\b8, 151, 5 has the following block data: \{.*\}$ && data get block 8 151 5
+await-cmd 30 ^.*\b5, 151, 5 has the following block data: \{.*\}$ && data get block 5 151 5
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following entity data: \[5\.5d,\s*154(?:\.0)?d,\s*2\.5d\]$ && data get entity tester Pos
+bot look-at 5.5 152.999 5.5
+await 8 ^\[bot\] did: look-at
+bot use 5 152 5 up main 0.5 0.999 0.5
+await 8 ^\[bot\] did: use
+bot look-at 6.5 152.999 5.5
+await 8 ^\[bot\] did: look-at
+bot use 6 152 5 up main 0.5 0.999 0.5
+await 8 ^\[bot\] did: use
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=0,y=148,z=0,dx=15,dy=12,dz=15]
+await-cmd 30 \bBearingEnergyRateRealGluePaid$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{BearingEnergy:9924},"minecraft:damage":1}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BearingEnergy:9925}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{Slot:-106b}] if data entity tester {SelectedItemSlot:4} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if loaded 5 150 5 if loaded 5 151 5 if loaded 5 152 5 if loaded 6 152 5 if loaded 8 151 5 if loaded 8 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] unless data block 5 151 5 Bearing.Contraption if block 5 152 5 createaddition:modular_accumulator[bottom=true,top=true] if data block 5 152 5 {EnergyContent:{energy:1990000},EnergyCapacity:2000000,Size:1,Height:1,BearingEnergyControl:9922} if block 6 152 5 createaddition:portable_energy_interface[facing=east] if block 8 151 5 createaddition:modular_accumulator[bottom=true,top=true] if data block 8 151 5 {EnergyContent:{energy:15000},EnergyCapacity:2000000,Size:1,Height:1,BearingEnergySource:9923} if block 8 152 5 createaddition:portable_energy_interface[facing=west] if block 9 152 5 minecraft:air if block 7 152 5 minecraft:air if entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data block 12 150 12 {EnergyContent:{energy:1000},EnergyCapacity:2000000,Size:1,Height:1,BearingEnergyRateControl:9926} if block 13 150 12 minecraft:air run say BearingEnergyRateRealGluePaid
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 45 ^Completed overworld game time 7995007: [0-9]+ tick\(s\)$ && tick query completed 7995007
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:creative_motor.*at 5 150 5 Speed=1 Stress= && kinetics 5 150 5 1
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7995008: [0-9]+ tick\(s\)$ && tick query completed 7995008
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:mechanical_bearing.*at 5 151 5 Speed=1 Stress= && kinetics 5 151 5
+await-cmd 30 \bBearingEnergyRateHeldAtRealDock$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{BearingEnergy:9924},"minecraft:damage":1}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BearingEnergy:9925}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{Slot:-106b}] if data entity tester {SelectedItemSlot:4} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if loaded 5 150 5 if loaded 5 151 5 if loaded 5 152 5 if loaded 6 152 5 if loaded 8 151 5 if loaded 8 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"createaddition:modular_accumulator",Size:1,Height:1,EnergyCapacity:2000000,EnergyContent:{energy:1990000},BearingEnergyControl:9922}}] if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"createaddition:portable_energy_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] unless data block 5 151 5 Bearing.Contraption.Blocks.Superglue[1] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 8 151 5 createaddition:modular_accumulator[bottom=true,top=true] if data block 8 151 5 {EnergyContent:{energy:15000},EnergyCapacity:2000000,Size:1,Height:1,BearingEnergySource:9923} if block 8 152 5 createaddition:portable_energy_interface[facing=west] if block 9 152 5 minecraft:air if block 7 152 5 minecraft:air unless entity @e[type=minecraft:marker,x=0,y=148,z=0,dx=15,dy=12,dz=15] if entity @e[type=minecraft:item_display,x=7.125,y=152.5,z=5.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] if entity @e[type=minecraft:item_display,x=7.875,y=152.5,z=5.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] unless entity @e[type=minecraft:item_display,x=7.5,y=152.5,z=5.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if data block 12 150 12 {EnergyContent:{energy:1000},EnergyCapacity:2000000,Size:1,Height:1,BearingEnergyRateControl:9926} if block 13 150 12 minecraft:air run say BearingEnergyRateHeldAtRealDock
+await-cmd 30 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=7.5,y=152.5,z=5.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}]
+await-cmd 30 ^.*\b5, 151, 5 has the following block data: \{.*\}$ && data get block 5 151 5
+await-cmd 30 ^.*\b5, 151, 5 has the following block data: 0(?:\.0)?f$ && data get block 5 151 5 Bearing.Angle
+await-cmd 30 ^.*\b5, 151, 5 has the following block data: 1990000$ && data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"createaddition:modular_accumulator"}}].Data.EnergyContent.energy
+await-cmd 30 ^.*\b8, 151, 5 has the following block data: 15000$ && data get block 8 151 5 EnergyContent.energy
+await-cmd 30 ^.*\b8, 151, 5 has the following block data: \{.*\}$ && data get block 8 151 5
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following entity data: \[5\.5d,\s*154(?:\.0)?d,\s*2\.5d\]$ && data get entity tester Pos
+cmd tick sprint 3t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7995009: [0-9]+ tick\(s\)$ && tick query completed 7995009
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBearingEnergyRateStillRefuses$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{BearingEnergy:9924},"minecraft:damage":1}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BearingEnergy:9925}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{Slot:-106b}] if data entity tester {SelectedItemSlot:4} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if loaded 5 150 5 if loaded 5 151 5 if loaded 5 152 5 if loaded 6 152 5 if loaded 8 151 5 if loaded 8 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"createaddition:modular_accumulator",Size:1,Height:1,EnergyCapacity:2000000,EnergyContent:{energy:1990000},BearingEnergyControl:9922}}] if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"createaddition:portable_energy_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] unless data block 5 151 5 Bearing.Contraption.Blocks.Superglue[1] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 8 151 5 createaddition:modular_accumulator[bottom=true,top=true] if data block 8 151 5 {EnergyContent:{energy:15000},EnergyCapacity:2000000,Size:1,Height:1,BearingEnergySource:9923} if block 8 152 5 createaddition:portable_energy_interface[facing=west] if block 9 152 5 minecraft:air if block 7 152 5 minecraft:air unless entity @e[type=minecraft:marker,x=0,y=148,z=0,dx=15,dy=12,dz=15] if entity @e[type=minecraft:item_display,x=7.125,y=152.5,z=5.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] if entity @e[type=minecraft:item_display,x=7.875,y=152.5,z=5.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] unless entity @e[type=minecraft:item_display,x=7.5,y=152.5,z=5.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if data block 12 150 12 {EnergyContent:{energy:1000},EnergyCapacity:2000000,Size:1,Height:1,BearingEnergyRateControl:9926} if block 13 150 12 minecraft:air run say BearingEnergyRateStillRefuses
+await-cmd 30 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=7.5,y=152.5,z=5.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}]
+await-cmd 30 ^.*\b5, 151, 5 has the following block data: \{.*\}$ && data get block 5 151 5
+await-cmd 30 ^.*\b5, 151, 5 has the following block data: 0(?:\.0)?f$ && data get block 5 151 5 Bearing.Angle
+await-cmd 30 ^.*\b5, 151, 5 has the following block data: 1990000$ && data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"createaddition:modular_accumulator"}}].Data.EnergyContent.energy
+await-cmd 30 ^.*\b8, 151, 5 has the following block data: 15000$ && data get block 8 151 5 EnergyContent.energy
+await-cmd 30 ^.*\b8, 151, 5 has the following block data: \{.*\}$ && data get block 8 151 5
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following entity data: \[5\.5d,\s*154(?:\.0)?d,\s*2\.5d\]$ && data get entity tester Pos
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create\b
+await 30 moddedmc: loaded createaddition\b
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7995010: [0-9]+ tick\(s\)$ && tick query completed 7995010
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBearingEnergyRateColdMounted$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{BearingEnergy:9924},"minecraft:damage":1}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BearingEnergy:9925}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{Slot:-106b}] if data entity tester {SelectedItemSlot:4} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if loaded 5 150 5 if loaded 5 151 5 if loaded 5 152 5 if loaded 6 152 5 if loaded 8 151 5 if loaded 8 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"createaddition:modular_accumulator",Size:1,Height:1,EnergyCapacity:2000000,EnergyContent:{energy:1990000},BearingEnergyControl:9922}}] if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"createaddition:portable_energy_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] unless data block 5 151 5 Bearing.Contraption.Blocks.Superglue[1] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 8 151 5 createaddition:modular_accumulator[bottom=true,top=true] if data block 8 151 5 {EnergyContent:{energy:15000},EnergyCapacity:2000000,Size:1,Height:1,BearingEnergySource:9923} if block 8 152 5 createaddition:portable_energy_interface[facing=west] if block 9 152 5 minecraft:air if block 7 152 5 minecraft:air unless entity @e[type=minecraft:marker,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 12 150 12 {EnergyContent:{energy:1000},EnergyCapacity:2000000,Size:1,Height:1,BearingEnergyRateControl:9926} if block 13 150 12 minecraft:air run say BearingEnergyRateColdMounted
+await-cmd 30 ^.*\b5, 151, 5 has the following block data: \{.*\}$ && data get block 5 151 5
+await-cmd 30 ^.*\b5, 151, 5 has the following block data: 0(?:\.0)?f$ && data get block 5 151 5 Bearing.Angle
+await-cmd 30 ^.*\b5, 151, 5 has the following block data: 1990000$ && data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"createaddition:modular_accumulator"}}].Data.EnergyContent.energy
+await-cmd 30 ^.*\b8, 151, 5 has the following block data: 15000$ && data get block 8 151 5 EnergyContent.energy
+await-cmd 30 ^.*\b8, 151, 5 has the following block data: \{.*\}$ && data get block 8 151 5
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following entity data: \[5\.5d,\s*154(?:\.0)?d,\s*2\.5d\]$ && data get entity tester Pos
+cmd tick sprint 6t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7995011: [0-9]+ tick\(s\)$ && tick query completed 7995011
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:mechanical_bearing.*at 5 151 5 Speed=1 Stress= && kinetics 5 151 5
+await-cmd 30 \bBearingEnergyRateResumedRefusal$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{BearingEnergy:9924},"minecraft:damage":1}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BearingEnergy:9925}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{Slot:-106b}] if data entity tester {SelectedItemSlot:4} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if loaded 5 150 5 if loaded 5 151 5 if loaded 5 152 5 if loaded 6 152 5 if loaded 8 151 5 if loaded 8 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"createaddition:modular_accumulator",Size:1,Height:1,EnergyCapacity:2000000,EnergyContent:{energy:1990000},BearingEnergyControl:9922}}] if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"createaddition:portable_energy_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] unless data block 5 151 5 Bearing.Contraption.Blocks.Superglue[1] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 8 151 5 createaddition:modular_accumulator[bottom=true,top=true] if data block 8 151 5 {EnergyContent:{energy:15000},EnergyCapacity:2000000,Size:1,Height:1,BearingEnergySource:9923} if block 8 152 5 createaddition:portable_energy_interface[facing=west] if block 9 152 5 minecraft:air if block 7 152 5 minecraft:air unless entity @e[type=minecraft:marker,x=0,y=148,z=0,dx=15,dy=12,dz=15] if entity @e[type=minecraft:item_display,x=7.125,y=152.5,z=5.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] if entity @e[type=minecraft:item_display,x=7.875,y=152.5,z=5.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] unless entity @e[type=minecraft:item_display,x=7.5,y=152.5,z=5.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if data block 12 150 12 {EnergyContent:{energy:1000},EnergyCapacity:2000000,Size:1,Height:1,BearingEnergyRateControl:9926} if block 13 150 12 minecraft:air run say BearingEnergyRateResumedRefusal
+await-cmd 30 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=7.5,y=152.5,z=5.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}]
+await-cmd 30 ^.*\b5, 151, 5 has the following block data: \{.*\}$ && data get block 5 151 5
+await-cmd 30 ^.*\b5, 151, 5 has the following block data: 0(?:\.0)?f$ && data get block 5 151 5 Bearing.Angle
+await-cmd 30 ^.*\b5, 151, 5 has the following block data: 1990000$ && data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"createaddition:modular_accumulator"}}].Data.EnergyContent.energy
+await-cmd 30 ^.*\b8, 151, 5 has the following block data: 15000$ && data get block 8 151 5 EnergyContent.energy
+await-cmd 30 ^.*\b8, 151, 5 has the following block data: \{.*\}$ && data get block 8 151 5
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following entity data: \[5\.5d,\s*154(?:\.0)?d,\s*2\.5d\]$ && data get entity tester Pos
+await-cmd 30 ^create:creative_motor.*at 5 150 5 Speed=0 Stress= && kinetics 5 150 5 0
+cmd tick sprint 3t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7995012: [0-9]+ tick\(s\)$ && tick query completed 7995012
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:mechanical_bearing.*at 5 151 5 Speed=0 Stress= && kinetics 5 151 5
+await-cmd 30 \bBearingEnergyRatePhysicalRestored$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{BearingEnergy:9924},"minecraft:damage":1}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BearingEnergy:9925}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{Slot:-106b}] if data entity tester {SelectedItemSlot:4} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if loaded 5 150 5 if loaded 5 151 5 if loaded 5 152 5 if loaded 6 152 5 if loaded 8 151 5 if loaded 8 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] unless data block 5 151 5 Bearing.Contraption if block 5 152 5 createaddition:modular_accumulator[bottom=true,top=true] if data block 5 152 5 {EnergyContent:{energy:1990000},EnergyCapacity:2000000,Size:1,Height:1,BearingEnergyControl:9922} if block 6 152 5 createaddition:portable_energy_interface[facing=east] if block 8 151 5 createaddition:modular_accumulator[bottom=true,top=true] if data block 8 151 5 {EnergyContent:{energy:15000},EnergyCapacity:2000000,Size:1,Height:1,BearingEnergySource:9923} if block 8 152 5 createaddition:portable_energy_interface[facing=west] if block 9 152 5 minecraft:air if block 7 152 5 minecraft:air if entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data block 12 150 12 {EnergyContent:{energy:1000},EnergyCapacity:2000000,Size:1,Height:1,BearingEnergyRateControl:9926} if block 13 150 12 minecraft:air run say BearingEnergyRatePhysicalRestored
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=0,y=148,z=0,dx=15,dy=12,dz=15]
+await-cmd 30 ^.*\b5, 152, 5 has the following block data: 1990000$ && data get block 5 152 5 EnergyContent.energy
+await-cmd 30 ^.*\b8, 151, 5 has the following block data: 15000$ && data get block 8 151 5 EnergyContent.energy
+await-cmd 30 ^.*\b5, 152, 5 has the following block data: \{.*\}$ && data get block 5 152 5
+await-cmd 30 ^.*\b8, 151, 5 has the following block data: \{.*\}$ && data get block 8 151 5
+await-cmd 30 ^.*\b5, 151, 5 has the following block data: \{.*\}$ && data get block 5 151 5
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following entity data: \[5\.5d,\s*154(?:\.0)?d,\s*2\.5d\]$ && data get entity tester Pos
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create\b
+await 30 moddedmc: loaded createaddition\b
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7995013: [0-9]+ tick\(s\)$ && tick query completed 7995013
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBearingEnergyRateFinalColdNoCopy$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{BearingEnergy:9924},"minecraft:damage":1}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BearingEnergy:9925}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{Slot:-106b}] if data entity tester {SelectedItemSlot:4} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if loaded 5 150 5 if loaded 5 151 5 if loaded 5 152 5 if loaded 6 152 5 if loaded 8 151 5 if loaded 8 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] unless data block 5 151 5 Bearing.Contraption if block 5 152 5 createaddition:modular_accumulator[bottom=true,top=true] if data block 5 152 5 {EnergyContent:{energy:1990000},EnergyCapacity:2000000,Size:1,Height:1,BearingEnergyControl:9922} if block 6 152 5 createaddition:portable_energy_interface[facing=east] if block 8 151 5 createaddition:modular_accumulator[bottom=true,top=true] if data block 8 151 5 {EnergyContent:{energy:15000},EnergyCapacity:2000000,Size:1,Height:1,BearingEnergySource:9923} if block 8 152 5 createaddition:portable_energy_interface[facing=west] if block 9 152 5 minecraft:air if block 7 152 5 minecraft:air if entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data block 12 150 12 {EnergyContent:{energy:1000},EnergyCapacity:2000000,Size:1,Height:1,BearingEnergyRateControl:9926} if block 13 150 12 minecraft:air run say BearingEnergyRateFinalColdNoCopy
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=0,y=148,z=0,dx=15,dy=12,dz=15]
+await-cmd 30 ^.*\b5, 152, 5 has the following block data: 1990000$ && data get block 5 152 5 EnergyContent.energy
+await-cmd 30 ^.*\b8, 151, 5 has the following block data: 15000$ && data get block 8 151 5 EnergyContent.energy
+await-cmd 30 ^.*\b5, 152, 5 has the following block data: \{.*\}$ && data get block 5 152 5
+await-cmd 30 ^.*\b8, 151, 5 has the following block data: \{.*\}$ && data get block 8 151 5
+await-cmd 30 ^.*\b5, 151, 5 has the following block data: \{.*\}$ && data get block 5 151 5
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following entity data: \[5\.5d,\s*154(?:\.0)?d,\s*2\.5d\]$ && data get entity tester Pos
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

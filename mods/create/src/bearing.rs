@@ -33,8 +33,14 @@ pub(crate) enum HatchDock {
     Fluid,
 }
 
+#[derive(Clone, Copy)]
+enum HeldDock {
+    Hatch(HatchDock),
+    CaaEnergy,
+}
+
 /// The detached full saved and live images of a real, powered, dock-stalled
-/// ordinary Bearing. Only a selected ordinary hand settlement may publish it.
+/// ordinary Bearing. Only an admitted complete owner settlement may publish it.
 pub(crate) struct HatchBody {
     pub(crate) expected: EntitySnapshot,
     pub(crate) data: BearingData,
@@ -47,6 +53,25 @@ pub(crate) fn prepare_hatch_body(
     controller: Pos,
     target: Pos,
     dock: HatchDock,
+) -> Option<HatchBody> {
+    prepare_held_body(world, kinetics, controller, target, HeldDock::Hatch(dock))
+}
+
+pub(crate) fn prepare_caa_energy_body(
+    world: World<'_>,
+    kinetics: &Kinetics,
+    controller: Pos,
+    target: Pos,
+) -> Option<HatchBody> {
+    prepare_held_body(world, kinetics, controller, target, HeldDock::CaaEnergy)
+}
+
+fn prepare_held_body(
+    world: World<'_>,
+    kinetics: &Kinetics,
+    controller: Pos,
+    target: Pos,
+    dock: HeldDock,
 ) -> Option<HatchBody> {
     let be = kinetics.get(controller)?;
     let Kind::Bearing(facing) = be.kind else {
@@ -68,7 +93,7 @@ pub(crate) fn prepare_hatch_body(
     if !complete_hatch_preimage(&saved, &current, controller) {
         return None;
     }
-    let data = be.bearing.as_ref()?.ordinary_stalled_hatch_body(
+    let data = be.bearing.as_ref()?.ordinary_stalled_body(
         world,
         facing,
         be.get_speed(),
@@ -358,15 +383,15 @@ impl MechanicalBearing {
         self.data.valid_external_body().then_some(self.data.angle)
     }
 
-    /// A standard native dock can hold an ordinary powered bearing at one
-    /// real transform. A zero RPM bearing ordinarily disassembles instead.
-    fn ordinary_stalled_hatch_body(
+    /// A live collar can hold an ordinary powered bearing at one real
+    /// transform. A zero RPM bearing ordinarily disassembles instead.
+    fn ordinary_stalled_body(
         &self,
         world: World<'_>,
         facing: u8,
         speed: f32,
         target: Pos,
-        dock: HatchDock,
+        dock: HeldDock,
     ) -> Option<BearingData> {
         if !self.data.valid_external_body()
             || self.assemble_next_tick
@@ -387,7 +412,14 @@ impl MechanicalBearing {
         let before = collider::Frame::rotating(anchor, face_axis(facing), angle);
         let after = collider::Frame::rotating(anchor, face_axis(facing), next);
         let held = match dock {
-            HatchDock::Fluid => crate::addon_mounted_energy::held_standard_fluid_dock(
+            HeldDock::Hatch(HatchDock::Fluid) => crate::addon_mounted_energy::held_standard_fluid_dock(
+                &contraption.blocks,
+                world,
+                target,
+                before,
+                after,
+            ),
+            HeldDock::CaaEnergy => crate::addon_mounted_energy::held_caa_energy_dock(
                 &contraption.blocks,
                 world,
                 target,
