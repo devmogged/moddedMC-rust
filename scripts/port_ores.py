@@ -237,22 +237,30 @@ def inspect(release, filters=()):
 
 
 def declared_dependencies(release, root):
-    """Protect direct local references even when the ore chain needs review."""
+    """Protect explicit local references even when the ore chain needs review."""
     paths = set()
     namespace = root.split("/")[0]
     try:
         modifier = read(release, root)
-        if not isinstance(modifier, dict):
-            return paths
-        placed = path_for(namespace, "placed_feature", modifier.get("features"))
-        paths.add(placed)
-        placement_data = read(release, placed)
-        if isinstance(placement_data, dict):
-            paths.add(path_for(namespace, "feature", placement_data.get("feature")))
     except ValueError:
-        # Keep any already-proven edge. Do not infer references from damaged
-        # JSON, custom selectors, foreign namespaces or inline features.
-        pass
+        return paths
+    if not isinstance(modifier, dict):
+        return paths
+    features = modifier.get("features")
+    # Native AddFeatures accepts a literal or a HolderSet list. List roots
+    # still need review in resolve(), but each explicit local member can
+    # independently establish ownership of shared placed/configured data.
+    for reference in features if isinstance(features, list) else [features]:
+        try:
+            placed = path_for(namespace, "placed_feature", reference)
+            paths.add(placed)
+            placement_data = read(release, placed)
+            if isinstance(placement_data, dict):
+                paths.add(path_for(namespace, "feature", placement_data.get("feature")))
+        except ValueError:
+            # Preserve any proven edge and continue with other literal
+            # members. Do not infer damaged, custom, foreign or inline refs.
+            continue
     return paths
 
 
