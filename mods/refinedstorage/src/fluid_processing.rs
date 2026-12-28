@@ -193,8 +193,7 @@ fn exact_single_input(
     let [(selected, selected_amount)] = pattern.ingredients.get(&index)?.entries() else {
         return None;
     };
-    (ingredient.amount == amount && selected == key && *selected_amount == amount)
-        .then_some(key)
+    (ingredient.amount == amount && selected == key && *selected_amount == amount).then_some(key)
 }
 
 /// Only the ordinary measured three-pattern case: two separately paid item
@@ -268,9 +267,11 @@ fn shared_marked_item_coproduct(task: &Task<Resource>, root: usize) -> Option<&R
         &first_paid.item()?.id,
         &second_paid.item()?.id,
     ];
-    if ids.iter().enumerate().any(|(index, id)| {
-        !id.starts_with("minecraft:") || ids[..index].contains(id)
-    }) || task.initial_requirements.entries().len() != 2
+    if ids
+        .iter()
+        .enumerate()
+        .any(|(index, id)| !id.starts_with("minecraft:") || ids[..index].contains(id))
+        || task.initial_requirements.entries().len() != 2
         || task.initial_requirements.get(first_paid) != 1
         || task.initial_requirements.get(second_paid) != 1
     {

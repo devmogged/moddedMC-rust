@@ -311,7 +311,6 @@ fn shared_water_exception_refuses_initial_credit_or_inexact_allocation() -> Resu
     Ok(())
 }
 
-
 fn marked_gold(mark: i32) -> Option<Resource> {
     use fastnbt::Value;
     let mut nbt: crate::settings::Compound =
@@ -329,7 +328,9 @@ fn marked_gold(mark: i32) -> Option<Resource> {
     Stack::parse(&fastnbt::to_bytes(&nbt).ok()?).map(Resource::Item)
 }
 
-fn marked_coproduct_task(common: Resource) -> Result<(Task<Resource>, [Resource; 3]), &'static str> {
+fn marked_coproduct_task(
+    common: Resource,
+) -> Result<(Task<Resource>, [Resource; 3]), &'static str> {
     let item = |id| Stack::of(id).map(Resource::Item).ok_or("item");
     let result = fluid("minecraft:water");
     let first_paid = item("minecraft:iron_nugget")?;
@@ -362,7 +363,8 @@ fn marked_coproduct_task(common: Resource) -> Result<(Task<Resource>, [Resource;
 }
 
 #[test]
-fn measured_shared_marked_item_claims_only_dispatched_exact_components() -> Result<(), &'static str> {
+fn measured_shared_marked_item_claims_only_dispatched_exact_components() -> Result<(), &'static str>
+{
     let common = marked_gold(9311).ok_or("marked common")?;
     let decoy = marked_gold(9312).ok_or("different component")?;
     let (mut job, [first, second, common]) = marked_coproduct_task(common)?;
@@ -391,7 +393,8 @@ fn measured_shared_marked_item_claims_only_dispatched_exact_components() -> Resu
 }
 
 #[test]
-fn measured_shared_marked_item_refuses_other_shared_or_initial_allocations() -> Result<(), &'static str> {
+fn measured_shared_marked_item_refuses_other_shared_or_initial_allocations()
+-> Result<(), &'static str> {
     let common = marked_gold(9311).ok_or("marked common")?;
     let (job, [first, second, common]) = marked_coproduct_task(common)?;
     assert!(supports(&job));
@@ -403,19 +406,34 @@ fn measured_shared_marked_item_refuses_other_shared_or_initial_allocations() -> 
     assert!(!supports(&reserved));
 
     let mut fuzzy = job.clone();
-    let root = fuzzy.patterns.iter_mut().find(|pattern| pattern.root).ok_or("root")?;
-    root.layout.ingredients[2].inputs.push(marked_gold(9312).ok_or("different component")?);
+    let root = fuzzy
+        .patterns
+        .iter_mut()
+        .find(|pattern| pattern.root)
+        .ok_or("root")?;
+    root.layout.ingredients[2]
+        .inputs
+        .push(marked_gold(9312).ok_or("different component")?);
     assert!(!supports(&fuzzy));
 
     let mut short = job.clone();
-    let root = short.patterns.iter_mut().find(|pattern| pattern.root).ok_or("root")?;
-    root.ingredients.get_mut(&2).ok_or("common allocation")?.remove(&common, 1);
+    let root = short
+        .patterns
+        .iter_mut()
+        .find(|pattern| pattern.root)
+        .ok_or("root")?;
+    root.ingredients
+        .get_mut(&2)
+        .ok_or("common allocation")?
+        .remove(&common, 1);
     assert!(!supports(&short));
 
     let mut duplicate = job;
-    let second = duplicate.patterns.iter_mut().find(|pattern| {
-        !pattern.root && output_amount(&pattern.layout, &second) == Some(1)
-    }).ok_or("second child")?;
+    let second = duplicate
+        .patterns
+        .iter_mut()
+        .find(|pattern| !pattern.root && output_amount(&pattern.layout, &second) == Some(1))
+        .ok_or("second child")?;
     second.layout.outputs.push((first, 1));
     assert!(!supports(&duplicate));
     Ok(())
