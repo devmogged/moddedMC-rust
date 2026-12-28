@@ -25,7 +25,7 @@ const TAME: &str = "alexsmobs:mudskipper_tameables";
 const BREED: &str = crate::release_diets::food::MUDSKIPPER;
 const FOOD: &str = "alexsmobs:mudskipper_foodstuffs";
 
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Shot {
     id: i32,
     uuid: [u8; 16],
@@ -33,7 +33,7 @@ struct Shot {
     velocity: [f64; 3],
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 struct State {
     owner: Option<[u8; 16]>,
@@ -89,15 +89,17 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice::<Self>(&b).ok())
-            .filter(|s| s.command < 3)
-            .unwrap_or_default()
+        crate::load_mob_state_cached_custom(mob, |mob| {
+            mobs::require()
+                .ok()
+                .and_then(|m| m.state(mob))
+                .and_then(|b| serde_json::from_slice::<Self>(&b).ok())
+                .filter(|s| s.command < 3)
+                .unwrap_or_default()
+        })
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        crate::save_mob_state(mob, self)
+        crate::save_mob_state_cached(mob, self)
     }
     fn timers(&mut self, wet: bool) {
         self.swim = if wet {

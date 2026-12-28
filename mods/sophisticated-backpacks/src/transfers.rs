@@ -1434,7 +1434,7 @@ fn refill(
     player: Entity<'_>,
     placed: Option<u64>,
     before: &[u8],
-    mut store: Store,
+    store: &Store,
     refreshes: &mut BTreeMap<u64, Store>,
 ) -> Option<bool> {
     let host = HOST.get()?;
@@ -1447,7 +1447,7 @@ fn refill(
             return Some(false);
         }
         let cell =
-            placed_transfer::live_carrier_snapshot(world, &store, id, tier, placement.position)?;
+            placed_transfer::live_carrier_snapshot(world, store, id, tier, placement.position)?;
         let session = placed_transfer::Session {
             position: placement.position,
             state: cell.state,
@@ -1456,7 +1456,7 @@ fn refill(
         let views = ACTIVE.try_lock().ok()?;
         let state = views.get(&id).and_then(|view| {
             Owner::capture(player).and_then(|recipient| {
-                watched_placed_refill(&store, id, tier, session, recipient, view)
+                watched_placed_refill(store, id, tier, session, recipient, view)
             })
         });
         let watched = state == Some(WatchedRefill::Current);
@@ -1469,10 +1469,10 @@ fn refill(
         if state == Some(WatchedRefill::Stale) {
             // A prior refresh may have lost a native menu or archive race.
             // Retry its current saved cargo image without paying again.
-            refreshes.insert(id, store);
+            refreshes.insert(id, store.clone());
             return Some(false);
         }
-        let ids = placed_refill_candidates(&store, id, &snapshot, &active, |id| {
+        let ids = placed_refill_candidates(store, id, &snapshot, &active, |id| {
             no_foreign_carrier(world, None, id)
         })?;
         let [x, y, z] = placement.position;
@@ -1482,7 +1482,7 @@ fn refill(
             candidates(
                 world,
                 player,
-                &store,
+                store,
                 &snapshot,
                 CandidateMode::ActivePrimary,
             )?,
@@ -1490,6 +1490,17 @@ fn refill(
             None,
         )
     };
+    let has_active_refill = ids.iter().any(|&id| {
+        (inception::upgrades_enabled() || !store.nested(id))
+            && store
+                .bags
+                .get(&id)
+                .is_some_and(|bag| refill_filters(bag).next().is_some())
+    });
+    if !has_active_refill {
+        return Some(false);
+    }
+    let mut store = store.clone();
     let mut slots = snapshot.slots.clone();
     let mut changed = false;
     for &id in &ids {
@@ -1576,9 +1587,11 @@ pub(super) fn tick(world: World<'_>, host: &Host) {
         host.entities.with_entity(world, player, |entity| {
             let _lock = STORE_LOCK.try_lock().ok()?;
             let before = host.transfers.read(world, key)??;
-            let store = Store::decode(&before)?;
+            let store = super::store_cache::decode_cached(world, &before)?;
             let mut nearby = Vec::new();
-            if let Some(body) = entity.body() {
+            if !store.placed.is_empty()
+                && let Some(body) = entity.body()
+            {
                 for (&id, placement) in &store.placed {
                     if placement.dimension == dimension
                         && placed_refill_in_range(&body, placement.position)
@@ -1594,15 +1607,15 @@ pub(super) fn tick(world: World<'_>, host: &Host) {
                     }
                 }
             }
-            refill(world, entity, None, &before, store, &mut refreshes);
+            refill(world, entity, None, &before, &store, &mut refreshes);
             for id in nearby {
                 let Some(Some(before)) = host.transfers.read(world, key) else {
                     break;
                 };
-                let Some(store) = Store::decode(&before) else {
+                let Some(store) = super::store_cache::decode_cached(world, &before) else {
                     break;
                 };
-                refill(world, entity, Some(id), &before, store, &mut refreshes);
+                refill(world, entity, Some(id), &before, &store, &mut refreshes);
             }
             Some(())
         });
