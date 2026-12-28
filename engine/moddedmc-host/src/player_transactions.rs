@@ -46,7 +46,7 @@ mod pickup;
 pub mod portable_cart;
 
 pub use food::{finish_food_archive, finish_placed_food};
-pub use pickup::{journaled_pickup_transfer, register_transfer_hooks};
+pub use pickup::register_transfer_hooks;
 
 #[derive(Clone, Copy)]
 pub enum PickupHook {
@@ -1854,6 +1854,77 @@ unsafe extern "C" fn on_block_pick_journaled(
     }
     staging.journaled_block_pick = Some(callback);
     abi::code::OK
+}
+
+fn pickup_stack_image(stack: &ItemStack) -> Option<Vec<u8>> {
+    Some(
+        pumpkin_nbt::Nbt::from(stack.to_nbt()?)
+            .write_canonical()
+            .to_vec(),
+    )
+}
+
+/// Both images are derived by the host; the callback supplies only a destination.
+pub fn journaled_pickup_transfer(
+    dimension: &str,
+    id: Uuid,
+    record: &NbtCompound,
+    owner: String,
+    expected: &[u8],
+    destination: &[u8],
+) -> Option<(Transfer, ItemStack)> {
+    let source = ItemStack::read_item_stack(record.get_compound("Item")?)?;
+    if source.is_empty() || pickup_stack_image(&source)?.as_slice() != expected {
+        return None;
+    }
+    if debit_record(record, id, &source, ItemStack::EMPTY, false)
+        .ok()?
+        .is_some()
+    {
+        return None;
+    }
+    let credit = if destination.is_empty() {
+        source.clone()
+    } else {
+        let mut existing = crate::stacks::read_stack(Str::new(destination))?;
+        if existing.is_empty()
+            || !existing.are_items_and_components_equal(&source)
+            || pickup_stack_image(&existing)?.as_slice() != destination
+        {
+            return None;
+        }
+        let total = existing.item_count.checked_add(source.item_count)?;
+        if total > existing.get_max_stack_size() {
+            return None;
+        }
+        existing.set_count(total);
+        existing
+    };
+    if credit.item_count > credit.get_max_stack_size() {
+        return None;
+    }
+    let after = pickup_stack_image(&credit)?;
+    if after.len() > abi::MAX_STACK_BYTES {
+        return None;
+    }
+    Some((
+        Transfer {
+            id: Uuid::new_v4(),
+            edits: vec![
+                TransferEdit {
+                    target: Target::Entity(id),
+                    before: Some(entity::encode(dimension, id, record)?),
+                    after: None,
+                },
+                TransferEdit {
+                    target: Target::Archive(owner),
+                    before: Some(destination.to_vec()),
+                    after: Some(after),
+                },
+            ],
+        },
+        source,
+    ))
 }
 
 pub static TRANSACTIONS: abi::PlayerItemTransactionV1 = abi::PlayerItemTransactionV1 {
