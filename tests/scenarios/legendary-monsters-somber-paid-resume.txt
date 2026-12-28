@@ -164,6 +164,22 @@ await-cmd 10 ^Found 1 matching item\(s\) on player tester$ && clear tester legen
 cmd tick sprint 1t
 await 30 ^\[bot\] chat: .*commands\.tick\.sprint\.report
 await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+# Diagnostic only: check every original final predicate separately at the frozen tick23 point.
+# A probe value of zero records the false predicate; the unchanged combined assertion still decides success.
+probe somber23-cell-1033-1033 execute if block 1033 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=middle]
+probe somber23-cell-1032-1032 execute if block 1032 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=up]
+probe somber23-cell-1033-1032 execute if block 1033 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=up]
+probe somber23-cell-1034-1032 execute if block 1034 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=up]
+probe somber23-cell-1032-1033 execute if block 1032 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=up]
+probe somber23-cell-1034-1033 execute if block 1034 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=up]
+probe somber23-cell-1032-1034 execute if block 1032 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=up]
+probe somber23-cell-1033-1034 execute if block 1033 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=up]
+probe somber23-cell-1034-1034 execute if block 1034 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=up]
+probe somber23-selected-spare execute if entity @a[name=tester,gamemode=survival,nbt={SelectedItemSlot:0,Inventory:[{Slot:1b,id:"legendary_monsters:somber_key",count:1}]}]
+probe somber23-slot0-empty execute unless data entity tester Inventory[{Slot:0b}]
+probe somber23-no-blade execute unless data entity tester Inventory[{id:"legendary_monsters:somber_key_blade"}]
+probe somber23-no-ring execute unless data entity tester Inventory[{id:"legendary_monsters:somber_key_ring"}]
+probe somber23-no-trapdoor-item execute unless data entity tester Inventory[{id:"legendary_monsters:somber_trapdoor"}]
 await-cmd 20 \bsomber_paid_cold23$ && execute if block 1033 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=middle] if block 1032 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=up] if block 1033 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=up] if block 1034 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=up] if block 1032 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=up] if block 1034 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=up] if block 1032 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=up] if block 1033 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=up] if block 1034 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=up] if entity @a[name=tester,gamemode=survival,nbt={SelectedItemSlot:0,Inventory:[{Slot:1b,id:"legendary_monsters:somber_key",count:1}]}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{id:"legendary_monsters:somber_key_blade"}] unless data entity tester Inventory[{id:"legendary_monsters:somber_key_ring"}] unless data entity tester Inventory[{id:"legendary_monsters:somber_trapdoor"}] run say somber_paid_cold23
 await-cmd 10 ^Found 1 matching item\(s\) on player tester$ && clear tester legendary_monsters:somber_key 0
 bot expect inventory-within 12 slot 36 minecraft:air 0
