@@ -808,14 +808,41 @@ fn effects(
     }
 }
 
-/// DialogueSessionRegistry.sanitizeName: normalize spaces, discard controls,
-/// and retain at most fifty non-whitespace characters.
+/// Java 21 Character.isWhitespace on valid Unicode scalar input. Unlike
+/// Rust's Unicode whitespace, this excludes the three nonbreaking spaces
+/// and U+0085, and includes the four ASCII information separators.
+fn java_name_whitespace(c: char) -> bool {
+    matches!(
+        c,
+        '\u{9}'..='\u{d}'
+            | '\u{1c}'..='\u{20}'
+            | '\u{1680}'
+            | '\u{2000}'..='\u{2006}'
+            | '\u{2008}'..='\u{200a}'
+            | '\u{2028}'
+            | '\u{2029}'
+            | '\u{205f}'
+            | '\u{3000}'
+    )
+}
+
+fn java_name_blank(name: &str) -> bool {
+    name.chars().all(java_name_whitespace)
+}
+
+/// DialogueSessionRegistry.sanitizeName: discard ISO controls, retain up
+/// to fifty non-Character.isWhitespace code points, then apply Java's
+/// trim and default ASCII whitespace collapse. Once ISO controls are
+/// discarded, only the ordinary ASCII space participates in that collapse.
 fn chosen_name(raw: &str, username: &str) -> String {
     let mut result = String::new();
     let mut count = 0;
     let mut space = false;
-    for c in raw.chars().filter(|c| !c.is_control()) {
-        if c.is_whitespace() {
+    for c in raw.chars() {
+        if matches!(c, '\u{0}'..='\u{1f}' | '\u{7f}'..='\u{9f}') {
+            continue;
+        }
+        if c == ' ' {
             space = !result.is_empty();
         } else {
             if space {
@@ -823,16 +850,73 @@ fn chosen_name(raw: &str, username: &str) -> String {
                 space = false;
             }
             result.push(c);
-            count += 1;
-            if count == 50 {
-                break;
+            if !java_name_whitespace(c) {
+                count += 1;
+                if count == 50 {
+                    break;
+                }
             }
         }
     }
-    if result.is_empty() {
+    if java_name_blank(&result) {
         username.to_owned()
     } else {
         result
+    }
+}
+
+#[cfg(test)]
+mod chosen_name_tests {
+    use super::{chosen_name, java_name_blank, java_name_whitespace};
+
+    #[test]
+    fn java_name_whitespace_keeps_the_pinned_separator_distinctions() {
+        for c in [
+            '\t', '\n', '\u{1c}', '\u{1f}', ' ', '\u{1680}', '\u{2000}', '\u{2006}',
+            '\u{2008}', '\u{200a}', '\u{2028}', '\u{2029}', '\u{205f}', '\u{3000}',
+        ] {
+            assert!(java_name_whitespace(c), "U+{:04X}", u32::from(c));
+        }
+        for c in ['\u{85}', '\u{a0}', '\u{2007}', '\u{202f}', '\u{200b}', 'A'] {
+            assert!(!java_name_whitespace(c), "U+{:04X}", u32::from(c));
+        }
+        assert!(java_name_blank(""));
+        assert!(java_name_blank(" \u{2003}\u{2029}\u{1c}"));
+        assert!(!java_name_blank("\u{a0}"));
+        assert!(!java_name_blank("\u{2007}"));
+        assert!(!java_name_blank("\u{202f}"));
+    }
+
+    #[test]
+    fn chosen_name_trims_and_collapses_ascii_after_discarding_iso_controls() {
+        assert_eq!(chosen_name(" \tA  B\u{85}\n  C\u{1f} ", "player"), "A B C");
+        assert_eq!(chosen_name(" A\tB ", "player"), "AB");
+        assert_eq!(chosen_name(" \u{7f}\u{85}\u{9f} ", "player"), "player");
+        assert_eq!(
+            chosen_name("  \u{2003} A  \u{2003}  ", "player"),
+            "\u{2003} A \u{2003}"
+        );
+        assert_eq!(chosen_name(" \u{2003}\u{2029} ", "player"), "player");
+        for name in ["\u{a0}", "\u{2007}", "\u{202f}", "A\u{2003}B", "A\u{a0}B"] {
+            assert_eq!(chosen_name(name, "player"), name);
+        }
+    }
+
+    #[test]
+    fn chosen_name_caps_non_whitespace_code_points_not_utf16_or_bytes() {
+        let prefix = "\u{1f642}".repeat(49);
+        assert_eq!(
+            chosen_name(&format!("{prefix}\u{2003}xy"), "player"),
+            format!("{prefix}\u{2003}x")
+        );
+        assert_eq!(
+            chosen_name(&format!("{prefix}\u{a0}x"), "player"),
+            format!("{prefix}\u{a0}")
+        );
+        assert_eq!(
+            chosen_name(&format!("{prefix}  xy"), "player"),
+            format!("{prefix} x")
+        );
     }
 }
 
@@ -2483,7 +2567,7 @@ impl Chatter {
 fn chatter_name(world: World<'_>, ivy: Entity<'_>, viewer: Option<Entity<'_>>) -> String {
     fn name(world: World<'_>, viewer: Entity<'_>) -> String {
         let name = memory(world, viewer).name;
-        if name.trim().is_empty() {
+        if java_name_blank(&name) {
             viewer
                 .as_player()
                 .map_or_else(String::new, |player| player.name().to_owned())
