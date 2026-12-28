@@ -256,4 +256,3 @@ impl DropPlan {
         plan.validates(id, None).then_some(plan)
     }
 }
-

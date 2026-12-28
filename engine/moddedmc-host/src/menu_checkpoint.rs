@@ -19,8 +19,8 @@ use uuid::Uuid;
 mod drop_plan;
 pub mod transfer;
 mod worn_cargo;
-pub use drop_plan::{DropPlan, dimension_key};
 use drop_plan::drop_id;
+pub use drop_plan::{DropPlan, dimension_key};
 pub use worn_cargo::{WornCargoAfter, WornCargoBefore, owner_cargo_matches, prepare_worn_cargo};
 
 const MAGIC: &[u8; 4] = b"MMC2";
