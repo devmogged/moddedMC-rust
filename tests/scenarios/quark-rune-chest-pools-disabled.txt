@@ -1,0 +1,166 @@
+# Future isolated authored rune-pool disabled receipt; not a recorded game run.
+# This deliberately overrides four named vanilla tables only in the fresh owned test world.
+# The local control is otherwise identical. Each unique stick marker proves the override was loaded.
+mods target/mods/quark.mmc
+datapack tests/fixtures/quark-rune-chest-pools/datapack quark-rune-pool-proof
+config-file ../fixtures/quark-rune-chest-pools/configs/disabled.json quark/color-runes.json
+config-file ../fixtures/quark-rune-chest-pools/configs/ancient-tomes-disabled.json quark/ancient-tomes.json
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 128.5 151 129.5 0 0
+await-cmd 40 ^Test passed$ && execute if loaded 128 150 128 if loaded 142 156 138
+cmd fill 128 150 128 142 150 138 minecraft:stone
+cmd fill 128 151 128 142 155 138 minecraft:air
+cmd setblock 128 151 132 minecraft:chest[facing=north]{LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:1L}
+cmd setblock 131 151 132 minecraft:chest[facing=north]{LootTable:"minecraft:chests/nether_bridge",LootTableSeed:2L}
+cmd setblock 134 151 132 minecraft:chest[facing=north]{LootTable:"minecraft:chests/jungle_temple",LootTableSeed:3L}
+cmd setblock 137 151 132 minecraft:chest[facing=north]{LootTable:"minecraft:chests/desert_pyramid",LootTableSeed:4L}
+cmd setblock 140 151 132 minecraft:chest[facing=north]{LootTable:"minecraft:chests/dot_fixture_rune_control",LootTableSeed:5L}
+cmd gamemode survival tester
+wait 0.5
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QRL_DISABLED_PENDING$ && execute if data block 128 151 132 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:1L} if data block 131 151 132 {LootTable:"minecraft:chests/nether_bridge",LootTableSeed:2L} if data block 134 151 132 {LootTable:"minecraft:chests/jungle_temple",LootTableSeed:3L} if data block 137 151 132 {LootTable:"minecraft:chests/desert_pyramid",LootTableSeed:4L} if data block 140 151 132 {LootTable:"minecraft:chests/dot_fixture_rune_control",LootTableSeed:5L} run say QRL_DISABLED_PENDING
+
+# Ordinary open: simple_dungeon, marked stick only.
+bot use 128 151 132 north
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QRL_DISABLED_DUNGEON_BEGIN$ && execute unless data block 128 151 132 LootTable if data block 128 151 132 Items[0] unless data block 128 151 132 Items[1] unless data block 128 151 132 Items[{id:"quark:smithing_template_rune"}] if data block 128 151 132 Items[{id:"minecraft:stick",count:1,components:{"minecraft:item_name":{translate:"dot_rune_pool_simple_dungeon"}}}] if data block 131 151 132 {LootTable:"minecraft:chests/nether_bridge",LootTableSeed:2L} if data block 134 151 132 {LootTable:"minecraft:chests/jungle_temple",LootTableSeed:3L} if data block 137 151 132 {LootTable:"minecraft:chests/desert_pyramid",LootTableSeed:4L} if data block 140 151 132 {LootTable:"minecraft:chests/dot_fixture_rune_control",LootTableSeed:5L} run say QRL_DISABLED_DUNGEON_BEGIN
+cmd data get block 128 151 132 Items[{id:"minecraft:stick"}].id
+await 15 ^128, 151, 132 has the following block data: "minecraft:stick"$
+cmd data get block 128 151 132 Items[{id:"minecraft:stick"}].count
+await 15 ^128, 151, 132 has the following block data: 1$
+cmd data get block 128 151 132 Items[{id:"minecraft:stick"}].components."minecraft:item_name".translate
+await 15 ^128, 151, 132 has the following block data: "dot_rune_pool_simple_dungeon"$
+cmd say QRL_DISABLED_DUNGEON_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QRL_DISABLED_DUNGEON_END$
+bot inventory-close
+
+# Ordinary open: nether_bridge, marked stick only.
+cmd tp tester 131.5 151 129.5 0 0
+await 15 \[bot\] teleported to .*131\.5.*129\.5
+wait 0.5
+bot use 131 151 132 north
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QRL_DISABLED_NETHER_BEGIN$ && execute unless data block 131 151 132 LootTable if data block 131 151 132 Items[0] unless data block 131 151 132 Items[1] unless data block 131 151 132 Items[{id:"quark:smithing_template_rune"}] if data block 131 151 132 Items[{id:"minecraft:stick",count:1,components:{"minecraft:item_name":{translate:"dot_rune_pool_nether_bridge"}}}] if data block 134 151 132 {LootTable:"minecraft:chests/jungle_temple",LootTableSeed:3L} if data block 137 151 132 {LootTable:"minecraft:chests/desert_pyramid",LootTableSeed:4L} if data block 140 151 132 {LootTable:"minecraft:chests/dot_fixture_rune_control",LootTableSeed:5L} run say QRL_DISABLED_NETHER_BEGIN
+cmd data get block 131 151 132 Items[{id:"minecraft:stick"}].id
+await 15 ^131, 151, 132 has the following block data: "minecraft:stick"$
+cmd data get block 131 151 132 Items[{id:"minecraft:stick"}].count
+await 15 ^131, 151, 132 has the following block data: 1$
+cmd data get block 131 151 132 Items[{id:"minecraft:stick"}].components."minecraft:item_name".translate
+await 15 ^131, 151, 132 has the following block data: "dot_rune_pool_nether_bridge"$
+cmd say QRL_DISABLED_NETHER_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QRL_DISABLED_NETHER_END$
+bot inventory-close
+
+# Ordinary open: jungle_temple, marked stick only.
+cmd tp tester 134.5 151 129.5 0 0
+await 15 \[bot\] teleported to .*134\.5.*129\.5
+wait 0.5
+bot use 134 151 132 north
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QRL_DISABLED_JUNGLE_BEGIN$ && execute unless data block 134 151 132 LootTable if data block 134 151 132 Items[0] unless data block 134 151 132 Items[1] unless data block 134 151 132 Items[{id:"quark:smithing_template_rune"}] if data block 134 151 132 Items[{id:"minecraft:stick",count:1,components:{"minecraft:item_name":{translate:"dot_rune_pool_jungle_temple"}}}] if data block 137 151 132 {LootTable:"minecraft:chests/desert_pyramid",LootTableSeed:4L} if data block 140 151 132 {LootTable:"minecraft:chests/dot_fixture_rune_control",LootTableSeed:5L} run say QRL_DISABLED_JUNGLE_BEGIN
+cmd data get block 134 151 132 Items[{id:"minecraft:stick"}].id
+await 15 ^134, 151, 132 has the following block data: "minecraft:stick"$
+cmd data get block 134 151 132 Items[{id:"minecraft:stick"}].count
+await 15 ^134, 151, 132 has the following block data: 1$
+cmd data get block 134 151 132 Items[{id:"minecraft:stick"}].components."minecraft:item_name".translate
+await 15 ^134, 151, 132 has the following block data: "dot_rune_pool_jungle_temple"$
+cmd say QRL_DISABLED_JUNGLE_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QRL_DISABLED_JUNGLE_END$
+bot inventory-close
+
+# Ordinary open: desert_pyramid, marked stick only.
+cmd tp tester 137.5 151 129.5 0 0
+await 15 \[bot\] teleported to .*137\.5.*129\.5
+wait 0.5
+bot use 137 151 132 north
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QRL_DISABLED_DESERT_BEGIN$ && execute unless data block 137 151 132 LootTable if data block 137 151 132 Items[0] unless data block 137 151 132 Items[1] unless data block 137 151 132 Items[{id:"quark:smithing_template_rune"}] if data block 137 151 132 Items[{id:"minecraft:stick",count:1,components:{"minecraft:item_name":{translate:"dot_rune_pool_desert_pyramid"}}}] if data block 140 151 132 {LootTable:"minecraft:chests/dot_fixture_rune_control",LootTableSeed:5L} run say QRL_DISABLED_DESERT_BEGIN
+cmd data get block 137 151 132 Items[{id:"minecraft:stick"}].id
+await 15 ^137, 151, 132 has the following block data: "minecraft:stick"$
+cmd data get block 137 151 132 Items[{id:"minecraft:stick"}].count
+await 15 ^137, 151, 132 has the following block data: 1$
+cmd data get block 137 151 132 Items[{id:"minecraft:stick"}].components."minecraft:item_name".translate
+await 15 ^137, 151, 132 has the following block data: "dot_rune_pool_desert_pyramid"$
+cmd say QRL_DISABLED_DESERT_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QRL_DISABLED_DESERT_END$
+bot inventory-close
+
+# Ordinary open: dot_fixture_rune_control, marked stick only.
+cmd tp tester 140.5 151 129.5 0 0
+await 15 \[bot\] teleported to .*140\.5.*129\.5
+wait 0.5
+bot use 140 151 132 north
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QRL_DISABLED_CONTROL_BEGIN$ && execute unless data block 140 151 132 LootTable if data block 140 151 132 Items[0] unless data block 140 151 132 Items[1] unless data block 140 151 132 Items[{id:"quark:smithing_template_rune"}] if data block 140 151 132 Items[{id:"minecraft:stick",count:1,components:{"minecraft:item_name":{translate:"dot_rune_pool_control"}}}] run say QRL_DISABLED_CONTROL_BEGIN
+cmd data get block 140 151 132 Items[{id:"minecraft:stick"}].id
+await 15 ^140, 151, 132 has the following block data: "minecraft:stick"$
+cmd data get block 140 151 132 Items[{id:"minecraft:stick"}].count
+await 15 ^140, 151, 132 has the following block data: 1$
+cmd data get block 140 151 132 Items[{id:"minecraft:stick"}].components."minecraft:item_name".translate
+await 15 ^140, 151, 132 has the following block data: "dot_rune_pool_control"$
+cmd say QRL_DISABLED_CONTROL_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QRL_DISABLED_CONTROL_END$
+bot inventory-close
+
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+start
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 128 151 132 if loaded 140 151 132
+
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QRL_DISABLED_COLD_DUNGEON_BEGIN$ && execute unless data block 128 151 132 LootTable if data block 128 151 132 Items[0] unless data block 128 151 132 Items[1] unless data block 128 151 132 Items[{id:"quark:smithing_template_rune"}] if data block 128 151 132 Items[{id:"minecraft:stick",count:1,components:{"minecraft:item_name":{translate:"dot_rune_pool_simple_dungeon"}}}] run say QRL_DISABLED_COLD_DUNGEON_BEGIN
+cmd data get block 128 151 132 Items[{id:"minecraft:stick"}].id
+await 15 ^128, 151, 132 has the following block data: "minecraft:stick"$
+cmd data get block 128 151 132 Items[{id:"minecraft:stick"}].count
+await 15 ^128, 151, 132 has the following block data: 1$
+cmd data get block 128 151 132 Items[{id:"minecraft:stick"}].components."minecraft:item_name".translate
+await 15 ^128, 151, 132 has the following block data: "dot_rune_pool_simple_dungeon"$
+cmd say QRL_DISABLED_COLD_DUNGEON_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QRL_DISABLED_COLD_DUNGEON_END$
+
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QRL_DISABLED_COLD_NETHER_BEGIN$ && execute unless data block 131 151 132 LootTable if data block 131 151 132 Items[0] unless data block 131 151 132 Items[1] unless data block 131 151 132 Items[{id:"quark:smithing_template_rune"}] if data block 131 151 132 Items[{id:"minecraft:stick",count:1,components:{"minecraft:item_name":{translate:"dot_rune_pool_nether_bridge"}}}] run say QRL_DISABLED_COLD_NETHER_BEGIN
+cmd data get block 131 151 132 Items[{id:"minecraft:stick"}].id
+await 15 ^131, 151, 132 has the following block data: "minecraft:stick"$
+cmd data get block 131 151 132 Items[{id:"minecraft:stick"}].count
+await 15 ^131, 151, 132 has the following block data: 1$
+cmd data get block 131 151 132 Items[{id:"minecraft:stick"}].components."minecraft:item_name".translate
+await 15 ^131, 151, 132 has the following block data: "dot_rune_pool_nether_bridge"$
+cmd say QRL_DISABLED_COLD_NETHER_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QRL_DISABLED_COLD_NETHER_END$
+
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QRL_DISABLED_COLD_JUNGLE_BEGIN$ && execute unless data block 134 151 132 LootTable if data block 134 151 132 Items[0] unless data block 134 151 132 Items[1] unless data block 134 151 132 Items[{id:"quark:smithing_template_rune"}] if data block 134 151 132 Items[{id:"minecraft:stick",count:1,components:{"minecraft:item_name":{translate:"dot_rune_pool_jungle_temple"}}}] run say QRL_DISABLED_COLD_JUNGLE_BEGIN
+cmd data get block 134 151 132 Items[{id:"minecraft:stick"}].id
+await 15 ^134, 151, 132 has the following block data: "minecraft:stick"$
+cmd data get block 134 151 132 Items[{id:"minecraft:stick"}].count
+await 15 ^134, 151, 132 has the following block data: 1$
+cmd data get block 134 151 132 Items[{id:"minecraft:stick"}].components."minecraft:item_name".translate
+await 15 ^134, 151, 132 has the following block data: "dot_rune_pool_jungle_temple"$
+cmd say QRL_DISABLED_COLD_JUNGLE_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QRL_DISABLED_COLD_JUNGLE_END$
+
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QRL_DISABLED_COLD_DESERT_BEGIN$ && execute unless data block 137 151 132 LootTable if data block 137 151 132 Items[0] unless data block 137 151 132 Items[1] unless data block 137 151 132 Items[{id:"quark:smithing_template_rune"}] if data block 137 151 132 Items[{id:"minecraft:stick",count:1,components:{"minecraft:item_name":{translate:"dot_rune_pool_desert_pyramid"}}}] run say QRL_DISABLED_COLD_DESERT_BEGIN
+cmd data get block 137 151 132 Items[{id:"minecraft:stick"}].id
+await 15 ^137, 151, 132 has the following block data: "minecraft:stick"$
+cmd data get block 137 151 132 Items[{id:"minecraft:stick"}].count
+await 15 ^137, 151, 132 has the following block data: 1$
+cmd data get block 137 151 132 Items[{id:"minecraft:stick"}].components."minecraft:item_name".translate
+await 15 ^137, 151, 132 has the following block data: "dot_rune_pool_desert_pyramid"$
+cmd say QRL_DISABLED_COLD_DESERT_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QRL_DISABLED_COLD_DESERT_END$
+
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QRL_DISABLED_COLD_CONTROL_BEGIN$ && execute unless data block 140 151 132 LootTable if data block 140 151 132 Items[0] unless data block 140 151 132 Items[1] unless data block 140 151 132 Items[{id:"quark:smithing_template_rune"}] if data block 140 151 132 Items[{id:"minecraft:stick",count:1,components:{"minecraft:item_name":{translate:"dot_rune_pool_control"}}}] run say QRL_DISABLED_COLD_CONTROL_BEGIN
+cmd data get block 140 151 132 Items[{id:"minecraft:stick"}].id
+await 15 ^140, 151, 132 has the following block data: "minecraft:stick"$
+cmd data get block 140 151 132 Items[{id:"minecraft:stick"}].count
+await 15 ^140, 151, 132 has the following block data: 1$
+cmd data get block 140 151 132 Items[{id:"minecraft:stick"}].components."minecraft:item_name".translate
+await 15 ^140, 151, 132 has the following block data: "dot_rune_pool_control"$
+cmd say QRL_DISABLED_COLD_CONTROL_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QRL_DISABLED_COLD_CONTROL_END$
+
+stop
+reject-log (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
