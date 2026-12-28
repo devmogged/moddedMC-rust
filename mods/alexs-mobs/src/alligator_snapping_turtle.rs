@@ -18,7 +18,7 @@ pub const WANDER: u64 = 63023;
 pub const LOOK: u64 = 63024;
 const BREED: &str = crate::release_diets::food::ALLIGATOR_SNAPPING_TURTLE;
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct State {
     moss: u8,
     moss_time: u32,
@@ -57,10 +57,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        crate::save_mob_state(mob, self)
+        crate::save_mob_state_cached(mob, self)
     }
     fn progress(&mut self) -> bool {
         self.attack = progress(self.attack, self.lunge);
@@ -424,7 +424,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             _ => false,
         },
         LOOK => {
-            let player = items::nearest(world, mob, 6., |e| e.registry_id() == "minecraft:player");
+            let player = items::nearest_player(world, mob, 6., |_| true);
             match phase {
                 goal_phase::CAN_START | goal_phase::CONTINUE => player.is_some(),
                 goal_phase::TICK => {

@@ -585,9 +585,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         (LOOK, goal_phase::CAN_START | goal_phase::CONTINUE) => return !s.flying,
         (LOOK, goal_phase::TICK) => {
-            if let Some((_, at)) =
-                items::nearest(world, mob, 6., |e| e.registry_id() == "minecraft:player")
-            {
+            if let Some((_, at)) = items::nearest_player(world, mob, 6., |_| true) {
                 ai.look_at(mob, at);
             } else if random(40) == 0 {
                 ai.look_at(

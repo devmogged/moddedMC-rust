@@ -1033,7 +1033,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             if phase == goal_phase::CAN_START && !s.can_start_temptation() {
                 return false;
             }
-            let near = items::nearest(world, mob, 10., |p| LURE.attracts(p));
+            let near = items::nearest_player(world, mob, 10., |p| LURE.attracts(p));
             match phase {
                 goal_phase::CAN_START | goal_phase::CONTINUE => near.is_some(),
                 goal_phase::TICK => {
