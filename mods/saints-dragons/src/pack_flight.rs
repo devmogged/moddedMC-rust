@@ -378,3 +378,70 @@ pub fn land(world: World<'_>, mob: Entity<'_>, view: EntityView, leader: Option<
     let motion = crate::landing::motion(world, mob, view, anchor, separation, 0.75);
     move_dragon(mob, view, motion);
 }
+
+#[cfg(test)]
+mod separation_tests {
+    use super::{separation_candidates, separation_direction};
+
+    #[test]
+    fn separation_queries_the_inflated_body_and_every_returned_candidate() {
+        let ids: Vec<_> = (1000..1300).collect();
+        let actual = separation_candidates(
+            [-2.0, 64.0, -1.0],
+            [2.0, 67.0, 1.0],
+            42,
+            |min, max, except, exclude| {
+                assert_eq!(min, [-10.0, 56.0, -9.0]);
+                assert_eq!(max, [10.0, 75.0, 9.0]);
+                assert_eq!(except, 42);
+                assert_eq!(
+                    exclude,
+                    moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER
+                );
+                ids.clone()
+            },
+        );
+        assert_eq!(actual, ids);
+    }
+
+    #[test]
+    fn coincident_separation_uses_signed_java_uuid_order() {
+        let positive = [0; 16];
+        let mut negative_most = positive;
+        negative_most[0] = 0x80;
+        let mut negative_least = positive;
+        negative_least[8] = 0x80;
+        for lower in [negative_most, negative_least] {
+            assert_eq!(
+                separation_direction([0.0; 3], 0.0, || Some((lower, positive))),
+                Some([-1.0, 0.0, 0.0])
+            );
+            assert_eq!(
+                separation_direction([0.0; 3], 0.0, || Some((positive, lower))),
+                Some([1.0, 0.0, 0.0])
+            );
+        }
+        // Most-significant long wins even when the least has opposite signs.
+        assert_eq!(
+            separation_direction([0.0; 3], 0.0, || Some((negative_most, negative_least))),
+            Some([-1.0, 0.0, 0.0])
+        );
+        assert_eq!(
+            separation_direction([0.0; 3], 0.0, || Some((positive, positive))),
+            Some([1.0, 0.0, 0.0])
+        );
+    }
+
+    #[test]
+    fn separation_requests_identity_only_at_the_original_tie_boundary() {
+        assert_eq!(
+            separation_direction([0.0, 0.0, 2.0], 2.0, || panic!("not coincident")),
+            Some([0.0, 0.0, 1.0])
+        );
+        assert_eq!(
+            separation_direction([0.0, 0.0, 1.0e-4], 1.0e-4, || None),
+            None
+        );
+        assert_eq!(separation_direction([0.0; 3], 0.0, || None), None);
+    }
+}
