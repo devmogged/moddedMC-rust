@@ -1906,3 +1906,23 @@ pub fn aura(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     clear_missing(world, key, current);
     false
 }
+
+#[cfg(test)]
+mod mounted_sweep_query_tests {
+    use super::mounted_sweep_candidates;
+
+    #[test]
+    fn mounted_sweep_preserves_bounds_self_and_all_returned_candidates() {
+        let min = [-7.25, 61.0, 2.0];
+        let max = [5.5, 71.75, 12.0];
+        let ids: Vec<_> = (1000..1300).collect();
+        let actual = mounted_sweep_candidates(min, max, 42, |lo, hi, except, exclude| {
+            assert_eq!(lo, min);
+            assert_eq!(hi, max);
+            assert_eq!(except, 42);
+            assert_eq!(exclude, moddedmc_api::abi::ENTITY_NON_LIVING);
+            ids.clone()
+        });
+        assert_eq!(actual, ids);
+    }
+}
