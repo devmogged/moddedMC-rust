@@ -128,6 +128,26 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     Ok(())
 }
 
+fn loot_table_weights(settings: &[String]) -> BTreeMap<String, i32> {
+    let mut weights = BTreeMap::new();
+    for setting in settings {
+        if let Some((table, weight)) = setting.split_once(',')
+            && let Ok(weight) = weight.parse::<i32>()
+            && weight > 0
+        {
+            // ResourceLocation.parse gives bare identifiers the default namespace.
+            // Keep explicit identifiers and let the host validate resource syntax.
+            let table = if table.contains(':') {
+                table.to_owned()
+            } else {
+                format!("minecraft:{table}")
+            };
+            weights.insert(table, weight);
+        }
+    }
+    weights
+}
+
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let Some(host) = HOST.get() else {
         return resources::require()
@@ -136,19 +156,10 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     };
     host.recipes.register::<Tomes>(reg)?;
     host.mobs.register_criterion_trigger(reg, OVERLEVEL)?;
-    let mut weights = BTreeMap::new();
-    for setting in &host.rules.loot_tables {
-        if let Some((table, weight)) = setting.split_once(',')
-            && let Ok(weight) = weight.parse::<i32>()
-            && weight > 0
-        {
-            weights.insert(table, weight);
-        }
-    }
-    for (table, weight) in weights {
+    for (table, weight) in loot_table_weights(&host.rules.loot_tables) {
         host.loot.register_weighted_entry(
             reg,
-            table,
+            &table,
             0,
             WeightedLootEntry {
                 kind: WeightedLootKind::Item {
@@ -160,7 +171,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
                 quality: host.rules.item_quality,
             },
         )?;
-        host.loot.register_result_transform::<Tomes>(reg, table)?;
+        host.loot.register_result_transform::<Tomes>(reg, &table)?;
     }
     Ok(())
 }
@@ -387,5 +398,52 @@ impl AnvilRecipe for Tomes {
         {
             host.mobs.fire_criterion_trigger(player, OVERLEVEL, "{}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bare_loot_tables_use_minecraft_and_share_qualified_weights() {
+        let entries = [
+            "chests/simple_dungeon,20",
+            "minecraft:chests/simple_dungeon,7",
+            "chests/simple_dungeon,11",
+            "chests/simple_dungeon,0",
+            "minecraft:chests/simple_dungeon,-1",
+            "modded:chests/simple_dungeon,3",
+            "chests/stronghold_library,5",
+        ]
+        .map(str::to_owned);
+        assert_eq!(
+            loot_table_weights(&entries),
+            BTreeMap::from([
+                ("minecraft:chests/simple_dungeon".into(), 11),
+                ("minecraft:chests/stronghold_library".into(), 5),
+                ("modded:chests/simple_dungeon".into(), 3),
+            ])
+        );
+    }
+
+    #[test]
+    fn bad_weights_are_ignored_and_invalid_keys_remain_invalid() {
+        let entries = [
+            "missing_weight",
+            "chests/test,invalid",
+            "chests/test,5,extra",
+            "chests/test,2147483648",
+            "invalid:Bad_Path,3",
+            "Bad_Path,2",
+        ]
+        .map(str::to_owned);
+        assert_eq!(
+            loot_table_weights(&entries),
+            BTreeMap::from([
+                ("invalid:Bad_Path".into(), 3),
+                ("minecraft:Bad_Path".into(), 2),
+            ])
+        );
     }
 }
