@@ -1,0 +1,151 @@
+# Future opt-in matched Iron Ladder recipe gate: MODULE_OFF; not an observed run.
+# Separate fresh private world for this config, no persisted registry switch.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-iron-ladder-recipe-gates/module-off.json quark/industrial-palette.json
+start
+expect-all registered content block quark:spruce_ladder \(8 states\) && registered content block quark:iron_ladder \(8 states\)
+botstart tester
+await 15 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 2110.5 105 2107.5 0 0
+await-cmd 60 ^Test passed$ && execute if loaded 2106 104 2104 if loaded 2115 110 2113
+cmd fill 2106 105 2104 2115 110 2113 minecraft:air
+cmd fill 2106 104 2104 2115 104 2113 minecraft:stone
+cmd setblock 2110 105 2110 minecraft:crafting_table
+cmd gamemode survival tester
+wait 0.5
+cmd say IL_MODULE_OFF_READY
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IL_MODULE_OFF_READY$
+cmd recipe give tester quark:building/crafting/iron_ladder
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/iron_ladder['"]?$
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/iron_ladder
+await 10 ^Unknown advancement(?: ['"]|: )quark:recipes/building_blocks/building/crafting/iron_ladder['"]?$
+cmd recipe give tester quark:building/crafting/ladders/spruce_ladder
+await 10 ^Unlocked 1 recipe
+cmd say IL_ADMITTED
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IL_ADMITTED$
+
+# Unrelated actual spruce H recipe stays paid and returns four wood ladders.
+cmd clear tester
+cmd say IL_WOOD_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IL_WOOD_BEGIN$
+cmd item replace entity tester hotbar.0 with minecraft:stick 6
+cmd item replace entity tester hotbar.1 with minecraft:spruce_planks 1
+wait 0.5
+bot use 2110 105 2110 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 3 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 6 right
+wait 0.25
+bot inventory-click 7 right
+wait 0.25
+bot inventory-click 9 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 5 left
+wait 0.25
+bot expect inventory-within 5 slot 1 minecraft:stick 1
+bot expect inventory-within 5 slot 3 minecraft:stick 1
+bot expect inventory-within 5 slot 4 minecraft:stick 1
+bot expect inventory-within 5 slot 6 minecraft:stick 1
+bot expect inventory-within 5 slot 7 minecraft:stick 1
+bot expect inventory-within 5 slot 9 minecraft:stick 1
+bot expect inventory-within 5 slot 5 minecraft:spruce_planks 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:stick 0
+await 10 ^No items were found
+cmd clear tester minecraft:spruce_planks 0
+await 10 ^No items were found
+cmd clear tester quark:spruce_ladder 0
+await 10 ^Found 4 matching item
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IL_WOOD_END$ && execute if data entity tester Inventory[{id:"quark:spruce_ladder",count:4}] unless data entity tester Inventory[{id:"minecraft:stick"}] unless data entity tester Inventory[{id:"minecraft:spruce_planks"}] run say IL_WOOD_END
+
+# Iron H pattern under this mode; exact counts and no guessed display carrier.
+cmd clear tester
+cmd say IL_IRON_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IL_IRON_BEGIN$
+cmd item replace entity tester hotbar.0 with minecraft:iron_nugget 6
+cmd item replace entity tester hotbar.1 with minecraft:iron_ingot 1
+wait 0.5
+bot use 2110 105 2110 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 3 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 6 right
+wait 0.25
+bot inventory-click 7 right
+wait 0.25
+bot inventory-click 9 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 5 left
+wait 0.25
+bot expect inventory-within 5 slot 1 minecraft:iron_nugget 1
+bot expect inventory-within 5 slot 3 minecraft:iron_nugget 1
+bot expect inventory-within 5 slot 4 minecraft:iron_nugget 1
+bot expect inventory-within 5 slot 6 minecraft:iron_nugget 1
+bot expect inventory-within 5 slot 7 minecraft:iron_nugget 1
+bot expect inventory-within 5 slot 9 minecraft:iron_nugget 1
+bot expect inventory-within 5 slot 5 minecraft:iron_ingot 1
+bot expect inventory-within 5 slot 0 minecraft:air 0
+bot inventory-click 0 shift-left
+wait 0.5
+bot expect inventory-within 5 slot 0 minecraft:air 0
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:iron_nugget 0
+await 10 ^Found 6 matching item
+cmd clear tester minecraft:iron_ingot 0
+await 10 ^Found 1 matching item
+cmd clear tester quark:iron_ladder 0
+await 10 ^No items were found
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IL_IRON_END$ && execute unless data entity tester Inventory[{id:"quark:iron_ladder"}] run say IL_IRON_END
+
+# Same exact config/registered ladder block after a normal restart, no item reseed.
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+start
+expect-all registered content block quark:spruce_ladder \(8 states\) && registered content block quark:iron_ladder \(8 states\)
+botstart tester
+await 15 \[bot\] joined as tester
+cmd say IL_COLD_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IL_COLD_BEGIN$
+cmd recipe give tester quark:building/crafting/iron_ladder
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/iron_ladder['"]?$
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/iron_ladder
+await 10 ^Unknown advancement(?: ['"]|: )quark:recipes/building_blocks/building/crafting/iron_ladder['"]?$
+cmd recipe give tester quark:building/crafting/ladders/spruce_ladder
+await 10 ^Unlocked 1 recipe
+cmd clear tester minecraft:iron_nugget 0
+await 10 ^Found 6 matching item
+cmd clear tester minecraft:iron_ingot 0
+await 10 ^Found 1 matching item
+cmd clear tester quark:iron_ladder 0
+await 10 ^No items were found
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IL_COLD_END$ && execute unless data entity tester Inventory[{id:"quark:iron_ladder"}] run say IL_COLD_END
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
