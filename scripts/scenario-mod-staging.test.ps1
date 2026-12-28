@@ -135,6 +135,72 @@ function Test-ConfigDestinations([string]$Folder) {
     if ($literalSet.Count -ne 2) { throw 'Literal prefix was treated as a parent component' }
 }
 
+# The real metadata guard sees only owned inert paths. Never stage through a link.
+function Test-InitialConfigRedirects([string]$Folder) {
+    $tokens = $null
+    $errors = $null
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'scenario.ps1'), [ref]$tokens, [ref]$errors)
+    $functions = @($ast.FindAll({
+        param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Assert-InitialConfigDestination'
+    }, $true))
+    if ($errors.Count -or $functions.Count -ne 1) { throw 'Expected one initial config metadata guard' }
+    . ([scriptblock]::Create($functions[0].Extent.Text))
+
+    $separator = [IO.Path]::DirectorySeparatorChar
+    $config = Join-Path $Folder 'config-redirect-check'
+    $target = Join-Path $Folder 'config-redirect-target'
+    [void][IO.Directory]::CreateDirectory($config)
+    [void][IO.Directory]::CreateDirectory($target)
+    $configPrefix = $config.TrimEnd($separator) + $separator
+    $normal = Join-Path $config 'ordinary.toml'
+    [IO.File]::WriteAllText($normal, 'owned sentinel')
+    Assert-InitialConfigDestination $configPrefix $normal 'ordinary.toml'
+    $missing = Join-Path $config 'missing'
+    Assert-InitialConfigDestination $configPrefix (Join-Path $missing 'leaf.toml') 'missing/leaf.toml'
+    if ((Test-Path -LiteralPath $missing) -or [IO.File]::ReadAllText($normal) -cne 'owned sentinel') {
+        throw 'Normal/missing metadata check changed the owned fixture'
+    }
+    $missingRoot = Join-Path $Folder 'absent-config-root'
+    Assert-InitialConfigDestination ($missingRoot.TrimEnd($separator) + $separator) (Join-Path $missingRoot 'leaf.toml') 'leaf.toml'
+    if (Test-Path -LiteralPath $missingRoot) { throw 'Metadata guard created an absent root' }
+
+    $link = Join-Path $config 'redirected'
+    $kind = if ($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop') { 'Junction' } else { 'SymbolicLink' }
+    $created = $false
+    try {
+        New-Item -ItemType $kind -Path $link -Target $target -ErrorAction Stop | Out-Null
+        $created = $true
+        if (-not ([IO.File]::GetAttributes($link) -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Owned link did not expose its own reparse metadata'
+        }
+        $child = Join-Path $link 'leaf.toml'
+        $cases = @(
+            @{ Root = $configPrefix; Path = $link; Label = 'terminal' }
+            @{ Root = $configPrefix; Path = $child; Label = 'ancestor' }
+            @{ Root = ($link.TrimEnd($separator) + $separator); Path = $child; Label = 'root' }
+        )
+        foreach ($case in $cases) {
+            $rejected = $false
+            try {
+                Assert-InitialConfigDestination $case.Root $case.Path $case.Label
+            } catch {
+                if ($_.Exception.Message -cne "config-file cannot follow a redirected target: $($case.Label)") { throw }
+                $rejected = $true
+            }
+            if (-not $rejected) { throw "Metadata guard admitted a redirected $($case.Label)" }
+        }
+        if (@([IO.Directory]::EnumerateFileSystemEntries($target)).Count -ne 0) {
+            throw 'Metadata guard wrote through the owned inert link'
+        }
+    } finally {
+        if ($created) { [IO.Directory]::Delete($link, $false) }
+    }
+    if (-not ([IO.Directory]::Exists($target)) -or @([IO.Directory]::EnumerateFileSystemEntries($target)).Count -ne 0) {
+        throw 'Removing the owned link changed its inert target'
+    }
+}
+
 function Test-FrozenConfig([string]$Folder) {
     $tokens = $null
     $errors = $null
@@ -361,6 +427,7 @@ try {
     $defaults = Join-Path $scratch 'defaults'
     New-Item -ItemType Directory -Path $explicit, $defaults -Force | Out-Null
     Test-ConfigDestinations $scratch
+    Test-InitialConfigRedirects $scratch
     Test-FrozenConfig $scratch
     [IO.File]::WriteAllText((Join-Path $explicit 'sample.mmc'), 'explicit archive')
     [IO.File]::WriteAllText((Join-Path $defaults 'sample.mmc'), 'scenario archive')
