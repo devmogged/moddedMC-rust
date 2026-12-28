@@ -1,0 +1,581 @@
+# packages: alexscaves.mmc
+# Same physical paid healthy oven-born ordinary ground delivery and actual expiry custody.
+seed 12345
+area 1024 148 1024 1310 156 1040
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+completed-clock
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd forceload add 1020 1020 1311 1039
+tick 20
+completed-clock
+cmd execute if loaded 1030 149 1030 if loaded 1070 149 1030 if loaded 1120 149 1030 if loaded 1170 149 1030 if loaded 1220 149 1030 if loaded 1300 149 1030 if loaded 1025 149 1025 if loaded 1035 153 1035 if loaded 1065 149 1025 if loaded 1075 153 1035 if loaded 1115 149 1025 if loaded 1125 153 1035 if loaded 1165 149 1025 if loaded 1175 153 1035 if loaded 1215 149 1025 if loaded 1225 153 1035 if loaded 1295 149 1025 if loaded 1305 153 1035 run say GOV_LOADED
+expect \bGOV_LOADED$
+cmd fill 1025 149 1025 1035 153 1035 minecraft:smooth_stone
+cmd fill 1026 150 1026 1034 153 1034 minecraft:air
+cmd fill 1065 149 1025 1075 153 1035 minecraft:smooth_stone
+cmd fill 1066 150 1026 1074 153 1034 minecraft:air
+cmd fill 1115 149 1025 1125 153 1035 minecraft:smooth_stone
+cmd fill 1116 150 1026 1124 153 1034 minecraft:air
+cmd fill 1165 149 1025 1175 153 1035 minecraft:smooth_stone
+cmd fill 1166 150 1026 1174 153 1034 minecraft:air
+cmd fill 1215 149 1025 1225 153 1035 minecraft:smooth_stone
+cmd fill 1216 150 1026 1224 153 1034 minecraft:air
+cmd fill 1295 149 1025 1305 153 1035 minecraft:smooth_stone
+cmd fill 1296 150 1026 1304 153 1034 minecraft:air
+cmd setblock 1030 149 1030 alexscaves:rock_candy_red
+cmd setblock 1031 150 1030 minecraft:lever[face=floor,facing=east,powered=false]
+cmd setworldspawn 1030 150 1033
+cmd execute if block 1030 149 1033 minecraft:smooth_stone if block 1030 150 1033 minecraft:air if block 1030 151 1033 minecraft:air run say GOV_SAFE_SPAWN
+expect \bGOV_SAFE_SPAWN$
+live 120000
+client join {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {Health:20.0f,DeathTime:0s} unless data entity TestClient Inventory[0] unless entity @e[type=alexscaves:gingerbread_man] run say GOV_FRESH_PAYER
+expect \bGOV_FRESH_PAYER$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd item replace entity TestClient hotbar.0 with alexscaves:confection_oven[minecraft:custom_data={GingerOvenPaid:9710}] 1
+cmd item replace entity TestClient hotbar.1 with minecraft:gold_ingot[minecraft:custom_data={GingerOvenPaid:9711}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:cookie[minecraft:custom_data={GingerOvenPaid:9712}] 1
+cmd item replace entity TestClient hotbar.3 with minecraft:gold_ingot[minecraft:custom_data={GingerOvenPaid:9713}] 1
+cmd item replace entity TestClient hotbar.4 with minecraft:gold_ingot[minecraft:custom_data={GingerOvenPaid:9714}] 1
+cmd item replace entity TestClient hotbar.5 with alexscaves:spawn_egg_gingerbread_man[minecraft:custom_data={GingerOvenPaid:9715}] 1
+cmd item replace entity TestClient hotbar.6 with minecraft:cookie[minecraft:custom_data={GingerOvenPaid:9717}] 1
+cmd item replace entity TestClient hotbar.7 with minecraft:iron_ingot[minecraft:custom_data={GingerOvenPaid:9716}] 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:confection_oven",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9710}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}] if data entity TestClient Inventory[{Slot:5b,id:"alexscaves:spawn_egg_gingerbread_man",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9715}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9716}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9717}}}] run say GOV_EXACT_REAL_FUNDS
+expect \bGOV_EXACT_REAL_FUNDS$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+# Exact actual marked ordinary ground drop 9711; no actor is placed into custody here.
+cmd tp TestClient 1067.5 150 1030.5 -90 25
+client wait_position {"pos":[1067.5,150,1030.5],"tolerance":0.2}
+client wait_chunks
+client assert_model {"pos":[1067,149,1030],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1067.5,150,1030.5],"yaw":-90,"pitch":25,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1067.5,y=150,z=1030.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[1067\.5d,\s*150d,\s*1030\.5d\]$
+client hotbar_select {"slot":1}
+cmd execute if data entity TestClient {SelectedItemSlot:1} run say GOV_SELECT_4
+expect \bGOV_SELECT_4$
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}] unless entity @e[type=minecraft:item,x=1066,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}}] run say GOV_DROP_9711_PRE
+expect \bGOV_DROP_9711_PRE$
+client-step 4 key_press {"mapping":"key.drop","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:item,x=1066,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}] if entity @e[type=minecraft:item,x=1066,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}}] run say GOV_DROP_9711_ACTUAL
+expect \bGOV_DROP_9711_ACTUAL$
+cmd data get entity @e[type=minecraft:item,x=1066,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}},limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+# Exact actual marked ordinary ground drop 9712; no actor is placed into custody here.
+cmd tp TestClient 1117.5 150 1030.5 -90 25
+client wait_position {"pos":[1117.5,150,1030.5],"tolerance":0.2}
+client wait_chunks
+client assert_model {"pos":[1117,149,1030],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1117.5,150,1030.5],"yaw":-90,"pitch":25,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1117.5,y=150,z=1030.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[1117\.5d,\s*150d,\s*1030\.5d\]$
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2} run say GOV_SELECT_7
+expect \bGOV_SELECT_7$
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}] unless entity @e[type=minecraft:item,x=1116,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}}] run say GOV_DROP_9712_PRE
+expect \bGOV_DROP_9712_PRE$
+client-step 4 key_press {"mapping":"key.drop","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:item,x=1116,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}] if entity @e[type=minecraft:item,x=1116,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}}] run say GOV_DROP_9712_ACTUAL
+expect \bGOV_DROP_9712_ACTUAL$
+cmd data get entity @e[type=minecraft:item,x=1116,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}},limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+# Exact actual marked ordinary ground drop 9713; no actor is placed into custody here.
+cmd tp TestClient 1167.5 150 1030.5 -90 25
+client wait_position {"pos":[1167.5,150,1030.5],"tolerance":0.2}
+client wait_chunks
+client assert_model {"pos":[1167,149,1030],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1167.5,150,1030.5],"yaw":-90,"pitch":25,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1167.5,y=150,z=1030.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[1167\.5d,\s*150d,\s*1030\.5d\]$
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient {SelectedItemSlot:3} run say GOV_SELECT_10
+expect \bGOV_SELECT_10$
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}] unless entity @e[type=minecraft:item,x=1166,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}}] run say GOV_DROP_9713_PRE
+expect \bGOV_DROP_9713_PRE$
+client-step 4 key_press {"mapping":"key.drop","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:item,x=1166,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}] if entity @e[type=minecraft:item,x=1166,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}}] run say GOV_DROP_9713_ACTUAL
+expect \bGOV_DROP_9713_ACTUAL$
+cmd data get entity @e[type=minecraft:item,x=1166,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}},limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+# Exact actual marked ordinary ground drop 9714; no actor is placed into custody here.
+cmd tp TestClient 1217.5 150 1030.5 -90 25
+client wait_position {"pos":[1217.5,150,1030.5],"tolerance":0.2}
+client wait_chunks
+client assert_model {"pos":[1217,149,1030],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1217.5,150,1030.5],"yaw":-90,"pitch":25,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1217.5,y=150,z=1030.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[1217\.5d,\s*150d,\s*1030\.5d\]$
+client hotbar_select {"slot":4}
+cmd execute if data entity TestClient {SelectedItemSlot:4} run say GOV_SELECT_13
+expect \bGOV_SELECT_13$
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}] unless entity @e[type=minecraft:item,x=1216,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}}] run say GOV_DROP_9714_PRE
+expect \bGOV_DROP_9714_PRE$
+client-step 4 key_press {"mapping":"key.drop","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:item,x=1216,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}] if entity @e[type=minecraft:item,x=1216,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}}] run say GOV_DROP_9714_ACTUAL
+expect \bGOV_DROP_9714_ACTUAL$
+cmd data get entity @e[type=minecraft:item,x=1216,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}},limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+# A physically paid fresh non-oven control, never assigned gear by command.
+cmd tp TestClient 1220.5 150 1033.5 180 25
+client wait_position {"pos":[1220.5,150,1033.5],"tolerance":0.2}
+client wait_chunks
+client assert_model {"pos":[1220,149,1033],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1220,149,1031],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1220.5,150,1033.5],"yaw":180,"pitch":25,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1220.5,y=150,z=1033.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[1220\.5d,\s*150d,\s*1033\.5d\]$
+client hotbar_select {"slot":5}
+cmd execute if data entity TestClient {SelectedItemSlot:5} run say GOV_SELECT_16
+expect \bGOV_SELECT_16$
+client look_at {"pos":[1220.5,149.99,1031.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1220,149,1031],"face":"up"}}
+client-step 2 use {"ticks":1}
+await-state 5000
+cmd execute if entity @e[type=alexscaves:gingerbread_man,x=1220,y=150,z=1030,distance=..5] unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_gingerbread_man",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9715}}}] run say GOV_REAL_CONTROL_EGG_PAID
+expect \bGOV_REAL_CONTROL_EGG_PAID$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tag @e[type=alexscaves:gingerbread_man,x=1220,y=150,z=1030,distance=..5,sort=nearest,limit=1] add oven_paid_d
+cmd execute if entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+# Setup only: retain this actual ordinary egg actor for distant observations; no health, gear, age, or oven state write.
+cmd data merge entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] {PersistenceRequired:1b}
+cmd execute at @e[type=minecraft:item,x=1216,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}},limit=1] run tp @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] ~ ~ ~
+cmd execute if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] {PersistenceRequired:1b} if entity @e[type=minecraft:item,x=1216,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}},limit=1] at @e[type=minecraft:item,x=1216,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}},limit=1] if entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,distance=..0.2,limit=1] run say GOV_REAL_RESIDENT_NEAR_PAID_DROP
+expect \bGOV_REAL_RESIDENT_NEAR_PAID_DROP$
+cmd execute if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] {Health:10.0f,DeathTime:0s} unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] data."alexscaves:confection_oven_spawn" unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] equipment.mainhand unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] equipment.offhand run say GOV_CONTROL_NOT_OVEN
+expect \bGOV_CONTROL_NOT_OVEN$
+cmd tp TestClient 1300.5 150 1030.5 0 0
+client wait_position {"pos":[1300.5,150,1030.5],"tolerance":0.2}
+client wait_chunks
+client assert_model {"pos":[1300,149,1030],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1300.5,150,1030.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1300.5,y=150,z=1030.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[1300\.5d,\s*150d,\s*1030\.5d\]$
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] {Health:10.0f,DeathTime:0s} unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] equipment.offhand unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] equipment.mainhand if entity @e[type=minecraft:item,x=1216,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}] run say GOV_CONTROL_UNTAGGED_REFUSED
+expect \bGOV_CONTROL_UNTAGGED_REFUSED$
+cmd data get entity @e[type=minecraft:item,x=1216,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}},limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+# Exact actual marked ordinary ground drop 9717; no actor is placed into custody here.
+cmd tp TestClient 1217.5 150 1030.5 -90 25
+client wait_position {"pos":[1217.5,150,1030.5],"tolerance":0.2}
+client wait_chunks
+client assert_model {"pos":[1217,149,1030],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1217.5,150,1030.5],"yaw":-90,"pitch":25,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1217.5,y=150,z=1030.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[1217\.5d,\s*150d,\s*1030\.5d\]$
+client hotbar_select {"slot":6}
+cmd execute if data entity TestClient {SelectedItemSlot:6} run say GOV_SELECT_D_TAGGED
+expect \bGOV_SELECT_D_TAGGED$
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9717}}}] unless entity @e[type=minecraft:item,x=1216,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9717}}}}] run say GOV_DROP_9717_PRE
+expect \bGOV_DROP_9717_PRE$
+# Keep the existing paid resident well outside the selected ground-drop reach until this same four-tick drop observation.
+cmd tp @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] 1303.5 150 1033.5
+cmd execute if entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,x=1303.5,y=150,z=1033.5,distance=..0.02,limit=1] if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] {Health:10.0f,DeathTime:0s} unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] equipment.offhand unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] equipment.mainhand run say GOV_D_COOKIE_DROP_ISOLATED_BEFORE
+expect \bGOV_D_COOKIE_DROP_ISOLATED_BEFORE$
+client-step 4 key_press {"mapping":"key.drop","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,x=1303.5,y=150,z=1033.5,distance=..5,limit=1] if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] {Health:10.0f,DeathTime:0s} unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] equipment.offhand unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] equipment.mainhand run say GOV_D_COOKIE_DROP_ISOLATED_AFTER
+expect \bGOV_D_COOKIE_DROP_ISOLATED_AFTER$
+cmd execute if entity @e[type=minecraft:item,x=1216,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9717}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9717}}}] if entity @e[type=minecraft:item,x=1216,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9717}}}}] run say GOV_DROP_9717_ACTUAL
+expect \bGOV_DROP_9717_ACTUAL$
+cmd data get entity @e[type=minecraft:item,x=1216,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9717}}}},limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+# Positive matched ordinary control on same previous actual refusing actor: a real tagged cookie, no gear mutation.
+cmd tp TestClient 1300.5 150 1030.5 0 0
+client wait_position {"pos":[1300.5,150,1030.5],"tolerance":0.2}
+client wait_chunks
+client assert_model {"pos":[1300,149,1030],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1300.5,150,1030.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1300.5,y=150,z=1030.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[1300\.5d,\s*150d,\s*1030\.5d\]$
+cmd execute at @e[type=minecraft:item,x=1216,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9717}}}},limit=1] run tp @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] ~ ~ ~
+cmd execute if entity @e[type=minecraft:item,x=1216,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9717}}}},limit=1] at @e[type=minecraft:item,x=1216,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9717}}}},limit=1] if entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,distance=..0.2,limit=1] run say GOV_RESIDENT_NEAR_TAGGED
+expect \bGOV_RESIDENT_NEAR_TAGGED$
+tick 30
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] {Health:10.0f,DeathTime:0s,equipment:{offhand:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9717}}}}} unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] equipment.mainhand unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cookie",components:{"minecraft:custom_data":{GingerOvenPaid:9717}}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}}] unless data entity TestClient Inventory[{id:"minecraft:cookie",components:{"minecraft:custom_data":{GingerOvenPaid:9717}}}] run say GOV_RESIDENT_TAGGED_PICKUP
+expect \bGOV_RESIDENT_TAGGED_PICKUP$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] equipment
+expect ^.+ has the following entity data: \{.*\}$
+# One genuine placed oven and real lever cycle. No actor summon, gear write, health or timer mutation.
+cmd tp TestClient 1030.5 150 1032.6 180 38
+client wait_position {"pos":[1030.5,150,1032.6],"tolerance":0.2}
+client wait_chunks
+client assert_model {"pos":[1030,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1030,149,1030],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"alexscaves:rock_candy_red"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1030.5,150,1032.6],"yaw":180,"pitch":38,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1030.5,y=150,z=1032.6,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[1030\.5d,\s*150d,\s*1032\.6d\]$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0} run say GOV_SELECT_20
+expect \bGOV_SELECT_20$
+client look_at {"pos":[1030.5,149.98,1030.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1030,149,1030],"face":"up"}}
+client-step 2 use {"ticks":1}
+await-state 5000
+cmd execute if block 1030 150 1030 alexscaves:confection_oven if block 1030 149 1030 alexscaves:rock_candy_red unless data entity TestClient Inventory[{id:"alexscaves:confection_oven",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9710}}}] unless entity @e[type=alexscaves:gingerbread_man,x=1030,y=150,z=1030,distance=..11] run say GOV_PAID_OVEN_PLACED
+expect \bGOV_PAID_OVEN_PLACED$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say GOV_SELECT_22
+expect \bGOV_SELECT_22$
+client look_at {"pos":[1031.5,150.18,1030.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1031,150,1030]}}
+client-step 2 use {"ticks":1}
+await-state 5000
+cmd execute if block 1031 150 1030 minecraft:lever[powered=true] if block 1030 150 1030 alexscaves:confection_oven[powered=true,cookstate=1] if data block 1030 150 1030 {TeamColor:16711680} run say GOV_REAL_POWER_EDGE
+expect \bGOV_REAL_POWER_EDGE$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[1031.5,150.18,1030.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1031,150,1030]}}
+client-step 2 use {"ticks":1}
+await-state 5000
+cmd execute if block 1031 150 1030 minecraft:lever[powered=false] if block 1030 150 1030 alexscaves:confection_oven[powered=false,cookstate=1] unless entity @e[type=alexscaves:gingerbread_man,x=1030,y=150,z=1030,distance=..11] run say GOV_REAL_POWER_OFF
+expect \bGOV_REAL_POWER_OFF$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 1300.5 150 1030.5 0 0
+client wait_position {"pos":[1300.5,150,1030.5],"tolerance":0.2}
+client wait_chunks
+client assert_model {"pos":[1300,149,1030],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1300.5,150,1030.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1300.5,y=150,z=1030.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[1300\.5d,\s*150d,\s*1030\.5d\]$
+tick 110
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1030 150 1030 alexscaves:confection_oven[cookstate=2,powered=false] if data block 1030 150 1030 {GingerbreadSpawns:0,TeamColor:16711680} run say GOV_REAL_WAVE_FINISHED
+expect \bGOV_REAL_WAVE_FINISHED$
+cmd execute if entity @e[type=alexscaves:gingerbread_man,x=1030,y=150,z=1030,distance=..11]
+expect ^Test passed\. Count: 5$
+cmd tag @e[type=alexscaves:gingerbread_man,x=1030,y=150,z=1030,distance=..11,sort=nearest,limit=1] add oven_paid_a
+cmd execute if entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,limit=1] {Health:10.0f,DeathTime:0s} if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,limit=1] {data:{"alexscaves:confection_oven_spawn":{team:16711680}}} unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,limit=1] equipment.mainhand unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,limit=1] equipment.offhand if entity @e[type=minecraft:item,x=1066,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}}] run say GOV_WAVE_ACTOR_9711
+expect \bGOV_WAVE_ACTOR_9711$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,limit=1] data."alexscaves:confection_oven_spawn".remaining
+expect ^.+ has the following entity data: 2[0-9]{2}$
+cmd tag @e[type=alexscaves:gingerbread_man,x=1030,y=150,z=1030,distance=..11,tag=!oven_paid_a,sort=nearest,limit=1] add oven_paid_b
+cmd execute if entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,limit=1] {Health:10.0f,DeathTime:0s} if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,limit=1] {data:{"alexscaves:confection_oven_spawn":{team:16711680}}} unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,limit=1] equipment.mainhand unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,limit=1] equipment.offhand if entity @e[type=minecraft:item,x=1116,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}}] run say GOV_WAVE_ACTOR_9712
+expect \bGOV_WAVE_ACTOR_9712$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,limit=1] data."alexscaves:confection_oven_spawn".remaining
+expect ^.+ has the following entity data: 2[0-9]{2}$
+cmd tag @e[type=alexscaves:gingerbread_man,x=1030,y=150,z=1030,distance=..11,tag=!oven_paid_a,tag=!oven_paid_b,sort=nearest,limit=1] add oven_paid_c
+cmd execute if entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c,limit=1] {Health:10.0f,DeathTime:0s} if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c,limit=1] {data:{"alexscaves:confection_oven_spawn":{team:16711680}}} unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c,limit=1] equipment.mainhand unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c,limit=1] equipment.offhand if entity @e[type=minecraft:item,x=1166,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}}] run say GOV_WAVE_ACTOR_9713
+expect \bGOV_WAVE_ACTOR_9713$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c,limit=1] data."alexscaves:confection_oven_spawn".remaining
+expect ^.+ has the following entity data: 2[0-9]{2}$
+# Real oven-born actor moved to the same actual previously paid loose stack, no gear transfer command. Player remains far outside the pen.
+cmd execute at @e[type=minecraft:item,x=1066,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}},limit=1] run tp @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,limit=1] ~ ~ ~
+cmd execute at @e[type=minecraft:item,x=1116,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}},limit=1] run tp @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,limit=1] ~ ~ ~
+cmd execute at @e[type=minecraft:item,x=1166,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}},limit=1] run tp @e[type=alexscaves:gingerbread_man,tag=oven_paid_c,limit=1] ~ ~ ~
+cmd execute if entity @e[type=minecraft:item,x=1066,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}},limit=1] at @e[type=minecraft:item,x=1066,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}},limit=1] if entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,distance=..0.2,limit=1] run say GOV_ACTUAL_NEAR_LOOSE_9711
+expect \bGOV_ACTUAL_NEAR_LOOSE_9711$
+cmd execute if entity @e[type=minecraft:item,x=1116,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}},limit=1] at @e[type=minecraft:item,x=1116,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}},limit=1] if entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,distance=..0.2,limit=1] run say GOV_ACTUAL_NEAR_LOOSE_9712
+expect \bGOV_ACTUAL_NEAR_LOOSE_9712$
+cmd execute if entity @e[type=minecraft:item,x=1166,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}},limit=1] at @e[type=minecraft:item,x=1166,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}},limit=1] if entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c,distance=..0.2,limit=1] run say GOV_ACTUAL_NEAR_LOOSE_9713
+expect \bGOV_ACTUAL_NEAR_LOOSE_9713$
+tick 30
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,limit=1] {Health:10.0f,DeathTime:0s,equipment:{offhand:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}}} unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,limit=1] equipment.mainhand unless entity @e[type=minecraft:item,x=1066,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}] run say GOV_ACTUAL_HELD_9711
+expect \bGOV_ACTUAL_HELD_9711$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,limit=1] data."alexscaves:confection_oven_spawn".remaining
+expect ^.+ has the following entity data: 2[0-9]{2}$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,limit=1] equipment
+expect ^.+ has the following entity data: \{.*\}$
+cmd execute if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,limit=1] {Health:10.0f,DeathTime:0s,equipment:{offhand:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}}} unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,limit=1] equipment.mainhand unless entity @e[type=minecraft:item,x=1116,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}}] unless data entity TestClient Inventory[{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}] run say GOV_ACTUAL_HELD_9712
+expect \bGOV_ACTUAL_HELD_9712$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,limit=1] data."alexscaves:confection_oven_spawn".remaining
+expect ^.+ has the following entity data: 2[0-9]{2}$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,limit=1] equipment
+expect ^.+ has the following entity data: \{.*\}$
+cmd execute if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c,limit=1] {Health:10.0f,DeathTime:0s,equipment:{offhand:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}}} unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c,limit=1] equipment.mainhand unless entity @e[type=minecraft:item,x=1166,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}] run say GOV_ACTUAL_HELD_9713
+expect \bGOV_ACTUAL_HELD_9713$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c,limit=1] data."alexscaves:confection_oven_spawn".remaining
+expect ^.+ has the following entity data: 2[0-9]{2}$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c,limit=1] equipment
+expect ^.+ has the following entity data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+client disconnect
+restart
+completed-clock
+cmd forceload add 1020 1020 1311 1039
+tick 20
+completed-clock
+cmd execute if loaded 1030 149 1030 if loaded 1070 149 1030 if loaded 1120 149 1030 if loaded 1170 149 1030 if loaded 1220 149 1030 if loaded 1300 149 1030 if loaded 1025 149 1025 if loaded 1035 153 1035 if loaded 1065 149 1025 if loaded 1075 153 1035 if loaded 1115 149 1025 if loaded 1125 153 1035 if loaded 1165 149 1025 if loaded 1175 153 1035 if loaded 1215 149 1025 if loaded 1225 153 1035 if loaded 1295 149 1025 if loaded 1305 153 1035 run say GOV_COLD_LOADED
+expect \bGOV_COLD_LOADED$
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,limit=1] {Health:10.0f,DeathTime:0s,equipment:{offhand:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}}} unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,limit=1] equipment.mainhand unless entity @e[type=minecraft:item,x=1066,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}] run say GOV_COLD_HELD_9711
+expect \bGOV_COLD_HELD_9711$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,limit=1] data."alexscaves:confection_oven_spawn".remaining
+expect ^.+ has the following entity data: (?:[1-9][0-9]?|[12][0-9]{2})$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,limit=1] equipment
+expect ^.+ has the following entity data: \{.*\}$
+cmd execute if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,limit=1] {Health:10.0f,DeathTime:0s,equipment:{offhand:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}}} unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,limit=1] equipment.mainhand unless entity @e[type=minecraft:item,x=1116,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}}] unless data entity TestClient Inventory[{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}] run say GOV_COLD_HELD_9712
+expect \bGOV_COLD_HELD_9712$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,limit=1] data."alexscaves:confection_oven_spawn".remaining
+expect ^.+ has the following entity data: (?:[1-9][0-9]?|[12][0-9]{2})$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,limit=1] equipment
+expect ^.+ has the following entity data: \{.*\}$
+cmd execute if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c,limit=1] {Health:10.0f,DeathTime:0s,equipment:{offhand:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}}} unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c,limit=1] equipment.mainhand unless entity @e[type=minecraft:item,x=1166,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}] run say GOV_COLD_HELD_9713
+expect \bGOV_COLD_HELD_9713$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c,limit=1] data."alexscaves:confection_oven_spawn".remaining
+expect ^.+ has the following entity data: (?:[1-9][0-9]?|[12][0-9]{2})$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c,limit=1] equipment
+expect ^.+ has the following entity data: \{.*\}$
+# Two real loaded Gingerbarrels. Eight exact setup sweets are a known preimage; ninth paid cookie was actually dropped and held.
+cmd setblock 1072 150 1030 alexscaves:gingerbarrel[facing=north]
+cmd setblock 1122 150 1030 alexscaves:gingerbarrel[facing=north]
+cmd data merge block 1122 150 1030 {Items:[{Slot:0b,id:"alexscaves:gumball_pile",count:1},{Slot:1b,id:"alexscaves:caramel_apple",count:1},{Slot:2b,id:"alexscaves:sweet_tooth",count:1},{Slot:3b,id:"alexscaves:frostmint",count:1},{Slot:4b,id:"alexscaves:candy_cane",count:1},{Slot:5b,id:"alexscaves:hot_chocolate_bottle",count:1},{Slot:6b,id:"alexscaves:sundae",count:1},{Slot:7b,id:"alexscaves:sundrop",count:1}]}
+# Controlled adjacent delivery starts only after actual cold held proof; movement/path equivalence is not claimed.
+cmd tp @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,limit=1] 1071.5 150 1030.5 0 0
+cmd tp @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,limit=1] 1121.5 150 1030.5 0 0
+cmd execute if entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,x=1071.5,y=150,z=1030.5,distance=..0.02,limit=1] if entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,x=1121.5,y=150,z=1030.5,distance=..0.02,limit=1] if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,limit=1] {equipment:{offhand:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}}} if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,limit=1] {equipment:{offhand:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}}} run say GOV_PAID_ADJACENT_BARREL_START
+expect \bGOV_PAID_ADJACENT_BARREL_START$
+cmd execute if block 1072 150 1030 alexscaves:gingerbarrel[open=false] unless data block 1072 150 1030 Items[0] if block 1122 150 1030 alexscaves:gingerbarrel[open=false] if data block 1122 150 1030 Items[{Slot:0b,id:"alexscaves:gumball_pile",count:1}] if data block 1122 150 1030 Items[{Slot:1b,id:"alexscaves:caramel_apple",count:1}] if data block 1122 150 1030 Items[{Slot:2b,id:"alexscaves:sweet_tooth",count:1}] if data block 1122 150 1030 Items[{Slot:3b,id:"alexscaves:frostmint",count:1}] if data block 1122 150 1030 Items[{Slot:4b,id:"alexscaves:candy_cane",count:1}] if data block 1122 150 1030 Items[{Slot:5b,id:"alexscaves:hot_chocolate_bottle",count:1}] if data block 1122 150 1030 Items[{Slot:6b,id:"alexscaves:sundae",count:1}] if data block 1122 150 1030 Items[{Slot:7b,id:"alexscaves:sundrop",count:1}] unless data block 1122 150 1030 Items[{Slot:8b}] run say GOV_BARRELS_EXACT_PREIMAGE
+expect \bGOV_BARRELS_EXACT_PREIMAGE$
+tick 70
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1072 150 1030 alexscaves:gingerbarrel[open=false] if data block 1072 150 1030 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}] unless data block 1072 150 1030 Items[1] if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,limit=1] {Health:10.0f,DeathTime:0s} unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,limit=1] equipment.offhand unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,limit=1] equipment.mainhand unless entity @e[type=minecraft:item,x=1066,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}] run say GOV_ORDINARY_PAID_DEPOSIT
+expect \bGOV_ORDINARY_PAID_DEPOSIT$
+cmd execute if block 1122 150 1030 alexscaves:gingerbarrel[open=false] if data block 1122 150 1030 Items[{Slot:0b,id:"alexscaves:gumball_pile",count:1}] if data block 1122 150 1030 Items[{Slot:1b,id:"alexscaves:caramel_apple",count:1}] if data block 1122 150 1030 Items[{Slot:2b,id:"alexscaves:sweet_tooth",count:1}] if data block 1122 150 1030 Items[{Slot:3b,id:"alexscaves:frostmint",count:1}] if data block 1122 150 1030 Items[{Slot:4b,id:"alexscaves:candy_cane",count:1}] if data block 1122 150 1030 Items[{Slot:5b,id:"alexscaves:hot_chocolate_bottle",count:1}] if data block 1122 150 1030 Items[{Slot:6b,id:"alexscaves:sundae",count:1}] if data block 1122 150 1030 Items[{Slot:7b,id:"alexscaves:sundrop",count:1}] if data block 1122 150 1030 Items[{Slot:8b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}] if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,limit=1] {Health:10.0f,DeathTime:0s} unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,limit=1] equipment.offhand unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,limit=1] equipment.mainhand unless entity @e[type=minecraft:item,x=1116,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}}] unless data entity TestClient Inventory[{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}] run say GOV_NINE_SWEETS_NO_ARMOR
+expect \bGOV_NINE_SWEETS_NO_ARMOR$
+cmd data get block 1072 150 1030 Items
+expect ^.*1072, 150, 1030.*following block data: \[.*\]$
+cmd data get block 1122 150 1030 Items
+expect ^.*1122, 150, 1030.*following block data: \[.*\]$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,limit=1] run say GOV_UUID_DEPOSIT_B_READY
+expect \bGOV_UUID_DEPOSIT_B_READY$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c,limit=1] {Health:10.0f,DeathTime:0s,equipment:{offhand:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}}} unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c,limit=1] equipment.mainhand if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c,limit=1] data."alexscaves:confection_oven_spawn".remaining unless entity @e[type=minecraft:item,x=1166,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}] run say GOV_PRE_EXPIRY_HAND_EXACT
+expect \bGOV_PRE_EXPIRY_HAND_EXACT$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c,limit=1] data."alexscaves:confection_oven_spawn".remaining
+expect ^.+ has the following entity data: (?:[1-9][0-9]?|[12][0-9]{2})$
+tick 310
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute unless entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a] unless entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b] unless entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c] unless entity @e[type=alexscaves:gingerbread_man,x=1030,y=150,z=1030,distance=..11] if block 1030 150 1030 alexscaves:confection_oven[cookstate=0,powered=false] if data block 1072 150 1030 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}] unless data block 1072 150 1030 Items[1] if data block 1122 150 1030 Items[{Slot:0b,id:"alexscaves:gumball_pile",count:1}] if data block 1122 150 1030 Items[{Slot:1b,id:"alexscaves:caramel_apple",count:1}] if data block 1122 150 1030 Items[{Slot:2b,id:"alexscaves:sweet_tooth",count:1}] if data block 1122 150 1030 Items[{Slot:3b,id:"alexscaves:frostmint",count:1}] if data block 1122 150 1030 Items[{Slot:4b,id:"alexscaves:candy_cane",count:1}] if data block 1122 150 1030 Items[{Slot:5b,id:"alexscaves:hot_chocolate_bottle",count:1}] if data block 1122 150 1030 Items[{Slot:6b,id:"alexscaves:sundae",count:1}] if data block 1122 150 1030 Items[{Slot:7b,id:"alexscaves:sundrop",count:1}] if data block 1122 150 1030 Items[{Slot:8b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}] if entity @e[type=minecraft:item,x=1166,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}] unless entity @e[type=minecraft:item,x=1066,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}}] unless entity @e[type=minecraft:item,x=1116,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}}] run say GOV_REAL_EXPIRY_PAID_ONCE
+expect \bGOV_REAL_EXPIRY_PAID_ONCE$
+cmd execute if entity @e[type=minecraft:item,x=1166,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=1166,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}},limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cookie",components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}}] if entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] unless entity @e[type=alexscaves:gingerbread_man,tag=!oven_paid_d] unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] equipment.mainhand if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] {equipment:{offhand:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9717}}}}} if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] {Health:10.0f,DeathTime:0s,PersistenceRequired:1b} unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}] unless data entity TestClient Inventory[{id:"minecraft:cookie",components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9716}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cookie",components:{"minecraft:custom_data":{GingerOvenPaid:9717}}}}] unless data entity TestClient Inventory[{id:"minecraft:cookie",components:{"minecraft:custom_data":{GingerOvenPaid:9717}}}] run say GOV_WARM_GLOBAL_SINGLE_CUSTODY
+expect \bGOV_WARM_GLOBAL_SINGLE_CUSTODY$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d] if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] {equipment:{offhand:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9717}}}}} if entity @e[type=minecraft:item,x=1216,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cookie",components:{"minecraft:custom_data":{GingerOvenPaid:9717}}}}] unless data entity TestClient Inventory[{id:"minecraft:cookie",components:{"minecraft:custom_data":{GingerOvenPaid:9717}}}] run say GOV_CONTROL_STILL_UNPAID
+expect \bGOV_CONTROL_STILL_UNPAID$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=minecraft:item,x=1216,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}},limit=1] run say GOV_UUID_WARM_GOLD_READY
+expect \bGOV_UUID_WARM_GOLD_READY$
+cmd data get entity @e[type=minecraft:item,x=1216,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}},limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client disconnect
+restart
+completed-clock
+cmd forceload add 1020 1020 1311 1039
+tick 20
+completed-clock
+cmd execute if loaded 1030 149 1030 if loaded 1070 149 1030 if loaded 1120 149 1030 if loaded 1170 149 1030 if loaded 1220 149 1030 if loaded 1300 149 1030 if loaded 1025 149 1025 if loaded 1035 153 1035 if loaded 1065 149 1025 if loaded 1075 153 1035 if loaded 1115 149 1025 if loaded 1125 153 1035 if loaded 1165 149 1025 if loaded 1175 153 1035 if loaded 1215 149 1025 if loaded 1225 153 1035 if loaded 1295 149 1025 if loaded 1305 153 1035 run say GOV_FINAL_LOADED
+expect \bGOV_FINAL_LOADED$
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cookie",components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}}] if entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] unless entity @e[type=alexscaves:gingerbread_man,tag=!oven_paid_d] unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] equipment.mainhand if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] {equipment:{offhand:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9717}}}}} if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] {Health:10.0f,DeathTime:0s,PersistenceRequired:1b} unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}] unless data entity TestClient Inventory[{id:"minecraft:cookie",components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9716}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cookie",components:{"minecraft:custom_data":{GingerOvenPaid:9717}}}}] unless data entity TestClient Inventory[{id:"minecraft:cookie",components:{"minecraft:custom_data":{GingerOvenPaid:9717}}}] run say GOV_COLD_GLOBAL_SINGLE_CUSTODY
+expect \bGOV_COLD_GLOBAL_SINGLE_CUSTODY$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute unless entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_a] unless entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_b] unless entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_c] unless entity @e[type=alexscaves:gingerbread_man,x=1030,y=150,z=1030,distance=..11] if block 1030 150 1030 alexscaves:confection_oven[cookstate=0,powered=false] if data block 1072 150 1030 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}] unless data block 1072 150 1030 Items[1] if data block 1122 150 1030 Items[{Slot:0b,id:"alexscaves:gumball_pile",count:1}] if data block 1122 150 1030 Items[{Slot:1b,id:"alexscaves:caramel_apple",count:1}] if data block 1122 150 1030 Items[{Slot:2b,id:"alexscaves:sweet_tooth",count:1}] if data block 1122 150 1030 Items[{Slot:3b,id:"alexscaves:frostmint",count:1}] if data block 1122 150 1030 Items[{Slot:4b,id:"alexscaves:candy_cane",count:1}] if data block 1122 150 1030 Items[{Slot:5b,id:"alexscaves:hot_chocolate_bottle",count:1}] if data block 1122 150 1030 Items[{Slot:6b,id:"alexscaves:sundae",count:1}] if data block 1122 150 1030 Items[{Slot:7b,id:"alexscaves:sundrop",count:1}] if data block 1122 150 1030 Items[{Slot:8b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}] if entity @e[type=minecraft:item,x=1166,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}}] if entity @e[type=minecraft:item,x=1216,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}}] unless data entity TestClient Inventory[{id:"alexscaves:confection_oven",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9710}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9711}}}] unless data entity TestClient Inventory[{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9712}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}] unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_gingerbread_man",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9715}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9716}}}] if data entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] {equipment:{offhand:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9717}}}}} unless data entity TestClient Inventory[{id:"minecraft:cookie",components:{"minecraft:custom_data":{GingerOvenPaid:9717}}}] run say GOV_FINAL_COLD_NO_COPY
+expect \bGOV_FINAL_COLD_NO_COPY$
+cmd execute if entity @e[type=minecraft:item,x=1166,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=1166,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9713}}}},limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=minecraft:item,x=1216,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=1216,y=149,z=1026,dx=8,dy=6,dz=8,nbt={Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GingerOvenPaid:9714}}}},limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] run say GOV_UUID_COLD_RESIDENT_READY
+expect \bGOV_UUID_COLD_RESIDENT_READY$
+cmd data get entity @e[type=alexscaves:gingerbread_man,tag=oven_paid_d,limit=1] UUID
+expect ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get block 1072 150 1030 Items
+expect ^.*1072, 150, 1030.*following block data: \[.*\]$
+cmd data get block 1122 150 1030 Items
+expect ^.*1122, 150, 1030.*following block data: \[.*\]$
+client assert_no_render_errors
+client disconnect
+stop
