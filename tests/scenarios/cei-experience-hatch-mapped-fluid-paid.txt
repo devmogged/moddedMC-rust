@@ -33,6 +33,37 @@ cmd item replace entity tester hotbar.2 with minecraft:water_bucket[minecraft:cu
 cmd item replace entity tester hotbar.7 with minecraft:stick[minecraft:custom_data={PaidHatch:107}] 1
 bot hotbar 0
 await 10 ^\[bot\] did: hotbar 0$
+# DIAGNOSTIC ONLY: independently observe the original pre-paid placement offer at frozen T4. No actor, item, block, paid action, original predicate or completed time is changed.
+await-cmd 45 ^Completed overworld game time 6941998: 4 tick\(s\)$ && tick query completed 6941998
+await-cmd 30 ^The game time is 4 tick\(s\)$ && time query gametime
+await-cmd 30 ^tester has the following entity data: \{.*\}$ && data get entity tester
+await-cmd 30 ^tester has the following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^tester has the following entity data: \[4\.5d,\s*149d,\s*8\.5d\]$ && data get entity @a[name=tester,x=4.5,y=149,z=8.5,distance=..0.02,limit=1] Pos
+# Actual whole idle tank raw data; distinguish persisted defaults from the virtual inspector.
+cmd data get block 4 149 4
+await 10 ^(?:4, 149, 4 has the following block data: \{.*\}|The target block is not a block entity|commands\.data\.block\.invalid)$
+await-cmd 15 ^(?:.+ at 4 149 4(?: Pressure\([^)]*\))?|There is no loaded Create fluid block at that position)$ && fluidpipe 4 149 4
+probe CEIdiag01 execute if entity @a[name=tester,gamemode=survival,limit=1]
+probe CEIdiag02 execute if loaded 0 149 0
+probe CEIdiag03 execute if loaded 15 149 15
+probe CEIdiag04 execute unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15]
+probe CEIdiag05 execute if data entity tester Inventory[{Slot:0b,id:"create_enchantment_industry:experience_hatch",count:1,components:{"minecraft:custom_data":{PaidHatch:100}}}]
+probe CEIdiag06 execute if data entity tester Inventory[{Slot:1b,id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}]
+probe CEIdiag07 execute if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}]
+probe CEIdiag08 execute if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaidHatch:107}}}]
+probe CEIdiag09 execute if data entity tester Inventory[3]
+probe CEIdiag10 execute unless data entity tester Inventory[4]
+probe CEIdiag11 execute unless data entity tester equipment.offhand
+probe CEIdiag12 execute if data entity tester {SelectedItemSlot:0}
+probe CEIdiag13 execute if block 4 149 4 create:fluid_tank
+# CEIdiag14: original standalone block-data predicate; a missing target BE returns the concrete error.
+cmd execute if data block 4 149 4 {Size:1,Height:1}
+await 10 ^(?:Test passed(?:\. Count: \d+)?|Test failed(?:\. Count: \d+)?|The target block is not a block entity|commands\.data\.block\.invalid)$
+probe CEIdiag15 execute if block 4 149 5 minecraft:air
+probe CEIdiag16 execute if data entity tester {XpTotal:34}
+await-cmd 45 ^Completed overworld game time 6941999: 4 tick\(s\)$ && tick query completed 6941999
+await-cmd 30 ^The game time is 4 tick\(s\)$ && time query gametime
 await-cmd 30 \bMappedHatchPlacementOffer$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity tester Inventory[{Slot:0b,id:"create_enchantment_industry:experience_hatch",count:1,components:{"minecraft:custom_data":{PaidHatch:100}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:experience_bottle",count:1,components:{"minecraft:custom_data":{PaidHatch:101}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PaidHatch:102}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaidHatch:107}}}] if data entity tester Inventory[3] unless data entity tester Inventory[4] unless data entity tester equipment.offhand if data entity tester {SelectedItemSlot:0} if block 4 149 4 create:fluid_tank if data block 4 149 4 {Size:1,Height:1} if block 4 149 5 minecraft:air if data entity tester {XpTotal:34} run say MappedHatchPlacementOffer
 bot look-at 4.5 149.5 4.999
 await 10 ^\[bot\] did: look-at
