@@ -437,7 +437,10 @@ fn use_portable(
     let Ok(replacement) = fastnbt::to_bytes(&root) else {
         return UseResult::Consume;
     };
-    if ctx.world.compare_entity(ctx.position, snapshot, &replacement) {
+    if ctx
+        .world
+        .compare_entity(ctx.position, snapshot, &replacement)
+    {
         ctx.action_bar("Applied configuration");
         UseResult::Success
     } else {
@@ -464,7 +467,9 @@ pub fn use_on(ctx: &mut UseOnBlock<'_>) -> UseResult {
     };
     let Some((definition, _)) = blocks::kind(api.content, snapshot.state) else {
         return crate::release_catalog::portable_id(api.content, snapshot.state)
-            .map_or(UseResult::Consume, |kind| use_portable(ctx, &snapshot, kind));
+            .map_or(UseResult::Consume, |kind| {
+                use_portable(ctx, &snapshot, kind)
+            });
     };
     if !player.as_player().is_some_and(|player| {
         crate::security_manager::can_open(api, ctx.world, ctx.position, definition.role, &player)
@@ -1438,7 +1443,10 @@ fn placed_portable_cards_copy_only_redstone_and_preserve_exact_owned_image() {
 fn placed_portable_card_refuses_invalid_images_and_uses_existing_rm_defaults() {
     let kind = "refinedstorage:portable_grid";
     let default = capture_portable(kind, &Compound::new()).unwrap();
-    assert_eq!(default.config, Compound::from([("rm".into(), Value::Int(0))]));
+    assert_eq!(
+        default.config,
+        Compound::from([("rm".into(), Value::Int(0))])
+    );
     let original = Compound::from([
         ("rm".into(), Value::Int(2)),
         ("stored".into(), Value::Long(7)),
@@ -1459,7 +1467,12 @@ fn placed_portable_card_refuses_invalid_images_and_uses_existing_rm_defaults() {
         assert_eq!(apply_portable(&default, kind, &mut invalid), None);
         assert_eq!(invalid, before);
     }
-    for mode in [Value::Int(-1), Value::Int(3), Value::Int(256), Value::Byte(1)] {
+    for mode in [
+        Value::Int(-1),
+        Value::Int(3),
+        Value::Int(256),
+        Value::Byte(1),
+    ] {
         let mut target = original.clone();
         let invalid = Card {
             kind: kind.into(),
