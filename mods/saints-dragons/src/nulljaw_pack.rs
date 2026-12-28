@@ -315,6 +315,34 @@ fn assigned_baby(
     same_kind && juvenile && alive && parent() == Some(member)
 }
 
+// A complete body census is needed before deciding there are no assigned babies.
+fn assigned_baby_candidates(
+    min: [f64; 3],
+    max: [f64; 3],
+    member_id: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+    assigned: impl FnMut(i32) -> bool,
+) -> bool {
+    let radius = 16.0;
+    if min.into_iter().zip(max).any(|(lo, hi)| {
+        !lo.is_finite()
+            || !hi.is_finite()
+            || lo > hi
+            || !(lo - radius).is_finite()
+            || !(hi + radius).is_finite()
+    }) {
+        return false;
+    }
+    query(
+        min.map(|v| v - radius),
+        max.map(|v| v + radius),
+        member_id,
+        moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
+    )
+    .into_iter()
+    .any(assigned)
+}
+
 fn has_assigned_babies(world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(entities), Some(mobs), Some(body)) = (ENTITIES.get(), MOBS.get(), mob.body()) else {
         return false;
@@ -322,15 +350,12 @@ fn has_assigned_babies(world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(uuid) = mobs.uuid(mob) else {
         return false;
     };
-    entities
-        .entities_in(
-            world,
-            body.min.map(|v| v - 16.0),
-            body.max.map(|v| v + 16.0),
-            mob.id(),
-        )
-        .into_iter()
-        .any(|id| {
+    assigned_baby_candidates(
+        body.min,
+        body.max,
+        mob.id(),
+        |min, max, except, exclude| entities.entities_matching(world, min, max, except, exclude),
+        |id| {
             entities.with_entity(world, id, |baby| {
                 assigned_baby(
                     mobs.kind(baby) == Some(KIND),
@@ -340,7 +365,8 @@ fn has_assigned_babies(world: World<'_>, mob: Entity<'_>) -> bool {
                     uuid,
                 )
             }) == Some(true)
-        })
+        },
+    )
 }
 
 pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
