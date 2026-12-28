@@ -291,6 +291,12 @@ impl Items {
         self.assertEqual(report["batches"][0]["selection_args"], ["--scenario", "pack-paid"])
 
     def test_mechanic_selector_prepares_exact_tracked_cases_and_rejects_stale_links(self):
+        # Keep the setup's owned root, checklist and patched module paths; only isolate Git.
+        from test_port_fast_tooling import PackModTests
+
+        PackModTests()._with_isolated_git_fixture(lambda _root: self._exercise_mechanic_selector_prepares_exact_tracked_cases_and_rejects_stale_links())
+
+    def _exercise_mechanic_selector_prepares_exact_tracked_cases_and_rejects_stale_links(self):
         self.write("tests/scenarios/paid-mill.txt", "# -Seed 42\nmods target/mods/demo.mmc\nstart\nstop\n")
         self.write("tests/scenarios/demo-grain.txt", "start\nstop\n")
         self.write("tests/client/demo/paid-mill.txt", "# packages: demo.mmc\nstart\nclient join\nstop\n")
