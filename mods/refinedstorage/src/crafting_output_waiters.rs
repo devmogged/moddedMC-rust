@@ -36,7 +36,9 @@ pub(super) fn waiting_tasks(world: World<'_>, net: &Network) -> Option<Waiting> 
 }
 
 impl Waiting {
-    pub(super) fn typed_child_items(&self) -> std::collections::HashMap<&str, Vec<&autocrafting::Resource>> {
+    pub(super) fn typed_child_items(
+        &self,
+    ) -> std::collections::HashMap<&str, Vec<&autocrafting::Resource>> {
         let mut wanted = std::collections::HashMap::<_, Vec<_>>::new();
         for state in &self.states {
             for task in state.tasks.iter().filter(|task| {
