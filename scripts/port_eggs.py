@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 
-from port_classfile import constructor, initializers
+from port_classfile import class_members, constructor, initializers
 from port_items import FORGE, NEO, PROPS, RARITY, registries
 from port_spawns import resource
 
@@ -143,27 +143,34 @@ def entries(code, methods, registers):
                     or name[0] != "STRING" or supplier[0] != "SUPPLIER"):
                 continue
             key = registers[reg[1:]] + ":" + name[1]
-            yield key, factory(methods.get(supplier[1:], []))
+            definition = factory(methods.get(supplier[1:], []))
+            yield key, definition, supplier[1] if definition is not None else None
         elif op[0] == "INVOKESTATIC" and index >= 5:
             if op[3] == HELPER_DESC:
                 if entry := forwarded_egg(code, index, methods, registers):
-                    yield entry
+                    yield (*entry, None)
             elif entry := helper(code[index-5:index+1], methods, registers):
-                yield entry
+                yield (*entry, None)
 
 
-def analyze(methods, holders):
+def analyze(methods, holders, hashes=None):
     by_id = defaultdict(list)
-    for key, definition in declarations(methods):
+    for key, definition, supplier_owner in declarations(methods):
         if resource(key):
-            by_id[key].append(definition)
+            by_id[key].append((definition, supplier_owner))
     result = {}
+    shadows = class_members(hashes).numeric_shadows if hashes else ()
     for key, definitions in by_id.items():
-        if len(definitions) != 1 or definitions[0] is None:
+        if len(definitions) != 1 or definitions[0][0] is None:
             continue
-        field, colors, rarity = definitions[0]
+        definition, supplier_owner = definitions[0]
+        field, colors, rarity = definition
         # java.awt.Color.getRGB() includes opaque alpha in the signed high byte.
         if field not in holders or any(op[0] != "INT" or not -0x1000000 <= int(op[1]) <= 0xffffff for op in colors):
             continue
         result[key] = dict(entity=holders[field], colors=[int(c[1]) & 0xffffff for c in colors], rarity=rarity)
+        # The direct supplier's base body is evidence, not proof of a
+        # numeric versioned replacement. Forwarded helpers are separate.
+        if supplier_owner in shadows and ("class", supplier_owner + ".class") in hashes:
+            result[key]["versioned_supplier"] = supplier_owner
     return result
