@@ -14,6 +14,16 @@ import struct
 import zipfile
 
 LIMIT = 1 << 20
+# Explicit saved-world DataVersion and actual clientbound map_item_data ID.
+# Preserve the historical 26.3 profile for its exact retained fixture.
+PROFILES = {"26.3": (5023, 52), "26.4.1": (5141, 53)}
+
+
+def profile(version):
+    if version not in PROFILES:
+        raise ValueError("unsupported map receipt Minecraft version")
+    return PROFILES[version]
+
 CENTER = (370, 371)
 STONE = "minecraft:block/stone"
 LEAF = "minecraft:block/jungle_leaves"
@@ -102,9 +112,10 @@ def field(values, name, tag):
     return item[1]
 
 
-def map_pixels(raw):
+def map_pixels(raw, version="26.3"):
+    data_version, _ = profile(version)
     root = Nbt(raw).root()
-    if field(root, "DataVersion", 3) != 5023:
+    if field(root, "DataVersion", 3) != data_version:
         raise ValueError("invalid map DataVersion")
     data = field(root, "data", 10)
     if (field(data, "dimension", 8) != "minecraft:overworld"
@@ -206,7 +217,8 @@ def verify_wire(assignments, document, log):
     return {"wire_id": wire, "block": "minecraft:jungle_leaves", "properties": dict(found[0])}
 
 
-def verify_run_log(log):
+def verify_run_log(log, version="26.3"):
+    _, packet_id = profile(version)
     boots = re.findall(r"(?m)^\[scenario\] packaged-assets-only=1 boot=(\d+)\s*$", log)
     stops = re.findall(r"(?m)^\[scenario\] normal-stop exit-code=(\d+)\s*$", log)
     if boots != ["1", "2"] or stops != ["0", "0"]:
@@ -223,7 +235,7 @@ def verify_run_log(log):
     def loaded(phase):
         return rf"\bINFO\s+abi map colors phase={phase} passed=true "
 
-    traffic = r'\[bot\] traffic .*"52":\[[1-9]\d*,[1-9]\d*\]'
+    traffic = rf'\[bot\] traffic .*"{packet_id}":\[[1-9]\d*,[1-9]\d*\]'
     for epoch, witnesses in zip(boots_text[1:], (
         (loaded(0), marker("MAP_PAID_0"), traffic, marker("MAP_STOWED_0")),
         (marker("MAP_COLD_0"), marker("MAP_COLD_EMPTY_HAND"), loaded(1),
@@ -237,7 +249,8 @@ def verify_run_log(log):
             epoch = epoch[match.end():]
 
 
-def proof(run):
+def proof(run, version="26.3"):
+    profile(version)
     run = run.resolve(strict=True)
     maps = list(run.glob("*/data/minecraft/maps/0.dat"))
     if len(maps) != 1 or set(maps[0].parent.glob("*.dat")) != {maps[0]}:
@@ -249,10 +262,10 @@ def proof(run):
         raise ValueError("oversize compressed map")
     with gzip.GzipFile(fileobj=io.BytesIO(compressed), mode="rb") as source:
         raw = source.read(LIMIT + 1)
-    colors = map_pixels(raw)
+    colors = map_pixels(raw, version)
     rows = verify_pixels(colors)
     log = safe_file(run, run / "scenario.log", 16 << 20).read_text(encoding="utf-8-sig")
-    verify_run_log(log)
+    verify_run_log(log, version)
     registries = list(run.glob("*/moddedmc/carriers.json"))
     archives = list((run / "cache" / "moddedmc").glob("resource-pack-*.zip"))
     if len(registries) != 1 or len(archives) != 1:
@@ -290,7 +303,7 @@ def self_test():
     def named(kind, key, value):
         return bytes([kind]) + string(key) + value
 
-    def image(colors, cx=CENTER[0]):
+    def image(colors, cx=CENTER[0], data_version=5023):
         children = (
             named(8, "dimension", string("minecraft:overworld"))
             + named(3, "xCenter", struct.pack(">i", cx))
@@ -298,7 +311,7 @@ def self_test():
             + named(1, "scale", b"\x00") + named(1, "locked", b"\x00")
             + named(7, "colors", struct.pack(">i", len(colors)) + colors) + b"\x00"
         )
-        return b"\x0a\x00\x00" + named(3, "DataVersion", struct.pack(">i", 5023)) + named(10, "data", children) + b"\x00"
+        return b"\x0a\x00\x00" + named(3, "DataVersion", struct.pack(">i", data_version)) + named(10, "data", children) + b"\x00"
 
     # Independent offsets bind row-major world axes, not just a self-inverse oracle.
     assert index(357, 367) == 7731 and index(357, 368) == 7859
@@ -317,6 +330,14 @@ def self_test():
         except ValueError:
             return
         raise AssertionError("invalid synthetic saved map accepted")
+
+    # Exact current and historical saved versions are independent profiles.
+    current_raw = image(bytes(colors), data_version=5141)
+    assert len(verify_pixels(map_pixels(current_raw, "26.4.1"))) == len(SAMPLES)
+    assert len(verify_pixels(map_pixels(raw, "26.3"))) == len(SAMPLES)
+    refuse(lambda: map_pixels(current_raw))
+    refuse(lambda: map_pixels(raw, "26.4.1"))
+    refuse(lambda: map_pixels(raw, "26.4"))
 
     for x, z, wrong in ((361, 367, 114), (401, 367, 102), (401, 367, 0), (371, 373, 46)):
         bad = bytearray(colors)
@@ -362,6 +383,14 @@ def self_test():
         "[scenario] normal-stop exit-code=0",
     ))
     verify_run_log(good_log)
+    assert good_log.count('"52":') == 2
+    current_log = good_log.replace('"52":', '"53":')
+    verify_run_log(current_log, "26.4.1")
+    refuse(lambda: verify_run_log(current_log))
+    refuse(lambda: verify_run_log(good_log, "26.4.1"))
+    refuse(lambda: verify_run_log(current_log.replace('"53":', '"52":', 1), "26.4.1"))
+    refuse(lambda: verify_run_log(good_log.replace('"52":', '"53":', 1), "26.3"))
+    refuse(lambda: verify_run_log(good_log, "26.4"))
     refuse(lambda: verify_run_log(good_log.replace("MAP_COLD_0", "unrelated")))
     phase1 = "00:00:00 INFO abi map colors phase=1 passed=true heights=[301]"
     returned = "00:00:00 INFO [Not Secure] [Server] MAP_RETURNED_0"
@@ -377,10 +406,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path, nargs="?")
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--minecraft-version", choices=tuple(PROFILES), default="26.3",
+                        help="exact saved-map and packet profile (default: historical 26.3)")
     args = parser.parse_args()
     if args.self_test and args.run is None:
         self_test()
     elif args.run is not None and not args.self_test:
-        proof(args.run)
+        proof(args.run, args.minecraft_version)
     else:
         parser.error("specify a stopped run or --self-test")

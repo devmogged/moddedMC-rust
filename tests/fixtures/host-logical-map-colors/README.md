@@ -22,6 +22,33 @@ pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/host-logica
 python tests/fixtures/host-logical-map-colors/check_map.py run/<new-id>
 ```
 
+## Exact Minecraft version selection
+
+The original scene above and the checker default retain the exact historical
+26.3 profile (saved-map `DataVersion=5023`, packet-registry version 777,
+`map_item_data=52`). For an independently matched **26.4.1** build use the
+version-specific scene and explicit checker profile:
+
+```
+pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/host-logical-map-colors-26.4.1.txt -Exe <server> -BotExe <bot> -RunDir run/<new-id> -Port <port> -Seed 2699 -Compression -NoCache -Keep -FailFast -PackagedAssetsOnly -RequiredMmcCount 1
+python tests/fixtures/host-logical-map-colors/check_map.py run/<new-id> --minecraft-version 26.4.1
+```
+
+At engine `d06740ebd2739f98afb125ea2f076abf1cb89037`, the native map writer
+records `MAXIMUM_SUPPORTED_WORLD_DATA_VERSION` = `WORLD_VERSION=5141`,
+and the pinned packet registry (version 778, distinct from the advertised
+game protocol) assigns clientbound play `map_item_data=53`. The bot counts
+raw play packet IDs. The palette metadata blob and sample values are unchanged.
+The checker requires the selected saved version and selected raw packet ID in
+both ordered boots; it does not infer version from the receipt or substitute
+the other profile's packet ID. Other packets can use either numeric ID, so the
+caller must still establish independently matched host/bot provenance; raw
+traffic counters do not identify the protocol or map pixels by themselves.
+The new scene preserves all historical placement, paid-map,
+cold selection, carrier and raster checks, changing only its version marker
+and the two traffic awaits. This is **unrun current-version fixture
+readiness**, not evidence of new native map/color or graphical behavior.
+
 The actual native world verifies exact registered states, WORLD_SURFACE height
 301 and the loaded packed RGB values. A paid Survival map ID 0 at (370,371),
 scale 0, surveys the gallery. An actual player-inventory number-key swap stows that
@@ -35,7 +62,7 @@ red outside the post-load sampling window. Identical new world colors at those
 two regions are separately witnessed, so a blank recreation or fresh full
 survey cannot qualify. Other red/blue logical and ordinary stock patches must
 remain exact. The checker compares four raw bytes per patch, including normal
-brightness, the exact native 26.3 DataVersion and saved center/scale/dimension, and the actual issued
+brightness, the exact selected native DataVersion and saved center/scale/dimension, and the actual issued
 shared leaf wire via the persisted carrier map, the generated leaf JSON and
 actual pinned vanilla selector/ID observations. Only map data/metadata is
 read, not textures or audio. The packet traffic receipt establishes receipt
