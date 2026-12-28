@@ -376,7 +376,7 @@ fn automatic_ray(
         return None;
     }
     let mut cell = eye.map(|v| v.floor() as i32);
-    let pos = |[x, y, z]| Pos { x, y, z };
+    let pos = |[x, y, z]: [i32; 3]| Pos { x, y, z };
     if pos(cell) == placed {
         return None;
     }
