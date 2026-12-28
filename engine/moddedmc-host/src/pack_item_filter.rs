@@ -159,15 +159,19 @@ fn write_file(root: &Path, relative: &Path, bytes: &[u8]) -> io::Result<()> {
     fs::write(target, bytes)
 }
 
-fn read_bounded(source: &Path, relative: &Path) -> io::Result<Vec<u8>> {
-    let file = source.join(relative);
-    if fs::metadata(&file)?.len() > moddedmc_api::abi::MAX_RESOURCE_BYTES as u64 {
+fn validate_resource_size(source: &Path, relative: &Path, max_bytes: u64) -> io::Result<()> {
+    if fs::metadata(source.join(relative))?.len() > max_bytes {
         return Err(io::Error::other(format!(
             "oversized filtered resource {}",
             relative.display()
         )));
     }
-    fs::read(file)
+    Ok(())
+}
+
+fn read_bounded(source: &Path, relative: &Path, max_bytes: u64) -> io::Result<Vec<u8>> {
+    validate_resource_size(source, relative, max_bytes)?;
+    fs::read(source.join(relative))
 }
 
 fn copy_file(source: &Path, destination: &Path, relative: &Path) -> io::Result<()> {
@@ -183,6 +187,7 @@ fn write_pack(
     destination: &Path,
     disabled: &BTreeSet<String>,
     excluded_files: &BTreeSet<String>,
+    max_resource_bytes: u64,
 ) -> io::Result<()> {
     let mut paths = Vec::new();
     let data = source.join("data");
@@ -198,9 +203,15 @@ fn write_pack(
     paths.sort();
 
     if disabled.is_empty() {
-        paths
-            .par_iter()
-            .try_for_each(|relative| copy_file(source, destination, relative))?;
+        paths.par_iter().try_for_each(|relative| {
+            let path = resource_path(relative);
+            if item_tag(&path).is_some() || is_kind(&path, "recipe") || is_kind(&path, "loot_table")
+            {
+                // Retained resources still obey the ordinary filtered JSON size limit.
+                validate_resource_size(source, relative, max_resource_bytes)?;
+            }
+            copy_file(source, destination, relative)
+        })?;
         return fs::write(destination.join(COMPLETE), "");
     }
 
@@ -218,7 +229,7 @@ fn write_pack(
         let Some(tag) = item_tag(&path) else {
             continue;
         };
-        let bytes = read_bounded(source, relative)?;
+        let bytes = read_bounded(source, relative, max_resource_bytes)?;
         if json_strings_mention_any(&bytes, &disabled_set, false)
             && let Ok(mut value) = serde_json::from_slice::<Value>(&bytes)
         {
@@ -252,7 +263,7 @@ fn write_pack(
             return Ok(());
         }
         if is_kind(&path, "recipe") {
-            let bytes = read_bounded(source, relative)?;
+            let bytes = read_bounded(source, relative, max_resource_bytes)?;
             if json_strings_mention_any(&bytes, &recipe_set, true)
                 && let Ok(value) = serde_json::from_slice::<Value>(&bytes)
                 && references_disabled(&value, disabled, &empty_tags)
@@ -262,7 +273,7 @@ fn write_pack(
             return write_file(destination, relative, &bytes);
         }
         if is_kind(&path, "loot_table") {
-            let bytes = read_bounded(source, relative)?;
+            let bytes = read_bounded(source, relative, max_resource_bytes)?;
             if json_strings_mention_any(&bytes, &disabled_set, false)
                 && let Ok(mut value) = serde_json::from_slice::<Value>(&bytes)
                 && filter_loot(&mut value, disabled)
@@ -327,7 +338,14 @@ pub fn materialize(
             Err(error) => return Err(error),
         }
     };
-    let result = write_pack(source, &temp, disabled, excluded_files).and_then(|()| {
+    let result = write_pack(
+        source,
+        &temp,
+        disabled,
+        excluded_files,
+        moddedmc_api::abi::MAX_RESOURCE_BYTES as u64,
+    )
+    .and_then(|()| {
         match fs::rename(&temp, &destination) {
             Ok(()) => Ok(()),
             // Another process may already have published the same filtered pack.
@@ -594,6 +612,61 @@ mod tests {
         let loot: Value = serde_json::from_slice(&loot_bytes).map_err(io::Error::other)?;
         assert_eq!(loot["pools"][0]["entries"][0]["type"], "minecraft:empty");
         assert_eq!(loot["pools"][0]["entries"][0]["weight"], 3);
+        Ok(())
+    }
+
+    #[test]
+    fn exclusion_only_materialization_keeps_the_filtered_json_size_limit() -> io::Result<()> {
+        // A tiny test limit exercises the real loose-copy path without large files.
+        const LIMIT: u64 = 8;
+        let dir = tempfile::tempdir()?;
+        let source = dir.path().join("source");
+        fs::create_dir(&source)?;
+        let excluded = BTreeSet::from(["data/demo/recipe/excluded.json".to_owned()]);
+        write_file(
+            &source,
+            Path::new("data/demo/recipe/excluded.json"),
+            b"{\"skip\":true}",
+        )?;
+        let extra = "data/demo/other/untouched.json";
+        let bytes = b"{\"keep\":true}";
+        write_file(&source, Path::new(extra), bytes)?;
+        let filtered = [
+            "data/demo/tags/item/test.json",
+            "data/demo/recipe/test.json",
+            "data/demo/loot_table/test.json",
+        ];
+        let exact = b"{\"n\": 1}";
+        assert_eq!(exact.len() as u64, LIMIT);
+        for relative in filtered {
+            write_file(&source, Path::new(relative), exact)?;
+        }
+        let destination = dir.path().join("accepted");
+        fs::create_dir(&destination)?;
+        write_pack(&source, &destination, &BTreeSet::new(), &excluded, LIMIT)?;
+        assert!(destination.join(COMPLETE).is_file());
+        assert!(!destination.join("data/demo/recipe/excluded.json").exists());
+        assert_eq!(fs::read(destination.join(extra))?, bytes);
+        for relative in filtered {
+            assert_eq!(fs::read(destination.join(relative))?, exact);
+        }
+
+        for (index, relative) in filtered.into_iter().enumerate() {
+            write_file(&source, Path::new(relative), bytes)?;
+            let destination = dir.path().join(format!("rejected-{index}"));
+            fs::create_dir(&destination)?;
+            let Err(error) = write_pack(&source, &destination, &BTreeSet::new(), &excluded, LIMIT)
+            else {
+                return Err(io::Error::other("filtered JSON length must be checked"));
+            };
+            assert!(
+                error
+                    .to_string()
+                    .starts_with("oversized filtered resource ")
+            );
+            assert!(!destination.join(COMPLETE).exists());
+            write_file(&source, Path::new(relative), exact)?;
+        }
         Ok(())
     }
 
