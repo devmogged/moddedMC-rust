@@ -27,6 +27,10 @@ if ($null -ne [Environment]::GetEnvironmentVariable('MODDEDMC_TESTKIT_PREBUILT_J
     throw 'The prebuilt testkit jar is set only by the owning launcher.'
 }
 if ($prebuiltBundle) {
+    if ($null -ne [Environment]::GetEnvironmentVariable('MMC_CLIENT_PF_EMI_REPO') -or
+            $null -ne [Environment]::GetEnvironmentVariable('MMC_CLIENT_PF_EMI_SHA256')) {
+        throw 'The PF-EMI compile mirror requires the ordinary local Companion build.'
+    }
     foreach ($name in $bundleVariables) {
         if (-not [Environment]::GetEnvironmentVariable($name)) { throw "Prebuilt client requires $name." }
     }
@@ -481,6 +485,9 @@ function Get-StockCompanionJar {
             cacheable_context = $artifact.Cacheable
         })
         Write-Host "Verified Companion $($record.version) ($($artifact.Origin), SHA-256 $($record.jar_sha256))."
+        if ($null -ne $finalContext.PfEmiMirror) {
+            Write-Host "[stock-runtime] pf-emi-mirror-sha256=$($finalContext.PfEmiMirror.sha256) files=2"
+        }
         return $runJar
     } finally { $lock.Dispose() }
 }
