@@ -1,0 +1,67 @@
+# Future strict native colony paid-range/cap/refusal and cold-custody proof.
+# No fixed RNG sequence; age0 may become age1 or age2. Actual execution is still required.
+# Reuses the existing soil-and-colonies arena and direct Survival use command.
+mods target\mods\farmersdelight.mmc
+start
+expect registered content block farmersdelight:brown_mushroom_colony
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1020 1020 1030 1030
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+wait 2
+cmd fill 1020 105 1020 1030 109 1030 minecraft:air
+cmd fill 1020 104 1020 1030 104 1030 minecraft:stone
+cmd setblock 1026 105 1027 farmersdelight:rich_soil
+cmd setblock 1026 106 1027 farmersdelight:brown_mushroom_colony[age=0]
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:bone_meal 4
+bot hotbar 0
+await-cmd 8 \b(?-i:FD5733Before)$ && execute if loaded 1026 105 1027 if loaded 1026 106 1027 if block 1026 105 1027 farmersdelight:rich_soil if block 1026 106 1027 farmersdelight:brown_mushroom_colony[age=0] if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:bone_meal",count:4}]}] run say FD5733Before
+bot expect inventory-within 8 slot 36 minecraft:bone_meal 4
+await 12 ^\[bot\] expect inventory ok slot 36 bone_meal 4$
+await-cmd 8 ^Found 4 matching item(?:s|\(s\))? on player tester$ && clear tester minecraft:bone_meal 0
+
+# Exactly one admitted age0 attempt, regardless of which of the two legal draws occurs.
+bot use 1026 106 1027 north
+await 10 ^\[bot\] block ack 1$
+await-cmd 8 \b(?-i:FD5733Range)$ && execute if loaded 1026 105 1027 if loaded 1026 106 1027 if block 1026 105 1027 farmersdelight:rich_soil if block 1026 106 1027 farmersdelight:brown_mushroom_colony unless block 1026 106 1027 farmersdelight:brown_mushroom_colony[age=0] unless block 1026 106 1027 farmersdelight:brown_mushroom_colony[age=3] if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:bone_meal",count:3}]}] run say FD5733Range
+bot expect inventory-within 8 slot 36 minecraft:bone_meal 3
+await 12 ^\[bot\] expect inventory ok slot 36 bone_meal 3$
+await-cmd 8 ^Found 3 matching item(?:s|\(s\))? on player tester$ && clear tester minecraft:bone_meal 0
+
+# Establish a deterministic cap control without asserting a random sequence.
+# A prior age2 outcome is already the desired control; do not rewrite it.
+cmd execute if block 1026 106 1027 farmersdelight:brown_mushroom_colony[age=1] run setblock 1026 106 1027 farmersdelight:brown_mushroom_colony[age=2]
+await-cmd 8 \b(?-i:FD5733CapReady)$ && execute if loaded 1026 105 1027 if loaded 1026 106 1027 if block 1026 105 1027 farmersdelight:rich_soil if block 1026 106 1027 farmersdelight:brown_mushroom_colony[age=2] if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:bone_meal",count:3}]}] run say FD5733CapReady
+bot use 1026 106 1027 north
+await 10 ^\[bot\] block ack 2$
+await-cmd 8 \b(?-i:FD5733Capped)$ && execute if loaded 1026 105 1027 if loaded 1026 106 1027 if block 1026 105 1027 farmersdelight:rich_soil if block 1026 106 1027 farmersdelight:brown_mushroom_colony[age=3] if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:bone_meal",count:2}]}] run say FD5733Capped
+bot expect inventory-within 8 slot 36 minecraft:bone_meal 2
+await 12 ^\[bot\] expect inventory ok slot 36 bone_meal 2$
+await-cmd 8 ^Found 2 matching item(?:s|\(s\))? on player tester$ && clear tester minecraft:bone_meal 0
+
+# The mature request must be acknowledged before its no-debit witness.
+bot use 1026 106 1027 north
+await 10 ^\[bot\] block ack 3$
+await-cmd 8 \b(?-i:FD5733MatureNoDebit)$ && execute if loaded 1026 105 1027 if loaded 1026 106 1027 if block 1026 105 1027 farmersdelight:rich_soil if block 1026 106 1027 farmersdelight:brown_mushroom_colony[age=3] if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:bone_meal",count:2}]}] run say FD5733MatureNoDebit
+bot expect inventory-within 8 slot 36 minecraft:bone_meal 2
+await 12 ^\[bot\] expect inventory ok slot 36 bone_meal 2$
+await-cmd 8 ^Found 2 matching item(?:s|\(s\))? on player tester$ && clear tester minecraft:bone_meal 0
+bot quit
+stop
+
+# Same saved world/player, no new grant or block mutation.
+start
+cmd forceload add 1020 1020 1030 1030
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 \b(?-i:FD5733Cold)$ && execute if loaded 1026 105 1027 if loaded 1026 106 1027 if block 1026 105 1027 farmersdelight:rich_soil if block 1026 106 1027 farmersdelight:brown_mushroom_colony[age=3] if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:bone_meal",count:2}]}] run say FD5733Cold
+bot expect inventory-within 8 slot 36 minecraft:bone_meal 2
+await 12 ^\[bot\] expect inventory ok slot 36 bone_meal 2$
+await-cmd 8 ^Found 2 matching item(?:s|\(s\))? on player tester$ && clear tester minecraft:bone_meal 0
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|invalid definition|\[bot\] error
