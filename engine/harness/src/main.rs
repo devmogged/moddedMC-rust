@@ -532,8 +532,14 @@ fn compare_portal_materials<'a>(mut args: impl Iterator<Item = &'a str>) -> Resu
 fn compare_lights<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String> {
     let reference = args.next().ok_or("missing reference region directory")?;
     let subject = args.next().ok_or("missing subject region directory")?;
-    let area = scenario::parse_area(&args.collect::<Vec<_>>().join(" "))?;
-    let report = snapshot::compare_lights(Path::new(reference), Path::new(subject), area)?;
+    let args = args.collect::<Vec<_>>();
+    let (coordinates, minecraft) = match args.as_slice() {
+        [coordinates @ .., "--minecraft", version] => (coordinates, *version),
+        coordinates => (coordinates, "26.3"),
+    };
+    let area = scenario::parse_area(&coordinates.join(" "))?;
+    let report =
+        snapshot::compare_lights(Path::new(reference), Path::new(subject), area, minecraft)?;
     for sample in &report.examples {
         let [x, y, z] = sample.position;
         println!(
@@ -649,7 +655,7 @@ struct Output<'a> {
 #[expect(clippy::print_stdout, reason = "CLI usage text")]
 fn print_help() {
     println!(
-        "{USAGE}\n{WORLD_METRICS_USAGE}\n{PUMP_COPY_USAGE}\n{}",
+        "{USAGE}\n{WORLD_METRICS_USAGE}\n{PUMP_COPY_USAGE}\n{}\ncompare-lights optional trailing --minecraft <26.3|26.4.1> (default 26.3; both saves must match)",
         snapshot::CANONICAL_TERRAIN_USAGE
     );
 }
