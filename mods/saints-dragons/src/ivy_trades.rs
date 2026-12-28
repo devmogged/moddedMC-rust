@@ -17,6 +17,15 @@ pub fn revision() -> Option<u64> {
     Some(sources.1)
 }
 
+// Vanilla reload IDs omit the terminal .json extension before Ivy sorts them.
+fn sort_trade_ids(ids: &mut [String]) {
+    ids.sort_unstable_by(|a, b| {
+        a.strip_suffix(".json")
+            .unwrap_or(a)
+            .cmp(b.strip_suffix(".json").unwrap_or(b))
+    });
+}
+
 fn refresh(sources: &mut (u64, u64, Vec<Json>)) -> Option<()> {
     let resources = RESOURCES.get()?;
     let generation = resources.generation();
@@ -25,7 +34,7 @@ fn refresh(sources: &mut (u64, u64, Vec<Json>)) -> Option<()> {
     }
     if sources.0 != generation {
         let mut ids = resources.list("ivy_trades")?;
-        ids.sort_unstable();
+        sort_trade_ids(&mut ids);
         let mut fingerprint = DefaultHasher::new();
         generation.hash(&mut fingerprint);
         let roots = ids
@@ -355,4 +364,35 @@ fn stack(spec: &Json, rng: &mut dyn FnMut(u64) -> u64) -> Option<Value> {
         ));
     }
     Some(Value::Compound(item.into_iter().collect()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sort_trade_ids;
+
+    #[test]
+    fn ivy_trades_sort_by_reload_id_without_terminal_json_suffix() {
+        let mut ids = [
+            "qa:ivy_trades/a/child.json",
+            "qa:ivy_trades/a-.json",
+            "zz:ivy_trades/a.json",
+            "qa:ivy_trades/a.json.json",
+            "qa:ivy_trades/a.json",
+            "other:ivy_trades/z.json",
+        ]
+        .map(str::to_owned);
+        sort_trade_ids(&mut ids);
+        assert_eq!(
+            ids,
+            [
+                "other:ivy_trades/z.json",
+                "qa:ivy_trades/a.json",
+                "qa:ivy_trades/a-.json",
+                "qa:ivy_trades/a.json.json",
+                "qa:ivy_trades/a/child.json",
+                "zz:ivy_trades/a.json",
+            ]
+            .map(str::to_owned)
+        );
+    }
 }
