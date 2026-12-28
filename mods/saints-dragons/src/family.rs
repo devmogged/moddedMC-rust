@@ -323,12 +323,11 @@ fn baby_threat(world: World<'_>, mob: Entity<'_>) -> Option<Option<i32>> {
     let uuid = mobs.uuid(mob)?;
     let mut protecting = false;
     let mut newest = None;
-    for id in protected_baby_candidates(
-        body.min,
-        body.max,
-        mob.id(),
-        |min, max, except, exclude| entities.entities_matching(world, min, max, except, exclude),
-    ) {
+    for id in
+        protected_baby_candidates(body.min, body.max, mob.id(), |min, max, except, exclude| {
+            entities.entities_matching(world, min, max, except, exclude)
+        })
+    {
         let Some(threat) = entities
             .with_entity(world, id, |baby| {
                 if mobs.kind(baby) != Some(kind)
