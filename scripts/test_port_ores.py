@@ -162,6 +162,63 @@ class OreImportTest(unittest.TestCase):
         self.assertFalse((self.output / other).exists())
         self.assertFalse((self.output / other_placed).exists())
 
+    def test_omitted_literal_list_root_protects_shared_placed_feature(self):
+        old = self.jar("before-list-placed.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 3)
+        paths = [self.output / key for key in (ROOT, PLACED, TARGET)]
+        previous = [path.read_bytes() for path in paths]
+        other = ROOT.replace("metal", "list")
+        self.data[other] = dict(self.modifier, features=["demo:unrelated", "demo:metal"])
+        self.steps[0]["count"] = 4
+
+        # The list root is still outside scalar ore admission; nevertheless
+        # its literal reference to the selected placed feature is proven.
+        report = self.run_import("--write", "--against", old, select=ROOT, status=1)
+        self.assertEqual(report["ores"][0]["status"][PLACED], "shared")
+        self.assertEqual([path.read_bytes() for path in paths], previous)
+        self.assertFalse((self.output / other).exists())
+
+        # An unresolvable sibling cannot erase an independently proven edge.
+        self.data[other]["features"] = ["#demo:opaque", "foreign:unrelated", None, "demo:metal"]
+        report = self.run_import("--write", "--against", old, select=ROOT, status=1)
+        self.assertEqual(report["ores"][0]["status"][PLACED], "shared")
+        self.assertEqual([path.read_bytes() for path in paths], previous)
+        self.assertFalse((self.output / other).exists())
+
+        # A list containing no explicit local shared reference must not
+        # infer ownership of this feature or prevent the normal update.
+        self.data[other]["features"] = ["demo:unrelated", "foreign:unrelated"]
+        report = self.run_import("--write", "--against", old, select=ROOT)
+        self.assertEqual(report["ores"][0]["status"][PLACED], "update")
+        self.assertEqual(report["pending"], 1)
+        self.assertFalse((self.output / other).exists())
+
+    def test_omitted_literal_list_root_protects_shared_configured_feature(self):
+        old = self.jar("before-list-configured.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 3)
+        paths = [self.output / key for key in (ROOT, PLACED, TARGET)]
+        previous = [path.read_bytes() for path in paths]
+        other = ROOT.replace("metal", "list")
+        second = PLACED.replace("metal", "second")
+        self.data[other] = dict(self.modifier, features=["demo:missing", "demo:second"])
+        self.data[second] = dict(feature="demo:vein", placement=self.steps)
+        self.config["size"] = 12
+
+        # Even when the first placed definition is unavailable, the second
+        # has an independently visible reference to the selected target.
+        report = self.run_import("--write", "--against", old, select=ROOT, status=1)
+        self.assertEqual(report["ores"][0]["status"][TARGET], "shared")
+        self.assertEqual([path.read_bytes() for path in paths], previous)
+        self.assertFalse((self.output / other).exists())
+        self.assertFalse((self.output / second).exists())
+
+        self.data[second]["feature"] = "demo:unrelated"
+        report = self.run_import("--write", "--against", old, select=ROOT)
+        self.assertEqual(report["ores"][0]["status"][TARGET], "update")
+        self.assertEqual(report["pending"], 1)
+        self.assertFalse((self.output / other).exists())
+        self.assertFalse((self.output / second).exists())
+
     def test_omitted_retired_root_protects_previously_shared_configured_feature(self):
         other = ROOT.replace("metal", "second")
         other_placed = PLACED.replace("metal", "second")
