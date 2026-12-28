@@ -62,6 +62,7 @@ client look_at {"pos":[7.5,149.999,4.5]}
 client assert_pick {"expected":{"type":"block","block_pos":[7,149,4],"face":"up"}}
 client use {"phase":"tap"}
 client read_screen {"expected_class":null}
+await-state 5000
 cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 7 150 4 create:redstone_contact[facing=east,powered=false] if data entity TestClient Inventory[{Slot:0b,id:"create:redstone_contact",count:5,components:{"minecraft:custom_data":{ContactPaid:9811}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:redstone",count:15,components:{"minecraft:custom_data":{ContactPaid:9812}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:lever",count:1,components:{"minecraft:custom_data":{ContactPaid:9813}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ContactPaid:9899}}}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=13,dz=15] run say ContactPlainRearPaid
 expect \bContactPlainRearPaid$
 cmd tp TestClient 4.5 150.0 11.5 -90 0
