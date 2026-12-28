@@ -1,0 +1,218 @@
+# Future opt-in matched Industrial iron plate recipe gate: MODULE_OFF; not an observed run.
+# Fresh private world; vertical slabs explicitly enabled, no persisted registry switch.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-iron-plate-recipe-gates/module-off.json quark/industrial-palette.json
+config-file ../fixtures/quark-iron-plate-recipe-gates/vertical-enabled.json quark/vertical-slabs.json
+start
+expect-all registered content block quark:iron_plate \(1 states\) && registered content block quark:rusty_iron_plate \(1 states\) && registered content block quark:iron_pillar \(3 states\) && registered content block quark:iron_plate_vertical_slab \(10 states\) && registered content block quark:rusty_iron_plate_vertical_slab \(10 states\)
+botstart tester
+await 45 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+bot physics manual
+cmd tp tester 1028.5 105 1028.5 180 0
+await 30 \[bot\] teleported to .*1028\.5.*105\.0.*1028\.5
+await-cmd 60 ^Test passed$ && execute if loaded 1024 104 1024 if loaded 1034 110 1034
+cmd fill 1024 105 1024 1034 109 1034 minecraft:air
+cmd fill 1024 104 1024 1034 104 1034 minecraft:stone
+cmd setblock 1029 105 1030 minecraft:crafting_table
+cmd setblock 1028 105 1027 minecraft:stonecutter
+cmd gamemode survival tester
+cmd say IP_MODULE_OFF_READY
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IP_MODULE_OFF_READY$
+cmd recipe give tester quark:building/crafting/iron_pillar
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/iron_pillar['"]?$
+cmd recipe give tester quark:building/crafting/iron_plate
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/iron_plate['"]?$
+cmd recipe give tester quark:building/crafting/rusty_iron_plate
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/rusty_iron_plate['"]?$
+cmd recipe give tester quark:building/crafting/rusty_iron_plate_from_iron_plate
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/rusty_iron_plate_from_iron_plate['"]?$
+cmd recipe give tester quark:building/crafting/slabs/iron_plate_slab
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/slabs/iron_plate_slab['"]?$
+cmd recipe give tester quark:building/crafting/slabs/rusty_iron_plate_slab
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/slabs/rusty_iron_plate_slab['"]?$
+cmd recipe give tester quark:building/crafting/stairs/iron_plate_stairs
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/stairs/iron_plate_stairs['"]?$
+cmd recipe give tester quark:building/crafting/stairs/rusty_iron_plate_stairs
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/stairs/rusty_iron_plate_stairs['"]?$
+cmd recipe give tester quark:building/crafting/vertslabs/iron_plate_vertical_slab
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/vertslabs/iron_plate_vertical_slab['"]?$
+cmd recipe give tester quark:building/crafting/vertslabs/iron_plate_vertical_slab_revert
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/vertslabs/iron_plate_vertical_slab_revert['"]?$
+cmd recipe give tester quark:building/crafting/vertslabs/rusty_iron_plate_vertical_slab
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/vertslabs/rusty_iron_plate_vertical_slab['"]?$
+cmd recipe give tester quark:building/crafting/vertslabs/rusty_iron_plate_vertical_slab_revert
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/vertslabs/rusty_iron_plate_vertical_slab_revert['"]?$
+cmd recipe give tester quark:building/stonecutting/iron_pillar_stonecutter
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/stonecutting/iron_pillar_stonecutter['"]?$
+cmd recipe give tester quark:building/stonecutting/slabs/iron_plate_slab_stonecutter
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/stonecutting/slabs/iron_plate_slab_stonecutter['"]?$
+cmd recipe give tester quark:building/stonecutting/slabs/rusty_iron_plate_slab_stonecutter
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/stonecutting/slabs/rusty_iron_plate_slab_stonecutter['"]?$
+cmd recipe give tester quark:building/stonecutting/stairs/iron_plate_stairs_stonecutter
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/stonecutting/stairs/iron_plate_stairs_stonecutter['"]?$
+cmd recipe give tester quark:building/stonecutting/stairs/rusty_iron_plate_stairs_stonecutter
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/stonecutting/stairs/rusty_iron_plate_stairs_stonecutter['"]?$
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/vertslabs/iron_plate_vertical_slab
+await 10 ^Unknown advancement(?: ['"]|: )quark:recipes/building_blocks/building/crafting/vertslabs/iron_plate_vertical_slab['"]?$
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/vertslabs/iron_plate_vertical_slab_revert
+await 10 ^Unknown advancement(?: ['"]|: )quark:recipes/building_blocks/building/crafting/vertslabs/iron_plate_vertical_slab_revert['"]?$
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/vertslabs/rusty_iron_plate_vertical_slab
+await 10 ^Unknown advancement(?: ['"]|: )quark:recipes/building_blocks/building/crafting/vertslabs/rusty_iron_plate_vertical_slab['"]?$
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/vertslabs/rusty_iron_plate_vertical_slab_revert
+await 10 ^Unknown advancement(?: ['"]|: )quark:recipes/building_blocks/building/crafting/vertslabs/rusty_iron_plate_vertical_slab_revert['"]?$
+cmd recipe give tester quark:building/stonecutting/vertslabs/iron_plate_vertical_slab_stonecutter
+await 10 ^Unlocked 1 recipe
+cmd recipe give tester quark:building/stonecutting/vertslabs/rusty_iron_plate_vertical_slab_stonecutter
+await 10 ^Unlocked 1 recipe
+cmd say IP_ADMITTED
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IP_ADMITTED$
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 8
+wait 0.5
+cmd say IP_CRAFT_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IP_CRAFT_BEGIN$
+bot use 1029 105 1030 north
+bot expect inventory-within 5 slot 37 minecraft:iron_ingot 8
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot expect inventory-within 5 slot 1 minecraft:iron_ingot 1
+bot inventory-click 2 right
+bot expect inventory-within 5 slot 2 minecraft:iron_ingot 1
+bot inventory-click 3 right
+bot expect inventory-within 5 slot 3 minecraft:iron_ingot 1
+bot inventory-click 4 right
+bot expect inventory-within 5 slot 4 minecraft:iron_ingot 1
+bot inventory-click 6 right
+bot expect inventory-within 5 slot 6 minecraft:iron_ingot 1
+bot inventory-click 7 right
+bot expect inventory-within 5 slot 7 minecraft:iron_ingot 1
+bot inventory-click 8 right
+bot expect inventory-within 5 slot 8 minecraft:iron_ingot 1
+bot inventory-click 9 right
+bot expect inventory-within 5 slot 9 minecraft:iron_ingot 1
+bot expect inventory-within 5 slot 5 minecraft:air 0
+bot expect inventory-within 5 slot 0 minecraft:air 0
+bot inventory-click 0 shift-left
+bot expect inventory-within 5 slot 0 minecraft:air 0
+bot inventory-close
+await 15 \[bot\] did: inventory-close
+cmd clear tester minecraft:iron_ingot 0
+await 10 ^Found 8 matching item
+cmd clear tester quark:iron_plate 0
+await 10 ^No items were found
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IP_CRAFT_END$ && execute unless data entity tester Inventory[{id:"quark:iron_plate"}] run say IP_CRAFT_END
+# Intentional fixture cleanup after witnessed ring result. Seed already-registered plate items
+# separately to test available stonecutter results without assuming gated crafting admits them.
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:iron_plate 1
+cmd item replace entity tester hotbar.1 with quark:rusty_iron_plate
+cmd tp tester 1028.5 105 1026.5 0 0
+await 30 \[bot\] teleported to .*1028\.5.*105\.0.*1026\.5
+cmd say IP_STONE_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IP_STONE_BEGIN$
+bot hotbar 8
+bot use 1028 105 1027 north
+bot expect inventory-within 8 slot 29 quark:iron_plate 1
+bot inventory-click 29 shift-left
+bot expect inventory-within 5 slot 0 quark:iron_plate 1
+bot stonecut quark:iron_plate_vertical_slab 2
+bot expect inventory-within 5 slot 1 quark:iron_plate_vertical_slab 2
+bot inventory-click 1 left
+bot inventory-click 3 left
+bot expect inventory-within 5 slot 3 quark:iron_plate_vertical_slab 2
+bot expect inventory-within 5 slot 0 minecraft:air 0
+bot expect inventory-within 5 slot 30 quark:rusty_iron_plate 1
+bot inventory-click 30 shift-left
+bot expect inventory-within 5 slot 0 quark:rusty_iron_plate 1
+bot stonecut quark:rusty_iron_plate_vertical_slab 2
+bot expect inventory-within 5 slot 1 quark:rusty_iron_plate_vertical_slab 2
+bot inventory-click 1 left
+bot inventory-click 4 left
+bot expect inventory-within 5 slot 4 quark:rusty_iron_plate_vertical_slab 2
+bot expect inventory-within 5 slot 0 minecraft:air 0
+bot inventory-close
+await 15 \[bot\] did: inventory-close
+cmd clear tester quark:iron_plate 0
+await 10 ^No items were found
+cmd clear tester quark:rusty_iron_plate 0
+await 10 ^No items were found
+cmd clear tester quark:iron_pillar 0
+await 10 ^No items were found
+cmd clear tester quark:iron_plate_vertical_slab 0
+await 10 ^Found 2 matching item
+cmd clear tester quark:rusty_iron_plate_vertical_slab 0
+await 10 ^Found 2 matching item
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IP_STONE_END$ && execute unless data entity tester Inventory[{id:"quark:iron_plate"}] unless data entity tester Inventory[{id:"quark:rusty_iron_plate"}] unless data entity tester Inventory[{id:"quark:iron_pillar"}] if data entity tester Inventory[{id:"quark:iron_plate_vertical_slab",count:2}] if data entity tester Inventory[{id:"quark:rusty_iron_plate_vertical_slab",count:2}] run say IP_STONE_END
+cmd save-all flush
+await 45 Saved the game
+bot quit
+stop
+start
+expect-all registered content block quark:iron_plate \(1 states\) && registered content block quark:rusty_iron_plate \(1 states\) && registered content block quark:iron_pillar \(3 states\) && registered content block quark:iron_plate_vertical_slab \(10 states\) && registered content block quark:rusty_iron_plate_vertical_slab \(10 states\)
+botstart tester
+await 45 \[bot\] joined as tester
+cmd say IP_COLD_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IP_COLD_BEGIN$
+cmd recipe give tester quark:building/crafting/iron_pillar
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/iron_pillar['"]?$
+cmd recipe give tester quark:building/crafting/iron_plate
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/iron_plate['"]?$
+cmd recipe give tester quark:building/crafting/rusty_iron_plate
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/rusty_iron_plate['"]?$
+cmd recipe give tester quark:building/crafting/rusty_iron_plate_from_iron_plate
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/rusty_iron_plate_from_iron_plate['"]?$
+cmd recipe give tester quark:building/crafting/slabs/iron_plate_slab
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/slabs/iron_plate_slab['"]?$
+cmd recipe give tester quark:building/crafting/slabs/rusty_iron_plate_slab
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/slabs/rusty_iron_plate_slab['"]?$
+cmd recipe give tester quark:building/crafting/stairs/iron_plate_stairs
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/stairs/iron_plate_stairs['"]?$
+cmd recipe give tester quark:building/crafting/stairs/rusty_iron_plate_stairs
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/stairs/rusty_iron_plate_stairs['"]?$
+cmd recipe give tester quark:building/crafting/vertslabs/iron_plate_vertical_slab
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/vertslabs/iron_plate_vertical_slab['"]?$
+cmd recipe give tester quark:building/crafting/vertslabs/iron_plate_vertical_slab_revert
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/vertslabs/iron_plate_vertical_slab_revert['"]?$
+cmd recipe give tester quark:building/crafting/vertslabs/rusty_iron_plate_vertical_slab
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/vertslabs/rusty_iron_plate_vertical_slab['"]?$
+cmd recipe give tester quark:building/crafting/vertslabs/rusty_iron_plate_vertical_slab_revert
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/crafting/vertslabs/rusty_iron_plate_vertical_slab_revert['"]?$
+cmd recipe give tester quark:building/stonecutting/iron_pillar_stonecutter
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/stonecutting/iron_pillar_stonecutter['"]?$
+cmd recipe give tester quark:building/stonecutting/slabs/iron_plate_slab_stonecutter
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/stonecutting/slabs/iron_plate_slab_stonecutter['"]?$
+cmd recipe give tester quark:building/stonecutting/slabs/rusty_iron_plate_slab_stonecutter
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/stonecutting/slabs/rusty_iron_plate_slab_stonecutter['"]?$
+cmd recipe give tester quark:building/stonecutting/stairs/iron_plate_stairs_stonecutter
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/stonecutting/stairs/iron_plate_stairs_stonecutter['"]?$
+cmd recipe give tester quark:building/stonecutting/stairs/rusty_iron_plate_stairs_stonecutter
+await 10 ^Unknown recipe(?: ['"]|: )quark:building/stonecutting/stairs/rusty_iron_plate_stairs_stonecutter['"]?$
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/vertslabs/iron_plate_vertical_slab
+await 10 ^Unknown advancement(?: ['"]|: )quark:recipes/building_blocks/building/crafting/vertslabs/iron_plate_vertical_slab['"]?$
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/vertslabs/iron_plate_vertical_slab_revert
+await 10 ^Unknown advancement(?: ['"]|: )quark:recipes/building_blocks/building/crafting/vertslabs/iron_plate_vertical_slab_revert['"]?$
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/vertslabs/rusty_iron_plate_vertical_slab
+await 10 ^Unknown advancement(?: ['"]|: )quark:recipes/building_blocks/building/crafting/vertslabs/rusty_iron_plate_vertical_slab['"]?$
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/vertslabs/rusty_iron_plate_vertical_slab_revert
+await 10 ^Unknown advancement(?: ['"]|: )quark:recipes/building_blocks/building/crafting/vertslabs/rusty_iron_plate_vertical_slab_revert['"]?$
+cmd recipe give tester quark:building/stonecutting/vertslabs/iron_plate_vertical_slab_stonecutter
+await 10 ^Unlocked 1 recipe
+cmd recipe give tester quark:building/stonecutting/vertslabs/rusty_iron_plate_vertical_slab_stonecutter
+await 10 ^Unlocked 1 recipe
+cmd clear tester quark:iron_plate 0
+await 10 ^No items were found
+cmd clear tester quark:rusty_iron_plate 0
+await 10 ^No items were found
+cmd clear tester quark:iron_pillar 0
+await 10 ^No items were found
+cmd clear tester quark:iron_plate_vertical_slab 0
+await 10 ^Found 2 matching item
+cmd clear tester quark:rusty_iron_plate_vertical_slab 0
+await 10 ^Found 2 matching item
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IP_COLD_END$ && execute unless data entity tester Inventory[{id:"quark:iron_plate"}] unless data entity tester Inventory[{id:"quark:rusty_iron_plate"}] unless data entity tester Inventory[{id:"quark:iron_pillar"}] if data entity tester Inventory[{id:"quark:iron_plate_vertical_slab",count:2}] if data entity tester Inventory[{id:"quark:rusty_iron_plate_vertical_slab",count:2}] run say IP_COLD_END
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
