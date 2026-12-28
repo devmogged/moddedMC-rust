@@ -18,6 +18,66 @@ import port_clients
 import port_trial
 
 
+class LinuxGraphicsCapabilityEvidence(unittest.TestCase):
+    def test_actual_software_egl_receipt_requires_complete_typed_pixel_evidence(self):
+        observed = {"status": "ACTUAL_EGL_LLVMPIPE_PASS", "egl": [1, 5], "gl": [4, 5],
+                    "vendor": "Mesa/X.org", "renderer": "llvmpipe (LLVM 15.0.6, 256 bits)",
+                    "version": "4.5 (Core Profile) Mesa 22.3.6", "pixel_rgba": [64, 128, 191, 255]}
+        def raw(row):
+            return json.dumps(row, separators=(",", ":")).encode()
+        self.assertEqual(port_clients._runtime_graphic_evidence(raw(observed)), observed)
+        for alternate in ([], None, {**observed, "renderer": "arbitrary hardware"},
+                          {**observed, "egl": [1, 4]}, {**observed, "gl": [4, 4]},
+                          {**observed, "gl": [True, 5]}, {**observed, "pixel_rgba": [0, 0, 0, 0]},
+                          {**observed, "pixel_rgba": [64, 128, 191, 256]},
+                          {**observed, "version": "bad\nversion"}, {**observed, "unexpected": True}):
+            with self.subTest(alternate=alternate):
+                with self.assertRaises(ValueError):
+                    port_clients._runtime_graphic_evidence(raw(alternate))
+        with self.assertRaisesRegex(ValueError, "duplicate graphics evidence field"):
+            port_clients._runtime_graphic_evidence(raw(observed)[:-1] + b',"renderer":"llvmpipe"}')
+
+    def test_graphical_capability_failure_retains_private_phase_without_ready(self):
+        import platform
+        import sys
+        if sys.platform != "linux" or platform.machine() != "x86_64":
+            self.skipTest("Linux owner-private capability output semantics")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            out = root / "capability"
+            def missing_tools(_, env, phase):
+                self.assertEqual(env["PATH"], "/usr/local/bin:/usr/bin:/bin")
+                phase("local-graphical-executables", missing_tools=["Xvfb"])
+                raise ValueError("required graphical/audio executables missing")
+            with patch.object(port_clients, "_runtime_graphic_probe", side_effect=missing_tools):
+                with self.assertRaisesRegex(RuntimeError, "private bounded phase receipts"):
+                    port_clients.verify_linux_stock_graphics(out)
+            failure = json.loads((out / "graphics-capability-terminal.json").read_bytes())
+            self.assertEqual(failure["phase"], "local-graphical-executables")
+            self.assertEqual(failure["missing_tools"], ["Xvfb"])
+            self.assertEqual(failure["failed_check"], "required graphical/audio executables missing")
+            self.assertEqual(failure["status"], "failed")
+            self.assertFalse(failure["runtime_ready"])
+            self.assertFalse(failure["stock_gameplay_qualified"])
+            self.assertFalse(failure["game_audio_qualified"])
+            self.assertEqual((out / "graphics-capability-terminal.json").stat().st_mode & 0o077, 0)
+            with self.assertRaisesRegex(ValueError, "new canonical private graphical"):
+                port_clients.verify_linux_stock_graphics(out)
+            second = root / "pulse"
+            def failed_pulse(_, env, phase):
+                phase("private-pulse-null-sink")
+                raise ValueError("owned private Pulse null sink preflight failed")
+            with patch.object(port_clients, "_runtime_graphic_probe", side_effect=failed_pulse):
+                with self.assertRaisesRegex(RuntimeError, "private bounded phase receipts"):
+                    port_clients.verify_linux_stock_graphics(second)
+            pulse = json.loads((second / "graphics-capability-terminal.json").read_bytes())
+            self.assertEqual(pulse["phase"], "private-pulse-null-sink")
+            self.assertEqual(pulse["failed_check"], "owned private Pulse null sink preflight failed")
+            self.assertFalse(pulse["game_audio_qualified"])
+
+
+
+
 class ClientTrials(unittest.TestCase):
     def test_preflight_refuses_connected_restart_and_invalid_swap_before_boot(self):
         scene = self.tests / "actions.txt"

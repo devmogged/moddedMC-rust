@@ -559,6 +559,15 @@ def stock_inputs(args):
     import port_stock_inputs as stock
     runtime_inputs = (args.runtime_manifest, args.runtime_manifest_sha256, args.runtime_pf_emi_mirror)
     closure_inputs = (args.runtime_source_head, args.runtime_standalone_log, args.runtime_linked_log)
+    capability_inputs = (getattr(args, "capability_jdk", None), getattr(args, "capability_jdk_archive", None))
+    capability_output = getattr(args, "verify_linux_client_capabilities", None)
+    if capability_output is not None:
+        if (any(value is not None for value in (*runtime_inputs, *closure_inputs, args.archive, args.archive_sha256,
+                args.modal_volume, args.modal_profile, args.modal_remote_path, args.drive_id, args.archive_url)) or not all(capability_inputs)):
+            raise ValueError("Linux client capability check requires only the explicit local JDK, original archive and private output")
+        return stock.verify_linux_stock_client_capabilities(args.gradle_home, *capability_inputs, capability_output)
+    if any(value is not None for value in capability_inputs):
+        raise ValueError("Linux client capability inputs require --verify-linux-client-capabilities")
     if args.verify_runtime_closure is not None:
         if (args.runtime_manifest is not None or args.runtime_pf_emi_mirror is not None or
                 any(value is not None for value in (args.archive, args.archive_sha256, args.modal_volume,
@@ -828,6 +837,10 @@ def main(argv=None):
                               help="stage one separate reviewed private Gradle code-cache tar without uploading")
             mode.add_argument("--verify-runtime-closure", type=Path,
                               help="read-only verify original runtime artifact logs and exact files in this Stock checkout")
+            mode.add_argument("--verify-linux-client-capabilities", type=Path,
+                              help="actual local Linux EGL/Narrator prerequisites in a new private output, no game")
+            sub.add_argument("--capability-jdk", type=Path, help="exact installed local original Java 25 JDK")
+            sub.add_argument("--capability-jdk-archive", type=Path, help="exact original already verified private JDK archive")
             sub.add_argument("--runtime-source-head", help="exact current checked out Stock source revision")
             sub.add_argument("--runtime-standalone-log", type=Path, help="actual standalone offline runtime artifact task stdout")
             sub.add_argument("--runtime-linked-log", type=Path, help="actual linked offline runtime artifact task stdout")
@@ -892,7 +905,8 @@ def main(argv=None):
         report = args.run(args)
         if args.run is stock_inputs:
             port_audit.measure("stock-inputs", report)
-            if report["missing"] or report["changed"] or report.get("wrapper_present") is False:
+            if (report["missing"] or report["changed"] or report.get("wrapper_present") is False
+                    or report.get("status") == "linux_client_capability_failed"):
                 port_audit.emit("rejected", group="stock-inputs")
                 print(json.dumps(report, indent=2))
                 return 1
