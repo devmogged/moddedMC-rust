@@ -437,3 +437,68 @@ pub(super) fn use_block(args: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     );
     Some(BlockUseResult::Success)
 }
+
+#[cfg(test)]
+mod loot_tests {
+    use super::{BITES, IDS, SLICES};
+    use serde_json::{Value, json};
+
+    macro_rules! pie_table {
+        ($name:literal) => {
+            include_str!(concat!(
+                "../resources/data/farmersdelight/loot_table/blocks/",
+                $name,
+                ".json"
+            ))
+        };
+    }
+
+    #[test]
+    fn all_four_pies_drop_only_remaining_slices_with_a_knife() {
+        let tables = [
+            pie_table!("apple_pie"),
+            pie_table!("sweet_berry_cheesecake"),
+            pie_table!("chocolate_pie"),
+            pie_table!("pumpkin_pie"),
+        ];
+        for ((id, slice), raw) in IDS.into_iter().zip(SLICES).zip(tables) {
+            let (namespace, path) = id.split_once(':').expect("namespaced pie id");
+            let expected_pools: Vec<_> = (0..BITES)
+                .map(|bites| {
+                    json!({
+                        "rolls": 1,
+                        "conditions": [
+                            {
+                                "condition": "minecraft:match_tool",
+                                "predicate": {"items": "#farmersdelight:tools/knives"}
+                            },
+                            {
+                                "condition": "minecraft:block_state_property",
+                                "block": id,
+                                "properties": {"bites": bites.to_string()}
+                            }
+                        ],
+                        "entries": [{
+                            "type": "minecraft:item",
+                            "name": slice,
+                            "functions": [{
+                                "function": "minecraft:set_count",
+                                "count": BITES - bites
+                            }]
+                        }]
+                    })
+                })
+                .collect();
+            let actual: Value = serde_json::from_str(raw).expect("valid owned pie loot table");
+            assert_eq!(
+                actual,
+                json!({
+                    "type": "minecraft:block",
+                    "random_sequence": format!("{namespace}:blocks/{path}"),
+                    "pools": expected_pools
+                }),
+                "{id} must contain exactly the four knife-gated slice pools"
+            );
+        }
+    }
+}

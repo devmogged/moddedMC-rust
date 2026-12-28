@@ -383,8 +383,11 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
         if verb in {"expect", "expect-all", "await", "await-all", "await-cmd", "reject", "reject-log"}:
             try:
                 _, _, command, patterns, _ = parse_assertion(verb, arg)
-                if verb == "await-cmd" and (issue := item_replace_feedback_issue(command, patterns[0])):
-                    raise ValueError(issue)
+                if verb == "await-cmd":
+                    issue = (item_replace_feedback_issue(command, patterns[0])
+                             or uuid_cardinality_feedback_issue(command, patterns[0]))
+                    if issue:
+                        raise ValueError(issue)
                 # The owner sends the completed sprint report only to connected
                 # players. Before the first botstart, its immediate console ACK
                 # is distinct from completion. Recognize only the two observed
@@ -439,6 +442,28 @@ def item_replace_feedback_issue(command: str | None, pattern: str) -> str | None
     if (len(words) == 7 and words[:3] == ["item", "replace", "entity"]
             and words[3] == match[1] and words[5] == "with"):
         return "item replace entity success includes ' with [item name]'; matcher ends at the player name"
+    return None
+
+
+def uuid_cardinality_feedback_issue(command: str | None, pattern: str) -> str | None:
+    """The two observed exact three-word matchers cannot match entity UUIDs."""
+    if command is None or pattern not in (
+            r"following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$",
+            r"\[I; -?[0-9]+, -?[0-9]+, -?[0-9]+\]"):
+        return None
+    words = command.split(None, 3)
+    if len(words) != 4 or words[:3] != ["data", "get", "entity"]:
+        return None
+    query = words[3].rsplit(None, 1)
+    if len(query) != 2:
+        return None
+    target, field = query
+    # Entity::write_nbt and ItemEntity::write_custom_nbt use put_uuid, whose
+    # IntArray encoding has exactly four signed i32 words. Thrower is
+    # optional; recognize only a direct item selector, not arbitrary NBT.
+    if ((field == "UUID" and re.fullmatch(r"(?:[A-Za-z0-9_]{1,16}|@e\[.+\])", target))
+            or (field == "Thrower" and re.fullmatch(r"@e\[type=minecraft:item(?:,.+)?\]", target))):
+        return f"entity {field} needs 4 signed integer UUID IntArray entries; matcher requires three"
     return None
 
 
@@ -794,22 +819,56 @@ class LineStream:
             return len(self._lines)
 
 
-def observed_replies(lines: list[str]) -> list[str]:
-    """Keep distinct replies from the assertion window, even amid repeated sound packets."""
-    recent, relevant, bot_errors = [], [], []
+def _wait_assertion_window(
+    stream: LineStream, cursor: int, seconds: float, compiled: list[re.Pattern[str]],
+    probe_cmd: str | None, *, probe_interval_s: float, strict_proof: bool,
+    send_probe, server_exited, clock=None,
+) -> None:
+    # Preserve the reviewed strict polling cadence. Generic console replies
+    # are not command-correlated; faster retries can leave a successful reply
+    # from the preceding query in the next assertion's window. This floor
+    # mitigates the newly shortened interval, not arbitrary delayed replies.
+    interval = max(0.25, probe_interval_s) if strict_proof else probe_interval_s
+    clock = time.monotonic if clock is None else clock
+    deadline = clock() + seconds
+    next_probe = clock()
+    while True:
+        now = clock()
+        if probe_cmd is not None and now >= next_probe:
+            send_probe(probe_cmd)
+            next_probe = now + interval
+        new_lines = stream.slice_from(cursor)
+        if all(any(rx.search(l) for l in new_lines) for rx in compiled):
+            break
+        if server_exited():
+            break
+        now = clock()
+        if now >= deadline:
+            break
+        wait_s = deadline - now
+        if probe_cmd is not None:
+            wait_s = min(wait_s, max(0.005, next_probe - now))
+        stream.wait_for_update(cursor + len(new_lines), wait_s)
+
+
+def observed_replies(lines: list[str], *, limit: int = 6) -> list[str]:
+    """Keep distinct replies from the assertion window, surfacing bot/mod errors and data replies first."""
+    recent, relevant, errors = [], [], []
     for line in reversed(lines):
         reply = line.strip()[:240]
-        if not reply or reply in recent or reply in relevant or reply in bot_errors:
+        if not reply or reply in recent or reply in relevant or reply in errors:
             continue
-        if reply.startswith("[bot] error:"):
-            bot_errors.append(reply)
-            if len(bot_errors) == 3:
-                break
-        elif len(relevant) < 3 and ("following entity data:" in reply or "following block data:" in reply):
+        low = reply.lower()
+        if reply.startswith("[bot] error:") or ("moddedmc" in low and ("error" in low or "panic" in low or "failed" in low)):
+            if len(errors) < limit:
+                errors.append(reply)
+        elif len(relevant) < limit and ("following entity data:" in reply or "following block data:" in reply):
             relevant.append(reply)
-        elif len(recent) < 3:
+        elif len(recent) < limit:
             recent.append(reply)
-    return (bot_errors + relevant + recent)[:3]
+        if len(errors) >= limit:
+            break
+    return (errors + relevant + recent)[:limit]
 
 
 def _pump_stream(stream, sink: LineStream) -> None:
@@ -926,7 +985,7 @@ def run_scenario(
     default_seed: str | None = None, default_simulation_distance: int | None = None,
     required_mmc_count: int | None = None, compression: bool = False,
     keep_run_dir: bool = False, fail_fast: bool = False, quiet: bool = False,
-    probe_interval_s: float = 0.25, strict_proof: bool = False, no_cache: bool = False,
+    probe_interval_s: float = 0.10, strict_proof: bool = False, no_cache: bool = False,
 ) -> ScenarioResult:
     t0 = time.monotonic()
     actual_port = None
@@ -1107,10 +1166,13 @@ def run_scenario(
                         b.stdin.flush()
                 except OSError:
                     pass
+        # Wait across all bots against a shared 3s deadline instead of serializing 3s per bot.
+        bot_deadline = time.monotonic() + 3.0
         for b in bots.values():
             if b.poll() is None:
+                rem = max(0.0, bot_deadline - time.monotonic())
                 try:
-                    b.wait(timeout=3.0)
+                    b.wait(timeout=rem)
                 except subprocess.TimeoutExpired:
                     b.kill()
                     b.wait(timeout=2.0)
@@ -1261,27 +1323,17 @@ def run_scenario(
             elif verb in ("expect", "expect-all", "await", "await-all", "await-cmd"):
                 waiting, seconds, probe_cmd, raw_patterns, compiled = parse_assertion(verb, arg)
                 if waiting:
-                    deadline = time.monotonic() + seconds
-                    next_probe = time.monotonic()
-                    while True:
-                        now = time.monotonic()
-                        if probe_cmd is not None and now >= next_probe:
-                            assert server_proc is not None and server_proc.stdin is not None
-                            server_proc.stdin.write(probe_cmd + "\n")
-                            server_proc.stdin.flush()
-                            next_probe = now + probe_interval_s
-                        new_lines = stream.slice_from(cursor)
-                        if all(any(rx.search(l) for l in new_lines) for rx in compiled):
-                            break
-                        if server_proc is not None and server_proc.poll() is not None:
-                            break
-                        now = time.monotonic()
-                        if now >= deadline:
-                            break
-                        wait_s = deadline - now
-                        if probe_cmd is not None:
-                            wait_s = min(wait_s, max(0.005, next_probe - now))
-                        stream.wait_for_update(cursor + len(new_lines), wait_s)
+                    def send_probe(command):
+                        assert server_proc is not None and server_proc.stdin is not None
+                        server_proc.stdin.write(command + "\n")
+                        server_proc.stdin.flush()
+
+                    _wait_assertion_window(
+                        stream, cursor, seconds, compiled, probe_cmd,
+                        probe_interval_s=probe_interval_s, strict_proof=strict_proof,
+                        send_probe=send_probe,
+                        server_exited=lambda: server_proc is not None and server_proc.poll() is not None,
+                    )
                 new_lines = stream.slice_from(cursor)
                 consumed = 0
                 step_failed = False
@@ -1500,6 +1552,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--strict-proof", action="store_true")
     parser.add_argument("--validate-only", action="store_true")
+    parser.add_argument("--warm", action="store_true",
+                        help="use Tier 1 persistent warm server pool when scenario is warm-eligible (Tier 2 cold otherwise)")
+    parser.add_argument("--tier", choices=("auto", "warm", "cold"), default=None,
+                        help="execution tier: auto (warm pool for isolated probes, cold for boot/persistence), warm, or cold")
+    parser.add_argument("--warm-pool-dir", default=None,
+                        help="optional warm server pool directory (defaults to shared queue warm-pool)")
     parser.add_argument("-j", "--jobs", type=int, default=1)
     parser.add_argument("-q", "--quiet", action="store_true")
     args = parser.parse_args(argv)
@@ -1547,6 +1605,70 @@ def main(argv: list[str] | None = None) -> int:
         keep_run_dir=args.keep_run_dir, fail_fast=args.fail_fast, quiet=quiet,
         required_mmc_count=args.required_mmc_count, strict_proof=args.strict_proof, no_cache=args.no_cache,
     )
+    use_warm = (args.warm or args.tier in ("auto", "warm")) and not args.strict_proof and args.tier != "cold"
+    if use_warm:
+        import port_warm_pool as wp
+        pool_dir = Path(args.warm_pool_dir) if args.warm_pool_dir else None
+        forced_tier = "warm" if args.tier == "warm" else None
+        # Prefer the persistent daemon when running; otherwise run a batch-local warm pool.
+        daemon_live = False
+        if pool_dir is not None or os.environ.get("MMC_WARM_POOL_DIR") or os.environ.get("MMC_PORT_QUEUE_DIR"):
+            try:
+                daemon_live = bool(wp.rpc_call(pool_dir, {"op": "status"}, timeout=2.0).get("ok"))
+            except (OSError, ValueError, RuntimeError):
+                daemon_live = False
+        warm_results: list[ScenarioResult] = []
+        warm_hits = 0
+        cold_runs = 0
+        local_pool = None if daemon_live else wp.WarmServerPool(pool_dir, enable_watchdog=False)
+        try:
+            for sp in scenario_paths:
+                if daemon_live:
+                    res = wp.rpc_call(pool_dir, {
+                        "op": "run_native_scenario",
+                        "scenario": str(sp.resolve()),
+                        "server_exe": str(server_exe.resolve()),
+                        "bot_exe": str(bot_exe.resolve()),
+                        "mods": [str(m.resolve()) for m in mods],
+                        "mods_dir": str(mods_dir.resolve()) if mods_dir else None,
+                        "seed": args.seed,
+                        "view_distance": args.view_distance,
+                        "simulation_distance": args.simulation_distance,
+                        "compression": args.compression,
+                        "strict_proof": args.strict_proof,
+                        "tier": forced_tier,
+                    })
+                else:
+                    assert local_pool is not None
+                    res = local_pool.run_native_scenario(
+                        sp, server_exe=server_exe, bot_exe=bot_exe, mods=mods, mods_dir=mods_dir,
+                        seed=args.seed, view_distance=args.view_distance,
+                        simulation_distance=args.simulation_distance, compression=args.compression,
+                        strict_proof=args.strict_proof, forced_tier=forced_tier,
+                        fail_fast=args.fail_fast, quiet=quiet,
+                    )
+                if res.get("warm_hit"):
+                    warm_hits += 1
+                if res.get("tier") == "cold":
+                    cold_runs += 1
+                warm_results.append(ScenarioResult(
+                    str(sp), bool(res.get("ok")), float(res.get("elapsed_s", 0.0)),
+                    list(res.get("failures") or ([] if res.get("ok") else [res.get("error", "warm run failed")])),
+                    res.get("log_path"),
+                ))
+        finally:
+            if local_pool is not None:
+                local_pool.shutdown()
+        total_s = time.monotonic() - t_start
+        failed = [r for r in warm_results if not r.passed]
+        for r in sorted(warm_results, key=lambda x: x.scenario):
+            state = "PASS" if r.passed else "FAIL"
+            print(f"[{state}] {Path(r.scenario).name} ({r.elapsed_s:.2f}s)")
+            for fmsg in r.failures:
+                print(f"  - {fmsg}")
+        print(f"Summary: {len(warm_results) - len(failed)}/{len(warm_results)} passed in {total_s:.2f}s "
+              f"(warm_hits={warm_hits}, cold_runs={cold_runs})")
+        return 1 if failed else 0
     if jobs == 1:
         results = [run_scenario(sp, **kwargs) for sp in scenario_paths]
     else:

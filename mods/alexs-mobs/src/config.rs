@@ -546,9 +546,12 @@ fn with_settings<T>(f: impl FnOnce(&Settings) -> T) -> T {
         .map_or_else(|| unreachable!(), |(_, settings)| f(settings))
 }
 
-pub fn spawn_allowed(kind: &str) -> bool {
-    let rolls = with_settings(|s| {
-        s.spawn_rolls.get(kind).copied().unwrap_or(match kind {
+fn spawn_rolls(settings: &Settings, kind: &str) -> u32 {
+    settings
+        .spawn_rolls
+        .get(kind)
+        .copied()
+        .unwrap_or(match kind {
             // Released AMConfig defaults; the other species in this slice use zero.
             "alexsmobs:roadrunner" => 1,
             super::spectre::KIND => 5,
@@ -559,10 +562,19 @@ pub fn spawn_allowed(kind: &str) -> bool {
             super::catfish::KIND => 2,
             super::murmur::KIND => 1,
             super::skreecher::KIND => 1,
+            super::jerboa::JERBOA => 2,
+            super::pack5::SERPENT => 40,
             _ => 0,
         })
-    });
-    rolls <= 1 || super::random(u64::from(rolls)) == 0
+}
+
+fn spawn_roll_allowed(rolls: u32, draw: impl FnOnce(u64) -> u64) -> bool {
+    rolls <= 1 || draw(u64::from(rolls)) == 0
+}
+
+pub fn spawn_allowed(kind: &str) -> bool {
+    let rolls = with_settings(|s| spawn_rolls(s, kind));
+    spawn_roll_allowed(rolls, super::random)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -621,4 +633,76 @@ pub fn seasons() -> Seasons {
         .map_or(0, |d| d.as_secs() / 86400);
     let (month, day) = month_day(days);
     flags(month, day, with_settings(|s| s.super_secret_settings))
+}
+
+#[cfg(test)]
+mod spawn_roll_tests {
+    use super::{Settings, spawn_roll_allowed, spawn_rolls};
+
+    #[test]
+    fn jerboa_default_and_overrides_use_one_configured_roll() {
+        let mut settings = Settings::default();
+        let kind = crate::jerboa::JERBOA;
+        assert_eq!(spawn_rolls(&settings, kind), 2);
+        assert!(spawn_roll_allowed(spawn_rolls(&settings, kind), |bound| {
+            assert_eq!(bound, 2);
+            0
+        }));
+        assert!(!spawn_roll_allowed(spawn_rolls(&settings, kind), |bound| {
+            assert_eq!(bound, 2);
+            1
+        }));
+        for rolls in [0, 1] {
+            settings.spawn_rolls.insert(kind.into(), rolls);
+            assert_eq!(spawn_rolls(&settings, kind), rolls);
+            assert!(spawn_roll_allowed(rolls, |_| panic!("unexpected roll")));
+        }
+        settings.spawn_rolls.insert(kind.into(), 5);
+        let rolls = spawn_rolls(&settings, kind);
+        assert_eq!(rolls, 5);
+        assert!(spawn_roll_allowed(rolls, |bound| {
+            assert_eq!(bound, 5);
+            0
+        }));
+        assert!(!spawn_roll_allowed(rolls, |bound| {
+            assert_eq!(bound, 5);
+            4
+        }));
+        assert_eq!(spawn_rolls(&settings, crate::spectre::KIND), 5);
+        assert_eq!(spawn_rolls(&settings, "alexsmobs:unconfigured"), 0);
+    }
+
+    #[test]
+    fn bone_serpent_default_and_overrides_use_one_configured_roll() {
+        let mut settings = Settings::default();
+        let kind = crate::pack5::SERPENT;
+        let rolls = spawn_rolls(&settings, kind);
+        assert_eq!(rolls, 40);
+        assert!(spawn_roll_allowed(rolls, |bound| {
+            assert_eq!(bound, 40);
+            0
+        }));
+        assert!(!spawn_roll_allowed(rolls, |bound| {
+            assert_eq!(bound, 40);
+            39
+        }));
+        for value in [0, 1] {
+            settings.spawn_rolls.insert(kind.into(), value);
+            let rolls = spawn_rolls(&settings, kind);
+            assert_eq!(rolls, value);
+            assert!(spawn_roll_allowed(rolls, |_| panic!("unexpected draw")));
+        }
+        settings.spawn_rolls.insert(kind.into(), 7);
+        let rolls = spawn_rolls(&settings, kind);
+        assert_eq!(rolls, 7);
+        assert!(spawn_roll_allowed(rolls, |bound| {
+            assert_eq!(bound, 7);
+            0
+        }));
+        assert!(!spawn_roll_allowed(rolls, |bound| {
+            assert_eq!(bound, 7);
+            6
+        }));
+        assert_eq!(spawn_rolls(&settings, crate::jerboa::JERBOA), 2);
+    }
 }

@@ -28,9 +28,9 @@
     "scalar_components": {
       "path": "src/release_scalar_components.rs",
       "rules": {
-        "scalar_components-rules.json": "39fa20ef003421f1c4fb08877465f4dae6e15a04ffd2c22849a85d484c33b9d8"
+        "scalar_components-rules.json": "722e836841daf0603e54df2bb47f6068c3b496fc2f9158368e8b8bc6471c9b39"
       },
-      "sha256": "30b4e6bd5941f3a2653ef4e5e52b87847d0edbf35a02e4e2b0302d853cfd63b5"
+      "sha256": "3df37394406b48272a57631e1df082c7fddfade25e4f816976e4f4be65b6936a"
     },
     "settings": {
       "path": "src/release_settings.rs",
