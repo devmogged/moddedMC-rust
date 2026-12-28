@@ -74,6 +74,15 @@ function Get-ClientBundleProjectProperty([string]$Project, [string]$Name) {
     return $value
 }
 
+# Keep the runtime identity an explicit allowlist, not an arbitrary version.
+# The manifest schema is unchanged; source-matched legacy and current stock
+# runtimes have distinct canonical IDs.
+function Get-ClientBundleRuntimeId([string]$Minecraft) {
+    if ($Minecraft -ceq '26.3') { return 'stock-26.3-v1' }
+    if ($Minecraft -ceq '26.4.1') { return 'stock-26.4.1-v1' }
+    throw 'Unsupported client bundle Minecraft version.'
+}
+
 function Get-ClientBundleRuntime([string]$Companion, [string]$Testkit) {
     $result = [ordered]@{}
     foreach ($pair in @(
@@ -88,7 +97,7 @@ function Get-ClientBundleRuntime([string]$Companion, [string]$Testkit) {
         }
         $result[$pair[0]] = $value
     }
-    if ($result.minecraft -cne '26.3') { throw 'Client bundle v1 supports Minecraft 26.3 only.' }
+    $null = Get-ClientBundleRuntimeId $result.minecraft
     return [pscustomobject]$result
 }
 
@@ -96,7 +105,7 @@ function Get-ClientBundleRuntime([string]$Companion, [string]$Testkit) {
 # (which ConvertFrom-Json alone can collapse), extra keys, wrong key casing,
 # ambiguous numbers or alternate encodings even on Windows PowerShell.
 function ConvertTo-ClientBundleManifest($Value) {
-    if ($Value.schema -ne 1 -or $Value.runtime -cne 'stock-26.3-v1') {
+    if ($Value.schema -ne 1 -or $Value.runtime -isnot [string]) {
         throw 'Unsupported client bundle manifest.'
     }
     foreach ($key in @('minecraft','loader','loom','fabric_api','companion_version','testkit_version')) {
@@ -104,7 +113,8 @@ function ConvertTo-ClientBundleManifest($Value) {
             throw "Invalid client bundle $key."
         }
     }
-    if ($Value.minecraft -cne '26.3') { throw 'Client bundle v1 supports Minecraft 26.3 only.' }
+    $runtimeId = Get-ClientBundleRuntimeId $Value.minecraft
+    if ($Value.runtime -cne $runtimeId) { throw 'Client bundle runtime ID does not match Minecraft version.' }
     foreach ($key in @('companion_commit','testkit_commit')) {
         Assert-ClientBundleHex $Value.$key 40 $key
     }
@@ -119,7 +129,7 @@ function ConvertTo-ClientBundleManifest($Value) {
     }
     return ([ordered]@{
         schema = 1
-        runtime = 'stock-26.3-v1'
+        runtime = $runtimeId
         minecraft = $Value.minecraft
         loader = $Value.loader
         loom = $Value.loom
