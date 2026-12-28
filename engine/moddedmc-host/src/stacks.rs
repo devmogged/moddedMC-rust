@@ -13,12 +13,8 @@ use pumpkin_core::{
     world::World,
 };
 use pumpkin_data::{
-    Block,
-    data_component::DataComponent,
-    data_component_impl::EnchantmentsImpl,
-    entity::EntityType,
-    item::Item,
-    item_stack::ItemStack,
+    Block, data_component::DataComponent, data_component_impl::EnchantmentsImpl,
+    entity::EntityType, item::Item, item_stack::ItemStack,
 };
 use pumpkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperJava, tag::NbtTag};
 use pumpkin_util::math::{boundingbox::BoundingBox, position::BlockPos, vector3::Vector3};
