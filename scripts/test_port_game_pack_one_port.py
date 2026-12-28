@@ -94,9 +94,9 @@ def log(requests=4, size=123456, cold_id=17, warm_id=18):
             "12:31:02  INFO TestClient joined the game\n")
 
 
-def report():
+def report(scenario=SCENE):
     rows, ticks = [], iter([101, 150, 1250])
-    for line, step in checker.steps_from(SCENE):
+    for line, step in checker.steps_from(scenario):
         result = None
         if step == "client disconnect" or step.startswith(("client join ", "client reconnect ")):
             connected = step != "client disconnect"
@@ -135,6 +135,16 @@ class OnePortReceiptTests(unittest.TestCase):
                                      env=dict(os.environ, GIT_NO_LAZY_FETCH="1"), timeout=5).stdout.strip()
             if tracked != blob:
                 raise AssertionError("Synthetic stock text differs from tracked one-port scene")
+
+    def test_matching_edited_one_port_scene_receipt_is_refused(self):
+        self.assertEqual(checker.verify_report(report(), SCENE, RUN), [101, 150, 1250])
+        for removed in ("client assert_no_render_errors\n", "client wait_chunks\n"):
+            edited = SCENE.replace(removed, "", 1)
+            self.assertNotEqual(edited, SCENE)
+            with self.subTest(removed=removed), self.assertRaisesRegex(
+                ValueError, "Changed/missing exact receipt scene provenance"
+            ):
+                checker.verify_report(report(edited), edited, RUN)
 
     def test_exact_full_fresh_object_counters_and_cached_reconnect(self):
         args = metadata(fixture())

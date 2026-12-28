@@ -125,6 +125,20 @@ class PrebuiltStockSmokeTests(unittest.TestCase):
         self.assertEqual(proof["server_zip_sha1"], ZIP_SHA)
         self.assertEqual(proof["manifest_pack_version"], "d" * 64)
 
+    def test_matching_edited_stock_scene_receipt_is_refused(self):
+        self.assertEqual(checker.verify_report(synthetic_report(self.scenario), self.scenario, RUN), [100, 150, 200])
+        for removed in (
+            'client assert_model {"pos":[0,149,0],"expected":"minecraft:block/diamond_block"}\n',
+            'client screenshot {"name":"diamond","hide_hud":true}\n',
+            "cmd data get entity TestClient equipment.chest.id\n",
+        ):
+            edited = self.scenario.replace(removed, "", 1)
+            self.assertNotEqual(edited, self.scenario)
+            with self.subTest(removed=removed), self.assertRaisesRegex(
+                ValueError, "Changed/missing exact receipt scene provenance"
+            ):
+                checker.verify_report(synthetic_report(edited), edited, RUN)
+
     def test_previous_runtime_is_rejected_even_when_both_receipts_agree(self):
         bundle, build, launcher = bundle_receipts()
         bundle.update(minecraft="26.3", loom="1.19.6", fabric_api="0.166.2+26.3")
