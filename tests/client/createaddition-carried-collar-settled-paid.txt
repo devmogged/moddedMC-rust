@@ -90,6 +90,8 @@ expect \bPEICarriedArrivalStillUnsettled$
 cmd execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}]
 expect ^Test passed\. Count: 2$
 client wait_ticks {"ticks":3}
+client assert_item_displays {"pos":[2,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle","count":1,"display_radius":1,"pose":true}
+client assert_item_displays {"pos":[4,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle","count":1,"display_radius":1,"pose":true}
 client assert_item_displays {"pos":[2,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle","count":1,"pose":true}
 client assert_item_displays {"pos":[4,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle","count":1,"pose":true}
 client assert_item_displays {"pos":[3,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered","count":0,"display_radius":3}
