@@ -370,7 +370,11 @@ fn world_metrics_rejects_nonlist_sections_without_changing_valid_counts() -> Tes
     root.put_list("sections", vec![NbtTag::Compound(section)]);
     let actual = observe(root)?;
     let mut expected = absent;
-    count_tag("block_states", NbtTag::Compound(block_states), &mut expected)?;
+    count_tag(
+        "block_states",
+        NbtTag::Compound(block_states),
+        &mut expected,
+    )?;
     assert_eq!(actual.region_records, expected.region_records);
     assert_eq!(actual.nbt_bytes_by_kind, expected.nbt_bytes_by_kind);
 
@@ -384,7 +388,10 @@ fn world_metrics_rejects_nonlist_sections_without_changing_valid_counts() -> Tes
     }
     let mut root = base;
     root.put_list("sections", vec![NbtTag::Int(1)]);
-    assert_eq!(observe(root).err().as_deref(), Some("invalid chunk section"));
+    assert_eq!(
+        observe(root).err().as_deref(),
+        Some("invalid chunk section")
+    );
     Ok(())
 }
 
