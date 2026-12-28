@@ -78,6 +78,68 @@ MODE
     Write-Host 'scenario bot replacement guard test passed'
 }
 
+# Read the actual terminal-rejection helpers without starting any process.
+function Test-TerminalRejectGuards {
+    $tokens = $null
+    $errors = $null
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'scenario.ps1'), [ref]$tokens, [ref]$errors)
+    if ($errors.Count) { throw "Runner has parse errors: $errors" }
+    $functions = @($ast.FindAll({
+        param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -cin 'Get-TerminalRejectStart', 'Get-ScenarioRejectMatches'
+    }, $true))
+    if ($functions.Count -ne 2) { throw 'Expected two terminal rejection helpers' }
+    foreach ($function in $functions) {
+        . ([scriptblock]::Create($function.Extent.Text))
+    }
+
+    $raw = @('start', 'reject-log earlier', 'cmd say later', 'stop',
+        '  reject-log (?i)panicked', '# comment between', '',
+        'REJECT-LOG (?-i:Failed to save)', '  # trailing comment', '   ')
+    if ((Get-TerminalRejectStart $raw) -ne 4) {
+        throw 'Only the final contiguous reject-log group may be deferred'
+    }
+    $mid = @('start', 'reject-log earlier', '# comment', 'stop', '', '# trailing')
+    if ((Get-TerminalRejectStart $mid) -ne $mid.Count) {
+        throw 'A mid-run reject-log must remain a point-in-time check'
+    }
+    $comments = @('', '# comment')
+    if ((Get-TerminalRejectStart $comments) -ne $comments.Count) {
+        throw 'A comment-only sequence must not create a terminal guard'
+    }
+
+    $partial = @('ordinary boot ready', 'normal stop exit-code=0')
+    $complete = $partial + @('[bot] error: final queued failure', 'Failed to save player data')
+    if (@(Get-ScenarioRejectMatches $partial '\[bot\] error').Count -ne 0) {
+        throw 'The pre-drain mock should not contain the late bot output'
+    }
+    $hits = @(Get-ScenarioRejectMatches $complete '\[BOT\] ERROR')
+    if ($hits.Count -ne 1 -or $hits[0] -cne '[bot] error: final queued failure') {
+        throw 'Terminal matching must see the exact late output and retain ordinary case policy'
+    }
+    $hits = @(Get-ScenarioRejectMatches ($complete + @('failed to save control')) '(?-i:Failed to save)')
+    if ($hits.Count -ne 1 -or $hits[0] -cne 'Failed to save player data') {
+        throw 'Terminal matching must preserve scoped regex case overrides'
+    }
+    if (@(Get-ScenarioRejectMatches $complete 'never present').Count -ne 0) {
+        throw 'Terminal matching must not invent a late failure'
+    }
+
+    # The actual post-cleanup call must use the full retained stream, not the cursor slice.
+    $calls = @($ast.FindAll({
+        param($node)
+        $node -is [Management.Automation.Language.CommandAst] -and
+            $node.GetCommandName() -ceq 'Get-ScenarioRejectMatches'
+    }, $true))
+    $afterLog = $ast.Extent.Text.IndexOf('$script:all | Set-Content -Encoding utf8 (Join-Path $RunDir ''scenario.log'')')
+    if ($calls.Count -ne 1 -or $afterLog -lt 0 -or $calls[0].Extent.StartOffset -le $afterLog -or
+        $calls[0].Extent.Text -cne 'Get-ScenarioRejectMatches $script:all.ToArray() $pattern') {
+        throw 'Terminal rejection must read the full retained stream after final cleanup'
+    }
+    Write-Host 'scenario terminal reject guard test passed'
+}
+
 # Extract the real initial-destination helper without executing the runner or staging files.
 function Test-ConfigDestinations([string]$Folder) {
     $tokens = $null
@@ -579,6 +641,7 @@ exit 0
     Write-Host 'scenario packaged-only child environment and raw-log refusal test passed'
 }
 
+Test-TerminalRejectGuards
 Test-BotReplacement
 
 try {

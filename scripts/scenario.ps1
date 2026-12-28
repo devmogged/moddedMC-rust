@@ -533,6 +533,24 @@ function Write-Measurement($record) {
     }
 }
 
+# Return the raw index of the first consecutive terminal reject-log directive.
+# Trailing or interspersed comments/blank lines do not end the terminal group.
+function Get-TerminalRejectStart([string[]]$Lines) {
+    $start = $Lines.Count
+    for ($i = $Lines.Count - 1; $i -ge 0; $i--) {
+        $line = $Lines[$i].Trim()
+        if (-not $line -or $line.StartsWith('#')) { continue }
+        if (($line -split '\s+', 2)[0] -ne 'reject-log') { break }
+        $start = $i
+    }
+    $start
+}
+
+function Get-ScenarioRejectMatches([string[]]$Lines, [string]$Pattern) {
+    # Retain the ordinary runner's case-insensitive operator and regex inline overrides.
+    $Lines -match $Pattern
+}
+
 function Get-NewLines {
     $line = $null
     while ($script:log.TryDequeue([ref]$line)) { $script:all.Add(($line -replace '\x1b\[[0-9;]*m', '')) }
@@ -819,10 +837,14 @@ $bots = @{}
 # The same bot name can refer to a new process after a restart.
 $quitBots = [Collections.Generic.HashSet[Diagnostics.Process]]::new()
 $timers = @{}
+$terminalRejectStart = Get-TerminalRejectStart @($script:scenarioLines)
+$terminalRejects = [Collections.Generic.List[string]]::new()
+$lineIndex = -1
 
 # Cleanup and the log also run when a step throws, so a failed run leaves no processes behind.
 try {
     foreach ($raw in $script:scenarioLines) {
+        $lineIndex++
         $line = $raw.Trim()
         if (-not $line -or $line.StartsWith('#')) { continue }
         $verb, $arg = $line -split '\s+', 2
@@ -1077,11 +1099,16 @@ try {
                 $script:cursor += $consumed
             }
             { $_ -in 'reject', 'reject-log' } {
-                $lines = @(Get-NewLines)
-                if ($verb -eq 'reject-log') { $lines = $script:all }
-                $hits = @($lines -match $arg)
-                if ($hits.Count) { Write-Host "  FAIL: $($hits[0])" -ForegroundColor Red; $failures++ }
-                else { Write-Host "  ok: none" -ForegroundColor Green }
+                if ($verb -eq 'reject-log' -and $lineIndex -ge $terminalRejectStart) {
+                    # A final bot may still be flushing output after the last server stop.
+                    $terminalRejects.Add($arg)
+                } else {
+                    $lines = @(Get-NewLines)
+                    if ($verb -eq 'reject-log') { $lines = $script:all }
+                    $hits = @($lines -match $arg)
+                    if ($hits.Count) { Write-Host "  FAIL: $($hits[0])" -ForegroundColor Red; $failures++ }
+                    else { Write-Host "  ok: none" -ForegroundColor Green }
+                }
             }
             { $_ -in 'crash', 'await-crash' } {
                 if (-not $script:p) { throw 'no scenario server' }
@@ -1152,6 +1179,14 @@ try {
     if ($script:p -and -not $script:p.HasExited) { $script:p.Kill() }
     Get-NewLines | Out-Null
     $script:all | Set-Content -Encoding utf8 (Join-Path $RunDir 'scenario.log')
+}
+# The normal stops and final bot cleanup have drained the retained stream.
+# Earlier point-in-time rejections keep their original behavior.
+foreach ($pattern in $terminalRejects) {
+    $hits = @(Get-ScenarioRejectMatches $script:all.ToArray() $pattern)
+    if ($hits.Count) { Write-Host "  FAIL: $($hits[0])" -ForegroundColor Red; $failures++ }
+    else { Write-Host "  ok: none" -ForegroundColor Green }
+    if ($FailFast -and $failures) { break }
 }
 if ($RequiredMmcCount) {
     # Lazy registration may fail after the host logged the aggregate load count.
