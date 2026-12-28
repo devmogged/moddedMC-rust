@@ -1,9 +1,13 @@
 """Deterministic tests; no build, service, or real artifact is needed."""
+import errno
 import hashlib
 from io import BytesIO
 import os
 from pathlib import Path
+import stat
 import subprocess
+import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 import warnings
@@ -121,10 +125,91 @@ class ReceiptTest(unittest.TestCase):
         with patch.object(Path, "resolve", return_value=root / "redirected"):
             with self.assertRaisesRegex(ValueError, "redirected"):
                 verifier.artifact_path(root, "target/host-abcdefab/pack-dev.exe", host=True)
-        with patch.object(Path, "resolve", autospec=True, side_effect=lambda p, **_: p):
+        with (patch.object(Path, "resolve", autospec=True, side_effect=lambda p, **_: p),
+              patch.object(Path, "lstat", return_value=SimpleNamespace(st_mode=stat.S_IFREG, st_nlink=1))):
             for path, host in (("target/host-history-aabbccdd/pack-dev.exe", True),
                                ("target/mods-example/example.mmc", False)):
                 self.assertEqual(verifier.artifact_path(root, path, host=host), root / path)
+
+    def test_stable_artifact_selection_accepts_regular_owned_and_approved_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary).resolve()
+            root = base / "checkout"
+            host = root / "target/host-abcdefab/pack-dev.exe"
+            package = root / "target/mods-example/example.mmc"
+            external = base / "approved.mmc"
+            for path in (host, package, external):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"inert fixture")
+            self.assertEqual(verifier.artifact_path(root, host.relative_to(root).as_posix(), host=True), host)
+            expected = hashlib.sha256(b"inert fixture").hexdigest()
+            self.assertEqual(verifier.digest(root, host.relative_to(root).as_posix(), expected, host=True), expected)
+            self.assertEqual(verifier.package_path(root, package.relative_to(root).as_posix(), ()), package)
+            self.assertEqual(verifier.package_path(root, str(external), (external,)), external)
+
+            for path in (host, package, external):
+                path.unlink()
+                path.mkdir()
+            with patch.object(Path, "open", side_effect=AssertionError("nonregular artifact opened")):
+                with self.assertRaisesRegex(ValueError, "regular single-link"):
+                    verifier.digest(root, host.relative_to(root).as_posix(), "0" * 64, host=True)
+                with self.assertRaisesRegex(ValueError, "regular single-link"):
+                    verifier.package_path(root, package.relative_to(root).as_posix(), ())
+                with self.assertRaisesRegex(ValueError, "regular single-link"):
+                    verifier.package_path(root, str(external), (external,))
+
+    def test_stable_artifact_selection_refuses_hardlinks(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary).resolve()
+            root = base / "checkout"
+            host = root / "target/host-abcdefab/pack-dev.exe"
+            package = root / "target/mods-example/example.mmc"
+            external = base / "approved.mmc"
+            external.write_bytes(b"inert fixture")
+            try:
+                for path in (host, package):
+                    path.parent.mkdir(parents=True)
+                    os.link(external, path)
+            except NotImplementedError:
+                self.skipTest("hard links unavailable")
+            except OSError as error:
+                if error.errno not in (errno.EACCES, errno.EPERM, errno.ENOSYS, errno.ENOTSUP):
+                    raise
+                self.skipTest("hard links unavailable on fixture filesystem")
+            self.assertEqual(external.stat().st_nlink, 3)
+            with patch.object(Path, "open", side_effect=AssertionError("hardlinked artifact opened")):
+                with self.assertRaisesRegex(ValueError, "regular single-link"):
+                    verifier.digest(root, host.relative_to(root).as_posix(), "0" * 64, host=True)
+                with self.assertRaisesRegex(ValueError, "regular single-link"):
+                    verifier.package_path(root, package.relative_to(root).as_posix(), ())
+                with self.assertRaisesRegex(ValueError, "regular single-link"):
+                    verifier.package_path(root, str(external), (external,))
+            host.unlink()
+            package.unlink()
+            self.assertEqual(verifier.package_path(root, str(external), (external,)), external)
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO creation unavailable")
+    def test_stable_artifact_selection_refuses_fifo_without_opening(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary).resolve()
+            root = base / "checkout"
+            host = root / "target/host-abcdefab/pack-dev.exe"
+            external = base / "approved.mmc"
+            host.parent.mkdir(parents=True)
+            try:
+                os.mkfifo(host)
+                os.mkfifo(external)
+            except NotImplementedError:
+                self.skipTest("FIFO creation unavailable")
+            except OSError as error:
+                if error.errno not in (errno.EACCES, errno.EPERM, errno.ENOSYS, errno.ENOTSUP):
+                    raise
+                self.skipTest("FIFO creation unavailable on fixture filesystem")
+            with patch.object(Path, "open", side_effect=AssertionError("FIFO opened")):
+                with self.assertRaisesRegex(ValueError, "regular single-link"):
+                    verifier.digest(root, host.relative_to(root).as_posix(), "0" * 64, host=True)
+                with self.assertRaisesRegex(ValueError, "regular single-link"):
+                    verifier.package_path(root, str(external), (external,))
 
     def test_digest_match_and_mismatch(self):
         expected = hashlib.sha256(b"accepted bytes").hexdigest()
@@ -226,7 +311,8 @@ class ReceiptTest(unittest.TestCase):
     def test_external_package_requires_exact_canonical_file(self):
         root = Path.cwd().resolve()
         path = root / "example.mmc"
-        with patch.object(Path, "resolve", autospec=True, side_effect=lambda p, **_: p):
+        with (patch.object(Path, "resolve", autospec=True, side_effect=lambda p, **_: p),
+              patch.object(Path, "lstat", return_value=SimpleNamespace(st_mode=stat.S_IFREG, st_nlink=1))):
             with self.assertRaisesRegex(ValueError, "unapproved"):
                 verifier.package_path(root, str(path), (root,))
             self.assertEqual(verifier.package_path(root, str(path), (path,)), path)
@@ -281,6 +367,7 @@ class ReceiptTest(unittest.TestCase):
         root = Path.cwd().resolve()
         path = root / "example.mmc"
         with (patch.object(Path, "resolve", autospec=True, side_effect=lambda p, **_: p),
+              patch.object(Path, "lstat", return_value=SimpleNamespace(st_mode=stat.S_IFREG, st_nlink=1)),
               patch.object(Path, "open", side_effect=lambda *_: BytesIO(changed))):
             approved = verifier.package_path(root, str(path), (path,))
             with self.assertRaisesRegex(ValueError, "package SHA-256 mismatch"):

@@ -22,6 +22,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 from zipfile import BadZipFile, ZipFile
@@ -77,6 +78,17 @@ def note_changes(paths, *, host):
             "package_or_fixture_outputs": sorted(outputs)}
 
 
+def plain_artifact(path):
+    # Stable local path custody before a read, not a concurrent replacement
+    # guarantee. A path-only approval cannot distinguish an extra hardlink.
+    info = path.lstat()
+    reparse = getattr(info, "st_file_attributes", 0) & getattr(
+        stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+    if reparse or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise ValueError(f"artifact must be a regular single-link file: {path}")
+    return path
+
+
 def artifact_path(root, rel, *, host):
     posix = Path(rel)
     parts = posix.parts
@@ -88,7 +100,7 @@ def artifact_path(root, rel, *, host):
     candidate = root / posix
     if candidate.resolve(strict=True) != candidate:
         raise ValueError(f"redirected artifact location: {rel}")
-    return candidate
+    return plain_artifact(candidate)
 
 
 def digest(root, path, expected, *, host):
@@ -143,7 +155,7 @@ def package_path(root, name, approved):
         canonical = path.resolve(strict=True)
         if path != canonical or canonical not in approved or path.suffix != ".mmc":
             raise ValueError(f"unapproved or redirected package: {name}")
-        return canonical
+        return plain_artifact(canonical)
     return artifact_path(root, name, host=False)
 
 
