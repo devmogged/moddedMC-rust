@@ -1,11 +1,15 @@
 //! Recipe catalog wire decoding and ordered source receipts.
 
 use super::{
-    NativeCraftingCatalogSource, OrderedCraftingCatalogSource, RecipeCatalogEntry, RecipeDefinition,
-    RecipeKind, SourcedRecipeCatalogEntry, abi,
+    NativeCraftingCatalogSource, OrderedCraftingCatalogSource, RecipeCatalogEntry,
+    RecipeDefinition, RecipeKind, SourcedRecipeCatalogEntry, abi,
 };
 
-pub(super) unsafe extern "C" fn collect_definition(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
+pub(super) unsafe extern "C" fn collect_definition(
+    ctx: *mut std::ffi::c_void,
+    key: u64,
+    value: abi::Str,
+) {
     // SAFETY: the caller lends a local Vec and the host lends the buffer during the call.
     let (recipes, value) = unsafe { (&mut *ctx.cast::<Vec<RecipeCatalogEntry>>(), value.bytes()) };
     if key == 0 {
