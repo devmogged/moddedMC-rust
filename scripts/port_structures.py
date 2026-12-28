@@ -16,7 +16,7 @@ from collections import defaultdict
 from itertools import chain
 from pathlib import Path
 
-from port_classfile import read_classes
+from port_classfile import read_classes, reuse_registration_process
 from port_registry import ASSETS
 from port_crafting import item
 from port_jar import CONDITIONS, Release, canonical, decode, local_data, safe_path, tag_member
@@ -1132,27 +1132,28 @@ def template_entries(archive, names):
 def read_templates(release, archive, source, targets, members):
     names, frames = [], bytearray()
     result = {}
-    for path in sorted(targets):
-        if path not in source:
-            result[path] = {"review": ["missing template"]}
-            continue
-        info = members.get(source[path])
-        if info is None:
-            raise ValueError(f"template changed while reading {path}")
-        if not 0 < info.file_size <= MAX_TEMPLATE:
-            result[path] = {"review": ["empty template or above the 8 MiB host limit"]}
-            continue
-        if len(names) >= 512 or len(frames) + 4 + info.file_size > MAX_BATCH:
+    with reuse_registration_process():
+        for path in sorted(targets):
+            if path not in source:
+                result[path] = {"review": ["missing template"]}
+                continue
+            info = members.get(source[path])
+            if info is None:
+                raise ValueError(f"template changed while reading {path}")
+            if not 0 < info.file_size <= MAX_TEMPLATE:
+                result[path] = {"review": ["empty template or above the 8 MiB host limit"]}
+                continue
+            if len(names) >= 512 or len(frames) + 4 + info.file_size > MAX_BATCH:
+                result.update(read_batch(names, frames))
+                names, frames = [], bytearray()
+            raw = archive.read(info)
+            if hashlib.sha256(raw).hexdigest() != release.hashes["other", source[path]]:
+                raise ValueError(f"template changed while reading {path}")
+            names.append(path)
+            frames.extend(struct.pack(">I", len(raw)))
+            frames.extend(raw)
+        if names:
             result.update(read_batch(names, frames))
-            names, frames = [], bytearray()
-        raw = archive.read(info)
-        if hashlib.sha256(raw).hexdigest() != release.hashes["other", source[path]]:
-            raise ValueError(f"template changed while reading {path}")
-        names.append(path)
-        frames.extend(struct.pack(">I", len(raw)))
-        frames.extend(raw)
-    if names:
-        result.update(read_batch(names, frames))
     return result
 
 
