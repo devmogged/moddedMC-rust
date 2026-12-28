@@ -332,6 +332,12 @@ client assert_result {"pointer":"/slots/89/index","equals":89}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/4/item","equals":"minecraft:water_bucket"}
 client assert_result {"pointer":"/slots/4/count","equals":1}
+client assert_result {"pointer":"/class","equals":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Autocrafting - 1"}
+client assert_result {"pointer":"/slots/4/properties/model","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/4/properties/stack_size","equals":1}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/10/properties/name","equals":"Water: 1000 mB"}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
 client assert_result {"pointer":"/slots/49/count","equals":1}
@@ -344,7 +350,13 @@ client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/89/index","equals":89}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/4/item","equals":"minecraft:water_bucket"}
-client assert_result {"pointer":"/slots/4/count","equals":2}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client assert_result {"pointer":"/class","equals":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Autocrafting - 2"}
+client assert_result {"pointer":"/slots/4/properties/model","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/4/properties/stack_size","equals":1}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/10/properties/name","equals":"Water: 2000 mB"}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
 client assert_result {"pointer":"/slots/49/count","equals":1}
