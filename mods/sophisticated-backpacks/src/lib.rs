@@ -93,7 +93,9 @@ use std::{
     collections::{BTreeMap, HashMap},
     sync::{LazyLock, Mutex, OnceLock},
 };
-use store_cache::{STORE_CACHE, StoreFlags, read, read_shared, store_flags, with_cached_store, write};
+use store_cache::{
+    STORE_CACHE, StoreFlags, read, read_shared, store_flags, with_cached_store, write,
+};
 
 const NS: &str = "sophisticatedbackpacks:";
 // The host authorizes crafting finishers by mod ID, not by item namespace.
