@@ -93,6 +93,68 @@ try {
     $bundle = Join-Path $parent 'fixture.zip'
     $published = New-ClientBundleArchive $bundle $companion $testkit $manifest
     Assert-Bundle ($published.bundle_sha256 -ceq (Get-BundleFixtureHash $bundle)) 'Bundle checksum not exact.'
+    if ($PSVersionTable.PSEdition -ceq 'Core' -and -not $IsWindows) {
+        # The synthetic bytes/hash are valid; only the selected file's custody changes.
+        # Either hardlink name must refuse. Unflagged toolchain/checkout checks retain
+        # their former behavior, and unlinking the alias restores the regular control.
+        $linkCommand = (Get-Command ln -CommandType Application -ErrorAction Stop).Source
+        $alias = Join-Path $parent 'hard-bundle.zip'
+        & $linkCommand $bundle $alias
+        Assert-Bundle ($LASTEXITCODE -eq 0) 'Could not create the owned hardlink bundle fixture.'
+        try {
+            $stat = (Get-Item -LiteralPath $alias -Force).UnixStat
+            Assert-Bundle ([string]$stat.ItemType -ceq 'File' -and $stat.HardlinkCount -eq 2) 'Not an actual regular hardlink fixture.'
+            Assert-Bundle ((Get-ClientBundlePlainPath $alias $false) -ceq $alias) 'Unflagged plain-path behavior changed.'
+            $linkedRun = Join-Path $parent 'run-hardlink'
+            [void][IO.Directory]::CreateDirectory($linkedRun)
+            foreach ($raw in @($alias, $bundle)) {
+                $failure = $null
+                try {
+                    $null = Import-ClientBundle $raw $published.bundle_sha256 $manifest.companion_commit $manifest.testkit_commit $linkedRun $runtime
+                } catch { $failure = $_.Exception.Message }
+                Assert-Bundle ($failure -ceq 'Client bundle Unix artifact must be a regular file with exactly one link.') 'Hardlinked raw bundle did not refuse at custody.'
+                Assert-Bundle (@(Get-ChildItem -LiteralPath $linkedRun -Force).Count -eq 0) 'Hardlinked bundle staged a file or receipt.'
+            }
+            Assert-Bundle ((Get-BundleFixtureHash $bundle) -ceq $published.bundle_sha256) 'Hardlink refusal changed original bundle.'
+        } finally { [IO.File]::Delete($alias) }
+
+        foreach ($kind in @('companion','testkit')) {
+            $original = if ($kind -ceq 'companion') { $companion } else { $testkit }
+            $hash = Get-BundleFixtureHash $original
+            $alias = Join-Path $parent "hard-$kind.jar"
+            & $linkCommand $original $alias
+            Assert-Bundle ($LASTEXITCODE -eq 0) "Could not create the owned $kind hardlink fixture."
+            try {
+                $candidateCompanion = if ($kind -ceq 'companion') { $alias } else { $companion }
+                $candidateTestkit = if ($kind -ceq 'testkit') { $alias } else { $testkit }
+                $blocked = Join-Path $parent "blocked-$kind.zip"
+                $failure = $null
+                try {
+                    $null = New-ClientBundleArchive $blocked $candidateCompanion $candidateTestkit $manifest
+                } catch { $failure = $_.Exception.Message }
+                Assert-Bundle ($failure -ceq 'Client bundle Unix artifact must be a regular file with exactly one link.') "Hardlinked $kind JAR did not refuse at custody."
+                Assert-Bundle (-not (Test-Path -LiteralPath $blocked)) 'Hardlinked JAR published an output archive.'
+                Assert-Bundle (@(Get-ChildItem -LiteralPath $parent -Filter '.client-bundle-*.tmp' -Force).Count -eq 0) 'Hardlinked JAR staged a temporary archive.'
+                Assert-Bundle ((Get-BundleFixtureHash $original) -ceq $hash) 'Hardlink refusal changed original JAR.'
+            } finally { [IO.File]::Delete($alias) }
+        }
+
+        # Metadata only: never open the pipe even if a broken helper returns it.
+        if ($IsLinux) {
+            $fifoCommand = (Get-Command mkfifo -CommandType Application -ErrorAction Stop).Source
+            $fifo = Join-Path $parent 'special-input.zip'
+            & $fifoCommand $fifo
+            Assert-Bundle ($LASTEXITCODE -eq 0) 'Could not create the owned FIFO fixture.'
+            try {
+                $fifoStat = (Get-Item -LiteralPath $fifo -Force).UnixStat
+                Assert-Bundle ([string]$fifoStat.ItemType -ceq 'NamedPipe') 'Not an actual FIFO fixture.'
+                $failure = $null
+                try { $null = Get-ClientBundlePlainPath $fifo $false -ExclusiveArtifact }
+                catch { $failure = $_.Exception.Message }
+                Assert-Bundle ($failure -ceq 'Client bundle Unix artifact must be a regular file with exactly one link.') 'Special artifact did not refuse before opening.'
+            } finally { [IO.File]::Delete($fifo) }
+        }
+    }
     $run = Join-Path $parent 'run-good'
     [void][IO.Directory]::CreateDirectory($run)
     $staged = Import-ClientBundle $bundle $published.bundle_sha256 $manifest.companion_commit $manifest.testkit_commit $run $runtime
