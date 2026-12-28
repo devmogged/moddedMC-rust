@@ -354,6 +354,30 @@ tick 1
 completed-clock
 cmd time query gametime
 expect ^The game time is [0-9]+ tick\(s\)$
+# Stock-only T14 read-only diagnostic: current complete actor/ground predicates; original aggregate follows.
+completed-clock
+cmd time query gametime
+probe execute if block 4 150 4 quark:red_stool[big=false,sat_in=false,waterlogged=false]
+probe execute if block 8 150 4 quark:yellow_stool[big=false,sat_in=false,waterlogged=false]
+probe execute if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1]
+probe execute if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1]
+probe execute if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761105}}}}
+probe execute unless entity @e[type=minecraft:armor_stand,tag=!quark_stool_living]
+probe execute unless entity @e[type=minecraft:item,tag=!quark_stool_nonliving]
+probe execute if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] if data entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] {OnGround:0b}
+probe execute if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {OnGround:0b}
+cmd execute if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] run data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1]
+cmd execute if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] run data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] UUID
+cmd execute if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] run data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Pos
+cmd execute if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] run data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Motion
+cmd execute if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] run data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] OnGround
+cmd execute if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] run data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1]
+cmd execute if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] run data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] UUID
+cmd execute if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] run data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Pos
+cmd execute if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] run data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion
+cmd execute if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] run data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] OnGround
+completed-clock
+cmd time query gametime
 cmd execute if block 4 150 4 quark:red_stool[big=false,sat_in=false,waterlogged=false] if block 8 150 4 quark:yellow_stool[big=false,sat_in=false,waterlogged=false] if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761105}}}} unless entity @e[type=minecraft:armor_stand,tag=!quark_stool_living] unless entity @e[type=minecraft:item,tag=!quark_stool_nonliving] if data entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] {OnGround:0b} if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {OnGround:0b} run say QUARK_STOOL_T14
 expect \bQUARK_STOOL_T14$
 cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Pos[1]
