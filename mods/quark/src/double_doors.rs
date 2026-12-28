@@ -43,14 +43,18 @@ impl Default for Config {
 impl Config {
     fn parse(text: &str) -> Option<Self> {
         let value: serde_json::Value = serde_json::from_str(text).ok()?;
+        let mut enabled = true;
         let mut config = Self::default();
         for (key, value) in value.as_object()? {
             match key.as_str() {
+                "enabled" => enabled = value.as_bool()?,
                 "enableDoors" => config.doors = value.as_bool()?,
                 "enableFenceGates" => config.gates = value.as_bool()?,
                 _ => return None,
             }
         }
+        config.doors &= enabled;
+        config.gates &= enabled;
         Some(config)
     }
 
@@ -300,4 +304,47 @@ pub fn click(args: &PreUseRay<'_>) -> bool {
     }
     // Vanilla still handles the player's actual target and any hand effects.
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn module_opt_out_disables_both_individual_options() {
+        for text in [
+            r#"{"enabled":false}"#,
+            r#"{"enabled":false,"enableDoors":true,"enableFenceGates":true}"#,
+            r#"{"enableDoors":true,"enableFenceGates":true,"enabled":false}"#,
+        ] {
+            let config = Config::parse(text).unwrap();
+            assert!(!config.doors);
+            assert!(!config.gates);
+        }
+    }
+
+    #[test]
+    fn enabled_or_absent_preserves_independent_options_and_defaults() {
+        for (text, doors, gates) in [
+            (r#"{}"#, true, true),
+            (r#"{"enableDoors":false}"#, false, true),
+            (r#"{"enabled":true,"enableFenceGates":false}"#, true, false),
+            (r#"{"enableDoors":false,"enableFenceGates":false}"#, false, false),
+        ] {
+            let config = Config::parse(text).unwrap();
+            assert_eq!((config.doors, config.gates), (doors, gates));
+        }
+    }
+
+    #[test]
+    fn invalid_or_unrelated_options_remain_rejected() {
+        for text in [
+            r#"{"enabled":"false"}"#,
+            r#"{"enabled":null}"#,
+            r#"{"enabled":false,"unknown":true}"#,
+            r#"{"enabled":false,"enableDoors":1}"#,
+        ] {
+            assert!(Config::parse(text).is_none());
+        }
+    }
 }
