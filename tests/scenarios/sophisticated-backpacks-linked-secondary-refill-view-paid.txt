@@ -1,0 +1,580 @@
+# -Seed 2204
+# Same-tier linked placed primary Refill, different visitor's live physical secondary cargo and marked cursor.
+mods target/mods/sophisticated-backpacks.mmc
+start frozen
+await 30 moddedmc: loaded sophisticated-backpacks
+cmd forceload add 0 0 15 15
+await-cmd 30 ^Completed overworld game time 6992101: 0 tick\(s\)$ && tick query completed 6992101
+await-cmd 30 ^The game time is 0 tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 30 ^Completed overworld game time 6992102: 5 tick\(s\)$ && tick query completed 6992102
+await-cmd 30 ^The game time is 5 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 11 150 4
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:block_drops true
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 6
+await-cmd 30 \bLREF_ARENA_READY$ && execute if block 4 150 4 minecraft:air if block 11 150 4 minecraft:air if block 14 150 7 minecraft:air if block 7 150 4 minecraft:air if block 7 150 6 minecraft:air if block 4 149 4 minecraft:smooth_stone if block 11 149 4 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LREF_ARENA_READY
+botstart RefillVisitor
+await 30 \[bot\] joined as RefillVisitor
+bot physics manual
+cmd gamemode survival RefillVisitor
+cmd tp RefillVisitor 4.5 150 6.5 180 35
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 6.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 RefillVisitor has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RefillVisitor UUID
+await-cmd 30 RefillVisitor has the following entity data: \[(?:\{.*\})?\]$ && data get entity RefillVisitor Inventory
+cmd item replace entity RefillVisitor hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={LinkedRefillPaid:6991}] 1
+cmd item replace entity RefillVisitor hotbar.1 with sophisticatedbackpacks:refill_upgrade[minecraft:custom_data={LinkedRefillPaid:6992}] 1
+cmd item replace entity RefillVisitor hotbar.2 with minecraft:stone[minecraft:custom_data={LinkedRefillPaid:6993}] 64
+cmd item replace entity RefillVisitor hotbar.3 with minecraft:stone[minecraft:custom_data={LinkedRefillPaid:6993}] 8
+cmd item replace entity RefillVisitor hotbar.4 with minecraft:emerald[minecraft:custom_data={LinkedRefillPaid:6994}] 1
+cmd item replace entity RefillVisitor hotbar.5 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={LinkedRefillPaid:6995}] 1
+cmd item replace entity RefillVisitor hotbar.6 with sophisticatedcore:ender_linker[minecraft:custom_data={LinkedRefillPaid:6996}] 1
+await-cmd 30 \bLREF_REAL_FUNDING$ && execute if entity @a[name=RefillVisitor,gamemode=survival,limit=1] if data entity RefillVisitor Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6991}}}] if data entity RefillVisitor Inventory[{Slot:1b,id:"sophisticatedbackpacks:refill_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6992}}}] if data entity RefillVisitor Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillVisitor Inventory[{Slot:3b,id:"minecraft:stone",count:8,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillVisitor Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6994}}}] if data entity RefillVisitor Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6995}}}] if data entity RefillVisitor Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6996}}}] unless data entity RefillVisitor Inventory[{Slot:7b}] unless data entity RefillVisitor Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LREF_REAL_FUNDING
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity RefillVisitor {SelectedItemSlot:0}
+bot look-at 4.5 156 7
+await 15 ^\[bot\] did: look-at 4\.5 156 7$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 slot 84 minecraft:stone 8
+await 14 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:stone 8$
+bot inventory-click 84 shift-left
+await 15 ^\[bot\] did: inventory-click 84 shift-left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 0 minecraft:stone 8
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:stone 8$
+await-cmd 30 \bLREF_RESERVE_PAID$ && execute unless data entity RefillVisitor Inventory[{Slot:3b}] if data entity RefillVisitor Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] run say LREF_RESERVE_PAID
+bot menu-mark
+await 14 ^\[bot\] menu mark ok window [1-9][0-9]* generation [1-9][0-9]*$
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 slot 82 sophisticatedbackpacks:refill_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 82 sophisticatedbackpacks:refill_upgrade 1$
+bot inventory-click 82 shift-left
+await 15 ^\[bot\] did: inventory-click 82 shift-left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:refill_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 sophisticatedbackpacks:refill_upgrade 1$
+bot expect inventory-within 12 slot 20 minecraft:comparator 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:comparator 1$
+await-cmd 30 \bLREF_UPGRADE_PAID$ && execute unless data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillVisitor Inventory[{Slot:1b}] if data entity RefillVisitor Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] run say LREF_UPGRADE_PAID
+bot menu-mark
+await 14 ^\[bot\] menu mark ok window [1-9][0-9]* generation [1-9][0-9]*$
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 20 left
+await 15 ^\[bot\] did: inventory-click 20 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 46 minecraft:lime_dye 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 46 minecraft:lime_dye 1$
+bot expect inventory-within 12 slot 83 minecraft:stone 64
+await 14 ^\[bot\] did: expect inventory-within 12 slot 83 minecraft:stone 64$
+bot inventory-click 83 left
+await 15 ^\[bot\] did: inventory-click 83 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:stone 64
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:stone 64$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 0 minecraft:stone 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:stone 1$
+bot expect inventory-within 12 cursor minecraft:stone 64
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:stone 64$
+bot inventory-click 83 left
+await 15 ^\[bot\] did: inventory-click 83 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bLREF_GHOST_UNSPENT$ && execute if data entity RefillVisitor Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillVisitor Inventory[{Slot:3b}] unless data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] run say LREF_GHOST_UNSPENT
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+await-cmd 30 RefillVisitor has the following entity data: \[B;\s*-?\d+b(?:,\s*-?\d+b){7}\]$ && data get entity RefillVisitor Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot hotbar 5
+await 15 ^\[bot\] did: hotbar 5$
+await-cmd 30 ^Test passed$ && execute if data entity RefillVisitor {SelectedItemSlot:5}
+bot look-at 4.5 156 7
+await 15 ^\[bot\] did: look-at 4\.5 156 7$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+await-cmd 30 RefillVisitor has the following entity data: \[B;\s*-?\d+b(?:,\s*-?\d+b){7}\]$ && data get entity RefillVisitor Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 30 ^Completed overworld game time 6992103: 165 tick\(s\)$ && tick query completed 6992103
+await-cmd 30 ^The game time is 165 tick\(s\)$ && time query gametime
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity RefillVisitor {SelectedItemSlot:0}
+await-cmd 30 \bLREF_PRIMARY_PAYER$ && execute if data entity RefillVisitor Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6991}}}] if data entity RefillVisitor Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6995}}}] if block 4 150 4 minecraft:air run say LREF_PRIMARY_PAYER
+bot look-at 4.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 4\.5 149\.99 4\.5$
+bot input sneak
+await 15 ^\[bot\] did: input sneak$
+bot place 4 149 4 up
+await 15 ^\[bot\] did: place 4 149 4 up$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot input none
+await 15 ^\[bot\] did: input none$
+await-cmd 30 \bLREF_PRIMARY_PLACED$ && execute if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity RefillVisitor Inventory[{Slot:0b}] if data entity RefillVisitor Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6995}}}] if data entity RefillVisitor Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LREF_PRIMARY_PLACED
+await-cmd 30 ^4, 150, 4 has the following block data: \[B;.*\]$ && data get block 4 150 4 carrier
+cmd tp RefillVisitor 11.5 150 6.5 180 35
+await 20 \[bot\] teleported to .*
+bot expect pos 11.5 150 6.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 5
+await 15 ^\[bot\] did: hotbar 5$
+await-cmd 30 ^Test passed$ && execute if data entity RefillVisitor {SelectedItemSlot:5}
+await-cmd 30 \bLREF_SECONDARY_PAYER$ && execute if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if data entity RefillVisitor Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6995}}}] if block 11 150 4 minecraft:air run say LREF_SECONDARY_PAYER
+bot look-at 11.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 11\.5 149\.99 4\.5$
+bot input sneak
+await 15 ^\[bot\] did: input sneak$
+bot place 11 149 4 up
+await 15 ^\[bot\] did: place 11 149 4 up$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot input none
+await 15 ^\[bot\] did: input none$
+await-cmd 30 \bLREF_BOTH_PLACED$ && execute if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] if data entity RefillVisitor Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6996}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LREF_BOTH_PLACED
+await-cmd 30 ^11, 150, 4 has the following block data: \[B;.*\]$ && data get block 11 150 4 carrier
+cmd tp RefillVisitor 4.5 150 6.5 180 35
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 6.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 6
+await 15 ^\[bot\] did: hotbar 6$
+await-cmd 30 ^Test passed$ && execute if data entity RefillVisitor {SelectedItemSlot:6}
+bot look-at 4.5 150.23 4.97
+await 15 ^\[bot\] did: look-at 4\.5 150\.23 4\.97$
+bot use 4 150 4 south
+await 15 ^\[bot\] did: use 4 150 4 south$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bLREF_PRIMARY_LINK_BOUND$ && execute if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block if data entity RefillVisitor Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6996}}}] if data entity RefillVisitor Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data" run say LREF_PRIMARY_LINK_BOUND
+cmd tp RefillVisitor 11.5 150 6.5 180 35
+await 20 \[bot\] teleported to .*
+bot expect pos 11.5 150 6.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+bot look-at 11.5 150.23 4.97
+await 15 ^\[bot\] did: look-at 11\.5 150\.23 4\.97$
+bot use 11 150 4 south
+await 15 ^\[bot\] did: use 11 150 4 south$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bLREF_SECONDARY_LINK_PAID$ && execute if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillVisitor Inventory[{id:"sophisticatedcore:ender_linker"}] run say LREF_SECONDARY_LINK_PAID
+await-cmd 30 ^4, 150, 4 has the following block data: \[B;.*\]$ && data get block 4 150 4 carrier
+await-cmd 30 ^11, 150, 4 has the following block data: \[B;.*\]$ && data get block 11 150 4 carrier
+await-cmd 30 ^Completed overworld game time 6992104: 229 tick\(s\)$ && tick query completed 6992104
+await-cmd 30 ^The game time is 229 tick\(s\)$ && time query gametime
+botstart RefillRecipient
+await 30 \[bot\] joined as RefillRecipient
+bot physics manual
+cmd gamemode survival RefillRecipient
+cmd tp RefillRecipient 12.5 150 7.5 -90 35
+await 20 \[bot\] teleported to .*
+bot expect pos 12.5 150 7.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+cmd item replace entity RefillRecipient hotbar.1 with minecraft:stone[minecraft:custom_data={LinkedRefillPaid:6993}] 64
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+await-cmd 30 ^Test passed$ && execute if data entity RefillRecipient {SelectedItemSlot:1}
+await-cmd 30 RefillRecipient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RefillRecipient UUID
+await-cmd 30 RefillRecipient has the following entity data: \[(?:\{.*\})?\]$ && data get entity RefillRecipient Inventory
+await-cmd 30 \bLREF_RECIPIENT_FUNDED$ && execute if entity @a[name=RefillVisitor,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity RefillVisitor Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillVisitor Inventory[{id:"sophisticatedcore:ender_linker"}] if data entity RefillVisitor Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6994}}}] run say LREF_RECIPIENT_FUNDED
+botselect RefillVisitor
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+await-cmd 30 ^Test passed$ && execute if data entity RefillVisitor {SelectedItemSlot:8}
+await-cmd 30 \bLREF_VISITOR_EMPTY_HAND$ && execute if entity @a[name=RefillVisitor,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity RefillVisitor Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillVisitor Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillVisitor Inventory[{Slot:8b}] if data entity RefillVisitor Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6994}}}] run say LREF_VISITOR_EMPTY_HAND
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 11.5 150.23 4.97
+await 15 ^\[bot\] did: look-at 11\.5 150\.23 4\.97$
+bot use 11 150 4 south
+await 15 ^\[bot\] did: use 11 150 4 south$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:stone 8
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:stone 8$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 slot 85 minecraft:emerald 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:emerald 1$
+bot inventory-click 85 left
+await 15 ^\[bot\] did: inventory-click 85 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:emerald 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:emerald 1$
+bot expect inventory-within 12 slot 0 minecraft:stone 8
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:stone 8$
+bot menu-mark
+await 14 ^\[bot\] menu mark ok window [1-9][0-9]* generation [1-9][0-9]*$
+await 15 ^\[bot\] did: menu-mark$
+await-cmd 30 \bLREF_SECONDARY_CURSOR_HELD$ && execute if entity @a[name=RefillVisitor,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity RefillVisitor Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillVisitor Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillVisitor Inventory[{Slot:4b}] run say LREF_SECONDARY_CURSOR_HELD
+await-cmd 30 ^Completed overworld game time 6992105: 261 tick\(s\)$ && tick query completed 6992105
+await-cmd 30 ^The game time is 261 tick\(s\)$ && time query gametime
+botselect RefillRecipient
+await-cmd 30 \bLREF_FAR_REAL_PAYER$ && execute if entity @a[name=RefillVisitor,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity RefillVisitor Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillVisitor Inventory[{id:"sophisticatedcore:ender_linker"}] if block 14 150 7 minecraft:air if block 14 149 7 minecraft:smooth_stone run say LREF_FAR_REAL_PAYER
+bot place 14 149 7 up
+await 15 ^\[bot\] did: place 14 149 7 up$
+cmd tick sprint 40t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bLREF_SECONDARY_FAR_NO_REFILL$ && execute if entity @a[name=RefillVisitor,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity RefillVisitor Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:63,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillVisitor Inventory[{id:"sophisticatedcore:ender_linker"}] if block 14 150 7 minecraft:stone unless data entity RefillVisitor Inventory[{Slot:4b}] run say LREF_SECONDARY_FAR_NO_REFILL
+await-cmd 30 ^Completed overworld game time 6992106: 301 tick\(s\)$ && tick query completed 6992106
+await-cmd 30 ^The game time is 301 tick\(s\)$ && time query gametime
+botselect RefillVisitor
+bot expect inventory-within 12 slot 0 minecraft:stone 8
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:stone 8$
+bot expect inventory-within 12 cursor minecraft:emerald 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:emerald 1$
+bot menu-mark
+await 14 ^\[bot\] menu mark ok window [1-9][0-9]* generation [1-9][0-9]*$
+await 15 ^\[bot\] did: menu-mark$
+botselect RefillRecipient
+cmd tp RefillRecipient 5.5 150 4.5 -90 35
+await 20 \[bot\] teleported to .*
+bot expect pos 5.5 150 4.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 40t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bLREF_PRIMARY_RANGE_REFILLED$ && execute if entity @a[name=RefillVisitor,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity RefillVisitor Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillVisitor Inventory[{id:"sophisticatedcore:ender_linker"}] if block 14 150 7 minecraft:stone unless data entity RefillVisitor Inventory[{Slot:4b}] run say LREF_PRIMARY_RANGE_REFILLED
+await-cmd 30 ^Completed overworld game time 6992107: 341 tick\(s\)$ && tick query completed 6992107
+await-cmd 30 ^The game time is 341 tick\(s\)$ && time query gametime
+botselect RefillVisitor
+bot expect inventory-within 12 slot 0 minecraft:stone 7
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:stone 7$
+bot expect inventory-within 12 cursor minecraft:emerald 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:emerald 1$
+bot menu-mark
+await 14 ^\[bot\] menu mark ok window [1-9][0-9]* generation [1-9][0-9]*$
+await 15 ^\[bot\] did: menu-mark$
+botselect RefillRecipient
+await-cmd 30 \bLREF_WARM_REAL_PAYER$ && execute if entity @a[name=RefillVisitor,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity RefillVisitor Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillVisitor Inventory[{id:"sophisticatedcore:ender_linker"}] if block 14 150 7 minecraft:stone if block 7 150 4 minecraft:air if block 7 149 4 minecraft:smooth_stone run say LREF_WARM_REAL_PAYER
+bot place 7 149 4 up
+await 15 ^\[bot\] did: place 7 149 4 up$
+cmd tick sprint 40t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bLREF_WARM_PRIMARY_REFILLED$ && execute if entity @a[name=RefillVisitor,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity RefillVisitor Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillVisitor Inventory[{id:"sophisticatedcore:ender_linker"}] if block 14 150 7 minecraft:stone if block 7 150 4 minecraft:stone unless data entity RefillVisitor Inventory[{Slot:4b}] run say LREF_WARM_PRIMARY_REFILLED
+await-cmd 30 ^Completed overworld game time 6992108: 381 tick\(s\)$ && tick query completed 6992108
+await-cmd 30 ^The game time is 381 tick\(s\)$ && time query gametime
+botselect RefillVisitor
+bot expect inventory-within 12 slot 0 minecraft:stone 6
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:stone 6$
+bot expect inventory-within 12 cursor minecraft:emerald 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:emerald 1$
+bot menu-mark
+await 14 ^\[bot\] menu mark ok window [1-9][0-9]* generation [1-9][0-9]*$
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 85 left
+await 15 ^\[bot\] did: inventory-click 85 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bLREF_WARM_CURSOR_RETURNED$ && execute if entity @a[name=RefillVisitor,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity RefillVisitor Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillVisitor Inventory[{id:"sophisticatedcore:ender_linker"}] if block 14 150 7 minecraft:stone if block 7 150 4 minecraft:stone if data entity RefillVisitor Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6994}}}] run say LREF_WARM_CURSOR_RETURNED
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+await-cmd 30 ^4, 150, 4 has the following block data: \[B;.*\]$ && data get block 4 150 4 carrier
+await-cmd 30 ^11, 150, 4 has the following block data: \[B;.*\]$ && data get block 11 150 4 carrier
+await-cmd 30 RefillVisitor has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RefillVisitor UUID
+await-cmd 30 RefillRecipient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RefillRecipient UUID
+await-cmd 30 RefillVisitor has the following entity data: \[(?:\{.*\})?\]$ && data get entity RefillVisitor Inventory
+await-cmd 30 RefillRecipient has the following entity data: \[(?:\{.*\})?\]$ && data get entity RefillRecipient Inventory
+await-cmd 30 ^Completed overworld game time 6992109: 405 tick\(s\)$ && tick query completed 6992109
+await-cmd 30 ^The game time is 405 tick\(s\)$ && time query gametime
+botselect RefillRecipient
+bot quit
+botselect RefillVisitor
+bot quit
+reject-log (?i)panicked|failed to register|failed.*recovery|\[bot\] error:|clicked invalid slot
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-backpacks
+botstart RefillVisitor
+await 30 \[bot\] joined as RefillVisitor
+bot physics manual
+botstart RefillRecipient
+await 30 \[bot\] joined as RefillRecipient
+bot physics manual
+botselect RefillVisitor
+await-cmd 30 ^Completed overworld game time 6992110: 405 tick\(s\)$ && tick query completed 6992110
+await-cmd 30 ^The game time is 405 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if loaded 4 150 4 if loaded 11 150 4
+await-cmd 30 \bLREF_COLD_PLACED_CUSTODY$ && execute if entity @a[name=RefillVisitor,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity RefillVisitor Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillVisitor Inventory[{id:"sophisticatedcore:ender_linker"}] if block 14 150 7 minecraft:stone if block 7 150 4 minecraft:stone if data entity RefillVisitor Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6994}}}] run say LREF_COLD_PLACED_CUSTODY
+await-cmd 30 RefillVisitor has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RefillVisitor UUID
+await-cmd 30 RefillRecipient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RefillRecipient UUID
+await-cmd 30 RefillVisitor has the following entity data: \[(?:\{.*\})?\]$ && data get entity RefillVisitor Inventory
+await-cmd 30 RefillRecipient has the following entity data: \[(?:\{.*\})?\]$ && data get entity RefillRecipient Inventory
+await-cmd 30 ^4, 150, 4 has the following block data: \[B;.*\]$ && data get block 4 150 4 carrier
+await-cmd 30 ^11, 150, 4 has the following block data: \[B;.*\]$ && data get block 11 150 4 carrier
+cmd tp RefillVisitor 11.5 150 6.5 180 35
+await 20 \[bot\] teleported to .*
+bot expect pos 11.5 150 6.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+await-cmd 30 ^Test passed$ && execute if data entity RefillVisitor {SelectedItemSlot:8}
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 11.5 150.23 4.97
+await 15 ^\[bot\] did: look-at 11\.5 150\.23 4\.97$
+bot use 11 150 4 south
+await 15 ^\[bot\] did: use 11 150 4 south$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:stone 6
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:stone 6$
+bot expect inventory-within 12 slot 85 minecraft:emerald 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:emerald 1$
+bot inventory-click 85 left
+await 15 ^\[bot\] did: inventory-click 85 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:emerald 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:emerald 1$
+bot menu-mark
+await 14 ^\[bot\] menu mark ok window [1-9][0-9]* generation [1-9][0-9]*$
+await 15 ^\[bot\] did: menu-mark$
+botselect RefillRecipient
+cmd tp RefillRecipient 5.5 150 6.5 -90 35
+await 20 \[bot\] teleported to .*
+bot expect pos 5.5 150 6.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+await-cmd 30 ^Test passed$ && execute if data entity RefillRecipient {SelectedItemSlot:1}
+await-cmd 30 \bLREF_COLD_REAL_PAYER$ && execute if entity @a[name=RefillVisitor,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity RefillVisitor Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillVisitor Inventory[{id:"sophisticatedcore:ender_linker"}] if block 14 150 7 minecraft:stone if block 7 150 4 minecraft:stone if block 7 150 6 minecraft:air unless data entity RefillVisitor Inventory[{Slot:4b}] if block 7 149 6 minecraft:smooth_stone run say LREF_COLD_REAL_PAYER
+bot place 7 149 6 up
+await 15 ^\[bot\] did: place 7 149 6 up$
+cmd tick sprint 40t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bLREF_COLD_PRIMARY_REFILLED$ && execute if entity @a[name=RefillVisitor,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity RefillVisitor Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillVisitor Inventory[{id:"sophisticatedcore:ender_linker"}] if block 14 150 7 minecraft:stone if block 7 150 4 minecraft:stone if block 7 150 6 minecraft:stone unless data entity RefillVisitor Inventory[{Slot:4b}] run say LREF_COLD_PRIMARY_REFILLED
+await-cmd 30 ^Completed overworld game time 6992111: 477 tick\(s\)$ && tick query completed 6992111
+await-cmd 30 ^The game time is 477 tick\(s\)$ && time query gametime
+botselect RefillVisitor
+bot expect inventory-within 12 slot 0 minecraft:stone 5
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:stone 5$
+bot expect inventory-within 12 cursor minecraft:emerald 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:emerald 1$
+bot menu-mark
+await 14 ^\[bot\] menu mark ok window [1-9][0-9]* generation [1-9][0-9]*$
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 85 left
+await 15 ^\[bot\] did: inventory-click 85 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bLREF_COLD_CURSOR_RETURNED$ && execute if entity @a[name=RefillVisitor,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity RefillVisitor Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillVisitor Inventory[{id:"sophisticatedcore:ender_linker"}] if data entity RefillVisitor Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6994}}}] run say LREF_COLD_CURSOR_RETURNED
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+cmd tp RefillVisitor 4.5 150 6.5 180 35
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 6.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+await-cmd 30 ^Test passed$ && execute if data entity RefillVisitor {SelectedItemSlot:8}
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.23 4.97
+await 15 ^\[bot\] did: look-at 4\.5 150\.23 4\.97$
+bot use 4 150 4 south
+await 15 ^\[bot\] did: use 4 150 4 south$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:stone 5
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:stone 5$
+bot expect inventory-within 12 slot 84 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:air 0$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:stone 5
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:stone 5$
+bot inventory-click 84 left
+await 15 ^\[bot\] did: inventory-click 84 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+await-cmd 30 \bLREF_CANONICAL_RESERVE_RETURNED$ && execute if entity @a[name=RefillVisitor,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity RefillVisitor Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillVisitor Inventory[{id:"sophisticatedcore:ender_linker"}] if data entity RefillVisitor Inventory[{Slot:3b,id:"minecraft:stone",count:5,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillVisitor Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6994}}}] run say LREF_CANONICAL_RESERVE_RETURNED
+bot menu-mark
+await 14 ^\[bot\] menu mark ok window [1-9][0-9]* generation [1-9][0-9]*$
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:refill_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 sophisticatedbackpacks:refill_upgrade 1$
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+await-cmd 30 \bLREF_CANONICAL_UPGRADE_RETURNED$ && execute if entity @a[name=RefillVisitor,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity RefillVisitor Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillVisitor Inventory[{id:"sophisticatedcore:ender_linker"}] if data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:refill_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6992}}}] if data entity RefillVisitor Inventory[{Slot:3b,id:"minecraft:stone",count:5,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillVisitor Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6994}}}] run say LREF_CANONICAL_UPGRADE_RETURNED
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+await-cmd 30 ^Test passed$ && execute if data entity RefillVisitor {SelectedItemSlot:7}
+await-cmd 30 \bLREF_PRIMARY_PICKUP_EMPTY$ && execute if block 4 150 4 sophisticatedbackpacks:netherite_backpack_block if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block unless data entity RefillVisitor Inventory[{Slot:7b}] if data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:refill_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6992}}}] run say LREF_PRIMARY_PICKUP_EMPTY
+bot input sneak
+await 15 ^\[bot\] did: input sneak$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+bot look-at 4.5 150.23 4.97
+await 15 ^\[bot\] did: look-at 4\.5 150\.23 4\.97$
+bot use 4 150 4 south
+await 15 ^\[bot\] did: use 4 150 4 south$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot input none
+await 15 ^\[bot\] did: input none$
+cmd tick sprint 6t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bLREF_PRIMARY_SHELL_RETURNED$ && execute if block 4 150 4 minecraft:air if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block if data entity RefillVisitor Inventory[{Slot:7b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6991}}}] if data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:refill_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6992}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LREF_PRIMARY_SHELL_RETURNED
+await-cmd 30 RefillVisitor has the following entity data: \[B;\s*-?\d+b(?:,\s*-?\d+b){7}\]$ && data get entity RefillVisitor Inventory[{Slot:7b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp RefillVisitor 11.5 150 6.5 180 35
+await 20 \[bot\] teleported to .*
+bot expect pos 11.5 150 6.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+await-cmd 30 ^Test passed$ && execute if data entity RefillVisitor {SelectedItemSlot:8}
+await-cmd 30 \bLREF_SECONDARY_PICKUP_EMPTY$ && execute if block 4 150 4 minecraft:air if block 11 150 4 sophisticatedbackpacks:netherite_backpack_block if data entity RefillVisitor Inventory[{Slot:7b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6991}}}] unless data entity RefillVisitor Inventory[{Slot:8b}] run say LREF_SECONDARY_PICKUP_EMPTY
+bot input sneak
+await 15 ^\[bot\] did: input sneak$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+bot look-at 11.5 150.23 4.97
+await 15 ^\[bot\] did: look-at 11\.5 150\.23 4\.97$
+bot use 11 150 4 south
+await 15 ^\[bot\] did: use 11 150 4 south$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot input none
+await 15 ^\[bot\] did: input none$
+cmd tick sprint 6t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bLREF_SECONDARY_SHELL_RETURNED$ && execute if block 4 150 4 minecraft:air if block 11 150 4 minecraft:air if data entity RefillVisitor Inventory[{Slot:7b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6991}}}] if data entity RefillVisitor Inventory[{Slot:8b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6995}}}] if data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:refill_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6992}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say LREF_SECONDARY_SHELL_RETURNED
+await-cmd 30 RefillVisitor has the following entity data: \[B;\s*-?\d+b(?:,\s*-?\d+b){7}\]$ && data get entity RefillVisitor Inventory[{Slot:8b}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 30 \bLREF_WARM_FINITE_NO_COPY$ && execute if entity @a[name=RefillVisitor,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity RefillVisitor Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 minecraft:air if block 11 150 4 minecraft:air if block 14 150 7 minecraft:stone if block 7 150 4 minecraft:stone if block 7 150 6 minecraft:stone if data entity RefillVisitor Inventory[{Slot:3b,id:"minecraft:stone",count:5,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillVisitor Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6994}}}] if data entity RefillVisitor Inventory[{Slot:7b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6991}}}] if data entity RefillVisitor Inventory[{Slot:8b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6995}}}] if data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:refill_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6992}}}] unless data entity RefillVisitor Inventory[{id:"sophisticatedcore:ender_linker"}] run say LREF_WARM_FINITE_NO_COPY
+await-cmd 30 Found 69 matching item && clear RefillVisitor minecraft:stone 0
+await-cmd 30 Found 64 matching item && clear RefillRecipient minecraft:stone 0
+await-cmd 30 Found 2 matching item && clear RefillVisitor sophisticatedbackpacks:netherite_backpack 0
+await-cmd 30 Found 1 matching item && clear RefillVisitor sophisticatedbackpacks:refill_upgrade 0
+await-cmd 30 Found 1 matching item && clear RefillVisitor minecraft:emerald 0
+await-cmd 30 RefillVisitor has the following entity data: \[(?:\{.*\})?\]$ && data get entity RefillVisitor Inventory
+await-cmd 30 RefillRecipient has the following entity data: \[(?:\{.*\})?\]$ && data get entity RefillRecipient Inventory
+await-cmd 30 ^Completed overworld game time 6992112: 649 tick\(s\)$ && tick query completed 6992112
+await-cmd 30 ^The game time is 649 tick\(s\)$ && time query gametime
+botselect RefillRecipient
+bot quit
+botselect RefillVisitor
+bot quit
+reject-log (?i)panicked|failed to register|failed.*recovery|\[bot\] error:|clicked invalid slot
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-backpacks
+botstart RefillVisitor
+await 30 \[bot\] joined as RefillVisitor
+bot physics manual
+botstart RefillRecipient
+await 30 \[bot\] joined as RefillRecipient
+bot physics manual
+botselect RefillVisitor
+await-cmd 30 ^Completed overworld game time 6992113: 649 tick\(s\)$ && tick query completed 6992113
+await-cmd 30 ^The game time is 649 tick\(s\)$ && time query gametime
+await-cmd 30 \bLREF_FINAL_COLD_FINITE_NO_COPY$ && execute if entity @a[name=RefillVisitor,gamemode=survival,limit=1] if entity @a[name=RefillRecipient,gamemode=survival,limit=1] if data entity RefillVisitor Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillRecipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity RefillRecipient Inventory[{id:"sophisticatedcore:ender_linker"}] unless data entity RefillRecipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 minecraft:air if block 11 150 4 minecraft:air if block 14 150 7 minecraft:stone if block 7 150 4 minecraft:stone if block 7 150 6 minecraft:stone if data entity RefillVisitor Inventory[{Slot:3b,id:"minecraft:stone",count:5,components:{"minecraft:custom_data":{LinkedRefillPaid:6993}}}] if data entity RefillVisitor Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6994}}}] if data entity RefillVisitor Inventory[{Slot:7b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6991}}}] if data entity RefillVisitor Inventory[{Slot:8b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6995}}}] if data entity RefillVisitor Inventory[{id:"sophisticatedbackpacks:refill_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRefillPaid:6992}}}] unless data entity RefillVisitor Inventory[{id:"sophisticatedcore:ender_linker"}] run say LREF_FINAL_COLD_FINITE_NO_COPY
+await-cmd 30 RefillVisitor has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RefillVisitor UUID
+await-cmd 30 RefillRecipient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RefillRecipient UUID
+await-cmd 30 RefillVisitor has the following entity data: \[B;\s*-?\d+b(?:,\s*-?\d+b){7}\]$ && data get entity RefillVisitor Inventory[{Slot:7b}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 30 RefillVisitor has the following entity data: \[(?:\{.*\})?\]$ && data get entity RefillVisitor Inventory
+await-cmd 30 RefillVisitor has the following entity data: \[B;\s*-?\d+b(?:,\s*-?\d+b){7}\]$ && data get entity RefillVisitor Inventory[{Slot:8b}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 30 RefillRecipient has the following entity data: \[(?:\{.*\})?\]$ && data get entity RefillRecipient Inventory
+await-cmd 30 Found 69 matching item && clear RefillVisitor minecraft:stone 0
+await-cmd 30 Found 64 matching item && clear RefillRecipient minecraft:stone 0
+await-cmd 30 Found 2 matching item && clear RefillVisitor sophisticatedbackpacks:netherite_backpack 0
+await-cmd 30 Found 1 matching item && clear RefillVisitor sophisticatedbackpacks:refill_upgrade 0
+await-cmd 30 Found 1 matching item && clear RefillVisitor minecraft:emerald 0
+await-cmd 30 ^Completed overworld game time 6992114: 649 tick\(s\)$ && tick query completed 6992114
+await-cmd 30 ^The game time is 649 tick\(s\)$ && time query gametime
+botselect RefillRecipient
+bot quit
+botselect RefillVisitor
+bot quit
+reject-log (?i)panicked|failed to register|failed.*recovery|\[bot\] error:|clicked invalid slot
+stop
