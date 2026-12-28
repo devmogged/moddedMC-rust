@@ -150,6 +150,19 @@ impl Factions {
         }
     }
 
+    fn validate_action_faction(
+        &self,
+        player: PlayerId,
+        expected: Option<&str>,
+    ) -> Result<(), &'static str> {
+        if let Some(expected) = expected
+            && self.team_of(player) != Some(expected)
+        {
+            return Err("Your faction has changed");
+        }
+        Ok(())
+    }
+
     fn leader_team(&self, player: PlayerId) -> Result<String, &'static str> {
         let id = self.team_of(player).ok_or("You have no faction")?;
         if self.teams[id].leader != player {
@@ -1192,11 +1205,7 @@ fn execute_action(
             let now = now_seconds();
             state.treaties.retain(|_, expiry| *expiry > now);
             let uuid = mobs.uuid(entity).ok_or("Could not resolve player UUID")?;
-            if let Some(expected) = expected_faction
-                && state.team_of(uuid) != Some(expected)
-            {
-                return Err("Your faction has changed");
-            }
+            state.validate_action_faction(uuid, expected_faction)?;
             let member = Member {
                 uuid,
                 name: player.name().to_owned(),
@@ -1387,6 +1396,13 @@ fn faction_id(path: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
+fn relation_menu_fields(argument: &str) -> Option<(String, String, &str)> {
+    let (pair, value) = argument.rsplit_once('/')?;
+    let (own, other) = pair.split_once('/')?;
+    Relation::parse(value)?;
+    Some((faction_id(own)?, faction_id(other)?, value))
+}
+
 fn show_screen(player: &Player<'_>, screen: &str) -> bool {
     player
         .with_entity_context(|world, sender| {
@@ -1489,7 +1505,7 @@ fn show_screen(player: &Player<'_>, screen: &str) -> bool {
                             ] {
                                 buttons.push(button(
                                     label,
-                                    format_args!("relation/{argument}/{value}"),
+                                    format_args!("relation/{}/{argument}/{value}", menu_id(own)),
                                 ));
                             }
                             buttons.push(button(
@@ -1707,6 +1723,8 @@ pub(crate) fn menu_click(player: &Player<'_>, action: &str) {
         return;
     };
     let mut embargo_source = None;
+    let mut relation_source = None;
+    let mut relation_value = None;
     let id = match action {
         "join" | "accept" | "reject" => faction_id(argument),
         "embargo" => {
@@ -1716,7 +1734,15 @@ pub(crate) fn menu_click(player: &Player<'_>, action: &str) {
             embargo_source = faction_id(source);
             faction_id(target)
         }
-        "relation" | "approve" => argument
+        "relation" => {
+            let Some((source, target, value)) = relation_menu_fields(argument) else {
+                return;
+            };
+            relation_source = Some(source);
+            relation_value = Some(value);
+            Some(target)
+        }
+        "approve" => argument
             .rsplit_once('/')
             .and_then(|(faction, _)| faction_id(faction)),
         _ => None,
@@ -1793,19 +1819,15 @@ pub(crate) fn menu_click(player: &Player<'_>, action: &str) {
                 ..ActionArgs::default()
             },
         ),
-        "relation" => {
-            let Some((_, value)) = argument.rsplit_once('/') else {
-                return;
-            };
-            (
-                BASE + 12,
-                ActionArgs {
-                    arg: id.as_deref(),
-                    value: Some(value),
-                    ..ActionArgs::default()
-                },
-            )
-        }
+        "relation" => (
+            BASE + 12,
+            ActionArgs {
+                arg: id.as_deref(),
+                value: relation_value,
+                expected_faction: relation_source.as_deref(),
+                ..ActionArgs::default()
+            },
+        ),
         "embargo" if embargo_source.is_some() && id.is_some() => (
             BASE + EMBARGO_FACTION,
             ActionArgs {
@@ -2173,6 +2195,90 @@ mod tests {
             "red: Neutral; treaty 0s; incoming offer 3h"
         );
         assert_eq!(serde_json::to_vec(&state).unwrap(), before);
+    }
+
+    #[test]
+    fn relation_menu_carries_both_case_sensitive_factions() {
+        let source = menu_id("Red");
+        let target = menu_id("blue");
+        let argument = format!("{source}/{target}/ally");
+        assert_eq!(
+            relation_menu_fields(&argument),
+            Some(("Red".into(), "blue".into(), "ally"))
+        );
+        for bad in [
+            format!("{target}/ally"),
+            format!("{source}/{target}/ally/extra"),
+            format!("{source}//ally"),
+            format!("not-hex/{target}/ally"),
+            format!("{source}/{target}/unknown"),
+        ] {
+            assert!(relation_menu_fields(&bad).is_none());
+        }
+    }
+
+    #[test]
+    fn stale_relation_menu_does_not_follow_a_reassigned_leader() {
+        let mut state = Factions::default();
+        state.create("Red", member(1)).unwrap();
+        state.create("blue", member(2)).unwrap();
+        state.create("Green", member(3)).unwrap();
+        state.add("Red", member(4), 0).unwrap();
+        let argument = format!("{}/{}/ally", menu_id("Red"), menu_id("Green"));
+        let (source, target, value) = relation_menu_fields(&argument).unwrap();
+        state
+            .validate_action_faction([1; 16], Some(&source))
+            .unwrap();
+
+        for (faction, target) in [("Red", member(4)), ("blue", member(1))] {
+            administer(
+                &mut state,
+                AdminRequest {
+                    offset: 1,
+                    faction,
+                    other: None,
+                    relation: None,
+                    minutes: None,
+                    target: Some(target),
+                },
+                0,
+            )
+            .unwrap();
+        }
+        assert_eq!(state.leader_team([1; 16]).unwrap(), "blue");
+        let before = serde_json::to_vec(&state).unwrap();
+        assert_eq!(
+            state.validate_action_faction([1; 16], Some(&source)),
+            Err("Your faction has changed")
+        );
+        assert_eq!(serde_json::to_vec(&state).unwrap(), before);
+        assert_eq!(state.relation("Red", &target), Relation::Neutral);
+        assert_eq!(state.relation("blue", &target), Relation::Neutral);
+
+        // The previous target-only action would have changed the new faction.
+        let mut unbound = decode(Some(&before)).unwrap();
+        unbound
+            .set_relation([1; 16], &target, Relation::parse(value).unwrap())
+            .unwrap();
+        assert_eq!(unbound.relation("blue", &target), Relation::Ally);
+
+        // A freshly opened menu and a direct command still use the live leader.
+        let fresh = format!("{}/{}/ally", menu_id("blue"), menu_id("Green"));
+        let (source, target, value) = relation_menu_fields(&fresh).unwrap();
+        state
+            .validate_action_faction([1; 16], Some(&source))
+            .unwrap();
+        state.validate_action_faction([1; 16], None).unwrap();
+        assert!(
+            state
+                .set_relation([2; 16], &target, Relation::parse(value).unwrap())
+                .is_err()
+        );
+        state
+            .set_relation([1; 16], &target, Relation::parse(value).unwrap())
+            .unwrap();
+        assert_eq!(state.relation("blue", &target), Relation::Ally);
+        assert_eq!(state.relation("Red", &target), Relation::Neutral);
     }
 
     #[test]
