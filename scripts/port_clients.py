@@ -807,8 +807,8 @@ def _trial_run(trial, directory):
         return run
 
 
-def launcher_signal(trial, directory):
-    """Return only a known exception type from this run. Never copy launcher log text."""
+def launcher_signal(trial, directory, *, before_first_readiness=False, narrator_render_failure=False):
+    """Return only a known exception/graphics category. Never copy launcher log text."""
     if not (run := _trial_run(trial, directory)):
         return None
     try:
@@ -819,9 +819,34 @@ def launcher_signal(trial, directory):
     except (OSError, ValueError, RuntimeError):
         return None
     # The terminal cause is more useful than an earlier warning from an optional integration.
-    names = "|".join(port_audit.LAUNCH_ERRORS).encode("ascii")
-    errors = re.findall(rb"(?m)^(?:Caused by: )?java\.lang\.(" + names + rb")\b", tail)
-    return errors[-1].decode("ascii") if errors else None
+    names = "|".join(port_audit.JAVA_LAUNCH_ERRORS).encode("ascii")
+    errors = [(match.start(), match[1].decode("ascii")) for match in
+              re.finditer(rb"(?m)^(?:Caused by: )?java\.lang\.(" + names + rb")\b", tail)]
+    if before_first_readiness:
+        # Observed first-boot failure under the existing forced OpenGL path.
+        # A Vulkan warning alone, a generic EGL mention, or a later gameplay
+        # failure is not this evidence. Retain the fixed signal, not raw logs.
+        forced_egl = (
+            rb"(?m)^\[(?P<t>[0-9]{2}:[0-9]{2}:[0-9]{2})\] \[Render thread/WARN\] \(Minecraft\) "
+            rb"Graphics backend forced to opengl by launch argument, in-game preferred graphics backend setting is ignored\r?\n"
+            rb"\[(?P=t)\] \[Render thread/ERROR\] \(Minecraft\) Failed to create backend OpenGL\r?\n"
+            rb"(?:\r?\n)?com\.mojang\.renderpearl\.api\.device\.BackendCreationException: "
+            rb"OpenGL is not supported: Could not load EGL library\r?$"
+        )
+        errors.extend((match.start(), "MissingEGL") for match in re.finditer(forced_egl, tail))
+    if narrator_render_failure:
+        # The actual strict render assertion names only the narrator error.
+        # Require the matching bounded native-loading cause, not unrelated
+        # mentions or a warning during a passing/non-render-asserted case.
+        missing_flite = (
+            rb"(?m)^\[[0-9]{2}:[0-9]{2}:[0-9]{2}\] \[Render thread/ERROR\] \(Minecraft\) Error while loading the narrator\r?\n"
+            rb"(?:\r?\n)?com\.mojang\.text2speech\.Narrator\$InitializeException: Failed to load library flite\r?\n"
+            rb"(?:[^\r\n]{0,512}\r?\n){0,24}Caused by: java\.lang\.UnsatisfiedLinkError: Unable to load library 'flite':\r?\n"
+            rb"libflite\.so: cannot open shared object file: No such file or directory\r?$"
+        )
+        if re.search(missing_flite, tail):
+            return "MissingFlite"
+    return max(errors)[1] if errors else None
 
 
 # Match the native failure receipt and diagnose display budget.
@@ -944,9 +969,14 @@ def outcome(data, code, trial=None):
             if previous and not _PRIVATE.search(previous["step"]) and previous["step"][:300].isprintable():
                 result["first"]["previous"] = previous["step"][:300]
             result["first"].update(_console_context(steps, index))
+        pre_ready = ("client launcher exited before readiness" in str(reason)
+                     or "client readiness deadline exceeded" in str(reason))
+        narrator_render = (step.get("step") == "client assert_no_render_errors" and
+                           str(reason) == "ASSERTION: Render diagnostics: [ERROR com.mojang.text2speech.Narrator: Error while loading the narrator]")
         if (not step or "client disconnected" in str(reason) or "client reply deadline" in str(reason)
-                or "client launcher exited before readiness" in str(reason)):
-            if signal := launcher_signal(trial, result["run"]):
+                or pre_ready or narrator_render):
+            if signal := launcher_signal(trial, result["run"], before_first_readiness=pre_ready and not played,
+                                         narrator_render_failure=narrator_render):
                 result["first"]["launcher_signal"] = signal
     return result
 
@@ -970,7 +1000,9 @@ def prior_context(trial, directory, scene, first):
     except FileNotFoundError:
         reason = str(first.get("reason"))
         if ("client disconnected" in reason or "client reply deadline" in reason
-                or "client launcher exited before readiness" in reason):
+                or "client launcher exited before readiness" in reason or "client readiness deadline exceeded" in reason):
+            # Without the retained typed first-boot report, do not attach a
+            # graphics-specific diagnosis to an ambiguous later launch.
             if signal := launcher_signal(trial, directory):
                 return dict(launcher_signal=signal)
         return {}
