@@ -11,8 +11,8 @@ use moddedmc_api::{
 };
 
 use crate::{
-    CONTENT, EFFECTS, STATES, StateIds, TAGS, belt_tunnel::read, kinetics::offset,
-    processing_recipes::item_id,
+    CONTENT, EFFECTS, STATES, StateIds, TAGS, belt_tunnel::read, processing_recipes::item_id,
+    server_settings,
 };
 
 const BLOCKS: [(&str, &str, &str); 3] = [
@@ -20,7 +20,6 @@ const BLOCKS: [(&str, &str, &str); 3] = [
     ("create:brass_ladder", "Brass Ladder", "terracotta_yellow"),
     ("create:copper_ladder", "Copper Ladder", "color_orange"),
 ];
-const PLACEMENT_ASSIST_RANGE: i32 = 12;
 const LADDER_HARDNESS: f32 = 0.4;
 
 static PHYSICS: OnceLock<BlockPhysics> = OnceLock::new();
@@ -145,6 +144,24 @@ pub fn assisted_state(target: Pos) -> Option<u32> {
         .map(|(_, state)| state)
 }
 
+// Inspect at most the configured number of consecutive vertical cells, stopping
+// at unknown data or the first non-ladder; never let an extreme setting wrap Y.
+fn assist_target(
+    mut target: Pos,
+    step: i32,
+    range: i32,
+    mut cell: impl FnMut(Pos) -> Option<(u32, bool)>,
+) -> Option<(Pos, u32)> {
+    for _ in 0..range {
+        target.y = target.y.checked_add(step)?;
+        let (state, ladder) = cell(target)?;
+        if !ladder {
+            return Some((target, state));
+        }
+    }
+    None
+}
+
 pub fn use_block(context: &mut UseBlock<'_>, states: &StateIds) -> Option<BlockUseResult> {
     if !context.with_item || context.sneaking {
         return None;
@@ -164,38 +181,38 @@ pub fn use_block(context: &mut UseBlock<'_>, states: &StateIds) -> Option<BlockU
     let held = item_id(&held).filter(|id| is_metal_ladder(id))?;
     let step = if player.view()?.pitch < 0.0 { 1 } else { -1 };
 
-    let mut target = context.position;
-    for _ in 0..PLACEMENT_ASSIST_RANGE {
-        target = offset(target, [0, step, 0]);
-        let state = read(context.world, target);
-        let description = content.describe_state(state)?;
-        let name = description.split('[').next()?;
-        if name == "minecraft:ladder" || is_metal_ladder(name) {
-            continue;
-        }
-        if !states.replaceable.contains(&state)
-            || context.world.can_survive(target, context.state) != Some(true)
-        {
-            return None;
-        }
-        let wet = content.state("minecraft:water[level=0]") == Some(state);
-        let selected = content.state(&format!("{held}[facing={facing},waterlogged={wet}]"))?;
-        if context.world.can_survive(target, selected) != Some(true) {
-            return None;
-        }
-        let placed = PLACEMENT.with(|hint| {
-            let previous = hint.replace(Some((target, selected)));
-            let placed = context.place_held_block(target, context.face);
-            hint.set(previous);
-            placed
-        });
-        if placed {
-            if !context.creative {
-                context.stack.shrink(1);
-            }
-            return Some(BlockUseResult::Success);
-        }
+    let (target, state) = assist_target(
+        context.position,
+        step,
+        server_settings::placement_assist_range(),
+        |target| {
+            let state = context.world.block_state(target)?;
+            let description = content.describe_state(state)?;
+            let name = description.split('[').next()?;
+            Some((state, name == "minecraft:ladder" || is_metal_ladder(name)))
+        },
+    )?;
+    if !states.replaceable.contains(&state)
+        || context.world.can_survive(target, context.state) != Some(true)
+    {
         return None;
+    }
+    let wet = content.state("minecraft:water[level=0]") == Some(state);
+    let selected = content.state(&format!("{held}[facing={facing},waterlogged={wet}]"))?;
+    if context.world.can_survive(target, selected) != Some(true) {
+        return None;
+    }
+    let placed = PLACEMENT.with(|hint| {
+        let previous = hint.replace(Some((target, selected)));
+        let placed = context.place_held_block(target, context.face);
+        hint.set(previous);
+        placed
+    });
+    if placed {
+        if !context.creative {
+            context.stack.shrink(1);
+        }
+        return Some(BlockUseResult::Success);
     }
     None
 }
@@ -253,4 +270,61 @@ pub fn rotate(context: &UseOnBlock<'_>) -> Option<UseResult> {
         );
     }
     Some(UseResult::Success)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::assist_target;
+    use moddedmc_api::Pos;
+
+    #[test]
+    fn placement_assist_obeys_range_in_both_directions() {
+        let origin = Pos {
+            x: 2,
+            y: 60,
+            z: 4,
+        };
+        for step in [-1, 1] {
+            let mut visited = Vec::new();
+            let (target, state) = assist_target(origin, step, 3, |pos| {
+                visited.push(pos.y);
+                Some((7, (pos.y - origin.y).abs() < 3))
+            })
+            .unwrap();
+            assert_eq!([target.x, target.y, target.z], [2, 60 + step * 3, 4]);
+            assert_eq!(state, 7);
+            assert_eq!(visited, [60 + step, 60 + step * 2, 60 + step * 3]);
+
+            let mut visited = Vec::new();
+            let no_target = assist_target(origin, step, 3, |pos| {
+                visited.push(pos.y);
+                Some((7, (pos.y - origin.y).abs() < 4))
+            });
+            assert_eq!(no_target, None);
+            assert_eq!(visited, [60 + step, 60 + step * 2, 60 + step * 3]);
+        }
+    }
+
+    #[test]
+    fn placement_assist_maximum_setting_stops_at_unloaded_or_overflow() {
+        let origin = Pos {
+            x: 2,
+            y: 60,
+            z: 4,
+        };
+        let mut visited = Vec::new();
+        let result = assist_target(origin, 1, i32::MAX, |pos| {
+            visited.push(pos.y);
+            (pos.y < 63).then_some((7, true))
+        });
+        assert_eq!(result, None);
+        assert_eq!(visited, [61, 62, 63]);
+
+        for (y, step) in [(i32::MAX, 1), (i32::MIN, -1)] {
+            let result = assist_target(Pos { y, ..origin }, step, i32::MAX, |_| {
+                panic!("out-of-range coordinate must not be read");
+            });
+            assert_eq!(result, None);
+        }
+    }
 }
