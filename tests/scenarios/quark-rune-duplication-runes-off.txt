@@ -1,0 +1,127 @@
+# Future opt-in matched ordinary Rune Duplication recipe gate: RUNES_OFF; authored, not run.
+# Fresh isolated config/registry; never change these flags within an existing world.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-rune-duplication-gates/disabled.json quark/color-runes.json
+config-file ../fixtures/quark-rune-duplication-gates/enabled.json quark/corundum.json
+start
+botstart tester
+await 45 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+bot physics manual
+cmd tp tester 1028.5 105 1028.5 180 0
+await 30 \[bot\] teleported to .*1028\.5.*105\.0.*1028\.5
+await-cmd 60 ^Test passed$ && execute if loaded 1024 104 1024 if loaded 1034 110 1034
+cmd fill 1024 105 1024 1034 109 1034 minecraft:air
+cmd fill 1024 104 1024 1034 104 1034 minecraft:stone
+cmd setblock 1029 105 1030 minecraft:crafting_table
+cmd gamemode survival tester
+cmd say RD_RUNES_OFF_READY
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RD_RUNES_OFF_READY$
+cmd recipe give tester quark:tools/crafting/rune_duplication
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown recipe 'quark:tools/crafting/rune_duplication'$
+cmd say RD_NORMAL_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RD_NORMAL_RECIPE$
+cmd advancement grant tester only quark:recipes/tools/tools/crafting/rune_duplication
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown advancement 'quark:recipes/tools/tools/crafting/rune_duplication'$
+cmd say RD_NORMAL_ADV
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RD_NORMAL_ADV$
+cmd recipe give tester quark:tools/crafting/rune_duplication_no_corundum
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown recipe 'quark:tools/crafting/rune_duplication_no_corundum'$
+cmd say RD_ALTERNATE_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RD_ALTERNATE_RECIPE$
+cmd advancement grant tester only quark:recipes/tools/tools/crafting/rune_duplication_no_corundum
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown advancement 'quark:recipes/tools/tools/crafting/rune_duplication_no_corundum'$
+cmd say RD_ALTERNATE_ADV
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RD_ALTERNATE_ADV$
+cmd item replace entity tester hotbar.8 with quark:smithing_template_rune
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown item 'quark:smithing_template_rune'$
+cmd say RD_ITEM
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RD_ITEM$
+# Wrong material route/ordinary carrier must not pay; the marked center must return.
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:amethyst_block 7
+cmd item replace entity tester hotbar.1 with minecraft:cobblestone
+cmd item replace entity tester hotbar.2 with minecraft:paper[minecraft:custom_data={RuneWitness:31}]
+wait 0.5
+cmd say RD_REFUSE_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RD_REFUSE_BEGIN$
+bot hotbar 8
+bot use 1029 105 1030 north
+bot expect inventory-within 5 slot 37 minecraft:amethyst_block 7
+bot expect inventory-within 5 slot 38 minecraft:cobblestone 1
+bot expect inventory-within 5 slot 39 minecraft:paper 1
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot expect inventory-within 5 slot 1 minecraft:amethyst_block 1
+bot inventory-click 3 right
+bot expect inventory-within 5 slot 3 minecraft:amethyst_block 1
+bot inventory-click 4 right
+bot expect inventory-within 5 slot 4 minecraft:amethyst_block 1
+bot inventory-click 6 right
+bot expect inventory-within 5 slot 6 minecraft:amethyst_block 1
+bot inventory-click 7 right
+bot expect inventory-within 5 slot 7 minecraft:amethyst_block 1
+bot inventory-click 8 right
+bot expect inventory-within 5 slot 8 minecraft:amethyst_block 1
+bot inventory-click 9 right
+bot expect inventory-within 5 slot 9 minecraft:amethyst_block 1
+bot inventory-click 38 left
+bot inventory-click 2 left
+bot expect inventory-within 5 slot 2 minecraft:cobblestone 1
+bot inventory-click 39 left
+bot inventory-click 5 left
+bot expect inventory-within 5 slot 5 minecraft:paper 1
+bot expect inventory-within 5 slot 0 minecraft:air 0
+bot inventory-click 0 shift-left
+bot expect inventory-within 5 slot 0 minecraft:air 0
+bot inventory-close
+await 15 \[bot\] did: inventory-close
+cmd clear tester minecraft:amethyst_block 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 7 matching item\(s\) on player tester$
+cmd clear tester minecraft:cobblestone 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd clear tester minecraft:paper 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RD_REFUSE_END$ && execute if data entity tester Inventory[{id:"minecraft:amethyst_block",count:7}] if data entity tester Inventory[{id:"minecraft:cobblestone",count:1}] if data entity tester Inventory[{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RuneWitness:31}}}] unless data entity tester Inventory[{id:"quark:smithing_template_rune"}] run say RD_REFUSE_END
+cmd save-all flush
+await 45 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 45 \[bot\] joined as tester
+cmd say RD_COLD_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RD_COLD_BEGIN$
+cmd recipe give tester quark:tools/crafting/rune_duplication
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown recipe 'quark:tools/crafting/rune_duplication'$
+cmd say RD_COLD_NORMAL_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RD_COLD_NORMAL_RECIPE$
+cmd advancement grant tester only quark:recipes/tools/tools/crafting/rune_duplication
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown advancement 'quark:recipes/tools/tools/crafting/rune_duplication'$
+cmd say RD_COLD_NORMAL_ADV
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RD_COLD_NORMAL_ADV$
+cmd recipe give tester quark:tools/crafting/rune_duplication_no_corundum
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown recipe 'quark:tools/crafting/rune_duplication_no_corundum'$
+cmd say RD_COLD_ALTERNATE_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RD_COLD_ALTERNATE_RECIPE$
+cmd advancement grant tester only quark:recipes/tools/tools/crafting/rune_duplication_no_corundum
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown advancement 'quark:recipes/tools/tools/crafting/rune_duplication_no_corundum'$
+cmd say RD_COLD_ALTERNATE_ADV
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RD_COLD_ALTERNATE_ADV$
+cmd item replace entity tester hotbar.8 with quark:smithing_template_rune
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unknown item 'quark:smithing_template_rune'$
+cmd say RD_COLD_ITEM
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RD_COLD_ITEM$
+cmd clear tester minecraft:amethyst_block 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 7 matching item\(s\) on player tester$
+cmd clear tester minecraft:cobblestone 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd clear tester minecraft:paper 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] RD_COLD_END$ && execute if data entity tester Inventory[{id:"minecraft:amethyst_block",count:7}] if data entity tester Inventory[{id:"minecraft:cobblestone",count:1}] if data entity tester Inventory[{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RuneWitness:31}}}] unless data entity tester Inventory[{id:"quark:smithing_template_rune"}] run say RD_COLD_END
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task during shutdown)
