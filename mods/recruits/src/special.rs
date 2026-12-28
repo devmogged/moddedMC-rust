@@ -555,6 +555,25 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
         .sqrt()
 }
 
+// The released messenger uses a direct squared distance for both resolved
+// targets. Preserve the native offline-owner anchor fallback as it was.
+fn messenger_arrived(
+    from: [f64; 3],
+    to: [f64; 3],
+    returning: bool,
+    target_resolved: bool,
+) -> bool {
+    if returning && !target_resolved {
+        return distance(from, to).powi(2) <= 50.0;
+    }
+    let squared = ai::distance_squared(from, to);
+    if returning {
+        squared < 50.0
+    } else {
+        squared <= 60.0
+    }
+}
+
 pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
     let (Some(player), Some(mobs), Some(entities)) = (command.player, MOBS.get(), ENTITIES.get())
     else {
@@ -895,7 +914,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
                 return;
             };
             let arrived =
-                distance(view.position, destination).powi(2) <= if returning { 50.0 } else { 60.0 };
+                messenger_arrived(view.position, destination, returning, position.is_some());
             if returning && ((arrived && seconds <= 295) || seconds == 0) {
                 state.order = if position.is_some() {
                     Order::Follow
@@ -997,6 +1016,50 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
             let _ = mobs.set_state(mob, &state.encode());
         }
         None => {}
+    }
+}
+
+#[cfg(test)]
+mod messenger_arrival_tests {
+    use super::{ai, distance, messenger_arrived};
+
+    #[test]
+    fn resolved_recipient_includes_exact_sixty_without_a_square_root_roundtrip() {
+        let origin = [0.0; 3];
+        let boundary = [0.0, 2.0, 56.0_f64.sqrt()];
+        assert_eq!(ai::distance_squared(origin, boundary), 60.0);
+        assert!(distance(origin, boundary).powi(2) > 60.0);
+        assert!(messenger_arrived(origin, boundary, false, true));
+        assert!(messenger_arrived(origin, [0.0, 2.0, 7.4], false, true));
+        assert!(!messenger_arrived(origin, [0.0, 2.0, 7.5], false, true));
+    }
+
+    #[test]
+    fn resolved_owner_requires_strictly_less_than_fifty() {
+        let origin = [0.0; 3];
+        let boundary = [5.0, 5.0, 0.0];
+        assert_eq!(ai::distance_squared(origin, boundary), 50.0);
+        assert!(!messenger_arrived(origin, boundary, true, true));
+        assert!(messenger_arrived(origin, [5.0, 4.99, 0.0], true, true));
+        assert!(!messenger_arrived(origin, [5.0, 5.01, 0.0], true, true));
+    }
+
+    #[test]
+    fn unresolved_return_preserves_the_existing_anchor_comparison() {
+        let origin = [0.0; 3];
+        for anchor in [
+            [0.0, 0.0, 0.0],
+            [5.0, 4.99, 0.0],
+            [5.0, 5.0, 0.0],
+            [5.0, 5.01, 0.0],
+            [-8.0, 0.0, 0.0],
+            [f64::NAN, 0.0, 0.0],
+        ] {
+            assert_eq!(
+                messenger_arrived(origin, anchor, true, false),
+                distance(origin, anchor).powi(2) <= 50.0
+            );
+        }
     }
 }
 
