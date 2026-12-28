@@ -872,8 +872,8 @@ mod chosen_name_tests {
     #[test]
     fn java_name_whitespace_keeps_the_pinned_separator_distinctions() {
         for c in [
-            '\t', '\n', '\u{1c}', '\u{1f}', ' ', '\u{1680}', '\u{2000}', '\u{2006}',
-            '\u{2008}', '\u{200a}', '\u{2028}', '\u{2029}', '\u{205f}', '\u{3000}',
+            '\t', '\n', '\u{1c}', '\u{1f}', ' ', '\u{1680}', '\u{2000}', '\u{2006}', '\u{2008}',
+            '\u{200a}', '\u{2028}', '\u{2029}', '\u{205f}', '\u{3000}',
         ] {
             assert!(java_name_whitespace(c), "U+{:04X}", u32::from(c));
         }
