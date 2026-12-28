@@ -14,6 +14,7 @@ use std::{
 
 use pumpkin_core::data::datapack::DatapackArchive;
 use rayon::prelude::*;
+use rustc_hash::FxHashSet;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -63,9 +64,18 @@ fn is_kind(path: &str, kind: &str) -> bool {
         })
 }
 
-fn filter_tag(value: &mut Value, disabled: &BTreeSet<String>) -> bool {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct TagFilterOutcome {
+    modified: bool,
+    emptied: bool,
+}
+
+fn filter_tag(value: &mut Value, disabled: &BTreeSet<String>) -> TagFilterOutcome {
     let Some(values) = value.get_mut("values").and_then(Value::as_array_mut) else {
-        return false;
+        return TagFilterOutcome {
+            modified: false,
+            emptied: false,
+        };
     };
     let before = values.len();
     values.retain(|entry| {
@@ -74,7 +84,10 @@ fn filter_tag(value: &mut Value, disabled: &BTreeSet<String>) -> bool {
             .or_else(|| entry.get("id").and_then(Value::as_str))
             .is_none_or(|id| !disabled.contains(id))
     });
-    before != 0 && values.is_empty()
+    TagFilterOutcome {
+        modified: values.len() != before,
+        emptied: before != 0 && values.is_empty(),
+    }
 }
 
 fn references_disabled(
@@ -98,7 +111,8 @@ fn references_disabled(
     }
 }
 
-fn filter_loot_entries(entries: &mut [Value], disabled: &BTreeSet<String>) {
+fn filter_loot_entries(entries: &mut [Value], disabled: &BTreeSet<String>) -> bool {
+    let mut modified = false;
     for entry in entries {
         let Some(object) = entry.as_object_mut() else {
             continue;
@@ -117,20 +131,24 @@ fn filter_loot_entries(entries: &mut [Value], disabled: &BTreeSet<String>) {
                 "type".to_owned(),
                 Value::String("minecraft:empty".to_owned()),
             );
+            modified = true;
         } else if let Some(children) = object.get_mut("children").and_then(Value::as_array_mut) {
-            filter_loot_entries(children, disabled);
+            modified |= filter_loot_entries(children, disabled);
         }
     }
+    modified
 }
 
-fn filter_loot(value: &mut Value, disabled: &BTreeSet<String>) {
+fn filter_loot(value: &mut Value, disabled: &BTreeSet<String>) -> bool {
+    let mut modified = false;
     if let Some(pools) = value.get_mut("pools").and_then(Value::as_array_mut) {
         for pool in pools {
             if let Some(entries) = pool.get_mut("entries").and_then(Value::as_array_mut) {
-                filter_loot_entries(entries, disabled);
+                modified |= filter_loot_entries(entries, disabled);
             }
         }
     }
+    modified
 }
 
 fn write_file(root: &Path, relative: &Path, bytes: &[u8]) -> io::Result<()> {
@@ -141,7 +159,7 @@ fn write_file(root: &Path, relative: &Path, bytes: &[u8]) -> io::Result<()> {
     fs::write(target, bytes)
 }
 
-fn read_json(source: &Path, relative: &Path) -> io::Result<(Vec<u8>, Option<Value>)> {
+fn read_bounded(source: &Path, relative: &Path) -> io::Result<Vec<u8>> {
     let file = source.join(relative);
     if fs::metadata(&file)?.len() > moddedmc_api::abi::MAX_RESOURCE_BYTES as u64 {
         return Err(io::Error::other(format!(
@@ -149,10 +167,15 @@ fn read_json(source: &Path, relative: &Path) -> io::Result<(Vec<u8>, Option<Valu
             relative.display()
         )));
     }
-    let bytes = fs::read(file)?;
-    // Let Pumpkin report malformed resources as it normally would.
-    let json = serde_json::from_slice(&bytes).ok();
-    Ok((bytes, json))
+    fs::read(file)
+}
+
+fn copy_file(source: &Path, destination: &Path, relative: &Path) -> io::Result<()> {
+    let target = destination.join(relative);
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::copy(source.join(relative), target).map(drop)
 }
 
 fn write_pack(
@@ -174,6 +197,13 @@ fn write_pack(
     }
     paths.sort();
 
+    if disabled.is_empty() {
+        paths
+            .par_iter()
+            .try_for_each(|relative| copy_file(source, destination, relative))?;
+        return fs::write(destination.join(COMPLETE), "");
+    }
+
     // First filter item tags so recipes referencing one emptied by the config
     // can be omitted too. Only infer emptiness in the excluded item's namespace;
     // conventional and vanilla tags may have additional members in other packs.
@@ -181,30 +211,39 @@ fn write_pack(
         .iter()
         .filter_map(|id| id.split_once(':').map(|(ns, _)| ns))
         .collect();
+    let disabled_set: FxHashSet<&str> = disabled.iter().map(String::as_str).collect();
     let mut empty_tags = BTreeSet::new();
     for relative in &paths {
         let path = resource_path(relative);
         let Some(tag) = item_tag(&path) else {
             continue;
         };
-        let (bytes, json) = read_json(source, relative)?;
-        if let Some(mut value) = json {
-            if filter_tag(&mut value, disabled)
+        let bytes = read_bounded(source, relative)?;
+        if json_strings_mention_any(&bytes, &disabled_set, false)
+            && let Ok(mut value) = serde_json::from_slice::<Value>(&bytes)
+        {
+            let outcome = filter_tag(&mut value, disabled);
+            if outcome.emptied
                 && tag
                     .split_once(':')
                     .is_some_and(|(ns, _)| namespaces.contains(ns))
             {
                 empty_tags.insert(tag);
             }
-            write_file(
-                destination,
-                relative,
-                &serde_json::to_vec(&value).map_err(io::Error::other)?,
-            )?;
-        } else {
-            write_file(destination, relative, &bytes)?;
+            if outcome.modified {
+                write_file(
+                    destination,
+                    relative,
+                    &serde_json::to_vec(&value).map_err(io::Error::other)?,
+                )?;
+                continue;
+            }
         }
+        write_file(destination, relative, &bytes)?;
     }
+    let mut recipe_set = disabled_set.clone();
+    recipe_set.extend(empty_tags.iter().map(String::as_str));
+
     // Every other file depends only on the finished tag filter, and a large pack has thousands,
     // so they are written in parallel.
     paths.par_iter().try_for_each(|relative| {
@@ -212,29 +251,31 @@ fn write_pack(
         if item_tag(&path).is_some() {
             return Ok(());
         }
-        if is_kind(&path, "recipe") || is_kind(&path, "loot_table") {
-            let (bytes, json) = read_json(source, relative)?;
-            if let Some(mut value) = json {
-                if is_kind(&path, "recipe") && references_disabled(&value, disabled, &empty_tags) {
-                    return Ok(());
-                }
-                if is_kind(&path, "loot_table") {
-                    filter_loot(&mut value, disabled);
-                    return write_file(
-                        destination,
-                        relative,
-                        &serde_json::to_vec(&value).map_err(io::Error::other)?,
-                    );
-                }
+        if is_kind(&path, "recipe") {
+            let bytes = read_bounded(source, relative)?;
+            if json_strings_mention_any(&bytes, &recipe_set, true)
+                && let Ok(value) = serde_json::from_slice::<Value>(&bytes)
+                && references_disabled(&value, disabled, &empty_tags)
+            {
+                return Ok(());
             }
-            write_file(destination, relative, &bytes)
-        } else {
-            let target = destination.join(relative);
-            if let Some(parent) = target.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            fs::copy(source.join(relative), target).map(drop)
+            return write_file(destination, relative, &bytes);
         }
+        if is_kind(&path, "loot_table") {
+            let bytes = read_bounded(source, relative)?;
+            if json_strings_mention_any(&bytes, &disabled_set, false)
+                && let Ok(mut value) = serde_json::from_slice::<Value>(&bytes)
+                && filter_loot(&mut value, disabled)
+            {
+                return write_file(
+                    destination,
+                    relative,
+                    &serde_json::to_vec(&value).map_err(io::Error::other)?,
+                );
+            }
+            return write_file(destination, relative, &bytes);
+        }
+        copy_file(source, destination, relative)
     })?;
     fs::write(destination.join(COMPLETE), "")
 }
@@ -300,31 +341,60 @@ pub fn materialize(
     result.map(|()| destination)
 }
 
-fn bytes_mention_any(bytes: &[u8], needles: &[&str]) -> bool {
+/// Single-pass conservative prefilter checking whether any JSON string literal in `bytes`
+/// matches `needles` (with an optional leading `#` stripped when `strip_hash` is set).
+///
+/// Any invalid UTF-8, unclosed string, or backslash escape inside a quoted string falls back to
+/// `true` so `serde_json` remains the authority on escaped identifiers (e.g. `\uXXXX`).
+fn json_strings_mention_any(bytes: &[u8], needles: &FxHashSet<&str>, strip_hash: bool) -> bool {
+    if needles.is_empty() {
+        return false;
+    }
     let Ok(text) = std::str::from_utf8(bytes) else {
         return true;
     };
-    // JSON unicode escapes (\uXXXX) can spell an ASCII identifier without matching literally.
-    if text.contains("\\u") {
-        return true;
+    let raw = text.as_bytes();
+    let mut index = 0;
+    while index < raw.len() {
+        let Some(open_rel) = raw[index..].iter().position(|&byte| byte == b'"') else {
+            return false;
+        };
+        let start = index + open_rel + 1;
+        let mut end = start;
+        loop {
+            let Some(&byte) = raw.get(end) else {
+                return true;
+            };
+            match byte {
+                b'"' => break,
+                b'\\' => return true,
+                _ => end += 1,
+            }
+        }
+        let token = &text[start..end];
+        if needles.contains(token)
+            || (strip_hash
+                && token
+                    .strip_prefix('#')
+                    .is_some_and(|tag| needles.contains(tag)))
+        {
+            return true;
+        }
+        index = end + 1;
     }
-    needles.iter().any(|needle| text.contains(needle))
+    false
 }
 
 fn filter_archive_tags(
-    candidate_paths: &[String],
-    loaded: &HashMap<String, Vec<u8>>,
+    tag_files: Vec<(String, Vec<u8>)>,
     disabled: &BTreeSet<String>,
-    disabled_needles: &[&str],
+    disabled_set: &FxHashSet<&str>,
     namespaces: &BTreeSet<&str>,
     overrides: &mut HashMap<String, Vec<u8>>,
 ) -> io::Result<BTreeSet<String>> {
     let mut empty_tags = BTreeSet::new();
-    for path in candidate_paths {
-        let Some(tag) = item_tag(path) else {
-            continue;
-        };
-        let Some(bytes) = loaded.get(path) else {
+    for (path, bytes) in tag_files {
+        let Some(tag) = item_tag(&path) else {
             continue;
         };
         if bytes.len() > moddedmc_api::abi::MAX_RESOURCE_BYTES {
@@ -332,27 +402,30 @@ fn filter_archive_tags(
                 "oversized filtered resource {path}"
             )));
         }
-        if !bytes_mention_any(bytes, disabled_needles) {
+        if !json_strings_mention_any(&bytes, disabled_set, false) {
             continue;
         }
-        if let Ok(mut value) = serde_json::from_slice::<Value>(bytes) {
-            if filter_tag(&mut value, disabled)
+        if let Ok(mut value) = serde_json::from_slice::<Value>(&bytes) {
+            let outcome = filter_tag(&mut value, disabled);
+            if outcome.emptied
                 && tag
                     .split_once(':')
                     .is_some_and(|(ns, _)| namespaces.contains(ns))
             {
                 empty_tags.insert(tag);
             }
-            overrides.insert(
-                path.clone(),
-                serde_json::to_vec(&value).map_err(io::Error::other)?,
-            );
+            if outcome.modified {
+                overrides.insert(path, serde_json::to_vec(&value).map_err(io::Error::other)?);
+            }
         }
     }
     Ok(empty_tags)
 }
 
-type FilterEntryResult = io::Result<(String, Option<Vec<u8>>, bool)>;
+enum ArchiveFilterUpdate {
+    Exclude(String),
+    Override(String, Vec<u8>),
+}
 
 /// Applies startup item and resource exclusions directly in memory over a `.mmc` archive without
 /// writing a filtered copy to disk.
@@ -388,87 +461,85 @@ pub fn filter_archive(
         .iter()
         .filter_map(|id| id.split_once(':').map(|(ns, _)| ns))
         .collect();
-    let disabled_needles: Vec<&str> = disabled.iter().map(String::as_str).collect();
+    let disabled_set: FxHashSet<&str> = disabled.iter().map(String::as_str).collect();
 
-    // Only inflate item tags, recipes, and loot tables; all other files pass through untouched.
-    let inspect_paths: Vec<String> = candidate_paths
+    // Inflate item tags first so recipes referencing an emptied tag can be dropped.
+    let tag_paths: Vec<&str> = candidate_paths
         .iter()
-        .filter(|path| {
-            item_tag(path).is_some() || is_kind(path, "recipe") || is_kind(path, "loot_table")
-        })
-        .cloned()
+        .map(String::as_str)
+        .filter(|path| item_tag(path).is_some())
         .collect();
-    let loaded: HashMap<String, Vec<u8>> = archive
-        .read_paths_parallel(&inspect_paths, false)
-        .into_iter()
-        .collect();
+    let tag_files = archive.read_paths_parallel(&tag_paths, false);
 
     let mut overrides = HashMap::new();
     let empty_tags = filter_archive_tags(
-        &candidate_paths,
-        &loaded,
+        tag_files,
         disabled,
-        &disabled_needles,
+        &disabled_set,
         &namespaces,
         &mut overrides,
     )?;
-    let mut recipe_needles = disabled_needles.clone();
-    recipe_needles.extend(empty_tags.iter().map(String::as_str));
+    let mut recipe_set = disabled_set.clone();
+    recipe_set.extend(empty_tags.iter().map(String::as_str));
 
-    let mut kept_paths = Vec::with_capacity(candidate_paths.len());
-    let processed: Vec<FilterEntryResult> = candidate_paths
-        .into_par_iter()
-        .map(|path| {
-            if item_tag(&path).is_some()
-                || (!is_kind(&path, "recipe") && !is_kind(&path, "loot_table"))
-            {
-                return Ok((path, None, true));
-            }
-            let Some(bytes) = loaded.get(&path) else {
-                return Ok((path, None, true));
-            };
+    // Stream recipes and loot tables directly from the ZIP so untouched files are never retained
+    // in a large temporary map.
+    let inspect_paths: Vec<&str> = candidate_paths
+        .iter()
+        .map(String::as_str)
+        .filter(|path| is_kind(path, "recipe") || is_kind(path, "loot_table"))
+        .collect();
+    let updates: Vec<io::Result<Option<ArchiveFilterUpdate>>> =
+        archive.map_paths_parallel(&inspect_paths, |path, bytes| {
             if bytes.len() > moddedmc_api::abi::MAX_RESOURCE_BYTES {
                 return Err(io::Error::other(format!(
                     "oversized filtered resource {path}"
                 )));
             }
-            if is_kind(&path, "recipe") {
-                if !bytes_mention_any(bytes, &recipe_needles) {
-                    return Ok((path, None, true));
+            if is_kind(path, "recipe") {
+                if !json_strings_mention_any(&bytes, &recipe_set, true) {
+                    return Ok(None);
                 }
-                if let Ok(value) = serde_json::from_slice::<Value>(bytes)
+                if let Ok(value) = serde_json::from_slice::<Value>(&bytes)
                     && references_disabled(&value, disabled, &empty_tags)
                 {
-                    return Ok((path, None, false));
+                    return Ok(Some(ArchiveFilterUpdate::Exclude(path.to_owned())));
                 }
-                return Ok((path, None, true));
+                return Ok(None);
             }
-            if !bytes_mention_any(bytes, &disabled_needles) {
-                return Ok((path, None, true));
+            if !json_strings_mention_any(&bytes, &disabled_set, false) {
+                return Ok(None);
             }
-            if let Ok(mut value) = serde_json::from_slice::<Value>(bytes) {
-                filter_loot(&mut value, disabled);
+            if let Ok(mut value) = serde_json::from_slice::<Value>(&bytes)
+                && filter_loot(&mut value, disabled)
+            {
                 let encoded = serde_json::to_vec(&value).map_err(io::Error::other)?;
-                return Ok((path, Some(encoded), true));
+                return Ok(Some(ArchiveFilterUpdate::Override(
+                    path.to_owned(),
+                    encoded,
+                )));
             }
-            Ok((path, None, true))
-        })
-        .collect();
+            Ok(None)
+        });
 
-    for item in processed {
-        let (path, override_bytes, keep) = item?;
-        if !keep {
-            excluded.insert(path);
-            continue;
+    for update in updates {
+        match update? {
+            Some(ArchiveFilterUpdate::Exclude(path)) => {
+                excluded.insert(path);
+            }
+            Some(ArchiveFilterUpdate::Override(path, bytes)) => {
+                overrides.insert(path, bytes);
+            }
+            None => {}
         }
-        if let Some(bytes) = override_bytes {
-            overrides.insert(path.clone(), bytes);
-        }
-        kept_paths.push(path);
     }
+    candidate_paths.retain(|path| !excluded.contains(path));
 
     Ok(Arc::new(crate::mmc_archive::FilteredMmcArchive::new(
-        archive, kept_paths, excluded, overrides,
+        archive,
+        candidate_paths,
+        excluded,
+        overrides,
     )))
 }
 
@@ -523,6 +594,127 @@ mod tests {
         let loot: Value = serde_json::from_slice(&loot_bytes).map_err(io::Error::other)?;
         assert_eq!(loot["pools"][0]["entries"][0]["type"], "minecraft:empty");
         assert_eq!(loot["pools"][0]["entries"][0]["weight"], 3);
+        Ok(())
+    }
+
+    #[test]
+    fn json_string_prefilter_handles_exact_tokens_tags_and_escapes() {
+        let needles: FxHashSet<&str> = ["demo:banned", "demo:empty_tag"].into_iter().collect();
+
+        assert!(json_strings_mention_any(
+            br#"{"result":{"id":"demo:banned"}}"#,
+            &needles,
+            false
+        ));
+        assert!(json_strings_mention_any(
+            br##"{"ingredients":["#demo:empty_tag"]}"##,
+            &needles,
+            true
+        ));
+        assert!(json_strings_mention_any(
+            br#"{"ingredients":[{"tag":"demo:empty_tag"}]}"#,
+            &needles,
+            true
+        ));
+        // Prefix-overlapping identifiers must not trigger a false-positive match.
+        assert!(!json_strings_mention_any(
+            br#"{"result":{"id":"demo:banned_variant"}}"#,
+            &needles,
+            true
+        ));
+        // Hash-prefixed tags only match when strip_hash is enabled.
+        assert!(!json_strings_mention_any(
+            br##"{"values":["#demo:empty_tag"]}"##,
+            &needles,
+            false
+        ));
+        // Escapes, unclosed strings, and invalid UTF-8 conservatively fall back to full parsing.
+        assert!(json_strings_mention_any(
+            br#"{"result":{"id":"demo:\u0062anned"}}"#,
+            &needles,
+            false
+        ));
+        assert!(json_strings_mention_any(
+            br#"{"note":"a\"b","id":"demo:banned"}"#,
+            &needles,
+            false
+        ));
+        assert!(json_strings_mention_any(
+            br#"{"broken":"unclosed"#,
+            &needles,
+            false
+        ));
+        assert!(json_strings_mention_any(&[0xff, 0xfe], &needles, false));
+    }
+
+    #[test]
+    fn filter_archive_and_materialize_handle_escapes_and_preserve_untouched_bytes() -> io::Result<()>
+    {
+        let dir = tempfile::tempdir()?;
+        let mmc = dir.path().join("escaped.mmc");
+        let untouched_loot = b"{  \"pools\": [{\"entries\": [{\"type\": \"minecraft:item\", \"name\": \"demo:banned_extra\"}]}]  }";
+        crate::mmc_archive::write_test_zip(
+            &mmc,
+            &[
+                (
+                    "data/demo/tags/item/escaped_tag.json",
+                    br#"{"values":["demo:\u0062anned"]}"#,
+                ),
+                (
+                    "data/demo/recipe/via_escaped_tag.json",
+                    br#"{"type":"minecraft:crafting_shapeless","ingredients":[{"tag":"demo:escaped_tag"}],"result":{"id":"minecraft:stick"}}"#,
+                ),
+                ("data/demo/loot_table/untouched.json", untouched_loot),
+            ],
+        )?;
+        let raw = fs::read(&mmc)?;
+        let archive = crate::mmc_archive::MmcArchive::from_bytes(
+            "escaped-0123456789abcdef".into(),
+            mmc,
+            &raw,
+        )
+        .map_err(io::Error::other)?;
+        let disabled = BTreeSet::from(["demo:banned".to_owned()]);
+        let excluded_files = BTreeSet::new();
+        let filtered = filter_archive(archive, &disabled, &excluded_files)?;
+
+        assert!(
+            filtered
+                .read("data/demo/recipe/via_escaped_tag.json")
+                .is_none()
+        );
+        // Untouched loot table with prefix-overlapping name keeps its exact raw bytes.
+        assert_eq!(
+            filtered.read("data/demo/loot_table/untouched.json"),
+            Some(untouched_loot.to_vec())
+        );
+
+        let src_dir = dir.path().join("src_pack");
+        write_file(
+            &src_dir,
+            Path::new("data/demo/tags/item/escaped_tag.json"),
+            br#"{"values":["demo:\u0062anned"]}"#,
+        )?;
+        write_file(
+            &src_dir,
+            Path::new("data/demo/recipe/via_escaped_tag.json"),
+            br#"{"type":"minecraft:crafting_shapeless","ingredients":[{"tag":"demo:escaped_tag"}],"result":{"id":"minecraft:stick"}}"#,
+        )?;
+        write_file(
+            &src_dir,
+            Path::new("data/demo/loot_table/untouched.json"),
+            untouched_loot,
+        )?;
+        let out_dir = materialize(&src_dir, &disabled, &excluded_files)?;
+        assert!(
+            !out_dir
+                .join("data/demo/recipe/via_escaped_tag.json")
+                .exists()
+        );
+        assert_eq!(
+            fs::read(out_dir.join("data/demo/loot_table/untouched.json"))?,
+            untouched_loot
+        );
         Ok(())
     }
 }
