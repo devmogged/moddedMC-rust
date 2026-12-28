@@ -572,18 +572,23 @@ pub(super) fn use_colony(args: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     };
     host.effects
         .play_sound(args.world, position, sound, effects::SOUND_BLOCKS, 1.0, 1.0);
-    colony_harvest_particles(shears, args.state, position, |state, at, spread, speed, count| {
-        host.effects.particles_with_options(
-            args.world,
-            "minecraft:block",
-            at,
-            spread,
-            speed,
-            count,
-            effects::ParticleOption::Block(state),
-            None,
-        );
-    });
+    colony_harvest_particles(
+        shears,
+        args.state,
+        position,
+        |state, at, spread, speed, count| {
+            host.effects.particles_with_options(
+                args.world,
+                "minecraft:block",
+                at,
+                spread,
+                speed,
+                count,
+                effects::ParticleOption::Block(state),
+                None,
+            );
+        },
+    );
     Some(BlockUseResult::Success)
 }
 
@@ -616,12 +621,17 @@ mod colony_harvest_particle_tests {
             (false, 2002, ([0.2; 3], 0.1, 10)),
         ] {
             let mut calls = 0;
-            colony_harvest_particles(shears, state, position, |before, at, spread, speed, count| {
-                calls += 1;
-                assert_eq!(before, state);
-                assert_eq!(at, [2.5, -2.5, 4.5]);
-                assert_eq!((spread, speed, count), expected);
-            });
+            colony_harvest_particles(
+                shears,
+                state,
+                position,
+                |before, at, spread, speed, count| {
+                    calls += 1;
+                    assert_eq!(before, state);
+                    assert_eq!(at, [2.5, -2.5, 4.5]);
+                    assert_eq!((spread, speed, count), expected);
+                },
+            );
             assert_eq!(calls, 1);
         }
     }
