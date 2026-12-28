@@ -776,6 +776,113 @@ class ModalProxyAndRouterTests(unittest.TestCase):
                 self.assertIsNone(port_delta._read_receipt(first, log=False, remaining=2, tail=4))
             modeled.read.assert_called_once_with(3)
 
+    def receipt_row(self, rel, raw):
+        return {
+            "path": rel,
+            "sha256": hashlib.sha256(raw).hexdigest(),
+            "truncated": False,
+            "data_b64": base64.b64encode(gzip.compress(raw, compresslevel=6)).decode("ascii"),
+        }
+
+    def test_writeback_bounds_expanded_receipt_and_log_at_sender_defaults(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            prefix = "run/native-batches/"
+            path, log_path = prefix + "result.json", prefix + "tail.log"
+            receipt_cap = port_delta.DEFAULT_MAX_RECEIPT_BYTES
+            tail_cap = port_delta.DEFAULT_MAX_LOG_TAIL_BYTES
+            self.assertEqual((receipt_cap, tail_cap), (8 << 20, 256 << 10))
+            raw = b"x" * receipt_cap
+            tail = b"l" * tail_cap
+            original_read = gzip.GzipFile.read
+            observed = []
+
+            def bounded_read(source, size):
+                observed.append(size)
+                self.assertGreaterEqual(size, 0)
+                self.assertLessEqual(size, receipt_cap + 1)
+                return original_read(source, size)
+
+            def file_digest(dest):
+                with dest.open("rb") as stream:
+                    return hashlib.file_digest(stream, "sha256").hexdigest()
+
+            with mock.patch.object(gzip.GzipFile, "read", autospec=True, side_effect=bounded_read):
+                self.assertEqual(port_delta.writeback_receipts(root, [self.receipt_row(path, raw)]), [path])
+                self.assertEqual(port_delta.writeback_receipts(
+                    root, [self.receipt_row(log_path, tail)]), [log_path])
+                self.assertEqual(observed, [receipt_cap + 1, tail_cap + 1])
+                self.assertEqual((root / path).stat().st_size, receipt_cap)
+                self.assertEqual((root / log_path).read_bytes(), tail)
+                self.assertEqual(file_digest(root / path), hashlib.sha256(raw).hexdigest())
+                observed.clear()
+                # Correct digests do not authorize expansion beyond either
+                # cap. These attempts cannot even create a writeback temp.
+                with mock.patch.object(port_delta.tempfile, "mkstemp", side_effect=AssertionError("writeback")):
+                    for rel, excessive in ((path, raw + b"!!"), (log_path, tail + b"!")):
+                        with self.subTest(path=rel):
+                            with self.assertRaisesRegex(ValueError, "expanded receipt exceeds"):
+                                port_delta.writeback_receipts(root, [self.receipt_row(rel, excessive)])
+                self.assertEqual(observed, [receipt_cap + 1, tail_cap + 1])
+            self.assertEqual(file_digest(root / path), hashlib.sha256(raw).hexdigest())
+            self.assertEqual((root / log_path).read_bytes(), tail)
+
+    def test_writeback_aggregate_refusal_retains_prior_sequential_write_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            prefix = "run/importer-cohorts/"
+            first, second, log = prefix + "a.result.json", prefix + "b.result.json", prefix + "c.log"
+            (root / second).parent.mkdir(parents=True)
+            (root / second).write_bytes(b"old")
+            (root / log).write_bytes(b"log")
+            original_read = gzip.GzipFile.read
+            observed = []
+
+            def bounded_read(source, size):
+                observed.append(size)
+                return original_read(source, size)
+
+            with (mock.patch.object(port_delta, "DEFAULT_MAX_RECEIPT_BYTES", 8),
+                  mock.patch.object(port_delta, "DEFAULT_MAX_LOG_TAIL_BYTES", 4),
+                  mock.patch.object(gzip.GzipFile, "read", autospec=True, side_effect=bounded_read)):
+                # A later over-budget entry must not replace its local file;
+                # earlier per-file atomic writes intentionally remain.
+                with self.assertRaisesRegex(ValueError, "expanded receipt exceeds"):
+                    port_delta.writeback_receipts(root, [
+                        self.receipt_row(first, b"12345"), self.receipt_row(second, b"6789"),
+                    ])
+                self.assertEqual(observed, [9, 4])
+                self.assertEqual((root / first).read_bytes(), b"12345")
+                self.assertEqual((root / second).read_bytes(), b"old")
+                observed.clear()
+                with self.assertRaisesRegex(ValueError, "expanded receipt exceeds"):
+                    port_delta.writeback_receipts(root, [
+                        self.receipt_row(first, b"ABCDE"), self.receipt_row(log, b"1234"),
+                    ])
+                self.assertEqual(observed, [9, 4])
+                self.assertEqual((root / first).read_bytes(), b"ABCDE")
+                self.assertEqual((root / log).read_bytes(), b"log")
+                observed.clear()
+                self.assertEqual(port_delta.writeback_receipts(root, [
+                    self.receipt_row(first, b"abcde"), self.receipt_row(second, b"123"),
+                    self.receipt_row(log, b""),
+                ]), [first, second, log])
+                self.assertEqual(observed, [9, 4, 1])
+                self.assertEqual([(root / path).read_bytes() for path in (first, second, log)],
+                                 [b"abcde", b"123", b""])
+
+                wrong_digest = self.receipt_row(second, b"x")
+                wrong_digest["sha256"] = "0" * 64
+                with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                    port_delta.writeback_receipts(root, [wrong_digest])
+                broken = self.receipt_row(second, b"x")
+                payload = bytearray(base64.b64decode(broken["data_b64"]))
+                payload[-8] ^= 1  # Invalid gzip CRC, also in budget.
+                broken["data_b64"] = base64.b64encode(payload).decode("ascii")
+                with self.assertRaises(gzip.BadGzipFile):
+                    port_delta.writeback_receipts(root, [broken])
+                self.assertEqual((root / second).read_bytes(), b"123")
+
     def test_hard_timeout_kills_hung_remote_job(self):
         with tempfile.TemporaryDirectory() as tmp:
             cwd = Path(tmp)

@@ -612,6 +612,7 @@ def writeback_receipts(local_checkout_root: Path | str, receipts: list[dict[str,
     """Atomically write validated remote receipt files into the caller's local `run/` tree."""
     root = Path(local_checkout_root).resolve(strict=True)
     written: list[str] = []
+    total = 0
     for entry in receipts or ():
         rel = str(entry.get("path", "")).replace("\\", "/")
         if not _is_collectible_receipt(rel):
@@ -622,7 +623,15 @@ def writeback_receipts(local_checkout_root: Path | str, receipts: list[dict[str,
                 break
             if parent.is_symlink():
                 raise ValueError(f"symlink in local receipt writeback path: {rel}")
-        data = gzip.decompress(base64.b64decode(entry["data_b64"]))
+        # Match the worker's default expanded-byte contract locally: a
+        # returned entry is not yet trusted just because it has a digest.
+        # Bound the materialized bytes, not the encoded response itself.
+        remaining = DEFAULT_MAX_RECEIPT_BYTES - total
+        limit = min(remaining, DEFAULT_MAX_LOG_TAIL_BYTES) if rel.endswith(".log") else remaining
+        with gzip.GzipFile(fileobj=io.BytesIO(base64.b64decode(entry["data_b64"])), mode="rb") as archive:
+            data = archive.read(limit + 1)
+        if len(data) > limit:
+            raise ValueError(f"expanded receipt exceeds writeback byte limit: {rel}")
         if hashlib.sha256(data).hexdigest() != entry.get("sha256"):
             raise ValueError(f"receipt SHA-256 mismatch on writeback: {rel}")
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -634,5 +643,6 @@ def writeback_receipts(local_checkout_root: Path | str, receipts: list[dict[str,
             os.replace(tmp_path, dest)
         finally:
             tmp_path.unlink(missing_ok=True)
+        total += len(data)
         written.append(rel)
     return written
