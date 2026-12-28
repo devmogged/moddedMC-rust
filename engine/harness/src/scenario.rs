@@ -784,6 +784,15 @@ impl Parser {
                         file.dest.display()
                     ));
                 }
+                if files.iter().any(|other| {
+                    fixture_destination_prefix(other, &file, cfg!(windows))
+                        || fixture_destination_prefix(&file, other, cfg!(windows))
+                }) {
+                    return Err(format!(
+                        "{verb} has a destination overlapping a staged fixture: {}",
+                        file.dest.display()
+                    ));
+                }
                 files.push(file);
             }
             "properties" => {
@@ -1231,6 +1240,23 @@ fn same_fixture_destination(first: &Fixture, second: &Fixture) -> bool {
                     .eq_ignore_ascii_case(second.dest.as_os_str()))
 }
 
+// A staged destination is a regular file, not a directory for another fixture.
+fn fixture_destination_prefix(first: &Fixture, second: &Fixture, ignore_case: bool) -> bool {
+    if first.root != second.root {
+        return false;
+    }
+    let mut suffix = second.dest.components();
+    first.dest.components().all(|component| {
+        suffix.next().is_some_and(|next| {
+            component == next
+                || ignore_case
+                    && component
+                        .as_os_str()
+                        .eq_ignore_ascii_case(next.as_os_str())
+        })
+    }) && suffix.next().is_some()
+}
+
 /// A `/`-separated path of plain names that cannot leave the directory it is joined to.
 fn relative_path(text: &str) -> Option<PathBuf> {
     let parts = text.split('/').collect::<Vec<_>>();
@@ -1541,6 +1567,62 @@ mod one_tunnel_scenario_tests {
         assert!(
             parse_client("area 0 0 0 1 1 1\nexpect-startup loaded\nstart\nexpect ordinary\nstop")
                 .is_err()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn staged_fixture_destinations_cannot_be_each_others_parent() -> Result<(), String> {
+        let scenario = |setup: &str| {
+            format!("area 0 0 0 1 1 1\n{setup}\nstart\nexpect fixture\nstop")
+        };
+        for verb in ["world-file", "config-file", "client-config-file"] {
+            for (first, second) in [("tree", "tree/leaf.toml"), ("tree/leaf.toml", "tree")] {
+                let error = parse_client(&scenario(&format!(
+                    "{verb} first.toml {first}\n{verb} second.toml {second}"
+                )))
+                .err()
+                .unwrap_or_default();
+                assert!(error.contains("overlapping a staged fixture"));
+            }
+            let error = parse_client(&scenario(&format!(
+                "{verb} first.toml tree\n{verb} second.toml tree"
+            )))
+            .err()
+            .unwrap_or_default();
+            assert!(error.contains("duplicate destination"));
+            parse_client(&scenario(&format!(
+                "{verb} first.toml tree/a.toml\n{verb} second.toml tree/b.toml"
+            )))?;
+            parse_client(&scenario(&format!(
+                "{verb} first.toml tree\n{verb} second.toml treehouse/leaf.toml"
+            )))?;
+        }
+        parse_client(&scenario(
+            "world-file first.toml tree\nconfig-file second.toml tree/leaf.toml\nclient-config-file third.toml tree/leaf.toml/other.toml",
+        ))?;
+
+        let upper = fixture("config-file", "first.toml Tree", "config")?;
+        let lower = fixture("config-file", "second.toml tree/leaf.toml", "config")?;
+        assert!(!fixture_destination_prefix(&upper, &lower, false));
+        assert!(fixture_destination_prefix(&upper, &lower, true));
+        let case_variant = scenario(
+            "config-file first.toml Tree\nconfig-file second.toml tree/leaf.toml",
+        );
+        if cfg!(windows) {
+            assert!(
+                parse_client(&case_variant)
+                    .err()
+                    .is_some_and(|error| error.contains("overlapping a staged fixture"))
+            );
+        } else {
+            parse_client(&case_variant)?;
+        }
+        let update = "area 0 0 0 1 1 1\nconfig-file old.toml tree/leaf.toml\nstart\nconfig-update new.toml tree\nexpect fixture\nstop";
+        assert!(
+            parse_client(update)
+                .err()
+                .is_some_and(|error| error.contains("destination staged by config-file"))
         );
         Ok(())
     }
