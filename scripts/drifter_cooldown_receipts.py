@@ -1,13 +1,16 @@
-"""Read actual Java 26.3 cooldown packets in the moddedmc-bot capture window.
+"""Read exact selected Java cooldown packet IDs in a moddedmc-bot capture.
 
-The pinned engine's generated clientbound play COOLDOWN packet ID is 22.
-CItemCooldown.write_packet_data writes an ordinary VarInt-length string and
-signed VarInt duration. The same engine's SOUND packet 119 uses IdOr<SoundEvent>;
-ItemShieldBreak has registry ID 1460 (wire 1461) and player category 7.
-Capture.record writes each frame as big-endian i32
-packet ID, u32 length and exact uncompressed payload (32 MiB bound). This
-checks exact cooldown and shield-break sound packet receipts, not rendering
-or audio playback.
+Historical 26.3 packet registry 777 (default) uses COOLDOWN 22, SOUND 119,
+ItemShieldBreak registry ordinal 1460 (wire 1461), 1991 sound-event IDs.
+The current pinned 26.4.1 packet registry 778 uses 23, 120, ordinal 1007
+(wire 1008) and 2049 IDs. These explicit profiles are packet-registry
+versions, not the advertised game protocol. The caller must establish a
+matched host/bot capture; the frame format cannot identify its own version.
+Both pins write the same signed VarInt duration and length-delimited group,
+IdOr<SoundEvent>, player category 7 and bounded positional packet.
+Capture.record writes each frame as big-endian i32 packet ID, u32 length and
+exact uncompressed payload (32 MiB bound). This checks exact cooldown and
+shield-break sound-event packet receipts, not rendering or audio playback.
 """
 import argparse
 import math
@@ -20,10 +23,23 @@ COOLDOWN_ID = 22
 SOUND_ID = 119
 SHIELD_BREAK_WIRE_ID = 1461
 SOUND_COUNT = 1991
+# The old public constants also remain the historical default for existing callers.
+# Tuple: cooldown packet, positional sound packet, shield-break wire selector,
+# largest allowed wire selector (one plus the last zero-based registry ordinal).
+REGISTRY_PROFILES = {
+    777: (COOLDOWN_ID, SOUND_ID, SHIELD_BREAK_WIRE_ID, SOUND_COUNT),
+    778: (23, 120, 1008, 2049),
+}
 PLAYER_SOUND_CATEGORY = 7
 SHIELD_GROUPS = {"shield", "minecraft:shield"}
 SHIELD_BREAK_NAMES = {"item.shield.break", "minecraft:item.shield.break"}
 KEY = re.compile(r"(?:[a-z0-9_.-]+:)?[a-z0-9/_.-]+\Z")
+
+
+def registry_profile(registry_version):
+    if type(registry_version) is not int or registry_version not in REGISTRY_PROFILES:
+        raise ValueError("unsupported cooldown packet registry version")
+    return REGISTRY_PROFILES[registry_version]
 
 
 def frames(data):
@@ -81,8 +97,9 @@ def cooldown(payload):
     return key, ticks
 
 
-def shield_break_sound(payload):
-    """Decode the exact pinned positional CSoundEffect payload."""
+def shield_break_sound(payload, registry_version=777):
+    """Decode the exact selected pinned positional CSoundEffect payload."""
+    _, _, shield_break_wire_id, sound_count = registry_profile(registry_version)
     selector, cursor = positive_varint(payload, 0)
     if selector == 0:
         name, cursor = identifier(payload, cursor)
@@ -99,9 +116,9 @@ def shield_break_sound(payload):
                 raise ValueError("invalid inline sound range")
             cursor += 4
     else:
-        if selector > SOUND_COUNT:
+        if selector > sound_count:
             raise ValueError("sound registry ID out of pinned range")
-        is_break = selector == SHIELD_BREAK_WIRE_ID
+        is_break = selector == shield_break_wire_id
     category, cursor = positive_varint(payload, cursor)
     # Positional sound has three i32 coordinates, volume/pitch as f32, seed as i64.
     if category > 10 or len(payload) - cursor != 28:
@@ -114,19 +131,20 @@ def shield_break_sound(payload):
     return is_break
 
 
-def verify_shield(data, expected):
+def verify_shield(data, expected, registry_version=777):
+    cooldown_id, sound_id, _, _ = registry_profile(registry_version)
     if expected not in (60, 100):
         raise ValueError("expected exact Drifter dash or spin duration")
     found = []
     break_count = 0
     for packet_id, payload in frames(data):
-        if packet_id == COOLDOWN_ID:
+        if packet_id == cooldown_id:
             key, ticks = cooldown(payload)
             if key in SHIELD_GROUPS:
                 found.append((key, ticks))
                 if len(found) > 1:
                     raise ValueError("multiple shield cooldown receipts")
-        elif packet_id == SOUND_ID and shield_break_sound(payload):
+        elif packet_id == sound_id and shield_break_sound(payload, registry_version):
             break_count += 1
             if break_count > 1:
                 raise ValueError("multiple shield-break sound receipts")
@@ -141,10 +159,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture", type=Path)
     parser.add_argument("--expected", type=int, choices=(60, 100), required=True)
+    parser.add_argument("--packet-registry-version", type=int, choices=tuple(REGISTRY_PROFILES), default=777,
+                        help="exact pinned packet registry version (default: historical 777)")
     args = parser.parse_args()
     try:
         with args.capture.open("rb") as stream:
-            key, ticks = verify_shield(stream.read(MAX_BYTES + 1), args.expected)
+            key, ticks = verify_shield(stream.read(MAX_BYTES + 1), args.expected, args.packet_registry_version)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(f"Actual received shield cooldown: group={key} ticks={ticks}, count=1; shield-break sound packets=1")
