@@ -7,6 +7,8 @@ use moddedmc_api::{
     content::Content, resources, worldgen_structure_replacements,
 };
 
+const RECIPE_ADVANCEMENT: &str =
+    "quark:advancement/recipes/building_blocks/building/crafting/gold_bars.json";
 const GOLD_BARS: BlockSpec = BlockSpec {
     path: "gold_bars",
     display_name: "Gold Bars",
@@ -87,9 +89,9 @@ pub(crate) fn register(
 ) -> Result<(), RegistrationError> {
     let settings = SETTINGS.get().ok_or(RegistrationError::InvalidDefinition)?;
     if !settings.enabled {
-        return resources::require()
-            .map_err(|_| RegistrationError::InvalidDefinition)?
-            .disable_pack_item(registry, "quark:gold_bars");
+        let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        resources.disable_pack_item(registry, "quark:gold_bars")?;
+        return resources.disable_pack_resource(registry, RECIPE_ADVANCEMENT);
     }
     register_pane_with_template(
         content,
@@ -112,4 +114,36 @@ pub(crate) fn register(
             )?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod resource_tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    #[test]
+    fn disabled_module_excludes_its_released_recipe_advancement() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("resources/data/quark")
+            .join(RECIPE_ADVANCEMENT.strip_prefix("quark:").unwrap());
+        let raw = std::fs::read_to_string(path).unwrap();
+        let data: Value = serde_json::from_str(&raw).unwrap();
+        let recipe = "quark:building/crafting/gold_bars";
+        assert_eq!(
+            data["neoforge:conditions"],
+            json!([{"type": "zeta:flag", "flag": "gold_bars"}])
+        );
+        assert_eq!(data["parent"], json!("minecraft:recipes/root"));
+        assert_eq!(
+            data["criteria"]["has_the_recipe"]["conditions"]["recipe"],
+            json!(recipe)
+        );
+        assert_eq!(
+            data["criteria"]["has_the_recipe"]["trigger"],
+            json!("minecraft:recipe_unlocked")
+        );
+        assert_eq!(data["criteria"]["test"]["trigger"], json!("minecraft:tick"));
+        assert_eq!(data["requirements"], json!([["has_the_recipe", "test"]]));
+        assert_eq!(data["rewards"]["recipes"], json!([recipe]));
+    }
 }

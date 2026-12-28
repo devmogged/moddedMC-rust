@@ -15,6 +15,8 @@ use moddedmc_api::{
 
 use crate::{CONTENT, IDENTITY, module_enabled};
 
+const RECIPE_ADVANCEMENT: &str =
+    "quark:advancement/recipes/redstone/automation/crafting/chute.json";
 pub(crate) const ID: &str = "quark:chute";
 const ENABLED: &str = "quark:chute[enabled=true]";
 const DISABLED: &str = "quark:chute[enabled=false]";
@@ -58,9 +60,9 @@ pub(crate) fn register(
     reg: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
     if STACKS.get().is_none() {
-        return resources::require()
-            .map_err(|_| RegistrationError::InvalidDefinition)?
-            .disable_pack_item(reg, ID);
+        let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        resources.disable_pack_item(reg, ID)?;
+        return resources.disable_pack_resource(reg, RECIPE_ADVANCEMENT);
     }
     let states = ["enabled=true", "enabled=false"].map(|properties| State {
         properties,
@@ -176,4 +178,36 @@ fn can_drop(world: World<'_>, pos: Pos) -> bool {
                 })
         })
     })
+}
+
+#[cfg(test)]
+mod resource_tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    #[test]
+    fn disabled_module_excludes_its_released_recipe_advancement() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("resources/data/quark")
+            .join(RECIPE_ADVANCEMENT.strip_prefix("quark:").unwrap());
+        let raw = std::fs::read_to_string(path).unwrap();
+        let data: Value = serde_json::from_str(&raw).unwrap();
+        let recipe = "quark:automation/crafting/chute";
+        assert_eq!(
+            data["neoforge:conditions"],
+            json!([{"type": "zeta:flag", "flag": "chute"}])
+        );
+        assert_eq!(data["parent"], json!("minecraft:recipes/root"));
+        assert_eq!(
+            data["criteria"]["has_the_recipe"]["conditions"]["recipe"],
+            json!(recipe)
+        );
+        assert_eq!(
+            data["criteria"]["has_the_recipe"]["trigger"],
+            json!("minecraft:recipe_unlocked")
+        );
+        assert_eq!(data["criteria"]["test"]["trigger"], json!("minecraft:tick"));
+        assert_eq!(data["requirements"], json!([["has_the_recipe", "test"]]));
+        assert_eq!(data["rewards"]["recipes"], json!([recipe]));
+    }
 }
