@@ -80,12 +80,35 @@ impl Diet {
     }
 
     fn heights(self) -> std::ops::Range<i32> {
+        // Both juvenile release predicates impose an upper bound, not a
+        // minimum: Atlatitan <= 2 and Relicheirus <= 1.
         match (self.tall, self.baby) {
-            (true, true) => 3..i32::MAX,
-            (false, true) => 2..i32::MAX,
+            (true, true) => 0..3,
+            (false, true) => 0..2,
             (true, false) => 4..20,
             (false, false) => 4..7,
         }
+    }
+
+    fn approach_squared(self) -> f64 {
+        match (self.tall, self.baby) {
+            // Released floor(14 * the Atlatitan's 0.15 juvenile scale).
+            (true, true) => 2.0,
+            (true, false) => 14.0,
+            (false, _) => 4.0,
+        }
+    }
+
+    fn stance_offsets(self, floating: bool) -> (i32, i32) {
+        let (stand, locked) = match (self.tall, self.baby) {
+            // Released floor(13 * .15) and floor(14 * .15) - 1.
+            (true, true) => (1, 1),
+            // Retain the existing adult native approach and lock.
+            (true, false) => (14, 13),
+            (false, _) => (4, 2),
+        };
+        let offset = i32::from(floating);
+        (stand - offset, locked - offset)
     }
 
     fn search(self) -> (i32, i32, i32) {
@@ -198,11 +221,7 @@ impl StatefulGoal for Forage {
         }
         let dx = stand[0] - view.position[0];
         let dz = stand[2] - view.position[2];
-        let approach = if diet.tall {
-            if diet.baby { 7.0 } else { 14.0 }
-        } else {
-            4.0
-        };
+        let approach = diet.approach_squared();
         if self.arrived.is_none() && dx * dx + dz * dz >= approach {
             if (now - self.began) % 20 <= 1 {
                 ai.walk_to(mob, stand, 1.0);
@@ -286,19 +305,20 @@ fn locate(world: World<'_>, at: Pos, diet: Diet) -> Option<Pos> {
                     continue;
                 }
                 let mut bottom = pos.y;
+                let mut loaded_column = true;
                 while bottom > min && pos.y - bottom < heights.end {
-                    if !matches!(
-                        cell_at(Pos { y: bottom, ..pos }),
-                        Some(CanopyCell::Food | CanopyCell::AirOrLog)
-                    ) {
-                        break;
-                    }
-                    bottom -= 1;
-                    if diet.baby && pos.y - bottom == heights.start {
-                        break; // released young actors have no upper limit
+                    match cell_at(Pos { y: bottom, ..pos }) {
+                        Some(CanopyCell::Food | CanopyCell::AirOrLog) => bottom -= 1,
+                        Some(CanopyCell::Barrier) => break,
+                        None => {
+                            // An unloaded cell cannot establish a short released
+                            // juvenile column. Preserve the old adult fallback.
+                            loaded_column = !diet.baby;
+                            break;
+                        }
                     }
                 }
-                if heights.contains(&(pos.y - bottom)) {
+                if loaded_column && heights.contains(&(pos.y - bottom)) {
                     return Some(pos);
                 }
             }
@@ -370,13 +390,7 @@ fn stance(
             ..tree
         },
     )?));
-    let reach = if diet.tall {
-        if diet.baby { 7 } else { 14 }
-    } else {
-        4
-    };
-    let offset = reach - i32::from(floating);
-    let fixed = offset - if diet.tall { 1 } else { 2 };
+    let (offset, fixed) = diet.stance_offsets(floating);
     let point = |length| {
         [
             f64::from(tree.x - dx * length) + 0.5,
@@ -466,22 +480,28 @@ mod tests {
         assert!(!adult_relic.heights().contains(&7));
         assert!(adult_atl.heights().contains(&19));
         assert!(!adult_atl.heights().contains(&20));
-        assert!(
-            Diet {
-                baby: true,
-                ..adult_relic
-            }
-            .heights()
-            .contains(&2)
-        );
-        assert!(
-            !Diet {
-                baby: true,
-                ..adult_atl
-            }
-            .heights()
-            .contains(&2)
-        );
+        let young_relic = Diet {
+            baby: true,
+            ..adult_relic
+        };
+        let young_atl = Diet {
+            baby: true,
+            ..adult_atl
+        };
+        assert_eq!(young_relic.heights().collect::<Vec<_>>(), [0, 1]);
+        assert_eq!(young_atl.heights().collect::<Vec<_>>(), [0, 1, 2]);
+        assert!(!young_relic.heights().contains(&2));
+        assert!(!young_atl.heights().contains(&3));
+        assert_eq!(young_atl.search(), (30, 3, 16));
+        assert_eq!(adult_atl.search(), (30, 6, 16));
+        assert_eq!(young_relic.search(), (20, 0, 6));
+        assert_eq!(young_atl.approach_squared(), 2.0);
+        assert_eq!(young_atl.stance_offsets(false), (1, 1));
+        assert_eq!(young_atl.stance_offsets(true), (0, 0));
+        assert_eq!(adult_atl.approach_squared(), 14.0);
+        assert_eq!(adult_atl.stance_offsets(false), (14, 13));
+        assert_eq!(young_relic.approach_squared(), 4.0);
+        assert_eq!(young_relic.stance_offsets(false), (4, 2));
     }
 
     #[test]

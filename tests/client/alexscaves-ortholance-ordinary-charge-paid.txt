@@ -1,0 +1,419 @@
+# Ordinary unenchanted 2.0.2 Ortholance: physical held use, zero/short/near-break and paid charged sweep + scale-one fan. Independent exact player motion, actor byte payloads, direct raw target health, clock, UUID, ally/LOS and cold marked custody. No special enchantments/modifiers, mounted caster, renderer or crash-atomic claim.
+# packages: alexscaves.mmc
+seed 12345
+area 1024 149 1024 1103 158 1039
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd weather clear
+cmd time set midnight
+cmd forceload add 1024 1024 1103 1039
+# Administrative spectator loading only; actual player returns to Survival on the proven floor before funding.
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1064.5 160 1032.5 -90 0
+client wait_position {"pos":[1064.5,160,1032.5],"tolerance":0.1}
+client wait_chunks
+cmd execute if loaded 1032 150 1032 if loaded 1048 150 1032 if loaded 1064 150 1032 if loaded 1080 150 1032 if loaded 1096 150 1032 run say OC_ALL_PENS_LOADED
+expect \bOC_ALL_PENS_LOADED$
+cmd fill 1024 149 1024 1103 149 1039 minecraft:smooth_stone
+cmd fill 1024 150 1024 1103 158 1039 minecraft:air
+cmd setworldspawn 1032 150 1032
+cmd tp TestClient 1032.5 150 1032.5 -90 0
+client wait_position {"pos":[1032.5,150,1032.5],"tolerance":0.1}
+cmd gamemode survival TestClient
+cmd execute if loaded 1032 150 1032 if loaded 1048 150 1032 if loaded 1064 150 1032 if loaded 1080 150 1032 if loaded 1096 150 1032 if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f} unless data entity TestClient Inventory[0] unless entity @e[type=alexscaves:wave] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] run say OC_REAL_PAYER_LOADED
+expect \bOC_REAL_PAYER_LOADED$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with alexscaves:ortholance[minecraft:damage=7,minecraft:custom_data={OrthoChargePaid:725001}] 1
+cmd item replace entity TestClient hotbar.1 with alexscaves:ortholance[minecraft:damage=339,minecraft:custom_data={OrthoChargePaid:725002}] 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{OrthoChargePaid:725001}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":339,"minecraft:custom_data":{OrthoChargePaid:725002}}}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] unless entity @e[type=alexscaves:wave] run say OC_MARKED_TOOLS_FUNDED
+expect \bOC_MARKED_TOOLS_FUNDED$
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+cmd tp TestClient 1032.5 150 1032.5 -90 0
+client wait_position {"pos":[1032.5,150,1032.5],"tolerance":0.02}
+client wait_chunks
+client assert_model {"pos":[1032,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1032.5,150,1032.5],"yaw":-90,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client hotbar_select {"slot":0}
+tick 3
+client wait_ticks {"ticks":3}
+client assert_pick {"expected":null}
+cmd data get entity @a[name=TestClient,x=1032.5,y=150,z=1032.5,distance=..0.03,limit=1] Pos
+expect ^TestClient has the following entity data: \[1032\.5d,\s*150d,\s*1032\.5d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1032.5,y=150,z=1032.5,distance=..0.03,limit=1] if data entity TestClient {OnGround:1b,SelectedItemSlot:0} if block 1032 149 1032 minecraft:smooth_stone if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{OrthoChargePaid:725001}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":339,"minecraft:custom_data":{OrthoChargePaid:725002}}}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] unless entity @e[type=alexscaves:wave] run say OC_STANCE_1032_0
+expect \bOC_STANCE_1032_0$
+cmd data get entity TestClient Motion
+expect ^TestClient has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]$
+cmd data get entity TestClient Rotation
+expect ^TestClient has the following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+client use {"phase":"hold","ticks":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1032.5,y=150,z=1032.5,distance=..0.05,limit=1] if data entity TestClient {OnGround:1b,SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{OrthoChargePaid:725001}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":339,"minecraft:custom_data":{OrthoChargePaid:725002}}}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] unless entity @e[type=alexscaves:wave] run say OC_ZERO_PRE_RELEASE
+expect \bOC_ZERO_PRE_RELEASE$
+cmd data get entity TestClient Motion
+expect ^TestClient has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]$
+cmd data get entity TestClient Rotation
+expect ^TestClient has the following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+client use {"phase":"release","ticks":2}
+client wait_ticks {"ticks":6}
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient {OnGround:1b,SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{OrthoChargePaid:725001}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":339,"minecraft:custom_data":{OrthoChargePaid:725002}}}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] unless entity @e[type=alexscaves:wave] if entity @a[name=TestClient,x=1032.5,y=150,z=1032.5,distance=..0.05] run say OC_ZERO_STEP_NO_WEAR_OR_WAVE
+expect \bOC_ZERO_STEP_NO_WEAR_OR_WAVE$
+cmd data get entity TestClient Motion
+expect ^TestClient has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]$
+cmd tp TestClient 1048.5 150 1032.5 -90 0
+client wait_position {"pos":[1048.5,150,1032.5],"tolerance":0.02}
+client wait_chunks
+client assert_model {"pos":[1048,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1048.5,150,1032.5],"yaw":-90,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client hotbar_select {"slot":1}
+tick 3
+client wait_ticks {"ticks":3}
+client assert_pick {"expected":null}
+cmd data get entity @a[name=TestClient,x=1048.5,y=150,z=1032.5,distance=..0.03,limit=1] Pos
+expect ^TestClient has the following entity data: \[1048\.5d,\s*150d,\s*1032\.5d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1048.5,y=150,z=1032.5,distance=..0.03,limit=1] if data entity TestClient {OnGround:1b,SelectedItemSlot:1} if block 1048 149 1032 minecraft:smooth_stone if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{OrthoChargePaid:725001}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":339,"minecraft:custom_data":{OrthoChargePaid:725002}}}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] unless entity @e[type=alexscaves:wave] run say OC_STANCE_1048_1
+expect \bOC_STANCE_1048_1$
+cmd data get entity TestClient Motion
+expect ^TestClient has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]$
+cmd data get entity TestClient Rotation
+expect ^TestClient has the following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+client use {"phase":"hold","ticks":2}
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1048.5,y=150,z=1032.5,distance=..0.05,limit=1] if data entity TestClient {OnGround:1b,SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{OrthoChargePaid:725001}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":339,"minecraft:custom_data":{OrthoChargePaid:725002}}}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] unless entity @e[type=alexscaves:wave] run say OC_NEAR_BREAK_PRE_RELEASE
+expect \bOC_NEAR_BREAK_PRE_RELEASE$
+cmd data get entity TestClient Motion
+expect ^TestClient has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]$
+cmd data get entity TestClient Rotation
+expect ^TestClient has the following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+client use {"phase":"release","ticks":2}
+client wait_ticks {"ticks":6}
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient {OnGround:1b,SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{OrthoChargePaid:725001}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":339,"minecraft:custom_data":{OrthoChargePaid:725002}}}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] unless entity @e[type=alexscaves:wave] if entity @a[name=TestClient,x=1048.5,y=150,z=1032.5,distance=..0.05] run say OC_NEAR_BREAK_NO_WEAR_WAVE_OR_DASH
+expect \bOC_NEAR_BREAK_NO_WEAR_WAVE_OR_DASH$
+cmd data get entity TestClient Motion
+expect ^TestClient has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]$
+cmd tp TestClient 1064.5 150 1032.5 -90 0
+client wait_position {"pos":[1064.5,150,1032.5],"tolerance":0.02}
+client wait_chunks
+client assert_model {"pos":[1064,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1064.5,150,1032.5],"yaw":-90,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client hotbar_select {"slot":0}
+tick 3
+client wait_ticks {"ticks":3}
+client assert_pick {"expected":null}
+cmd data get entity @a[name=TestClient,x=1064.5,y=150,z=1032.5,distance=..0.03,limit=1] Pos
+expect ^TestClient has the following entity data: \[1064\.5d,\s*150d,\s*1032\.5d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1064.5,y=150,z=1032.5,distance=..0.03,limit=1] if data entity TestClient {OnGround:1b,SelectedItemSlot:0} if block 1064 149 1032 minecraft:smooth_stone if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{OrthoChargePaid:725001}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":339,"minecraft:custom_data":{OrthoChargePaid:725002}}}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] unless entity @e[type=alexscaves:wave] run say OC_STANCE_1064_0
+expect \bOC_STANCE_1064_0$
+cmd data get entity TestClient Motion
+expect ^TestClient has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]$
+cmd data get entity TestClient Rotation
+expect ^TestClient has the following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+client use {"phase":"hold","ticks":2}
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1064.5,y=150,z=1032.5,distance=..0.05,limit=1] if data entity TestClient {OnGround:1b,SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{OrthoChargePaid:725001}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":339,"minecraft:custom_data":{OrthoChargePaid:725002}}}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] unless entity @e[type=alexscaves:wave] run say OC_SHORT_PRE_RELEASE
+expect \bOC_SHORT_PRE_RELEASE$
+cmd data get entity TestClient Motion
+expect ^TestClient has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]$
+cmd data get entity TestClient Rotation
+expect ^TestClient has the following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+client use {"phase":"release","ticks":2}
+client wait_ticks {"ticks":6}
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{OrthoChargePaid:725001}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":339,"minecraft:custom_data":{OrthoChargePaid:725002}}}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] unless entity @e[type=alexscaves:wave] run say OC_SHORT_DASH_NO_WEAR_OR_WAVE
+expect \bOC_SHORT_DASH_NO_WEAR_OR_WAVE$
+cmd data get entity TestClient Motion
+expect ^TestClient has the following entity data: \[0\.(?:3[89]|4[0-2])\d*d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]$
+tick 1
+client wait_ticks {"ticks":6}
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,x=1065.25,y=149,z=1031,dx=12,dy=5,dz=3,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{OrthoChargePaid:725001}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":339,"minecraft:custom_data":{OrthoChargePaid:725002}}}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] run say OC_SHORT_REAL_PHYSICAL_MOTION
+expect \bOC_SHORT_REAL_PHYSICAL_MOTION$
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[.*\]$
+tick 25
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+cmd team add ortho_charge_ally
+cmd team join ortho_charge_ally TestClient
+cmd summon minecraft:cow 1083.8 150 1032 {NoAI:1b,PersistenceRequired:1b,Tags:["ortho_dash_direct"]}
+cmd attribute @e[tag=ortho_dash_direct,limit=1] minecraft:max_health base set 40
+cmd attribute @e[tag=ortho_dash_direct,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=ortho_dash_direct,limit=1] {Health:40f}
+cmd execute if entity @e[tag=ortho_dash_direct]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_dash_direct,limit=1]
+expect following entity data: \{.*\bortho_dash_direct\b.*\}$
+cmd summon minecraft:cow 1082.6 150 1031.4 {NoAI:1b,PersistenceRequired:1b,Tags:["ortho_dash_ally"]}
+cmd attribute @e[tag=ortho_dash_ally,limit=1] minecraft:max_health base set 40
+cmd attribute @e[tag=ortho_dash_ally,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=ortho_dash_ally,limit=1] {Health:40f}
+cmd execute if entity @e[tag=ortho_dash_ally]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_dash_ally,limit=1]
+expect following entity data: \{.*\bortho_dash_ally\b.*\}$
+cmd summon minecraft:cow 1083.6 150 1033.6 {NoAI:1b,PersistenceRequired:1b,Tags:["ortho_dash_occluded"]}
+cmd attribute @e[tag=ortho_dash_occluded,limit=1] minecraft:max_health base set 40
+cmd attribute @e[tag=ortho_dash_occluded,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=ortho_dash_occluded,limit=1] {Health:40f}
+cmd execute if entity @e[tag=ortho_dash_occluded]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_dash_occluded,limit=1]
+expect following entity data: \{.*\bortho_dash_occluded\b.*\}$
+cmd summon minecraft:cow 1081 150 1034.15 {NoAI:1b,PersistenceRequired:1b,Tags:["ortho_wave_peer"]}
+cmd attribute @e[tag=ortho_wave_peer,limit=1] minecraft:max_health base set 40
+cmd attribute @e[tag=ortho_wave_peer,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=ortho_wave_peer,limit=1] {Health:40f}
+cmd execute if entity @e[tag=ortho_wave_peer]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_wave_peer,limit=1]
+expect following entity data: \{.*\bortho_wave_peer\b.*\}$
+cmd summon minecraft:cow 1090.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ortho_dash_far"]}
+cmd attribute @e[tag=ortho_dash_far,limit=1] minecraft:max_health base set 40
+cmd attribute @e[tag=ortho_dash_far,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=ortho_dash_far,limit=1] {Health:40f}
+cmd execute if entity @e[tag=ortho_dash_far]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_dash_far,limit=1]
+expect following entity data: \{.*\bortho_dash_far\b.*\}$
+cmd team join ortho_charge_ally @e[tag=ortho_dash_ally,limit=1]
+cmd setblock 1082 150 1033 minecraft:smooth_stone
+cmd setblock 1082 151 1033 minecraft:smooth_stone
+cmd tp TestClient 1080.5 150 1032.5 -90 0
+client wait_position {"pos":[1080.5,150,1032.5],"tolerance":0.02}
+client wait_chunks
+client assert_model {"pos":[1080,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1080.5,150,1032.5],"yaw":-90,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client hotbar_select {"slot":0}
+tick 3
+client wait_ticks {"ticks":3}
+client assert_pick {"expected":null}
+cmd data get entity @a[name=TestClient,x=1080.5,y=150,z=1032.5,distance=..0.03,limit=1] Pos
+expect ^TestClient has the following entity data: \[1080\.5d,\s*150d,\s*1032\.5d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1080.5,y=150,z=1032.5,distance=..0.03,limit=1] if data entity TestClient {OnGround:1b,SelectedItemSlot:0} if block 1080 149 1032 minecraft:smooth_stone if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{OrthoChargePaid:725001}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":339,"minecraft:custom_data":{OrthoChargePaid:725002}}}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] unless entity @e[type=alexscaves:wave] run say OC_STANCE_1080_0
+expect \bOC_STANCE_1080_0$
+cmd data get entity TestClient Motion
+expect ^TestClient has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]$
+cmd data get entity TestClient Rotation
+expect ^TestClient has the following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[tag=ortho_dash_direct,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_dash_ally,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_dash_occluded,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_wave_peer,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_dash_far,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b} if entity @a[name=TestClient,team=ortho_charge_ally,limit=1] if entity @e[tag=ortho_dash_ally,team=ortho_charge_ally,limit=1] if block 1082 150 1033 minecraft:smooth_stone if block 1082 151 1033 minecraft:smooth_stone unless data entity @e[tag=ortho_dash_direct,limit=1] last_hurt_by_player unless data entity @e[tag=ortho_dash_ally,limit=1] last_hurt_by_player unless data entity @e[tag=ortho_dash_occluded,limit=1] last_hurt_by_player unless data entity @e[tag=ortho_wave_peer,limit=1] last_hurt_by_player unless data entity @e[tag=ortho_dash_far,limit=1] last_hurt_by_player if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{OrthoChargePaid:725001}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":339,"minecraft:custom_data":{OrthoChargePaid:725002}}}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] unless entity @e[type=alexscaves:wave] run say OC_CHARGED_LIVING_CONTROLS
+expect \bOC_CHARGED_LIVING_CONTROLS$
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+client use {"phase":"hold","ticks":2}
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1080.5,y=150,z=1032.5,distance=..0.05,limit=1] if data entity TestClient {OnGround:1b,SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{OrthoChargePaid:725001}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":339,"minecraft:custom_data":{OrthoChargePaid:725002}}}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] unless entity @e[type=alexscaves:wave] run say OC_CHARGED_PRE_RELEASE
+expect \bOC_CHARGED_PRE_RELEASE$
+cmd data get entity TestClient Motion
+expect ^TestClient has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]$
+cmd data get entity TestClient Rotation
+expect ^TestClient has the following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+client use {"phase":"release","ticks":2}
+client wait_ticks {"ticks":6}
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{OrthoChargePaid:725001}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":339,"minecraft:custom_data":{OrthoChargePaid:725002}}}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] if data entity @e[tag=ortho_dash_direct,limit=1] {Health:35f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_dash_ally,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_dash_occluded,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_wave_peer,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_dash_far,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b} if entity @a[name=TestClient,team=ortho_charge_ally,limit=1] if entity @e[tag=ortho_dash_ally,team=ortho_charge_ally,limit=1] if block 1082 150 1033 minecraft:smooth_stone if block 1082 151 1033 minecraft:smooth_stone if data entity @e[tag=ortho_dash_direct,limit=1] last_hurt_by_player unless data entity @e[tag=ortho_dash_ally,limit=1] last_hurt_by_player unless data entity @e[tag=ortho_dash_occluded,limit=1] last_hurt_by_player unless data entity @e[tag=ortho_wave_peer,limit=1] last_hurt_by_player unless data entity @e[tag=ortho_dash_far,limit=1] last_hurt_by_player run say OC_CHARGED_PAID_IMMEDIATE_SWEEP
+expect \bOC_CHARGED_PAID_IMMEDIATE_SWEEP$
+cmd execute if entity @e[type=alexscaves:wave,nbt={data:{moddedmc:{native_actor_type:"alexscaves:wave",native_actor_physics:1b}}}]
+expect ^Test passed\. Count: 4$
+cmd execute if entity @e[type=alexscaves:wave]
+expect ^Test passed\. Count: 4$
+cmd execute if entity @e[type=alexscaves:wave,x=1080.5,y=150,z=1032.5,distance=..0.08]
+expect ^Test passed\. Count: 2$
+cmd execute if entity @e[type=alexscaves:wave,x=1081.7,y=150,z=1032.5,distance=..0.08]
+expect ^Test passed\. Count: 2$
+cmd execute as @e[type=alexscaves:wave] run data get entity @s
+expect following entity data: \{.*\}$
+cmd data get entity @e[tag=ortho_dash_direct,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[tag=ortho_dash_direct]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_dash_direct,limit=1]
+expect following entity data: \{.*\bortho_dash_direct\b.*\}$
+cmd execute if entity @e[tag=ortho_dash_ally]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_dash_ally,limit=1]
+expect following entity data: \{.*\bortho_dash_ally\b.*\}$
+cmd execute if entity @e[tag=ortho_dash_occluded]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_dash_occluded,limit=1]
+expect following entity data: \{.*\bortho_dash_occluded\b.*\}$
+cmd execute if entity @e[tag=ortho_wave_peer]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_wave_peer,limit=1]
+expect following entity data: \{.*\bortho_wave_peer\b.*\}$
+cmd execute if entity @e[tag=ortho_dash_far]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_dash_far,limit=1]
+expect following entity data: \{.*\bortho_dash_far\b.*\}$
+cmd data get entity TestClient Motion
+expect ^TestClient has the following entity data: \[1\.(?:1[89]|2[0-2])\d*d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+tick 1
+client wait_ticks {"ticks":6}
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,x=1081.25,y=149,z=1031,dx=12,dy=5,dz=3,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{OrthoChargePaid:725001}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":339,"minecraft:custom_data":{OrthoChargePaid:725002}}}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] run say OC_CHARGE_REAL_PHYSICAL_MOTION
+expect \bOC_CHARGE_REAL_PHYSICAL_MOTION$
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[.*\]$
+tick 32
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{OrthoChargePaid:725001}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":339,"minecraft:custom_data":{OrthoChargePaid:725002}}}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] if data entity @e[tag=ortho_dash_ally,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_dash_far,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b} if entity @a[name=TestClient,team=ortho_charge_ally,limit=1] if entity @e[tag=ortho_dash_ally,team=ortho_charge_ally,limit=1] if block 1082 150 1033 minecraft:smooth_stone if block 1082 151 1033 minecraft:smooth_stone if entity @e[tag=ortho_wave_peer,limit=1] unless data entity @e[tag=ortho_wave_peer,limit=1] {Health:40f} if data entity @e[tag=ortho_wave_peer,limit=1] last_hurt_by_player if entity @e[tag=ortho_dash_direct,limit=1] if entity @e[tag=ortho_dash_occluded,limit=1] unless entity @e[type=alexscaves:wave] run say OC_WAVE_LATER_REAL_CONTACT_CUSTODY
+expect \bOC_WAVE_LATER_REAL_CONTACT_CUSTODY$
+cmd data get entity @e[tag=ortho_wave_peer,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[tag=ortho_dash_direct]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_dash_direct,limit=1]
+expect following entity data: \{.*\bortho_dash_direct\b.*\}$
+cmd execute if entity @e[tag=ortho_dash_ally]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_dash_ally,limit=1]
+expect following entity data: \{.*\bortho_dash_ally\b.*\}$
+cmd execute if entity @e[tag=ortho_dash_occluded]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_dash_occluded,limit=1]
+expect following entity data: \{.*\bortho_dash_occluded\b.*\}$
+cmd execute if entity @e[tag=ortho_wave_peer]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_wave_peer,limit=1]
+expect following entity data: \{.*\bortho_wave_peer\b.*\}$
+cmd execute if entity @e[tag=ortho_dash_far]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_dash_far,limit=1]
+expect following entity data: \{.*\bortho_dash_far\b.*\}$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd forceload add 1024 1024 1103 1039
+cmd execute if loaded 1032 150 1032 if loaded 1048 150 1032 if loaded 1064 150 1032 if loaded 1080 150 1032 if loaded 1096 150 1032 run say OC_COLD_PENS_LOADED
+expect \bOC_COLD_PENS_LOADED$
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{OrthoChargePaid:725001}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:damage":339,"minecraft:custom_data":{OrthoChargePaid:725002}}}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] if data entity @e[tag=ortho_dash_ally,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_dash_far,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b} if entity @a[name=TestClient,team=ortho_charge_ally,limit=1] if entity @e[tag=ortho_dash_ally,team=ortho_charge_ally,limit=1] if block 1082 150 1033 minecraft:smooth_stone if block 1082 151 1033 minecraft:smooth_stone if entity @e[tag=ortho_wave_peer,limit=1] unless data entity @e[tag=ortho_wave_peer,limit=1] {Health:40f} if entity @e[tag=ortho_dash_direct,limit=1] if entity @e[tag=ortho_dash_occluded,limit=1] unless entity @e[type=alexscaves:wave] run say OC_COLD_SAME_PAID_TOOLS_AND_ACTORS
+expect \bOC_COLD_SAME_PAID_TOOLS_AND_ACTORS$
+cmd execute if entity @e[tag=ortho_dash_direct]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_dash_direct,limit=1]
+expect following entity data: \{.*\bortho_dash_direct\b.*\}$
+cmd execute if entity @e[tag=ortho_dash_ally]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_dash_ally,limit=1]
+expect following entity data: \{.*\bortho_dash_ally\b.*\}$
+cmd execute if entity @e[tag=ortho_dash_occluded]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_dash_occluded,limit=1]
+expect following entity data: \{.*\bortho_dash_occluded\b.*\}$
+cmd execute if entity @e[tag=ortho_wave_peer]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_wave_peer,limit=1]
+expect following entity data: \{.*\bortho_wave_peer\b.*\}$
+cmd execute if entity @e[tag=ortho_dash_far]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_dash_far,limit=1]
+expect following entity data: \{.*\bortho_dash_far\b.*\}$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+client assert_no_render_errors
+stop

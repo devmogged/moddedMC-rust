@@ -156,6 +156,9 @@ fn use_control(context: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) -> It
     if context.item == crate::galena_gauntlet::ID {
         return crate::galena_gauntlet::use_item(context);
     }
+    if context.item == crate::abyssal_waves::ORTHOLANCE {
+        return crate::abyssal_waves::use_charge(context, elapsed);
+    }
     if context.item == crate::dreadbow::ID {
         return crate::dreadbow::use_item(context, elapsed);
     }

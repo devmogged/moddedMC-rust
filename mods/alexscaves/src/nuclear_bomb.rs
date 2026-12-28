@@ -7,8 +7,8 @@ use std::{
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{
-        BlockUpdate, ENTITY_ALIVE, ENTITY_SNEAKING, EntityChange, SET_MOTION, SOUND_BLOCKS,
-        SOUND_NEUTRAL, SeatPolicy, UPDATE_ALL, seat_rider,
+        BlockUpdate, ENTITY_ALIVE, ENTITY_SNEAKING, EntityBody, EntityChange, EntityView, SET_MOTION,
+        SOUND_BLOCKS, SOUND_NEUTRAL, SeatPolicy, UPDATE_ALL, seat_rider,
     },
     block_ticks::{self, ScheduledBlock},
     content::{Content, World, WorldExtension},
@@ -49,6 +49,13 @@ struct Primed {
     launch: Option<[f64; 3]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     initial_elapsed: Option<u16>,
+    // Only current observed ordinary dry self-movement; the legacy native
+    // reset ordering differs from this server's base accumulator.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dry_fall: Option<DryFall>,
+    // A refused native publication must not consume the only paid actor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pending_landing: Option<[f64; 3]>,
 }
 
 impl Primed {
@@ -58,6 +65,8 @@ impl Primed {
             elapsed: 0,
             launch: None,
             initial_elapsed: None,
+            dry_fall: None,
+            pending_landing: None,
         }
     }
 
@@ -67,9 +76,161 @@ impl Primed {
 
     fn read(actor: Entity<'_>) -> Option<Self> {
         let bytes = native_entity::require().ok()?.data(actor)?;
-        let primed: Self = fastnbt::from_bytes(&bytes).ok()?;
-        (primed.actor == ID && primed.elapsed <= FUSE).then_some(primed)
+        let mut primed: Self = fastnbt::from_bytes(&bytes).ok()?;
+        if primed.dry_fall.as_ref().is_some_and(|fall| !fall.valid()) {
+            primed.dry_fall = None;
+        }
+        (primed.actor == ID
+            && primed.elapsed <= FUSE
+            && primed.pending_landing.is_none_or(finite_position))
+        .then_some(primed)
     }
+}
+
+fn finite_position(position: [f64; 3]) -> bool {
+    position.into_iter().all(f64::is_finite)
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+struct DryFall {
+    last: [f64; 3],
+    last_motion: [f64; 3],
+    distance: f32,
+}
+
+impl DryFall {
+    fn at(position: [f64; 3], motion: [f64; 3]) -> Self {
+        Self {
+            last: position,
+            last_motion: motion,
+            distance: 0.,
+        }
+    }
+
+    fn valid(&self) -> bool {
+        finite_position(self.last)
+            && finite_position(self.last_motion)
+            && self.distance.is_finite()
+            && self.distance >= 0.
+    }
+}
+
+/// Minecraft 1.20.1 invokes the landing reset with the prior airborne fall;
+/// it increments only on a *non-grounded* downward move. The release's
+/// override tests >20 and does not call the base reset, so a nonterminal
+/// ordinary contact retains its airborne distance. In 26.4.1 the
+/// native mover includes the final clipped displacement, so do not read or
+/// retroactively patch that accumulator. Unknown/external movement and
+/// nonordinary paths invalidate this selected dry witness.
+fn observe_dry_fall(
+    tracked: &mut Option<DryFall>,
+    before: [f64; 3],
+    before_motion: [f64; 3],
+    after: [f64; 3],
+    grounded: bool,
+    dry_path: bool,
+    ordinary_support: bool,
+) -> bool {
+    if !dry_path || !finite_position(before) || !finite_position(after) || !finite_position(before_motion) {
+        *tracked = None;
+        return false;
+    }
+    let prior = tracked.take().filter(|fall| {
+        fall.valid() && fall.last == before && fall.last_motion == before_motion
+    });
+    if grounded {
+        if !ordinary_support {
+            return false;
+        }
+        let distance = prior.map_or(0., |fall| fall.distance);
+        if distance > 20. {
+            return true;
+        }
+        // The release's override does not zero a nonterminal prior descent.
+        // Record the actual post-damping motion before observing the next tick.
+        *tracked = Some(DryFall { last: after, last_motion: before_motion, distance });
+        return false;
+    }
+    if let Some(mut fall) = prior {
+        let y = after[1] - before[1];
+        if y < 0. {
+            fall.distance -= y as f32;
+        }
+        fall.last = after;
+        *tracked = fall.valid().then_some(fall);
+    }
+    false
+}
+
+/// The conservative ordinary dry path is an entirely loaded swept body of
+/// vanilla air, no unknown cell or registered fluid/obstruction. This is a
+/// rare physical actor with a small native body, not a general terrain scan.
+fn ordinary_air_path(world: World<'_>, before: EntityBody, after: EntityBody) -> bool {
+    let Some(content) = crate::CONTENT.get() else { return false };
+    let air = [content.state("minecraft:air"), content.state("minecraft:cave_air"), content.state("minecraft:void_air")];
+    if ![before.min, before.max, after.min, after.max]
+        .into_iter()
+        .all(finite_position)
+        || !(0..3).all(|i| before.min[i] < before.max[i] && after.min[i] < after.max[i])
+    {
+        return false;
+    }
+    let min: [f64; 3] = std::array::from_fn(|i| before.min[i].min(after.min[i]));
+    let max: [f64; 3] = std::array::from_fn(|i| before.max[i].max(after.max[i]));
+    if !(0..3).all(|i| min[i].is_finite() && max[i].is_finite() && min[i] < max[i]
+        && min[i] > f64::from(i32::MIN) && max[i] < f64::from(i32::MAX)) {
+        return false;
+    }
+    let lo: [i32; 3] = min.map(|v| v.floor() as i32);
+    let hi: [i32; 3] = max.map(|v| v.ceil() as i32 - 1);
+    let dims: [i64; 3] = std::array::from_fn(|i| i64::from(hi[i]) - i64::from(lo[i]) + 1);
+    if !dims.into_iter().all(|n| (1..=64).contains(&n)) || dims.into_iter().product::<i64>() > 64 {
+        return false;
+    }
+    for x in lo[0]..=hi[0] {
+        for y in lo[1]..=hi[1] {
+            for z in lo[2]..=hi[2] {
+                let pos = Pos { x, y, z };
+                if !world.block_state(pos).is_some_and(|state| air.contains(&Some(state)))
+                    || world.with_fluid_id(pos, |id| id == "minecraft:empty") != Some(true) {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
+// Restrict the selected release witness to known inert native masonry.
+// A full voxel shape alone also admits specialized landing/bounce behavior.
+fn inert_masonry(id: &str) -> bool {
+    matches!(id, "minecraft:smooth_stone" | "minecraft:stone" | "minecraft:bedrock")
+}
+
+fn full_cell_footprint(body: EntityBody, at: Pos, feet_y: f64) -> bool {
+    finite_position(body.min) && finite_position(body.max)
+        && (0..3).all(|i| body.min[i] < body.max[i])
+        && body.min[1] == feet_y && feet_y == f64::from(at.y) + 1.
+        && body.min[0] >= f64::from(at.x) && body.max[0] <= f64::from(at.x) + 1.
+        && body.min[2] >= f64::from(at.z) && body.max[2] <= f64::from(at.z) + 1.
+}
+
+fn ordinary_full_support(world: World<'_>, view: EntityView, body: EntityBody) -> bool {
+    if !finite_position(view.position) {
+        return false;
+    }
+    let [x, y, z] = view.position;
+    let at = Pos::from_coords([x, y - 0.5, z]);
+    // No inferred partial/edge support, wet landing, or other full cube
+    // with unknown/specialized support behavior. The selected real fixture
+    // uses the ordinary smooth-stone fallback.
+    full_cell_footprint(body, at, y)
+        && world.block_state(at).and_then(crate::worldgen::block_id)
+            .is_some_and(|name| inert_masonry(&name))
+        && world.with_fluid_id(at, |id| id == "minecraft:empty") == Some(true)
+        && world.collision_shape(at).is_some_and(|shape| {
+            matches!(shape.as_slice(), [cube] if cube.min == [0.; 3] && cube.max == [1.; 3])
+        })
 }
 
 struct Factory;
@@ -105,6 +266,9 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::Signal)?;
     content.require_extension(WorldExtension::CompareTransition)?;
     content.require_extension(WorldExtension::Random)?;
+    content.require_extension(WorldExtension::CollisionShape)?;
+    content.require_extension(WorldExtension::FluidId)?;
+    content.require_extension(WorldExtension::DescribeState)?;
     block_ticks::require()?.require_neighbor()?;
     projectile_world::require_named_actors()?;
     projectile_world::require()?;
@@ -359,6 +523,9 @@ pub(crate) fn defuse(ctx: &mut UseMob<'_>) -> UseResult {
     if !is_primed(actor) {
         return UseResult::Pass;
     }
+    if Primed::read(actor).is_some_and(|data| data.pending_landing.is_some()) {
+        return UseResult::Fail;
+    }
     let (Some(at), Ok(ground)) = (actor.view(), stacks::require()) else {
         return UseResult::Fail;
     };
@@ -442,6 +609,7 @@ fn mount(event: &Event<'_>, elapsed: u16) -> bool {
         .and_then(|player| {
             player.with_entity_context(|_, rider| {
                 actor.flags() & ENTITY_ALIVE != 0
+                    && Primed::read(actor).is_some_and(|data| data.pending_landing.is_none())
                     && rider.flags() & ENTITY_SNEAKING == 0
                     && rider.vehicle().is_none()
                     && actor.seat_occupant(RIDER).is_none()
@@ -481,6 +649,16 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
             }
             let mut live = Primed::new();
             live.elapsed = primed.initial_elapsed.unwrap_or(0).min(FUSE);
+            live.pending_landing = primed.pending_landing;
+            // A freshly published ordinary actor has no prior fall. A cold
+            // airborne continuation is not reconstructed by this selected
+            // route; a later true ordinary landing re-arms observation.
+            if primed.elapsed == 0 && live.elapsed == 0 && primed.dry_fall.is_none()
+                && live.pending_landing.is_none() {
+                live.dry_fall = actor.view()
+                    .map(|view| DryFall::at(view.position, view.motion))
+                    .filter(DryFall::valid);
+            }
             if let Some(data) = live.encode() {
                 event.actor.set_data(&data);
             }
@@ -502,6 +680,13 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
             if actor.flags() & ENTITY_ALIVE == 0 {
                 return true;
             }
+            if let Some(at) = primed.pending_landing {
+                if crate::nucleeper::blast::launch_bomb(event.world, at) {
+                    actor.discard();
+                }
+                return true;
+            }
+            let before_body = actor.body();
             let Some(before) = actor.view() else {
                 return true;
             };
@@ -516,6 +701,33 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
             let Some(after) = actor.view() else {
                 return true;
             };
+            let after_body = actor.body();
+            let dry_path = before_body.zip(after_body).is_some_and(|(a, b)| {
+                ordinary_air_path(event.world, a, b)
+            });
+            let full_support = after.on_ground && after_body.is_some_and(|body| {
+                ordinary_full_support(event.world, after, body)
+            });
+            if observe_dry_fall(
+                &mut primed.dry_fall,
+                before.position,
+                before.motion,
+                after.position,
+                after.on_ground,
+                dry_path,
+                full_support,
+            ) {
+                // The release detonates inside the real landing reset, before
+                // ordinary damping/fuse handling. Use the same one-shot
+                // native publication as the existing fuse, under its lock.
+                primed.pending_landing = Some(after.position);
+                if let Some(data) = primed.encode()
+                    && event.actor.set_data(&data)
+                    && crate::nucleeper::blast::launch_bomb(event.world, after.position) {
+                    actor.discard();
+                }
+                return true;
+            }
             // The native mover may clip an axis or restitute against a block.
             // The release damps that resulting velocity, not the requested step.
             motion = after.motion.map(|v| v * 0.98);
@@ -529,6 +741,15 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
                 motion,
                 ..EntityChange::default()
             });
+            if let Some(fall) = &mut primed.dry_fall {
+                if let Some(actual) = actor.view().filter(|view| {
+                    view.position == fall.last && finite_position(view.motion)
+                }) {
+                    fall.last_motion = actual.motion;
+                } else {
+                    primed.dry_fall = None;
+                }
+            }
             if primed.elapsed == FUSE {
                 if crate::nucleeper::blast::launch_bomb(event.world, after.position) {
                     actor.discard();
@@ -552,4 +773,77 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
         }
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ordinary_support_is_not_just_any_full_native_cube() {
+        for id in ["minecraft:smooth_stone", "minecraft:stone", "minecraft:bedrock"] {
+            assert!(inert_masonry(id));
+        }
+        for id in ["minecraft:slime_block", "minecraft:honey_block", "minecraft:magma_block",
+            "minecraft:hay_block", "minecraft:unknown", "alexscaves:galena"] {
+            assert!(!inert_masonry(id));
+        }
+    }
+
+    #[test]
+    fn ordinary_support_covers_the_actual_whole_footprint() {
+        let at = Pos { x: 0, y: 149, z: 0 };
+        let body = EntityBody { min: [0.01, 150., 0.01], max: [0.99, 150.98, 0.99], input: [0.; 3] };
+        assert!(full_cell_footprint(body, at, 150.));
+        let mut edge = body;
+        edge.min[0] = -0.001;
+        assert!(!full_cell_footprint(edge, at, 150.));
+        edge = body;
+        edge.max[2] = 1.001;
+        assert!(!full_cell_footprint(edge, at, 150.));
+        edge = body;
+        edge.min[0] = f64::NAN;
+        assert!(!full_cell_footprint(edge, at, 150.));
+        assert!(!full_cell_footprint(body, at, 149.9));
+    }
+
+    #[test]
+    fn ordinary_dry_landing_excludes_contact_delta_and_unobserved_motion() {
+        let p = |y| [0.5, y, 0.5];
+        let mut fall = Some(DryFall::at(p(45.), [0.; 3]));
+        assert!(!observe_dry_fall(&mut fall, p(45.), [0.; 3], p(25.), false, true, false));
+        assert_eq!(fall.unwrap().distance, 20.);
+        // The release's final clipped contact displacement is not added.
+        assert!(!observe_dry_fall(&mut fall, p(25.), [0.; 3], p(20.), true, true, true));
+        assert_eq!(fall.unwrap().distance, 20.);
+        let mut fall = Some(DryFall::at(p(45.), [0.; 3]));
+        assert!(!observe_dry_fall(&mut fall, p(45.), [0.; 3], p(24.75), false, true, false));
+        assert!(observe_dry_fall(&mut fall, p(24.75), [0.; 3], p(20.), true, true, true));
+        assert!(fall.is_none());
+        // The terminal outcome is handed off to the existing publication path.
+        // Two ordinary nonterminal descents do not lose their genuine distance.
+        let mut fall = Some(DryFall::at(p(45.), [0.; 3]));
+        assert!(!observe_dry_fall(&mut fall, p(45.), [0.; 3], p(33.), false, true, false));
+        assert!(!observe_dry_fall(&mut fall, p(33.), [0.; 3], p(32.), true, true, true));
+        assert_eq!(fall.unwrap().distance, 12.);
+        assert!(!observe_dry_fall(&mut fall, p(32.), [0.; 3], p(43.), false, true, false));
+        assert!(!observe_dry_fall(&mut fall, p(43.), [0.; 3], p(34.), false, true, false));
+        assert!(observe_dry_fall(&mut fall, p(34.), [0.; 3], p(33.), true, true, true));
+        assert!(fall.is_none());
+        let mut fall = Some(DryFall::at(p(45.), [0.; 3]));
+        assert!(!observe_dry_fall(&mut fall, p(45.), [0.; 3], p(20.), false, true, false));
+        assert!(!observe_dry_fall(&mut fall, p(19.), [0.; 3], p(18.), true, true, true));
+        let mut fall = Some(DryFall::at(p(45.), [0.; 3]));
+        assert!(!observe_dry_fall(&mut fall, p(45.), [0.; 3], p(20.), false, true, false));
+        assert!(!observe_dry_fall(&mut fall, p(20.), [0.2, 0., 0.], p(19.), true, true, true));
+        let mut fall = Some(DryFall::at(p(45.), [0.; 3]));
+        assert!(!observe_dry_fall(&mut fall, p(45.), [0.; 3], p(20.), false, true, false));
+        assert!(!observe_dry_fall(&mut fall, p(20.), [0.; 3], p(19.), true, false, true));
+        let mut fall = Some(DryFall::at(p(45.), [0.; 3]));
+        assert!(!observe_dry_fall(&mut fall, p(45.), [0.; 3], p(20.), false, true, false));
+        assert!(!observe_dry_fall(&mut fall, p(20.), [0.; 3], p(19.), true, true, false));
+        assert!(fall.is_none());
+        assert!(!observe_dry_fall(&mut fall, p(19.), [0.; 3], p(18.), true, true, true));
+        assert_eq!(fall.unwrap().distance, 0.);
+    }
 }
