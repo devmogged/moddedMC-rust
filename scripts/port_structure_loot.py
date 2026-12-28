@@ -120,7 +120,11 @@ def loot_predicate_sites(table, *, receipt=None):
                 raise ValueError("invalid loot pool")
             yield from conditions(pool)
             yield from functions(pool)
-            for entry in entries(pool.get("entries", [])):
+            # Unlike the table's optional pools, the native parser requires
+            # every present pool to provide its entries array (which may be empty).
+            if "entries" not in pool:
+                raise ValueError("missing loot pool entries")
+            for entry in entries(pool["entries"]):
                 yield from visit_entry(entry)
 
     yield from visit_table(table)
