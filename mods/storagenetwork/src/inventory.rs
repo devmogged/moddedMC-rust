@@ -901,13 +901,30 @@ pub fn native_debit<'a>(
     })
 }
 
+/// Import counts exact stock, even when the cable accepts matching IDs with
+/// different components. Export retains its existing filter policy.
+#[derive(Clone, Copy)]
+enum StockMatch<'a> {
+    ImportExact,
+    ExportPolicy(&'a Filter),
+}
+
+impl StockMatch<'_> {
+    fn accepts(self, current: &Stack, item: &Stack) -> bool {
+        match self {
+            Self::ImportExact => current.same_item(item),
+            Self::ExportPolicy(policy) => policy.matches(current, item),
+        }
+    }
+}
+
 /// Read the complete attached inventory before applying a stock threshold. A
 /// per-slot comparison would overfill a chest containing the same item in
 /// several slots, or drain it below the configured import reserve.
 fn count_matching(
     store: &Live<'_>,
     endpoint: Endpoint,
-    policy: &Filter,
+    matching: StockMatch<'_>,
     item: &Stack,
 ) -> Option<u32> {
     let slots = store.slots(endpoint)?;
@@ -918,7 +935,7 @@ fn count_matching(
     for slot in 0..slots {
         if let Some(bytes) = store.stack(endpoint, slot) {
             let current = Stack::parse(&bytes)?;
-            if policy.matches(&current, item) {
+            if matching.accepts(&current, item) {
                 total = total.checked_add(current.count)?;
             }
         }
@@ -1163,8 +1180,10 @@ fn void_surplus(
         return None;
     }
     if policy.has_upgrade(Upgrade::Stock)
-        && count_matching(store, source, policy, item)?.saturating_sub(policy.stock_target(item))
-            < surplus
+        && policy.import_stock_surplus(
+            item,
+            count_matching(store, source, StockMatch::ImportExact, item)?,
+        ) < surplus
     {
         return None;
     }
@@ -1176,7 +1195,7 @@ fn void_surplus(
         };
         if store.registered_snapshot(source).is_some()
             || (policy.has_upgrade(Upgrade::Stock)
-                && current.count.saturating_sub(policy.stock_target(item)) < surplus)
+                && policy.import_stock_surplus(item, current.count) < surplus)
         {
             return None;
         }
@@ -1234,10 +1253,10 @@ pub fn import_one(
             continue;
         }
         let reserve = if policy.has_upgrade(Upgrade::Stock) {
-            let Some(count) = count_matching(store, source, policy, &item) else {
+            let Some(count) = count_matching(store, source, StockMatch::ImportExact, &item) else {
                 return false;
             };
-            count.saturating_sub(policy.stock_target(&item))
+            policy.import_stock_surplus(&item, count)
         } else {
             u32::MAX
         };
@@ -1302,7 +1321,9 @@ fn transfer_one(
         let mut amount = stack.count.min(policy.transfer_rate().min(64));
         if policy.has_upgrade(Upgrade::Stock) {
             let desired = policy.stock_target(&stack);
-            let Some(have) = count_matching(destination, target, policy, &stack) else {
+            let Some(have) =
+                count_matching(destination, target, StockMatch::ExportPolicy(policy), &stack)
+            else {
                 return Break(false);
             };
             amount = amount.min(desired.saturating_sub(have));
@@ -1331,4 +1352,58 @@ fn transfer_one(
             .try_for_each(&mut transfer)
     };
     matches!(result, Break(true))
+}
+
+#[test]
+fn import_stock_quotas_and_void_rechecks_keep_exact_components() {
+    let stack = |count, marker| {
+        let raw = fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": "minecraft:iron_ingot",
+            "count": count,
+            "components": {"minecraft:custom_data": {"Marker": marker}}
+        }))
+        .unwrap();
+        Stack::parse(&raw).unwrap()
+    };
+    let sample = stack(5i32, 1i32);
+    let exact = stack(2i32, 1i32);
+    let later = stack(4i32, 1i32);
+    let alternate = stack(12i32, 2i32);
+    let available = [&exact, &later, &alternate];
+    let count = |matching: StockMatch<'_>, item: &Stack| {
+        available
+            .iter()
+            .filter(|current| matching.accepts(current, item))
+            .map(|current| current.count)
+            .sum::<u32>()
+    };
+    let mut policy = Filter::defaults("storagenetwork:import_filter_kabel");
+    policy.allowlist = true;
+    assert!(policy.add(&sample));
+
+    // A loose filter can admit both component variants, without borrowing
+    // the sample's reserve or counting the other variant's stock.
+    assert!(policy.allows(&exact));
+    assert!(policy.allows(&alternate));
+    assert_eq!(count(StockMatch::ImportExact, &exact), 6);
+    assert_eq!(count(StockMatch::ImportExact, &alternate), 12);
+    assert_eq!(policy.import_stock_surplus(&exact, 6), 1);
+    assert_eq!(policy.import_stock_surplus(&alternate, 12), 12);
+    assert_eq!(policy.stock_target(&alternate), 5);
+    assert_eq!(count(StockMatch::ExportPolicy(&policy), &exact), 18);
+
+    // After one genuine matching transfer only the five reserved items
+    // remain. Neither another variant nor a same-item count in another
+    // slot can authorize extra Void removal through the per-slot guard.
+    assert_eq!(policy.import_stock_surplus(&exact, 5), 0);
+    assert_eq!(policy.import_stock_surplus(&exact, 4), 0);
+    assert_eq!(policy.import_stock_surplus(&exact, exact.count), 0);
+
+    policy.nbt = true;
+    assert!(policy.allows(&exact));
+    assert!(!policy.allows(&alternate));
+    assert_eq!(count(StockMatch::ImportExact, &exact), 6);
+    assert_eq!(policy.import_stock_surplus(&exact, 6), 1);
+    assert_eq!(count(StockMatch::ExportPolicy(&policy), &exact), 6);
+    assert_eq!(policy.stock_target(&alternate), 0);
 }

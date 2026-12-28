@@ -572,6 +572,17 @@ impl Filter {
             .map_or(0, |pattern| pattern.count)
     }
 
+    /// Import stock quotas use exact item/components, independent of the
+    /// configured admission matcher (FilterItemStackHandler.getStackCount).
+    pub fn import_stock_surplus(&self, candidate: &Stack, exact_count: u32) -> u32 {
+        let target = self
+            .patterns
+            .iter()
+            .find(|pattern| candidate.same_item(pattern))
+            .map_or(0, |pattern| pattern.count);
+        exact_count.saturating_sub(target)
+    }
+
     pub fn configure_operation(&mut self, item: Option<Stack>) -> bool {
         if !self.has_upgrade(Upgrade::Operation)
             || self
