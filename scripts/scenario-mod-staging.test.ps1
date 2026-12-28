@@ -87,9 +87,9 @@ function Test-TerminalRejectGuards {
     $functions = @($ast.FindAll({
         param($node)
         $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
-            $node.Name -cin 'Get-TerminalRejectStart', 'Get-ScenarioRejectMatches'
+            $node.Name -cin 'Get-TerminalRejectStart', 'Test-TerminalRejectDeferral', 'Get-ScenarioRejectMatches'
     }, $true))
-    if ($functions.Count -ne 2) { throw 'Expected two terminal rejection helpers' }
+    if ($functions.Count -ne 3) { throw 'Expected three terminal rejection helpers' }
     foreach ($function in $functions) {
         . ([scriptblock]::Create($function.Extent.Text))
     }
@@ -107,6 +107,19 @@ function Test-TerminalRejectGuards {
     $comments = @('', '# comment')
     if ((Get-TerminalRejectStart $comments) -ne $comments.Count) {
         throw 'A comment-only sequence must not create a terminal guard'
+    }
+
+    if (-not (Test-TerminalRejectDeferral 'reject-log' 4 4 $true $true)) {
+        throw 'A terminal guard after a confirmed normal stop should defer'
+    }
+    if ((Test-TerminalRejectDeferral 'reject-log' 4 4 $false $false) -or
+        (Test-TerminalRejectDeferral 'reject-log' 4 4 $false $true) -or
+        (Test-TerminalRejectDeferral 'reject-log' 4 4 $true $false)) {
+        throw 'An active, implicitly exited or unconfirmed server must retain the immediate reject path'
+    }
+    if ((Test-TerminalRejectDeferral 'reject-log' 1 4 $true $true) -or
+        (Test-TerminalRejectDeferral 'reject' 4 4 $true $true)) {
+        throw 'Mid-run and ordinary reject must not defer even after a stop'
     }
 
     $partial = @('ordinary boot ready', 'normal stop exit-code=0')

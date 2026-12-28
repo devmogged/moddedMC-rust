@@ -494,6 +494,7 @@ $script:log = [Collections.Concurrent.ConcurrentQueue[string]]::new()
 $script:all = [Collections.Generic.List[string]]::new()
 $script:cursor = 0
 $script:p = $null
+$script:normalStopConfirmed = $false
 $script:started = $false
 $script:packagedAssetBoots = 0
 $script:configDestinations = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -544,6 +545,10 @@ function Get-TerminalRejectStart([string[]]$Lines) {
         $start = $i
     }
     $start
+}
+
+function Test-TerminalRejectDeferral([string]$Verb, [int]$Index, [int]$Start, [bool]$NormalStop, [bool]$Exited) {
+    $Verb -eq 'reject-log' -and $Index -ge $Start -and $NormalStop -and $Exited
 }
 
 function Get-ScenarioRejectMatches([string[]]$Lines, [string]$Pattern) {
@@ -643,6 +648,7 @@ function Assert-LoadedPackages($Archives, $Lines) {
 }
 
 function Start-Server([string]$CrashBoundary = '', [switch]$DuringRecovery, [switch]$Frozen) {
+    $script:normalStopConfirmed = $false
     if ($PackagedAssetsOnly) {
         if ($script:p -and -not $script:p.HasExited) { throw '-PackagedAssetsOnly refuses overlapping server boots' }
         if ($CrashBoundary -or $DuringRecovery -or $script:packagedAssetBoots -ge 1024) {
@@ -1099,8 +1105,10 @@ try {
                 $script:cursor += $consumed
             }
             { $_ -in 'reject', 'reject-log' } {
-                if ($verb -eq 'reject-log' -and $lineIndex -ge $terminalRejectStart) {
-                    # A final bot may still be flushing output after the last server stop.
+                $exitedAfterStop = $script:normalStopConfirmed -and $script:p -and $script:p.HasExited
+                if (Test-TerminalRejectDeferral $verb $lineIndex $terminalRejectStart $script:normalStopConfirmed $exitedAfterStop) {
+                    # A final bot may still be flushing output after a normal server stop.
+                    # An active-server guard must keep immediate FailFast handling.
                     $terminalRejects.Add($arg)
                 } else {
                     $lines = @(Get-NewLines)
@@ -1137,6 +1145,7 @@ try {
                 Get-NewLines | Out-Null
             }
             'stop' {
+                $script:normalStopConfirmed = $false
                 $script:p.Refresh()
                 Write-Measurement @{ event = 'stop'; peak_rss_bytes = (Get-PeakRssBytes $script:p) }
                 $script:p.StandardInput.WriteLine('stop')
@@ -1151,6 +1160,7 @@ try {
                     Get-NewLines | Out-Null
                     $exitCode = $script:p.ExitCode
                     $script:log.Enqueue("[scenario] normal-stop exit-code=$exitCode")
+                    $script:normalStopConfirmed = $exitCode -eq 0
                     if ($exitCode -ne 0) { Write-Host "  FAIL: server exited with $exitCode" -ForegroundColor Red; $failures++ }
                 }
                 Start-Sleep -Milliseconds 300
