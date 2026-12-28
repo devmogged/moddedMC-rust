@@ -1,0 +1,6 @@
+{
+  "repairItemChanges": [
+    "diamond_pickaxe=emerald,minecraft:amethyst_shard=invalid",
+    "netherite_pickaxe=emerald,minecraft:amethyst_shard=="
+  ]
+}

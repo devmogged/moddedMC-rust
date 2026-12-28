@@ -1,0 +1,105 @@
+# Opt-in future packaged Quark row-arity discriminator; original anvil scenarios stay unchanged.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-anvil-row-arity/diamond-repair.json quark/diamond-repair.json
+start
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2.5 151 1.5 0 0
+await-cmd 45 ^Test passed$ && execute if loaded 2 151 3
+cmd fill 0 150 0 6 150 6 minecraft:stone
+cmd fill 0 151 0 6 155 6 minecraft:air
+cmd setblock 2 151 3 minecraft:anvil[facing=north]
+cmd experience set tester 10 levels
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe[minecraft:damage=800,minecraft:custom_data={RowProof:11}]
+cmd item replace entity tester hotbar.1 with minecraft:emerald[minecraft:custom_data={RowProof:12}]
+cmd item replace entity tester hotbar.2 with minecraft:diamond[minecraft:custom_data={RowProof:13}]
+cmd item replace entity tester hotbar.3 with minecraft:netherite_pickaxe[minecraft:damage=800,minecraft:custom_data={RowProof:14}]
+cmd item replace entity tester hotbar.4 with minecraft:amethyst_shard[minecraft:custom_data={RowProof:15}]
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] ANVIL_ROW_READY$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{RowProof:11},"minecraft:damage":800}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{RowProof:12}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RowProof:13}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:custom_data":{RowProof:14},"minecraft:damage":800}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{RowProof:15}}}] run say ANVIL_ROW_READY
+await-cmd 10 entity data: \[\{.*RowProof: [0-9]+.*\}\]$ && data get entity tester Inventory
+await-cmd 10 tester has 10 experience levels$ && experience query tester levels
+
+# Extra interior '=' fails the whole row; emerald is not a repair ingredient.
+await-cmd 10 ^Test passed$ && execute if block 2 151 3 minecraft:anvil[facing=north]
+wait 0.5
+bot use 2 151 3 north main 0.5 0.5 0.5
+bot expect inventory-within 5 slot 30 minecraft:diamond_pickaxe 1
+bot inventory-click 30 shift-left
+bot inventory-click 31 shift-left
+bot expect inventory-within 5 slot 1 minecraft:emerald 1
+wait 0.25
+bot expect slot 2 minecraft:air 0
+bot inventory-click 1 left
+bot inventory-click 31 left
+bot inventory-click 0 left
+bot inventory-click 30 left
+bot expect inventory-within 5 slot 30 minecraft:diamond_pickaxe 1
+bot expect inventory-within 5 slot 31 minecraft:emerald 1
+bot expect inventory-within 5 slot 0 minecraft:air 0
+bot expect inventory-within 5 slot 1 minecraft:air 0
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] ANVIL_ROW_REFUSED$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{RowProof:11},"minecraft:damage":800}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{RowProof:12}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RowProof:13}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:custom_data":{RowProof:14},"minecraft:damage":800}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{RowProof:15}}}] run say ANVIL_ROW_REFUSED
+await-cmd 10 entity data: \[\{.*RowProof: [0-9]+.*\}\]$ && data get entity tester Inventory
+await-cmd 10 tester has 10 experience levels$ && experience query tester levels
+
+# Vanilla diamond fallback is still available and pays exactly one item/level.
+bot inventory-click 30 shift-left
+bot inventory-click 32 shift-left
+bot expect inventory-within 5 slot 1 minecraft:diamond 1
+bot expect inventory-within 5 slot 2 minecraft:diamond_pickaxe 1
+bot inventory-click 2 shift-left
+bot expect inventory-within 5 slot 0 minecraft:air 0
+bot expect inventory-within 5 slot 1 minecraft:air 0
+bot expect inventory-within 5 slot 2 minecraft:air 0
+bot inventory-close
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] ANVIL_ROW_VANILLA_PAID$ && execute if data entity tester Inventory[{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{RowProof:11},"minecraft:damage":410}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{RowProof:12}}}] unless data entity tester Inventory[{id:"minecraft:diamond"}] if data entity tester Inventory[{Slot:3b,id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:custom_data":{RowProof:14},"minecraft:damage":800}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{RowProof:15}}}] run say ANVIL_ROW_VANILLA_PAID
+await-cmd 10 entity data: \[\{.*RowProof: [0-9]+.*\}\]$ && data get entity tester Inventory
+await-cmd 10 entity data: 410$ && data get entity tester Inventory[{id:"minecraft:diamond_pickaxe"}].components."minecraft:damage"
+await-cmd 10 tester has 9 experience levels$ && experience query tester levels
+
+# The Java trailing-empty-field rule retains both materials; preview first, pay last.
+cmd setblock 2 151 3 minecraft:anvil[facing=north]
+await-cmd 10 ^Test passed$ && execute if block 2 151 3 minecraft:anvil[facing=north]
+wait 0.5
+bot use 2 151 3 north main 0.5 0.5 0.5
+bot expect inventory-within 5 slot 33 minecraft:netherite_pickaxe 1
+bot inventory-click 33 shift-left
+bot inventory-click 31 shift-left
+bot expect inventory-within 5 slot 1 minecraft:emerald 1
+bot expect inventory-within 5 slot 2 minecraft:netherite_pickaxe 1
+bot inventory-click 1 left
+bot inventory-click 31 left
+bot expect inventory-within 5 slot 31 minecraft:emerald 1
+bot expect inventory-within 5 slot 1 minecraft:air 0
+bot expect inventory-within 5 slot 2 minecraft:air 0
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] ANVIL_ROW_TRAILING_FIRST$ && execute if data entity tester Inventory[{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{RowProof:11},"minecraft:damage":410}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{RowProof:12}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{RowProof:15}}}] unless data entity tester Inventory[{id:"minecraft:diamond"}] run say ANVIL_ROW_TRAILING_FIRST
+await-cmd 10 entity data: \[\{.*RowProof: [0-9]+.*\}\]$ && data get entity tester Inventory
+await-cmd 10 tester has 9 experience levels$ && experience query tester levels
+bot inventory-click 34 shift-left
+bot expect inventory-within 5 slot 1 minecraft:amethyst_shard 1
+bot expect inventory-within 5 slot 2 minecraft:netherite_pickaxe 1
+bot inventory-click 2 shift-left
+bot expect inventory-within 5 slot 0 minecraft:air 0
+bot expect inventory-within 5 slot 1 minecraft:air 0
+bot expect inventory-within 5 slot 2 minecraft:air 0
+bot inventory-close
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] ANVIL_ROW_TRAILING_PAID$ && execute if data entity tester Inventory[{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{RowProof:11},"minecraft:damage":410}}] if data entity tester Inventory[{id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:custom_data":{RowProof:14},"minecraft:damage":293}}] if data entity tester Inventory[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{RowProof:12}}}] unless data entity tester Inventory[{id:"minecraft:diamond"}] unless data entity tester Inventory[{id:"minecraft:amethyst_shard"}] run say ANVIL_ROW_TRAILING_PAID
+await-cmd 10 entity data: \[\{.*RowProof: [0-9]+.*\}\]$ && data get entity tester Inventory
+await-cmd 10 entity data: 293$ && data get entity tester Inventory[{id:"minecraft:netherite_pickaxe"}].components."minecraft:damage"
+await-cmd 10 tester has 8 experience levels$ && experience query tester levels
+cmd save-all flush
+bot quit
+stop
+
+# No reseeding or replacement on cold boot.
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] ANVIL_ROW_COLD$ && execute if data entity tester Inventory[{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{RowProof:11},"minecraft:damage":410}}] if data entity tester Inventory[{id:"minecraft:netherite_pickaxe",count:1,components:{"minecraft:custom_data":{RowProof:14},"minecraft:damage":293}}] if data entity tester Inventory[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{RowProof:12}}}] unless data entity tester Inventory[{id:"minecraft:diamond"}] unless data entity tester Inventory[{id:"minecraft:amethyst_shard"}] run say ANVIL_ROW_COLD
+await-cmd 10 entity data: \[\{.*RowProof: [0-9]+.*\}\]$ && data get entity tester Inventory
+await-cmd 10 entity data: 410$ && data get entity tester Inventory[{id:"minecraft:diamond_pickaxe"}].components."minecraft:damage"
+await-cmd 10 entity data: 293$ && data get entity tester Inventory[{id:"minecraft:netherite_pickaxe"}].components."minecraft:damage"
+await-cmd 10 tester has 8 experience levels$ && experience query tester levels
+bot quit
+stop
