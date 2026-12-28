@@ -1,0 +1,157 @@
+# Opt-in Backpacks fresh Name default and explicit Count restart (#204); authored only.
+# One marked ordinary freshly bound bag; marked ASCII cargo; no upgrade or payment.
+seed 204
+area 1 148 0 12 156 12
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 1 149 0 12 149 12 minecraft:smooth_stone
+cmd fill 1 150 0 12 156 12 minecraft:air
+cmd setworldspawn 5 150 7
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client wait_position {"pos":[5.5,150,7.5],"tolerance":0.1}
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={FreshSortProbe:5778}]
+cmd item replace entity TestClient hotbar.1 with minecraft:gold_ingot[minecraft:custom_name="Zulu",minecraft:custom_data={FreshSortCargo:11}] 7
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_ingot[minecraft:custom_name="Alpha",minecraft:custom_data={FreshSortCargo:22}] 2
+tick 10
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,156,7.5]}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{FreshSortProbe:5778}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_name":"Zulu","minecraft:custom_data":{FreshSortCargo:11}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_name":"Alpha","minecraft:custom_data":{FreshSortCargo:22}}}] unless data entity TestClient Inventory[3] run say SBFS_FRESH_PRE
+expect \bSBFS_FRESH_PRE$
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/52/properties/name","equals":"Sort by Name"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/82/properties/name","equals":"Zulu"}
+client assert_result {"pointer":"/slots/82/count","equals":7}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/83/properties/name","equals":"Alpha"}
+client assert_result {"pointer":"/slots/83/count","equals":2}
+# Real normal menu transfers, not authored saved bag contents.
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/52/properties/name","equals":"Sort by Name"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Zulu"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"Alpha"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/82/count","equals":0}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/52/properties/name","equals":"Sort by Name"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Alpha"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"Zulu"}
+client assert_result {"pointer":"/slots/1/count","equals":7}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+# Explicit Name -> Mod -> Count via actual No Sort settings.
+client-step 12 slot_click {"slot":51,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/49/properties/name","equals":"Sort by Name - click to change"}
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/49/properties/name","equals":"Sort by Mod - click to change"}
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/49/properties/name","equals":"Sort by Count - click to change"}
+client-step 12 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/52/properties/name","equals":"Sort by Count"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Alpha"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"Zulu"}
+client assert_result {"pointer":"/slots/1/count","equals":7}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/52/properties/name","equals":"Sort by Count"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Zulu"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"Alpha"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 close_screen
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{FreshSortProbe:5778}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot"}] unless data entity TestClient Inventory[1] run say SBFS_WARM_COUNT
+expect \bSBFS_WARM_COUNT$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B; -?[0-9]+b(?:, -?[0-9]+b){7}\]$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client wait_position {"pos":[5.5,150,7.5],"tolerance":0.1}
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,156,7.5]}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{FreshSortProbe:5778}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot"}] unless data entity TestClient Inventory[1] run say SBFS_COLD_PRE
+expect \bSBFS_COLD_PRE$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B; -?[0-9]+b(?:, -?[0-9]+b){7}\]$
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/52/properties/name","equals":"Sort by Count"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Zulu"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"Alpha"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+# Return both unchanged named stacks to their original actor slots.
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/82/properties/name","equals":"Zulu"}
+client assert_result {"pointer":"/slots/82/count","equals":7}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/83/properties/name","equals":"Alpha"}
+client assert_result {"pointer":"/slots/83/count","equals":2}
+client assert_result {"pointer":"/slots/52/properties/name","equals":"Sort by Count"}
+client-step 12 close_screen
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{FreshSortProbe:5778}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_name":"Zulu","minecraft:custom_data":{FreshSortCargo:11}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_name":"Alpha","minecraft:custom_data":{FreshSortCargo:22}}}] unless data entity TestClient Inventory[3] run say SBFS_COLD_FINAL
+expect \bSBFS_COLD_FINAL$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B; -?[0-9]+b(?:, -?[0-9]+b){7}\]$
+client assert_no_render_errors
+client disconnect
+reject-log (?i)panicked|trapped|failed to register|content is disabled|\[bot\] error
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+stop
