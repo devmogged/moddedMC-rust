@@ -1,0 +1,470 @@
+# Matching stock real paid controls; explicit base12 admin negative, not natural gameplay or random-distribution claim.
+# packages: quark.mmc
+seed 12345
+area 1024 149 1024 1071 155 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd forceload add 1024 1024 1071 1039
+cmd execute if loaded 1032 149 1032 if loaded 1048 149 1032 if loaded 1056 149 1032 run say WOLFHYDR_SETUP_LOADED_ALL_THREE_CHUNKS
+expect \bWOLFHYDR_SETUP_LOADED_ALL_THREE_CHUNKS$
+cmd fill 1028 149 1028 1060 149 1037 minecraft:smooth_stone
+cmd fill 1028 150 1028 1060 154 1037 minecraft:air
+cmd fill 1028 155 1028 1060 155 1037 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+cmd tp TestClient 1032.5 150 1030.5 0 0
+client wait_position {"pos":[1032.5,150,1030.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1032,149,1030],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1032,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1032.5,150,1030.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1032.5,y=150,z=1030.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1032\.5d,\s*150d,\s*1030\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with minecraft:wolf_spawn_egg[minecraft:custom_name="Wolf Hydration Vanilla",minecraft:custom_data={WolfHydrationControl:8301}]
+cmd item replace entity TestClient hotbar.1 with quark:foxhound_spawn_egg[minecraft:custom_name="Wolf Hydration Foxhound",minecraft:custom_data={WolfHydrationControl:8302}]
+cmd item replace entity TestClient hotbar.2 with quark:shiba_spawn_egg[minecraft:custom_name="Wolf Hydration Shiba",minecraft:custom_data={WolfHydrationControl:8303}]
+cmd item replace entity TestClient hotbar.3 with minecraft:wolf_spawn_egg[minecraft:custom_name="Wolf Hydration Live Tame",minecraft:custom_data={WolfHydrationControl:8304}]
+cmd item replace entity TestClient hotbar.4 with minecraft:bone[minecraft:custom_data={WolfHydrationControl:8305}] 16
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:wolf_spawn_egg",count:1,components:{"minecraft:custom_data":{WolfHydrationControl:8301}}}] if data entity TestClient Inventory[{Slot:1b,id:"quark:foxhound_spawn_egg",count:1,components:{"minecraft:custom_data":{WolfHydrationControl:8302}}}] if data entity TestClient Inventory[{Slot:2b,id:"quark:shiba_spawn_egg",count:1,components:{"minecraft:custom_data":{WolfHydrationControl:8303}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:wolf_spawn_egg",count:1,components:{"minecraft:custom_data":{WolfHydrationControl:8304}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bone",count:16,components:{"minecraft:custom_data":{WolfHydrationControl:8305}}}] unless entity @e[type=minecraft:wolf,name="Wolf Hydration Vanilla",x=1032.5,y=150,z=1032.5,distance=..0.8] unless entity @e[type=quark:foxhound,name="Wolf Hydration Foxhound",x=1040.5,y=150,z=1032.5,distance=..0.8] unless entity @e[type=quark:shiba,name="Wolf Hydration Shiba",x=1048.5,y=150,z=1032.5,distance=..0.8] unless entity @e[type=minecraft:wolf,name="Wolf Hydration Live Tame",x=1056.5,y=150,z=1032.5,distance=..0.8] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8301}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8302}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8303}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8304}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8305}}}}] run say WOLFHYDR_FOUR_REAL_EGGS_AND_SIXTEEN_BONES_FUNDED
+expect \bWOLFHYDR_FOUR_REAL_EGGS_AND_SIXTEEN_BONES_FUNDED$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd tp TestClient 1032.5 150 1030.5 0 0
+client wait_position {"pos":[1032.5,150,1030.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1032,149,1030],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1032,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1032.5,150,1030.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1032.5,y=150,z=1030.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1032\.5d,\s*150d,\s*1030\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1032.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1032],"face":"up"}}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:wolf,name="Wolf Hydration Vanilla",x=1032.5,y=150,z=1032.5,distance=..0.8]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:wolf,name="Wolf Hydration Vanilla",x=1032.5,y=150,z=1032.5,distance=..0.8] add wolf_hydr_vanilla
+cmd execute if data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] {Health:8f,DeathTime:0s} if data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] Owner unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8301}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8301}}}}] run say WOLFHYDR_VANILLA_REAL_PAID_UNTAMED8
+expect \bWOLFHYDR_VANILLA_REAL_PAID_UNTAMED8$
+cmd data get entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] UUID
+expect ^Wolf Hydration Vanilla has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] Pos
+expect ^Wolf Hydration Vanilla has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd attribute @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] minecraft:max_health base get
+expect ^The base value of attribute Max Health for entity Wolf Hydration Vanilla is 8(?:\.0)?$
+cmd attribute @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] minecraft:max_health base set 12
+cmd attribute @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] minecraft:max_health base get
+expect ^The base value of attribute Max Health for entity Wolf Hydration Vanilla is 12(?:\.0)?$
+cmd execute if data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] {Health:8f,DeathTime:0s} if data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] attributes[{id:"minecraft:max_health",base:12d}] unless data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] Owner run say WOLFHYDR_VANILLA_ADMIN_DISTINCT_BASE12
+expect \bWOLFHYDR_VANILLA_ADMIN_DISTINCT_BASE12$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data merge entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] {Health:8f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] Owner run say WOLFHYDR_VANILLA_NEGATIVE_HYDRATION_RESETS8
+expect \bWOLFHYDR_VANILLA_NEGATIVE_HYDRATION_RESETS8$
+cmd data get entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] UUID
+expect ^Wolf Hydration Vanilla has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] Pos
+expect ^Wolf Hydration Vanilla has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd attribute @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] minecraft:max_health base get
+expect ^The base value of attribute Max Health for entity Wolf Hydration Vanilla is 8(?:\.0)?$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 1040.5 150 1030.5 0 0
+client wait_position {"pos":[1040.5,150,1030.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1040,149,1030],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1040,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1040.5,150,1030.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1040.5,y=150,z=1030.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1040\.5d,\s*150d,\s*1030\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":1}
+client look_at {"pos":[1040.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1040,149,1032],"face":"up"}}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=quark:foxhound,name="Wolf Hydration Foxhound",x=1040.5,y=150,z=1032.5,distance=..0.8]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=quark:foxhound,name="Wolf Hydration Foxhound",x=1040.5,y=150,z=1032.5,distance=..0.8] add wolf_hydr_foxhound
+cmd execute if data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] {Health:8f,DeathTime:0s} if data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] Owner unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8302}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8302}}}}] run say WOLFHYDR_FOXHOUND_REAL_PAID_UNTAMED8
+expect \bWOLFHYDR_FOXHOUND_REAL_PAID_UNTAMED8$
+cmd data get entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] UUID
+expect ^Wolf Hydration Foxhound has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] Pos
+expect ^Wolf Hydration Foxhound has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd attribute @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] minecraft:max_health base get
+expect ^The base value of attribute Max Health for entity Wolf Hydration Foxhound is 8(?:\.0)?$
+cmd attribute @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] minecraft:max_health base set 12
+cmd attribute @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] minecraft:max_health base get
+expect ^The base value of attribute Max Health for entity Wolf Hydration Foxhound is 12(?:\.0)?$
+cmd execute if data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] {Health:8f,DeathTime:0s} if data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] attributes[{id:"minecraft:max_health",base:12d}] unless data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] Owner run say WOLFHYDR_FOXHOUND_ADMIN_DISTINCT_BASE12
+expect \bWOLFHYDR_FOXHOUND_ADMIN_DISTINCT_BASE12$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data merge entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] {Health:8f,DeathTime:0s,NoAI:1b} if data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] Owner run say WOLFHYDR_FOXHOUND_NEGATIVE_HYDRATION_RESETS8
+expect \bWOLFHYDR_FOXHOUND_NEGATIVE_HYDRATION_RESETS8$
+cmd data get entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] UUID
+expect ^Wolf Hydration Foxhound has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] Pos
+expect ^Wolf Hydration Foxhound has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd attribute @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] minecraft:max_health base get
+expect ^The base value of attribute Max Health for entity Wolf Hydration Foxhound is 8(?:\.0)?$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 1048.5 150 1030.5 0 0
+client wait_position {"pos":[1048.5,150,1030.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1048,149,1030],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1048,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1048.5,150,1030.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1048.5,y=150,z=1030.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1048\.5d,\s*150d,\s*1030\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":2}
+client look_at {"pos":[1048.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1048,149,1032],"face":"up"}}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=quark:shiba,name="Wolf Hydration Shiba",x=1048.5,y=150,z=1032.5,distance=..0.8]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=quark:shiba,name="Wolf Hydration Shiba",x=1048.5,y=150,z=1032.5,distance=..0.8] add wolf_hydr_shiba
+cmd execute if data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] {Health:8f,DeathTime:0s} if data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] Owner unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8303}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8303}}}}] run say WOLFHYDR_SHIBA_REAL_PAID_UNTAMED8
+expect \bWOLFHYDR_SHIBA_REAL_PAID_UNTAMED8$
+cmd data get entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] UUID
+expect ^Wolf Hydration Shiba has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] Pos
+expect ^Wolf Hydration Shiba has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd attribute @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] minecraft:max_health base get
+expect ^The base value of attribute Max Health for entity Wolf Hydration Shiba is 8(?:\.0)?$
+cmd attribute @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] minecraft:max_health base set 12
+cmd attribute @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] minecraft:max_health base get
+expect ^The base value of attribute Max Health for entity Wolf Hydration Shiba is 12(?:\.0)?$
+cmd execute if data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] {Health:8f,DeathTime:0s} if data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] attributes[{id:"minecraft:max_health",base:12d}] unless data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] Owner run say WOLFHYDR_SHIBA_ADMIN_DISTINCT_BASE12
+expect \bWOLFHYDR_SHIBA_ADMIN_DISTINCT_BASE12$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data merge entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] {Health:8f,DeathTime:0s,NoAI:1b} if data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] Owner run say WOLFHYDR_SHIBA_NEGATIVE_HYDRATION_RESETS8
+expect \bWOLFHYDR_SHIBA_NEGATIVE_HYDRATION_RESETS8$
+cmd data get entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] UUID
+expect ^Wolf Hydration Shiba has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] Pos
+expect ^Wolf Hydration Shiba has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd attribute @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] minecraft:max_health base get
+expect ^The base value of attribute Max Health for entity Wolf Hydration Shiba is 8(?:\.0)?$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 1056.5 150 1030.5 0 0
+client wait_position {"pos":[1056.5,150,1030.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1056,149,1030],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1056,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1056.5,150,1030.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1056.5,y=150,z=1030.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1056\.5d,\s*150d,\s*1030\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":3}
+client look_at {"pos":[1056.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1056,149,1032],"face":"up"}}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:wolf,name="Wolf Hydration Live Tame",x=1056.5,y=150,z=1032.5,distance=..0.8]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:wolf,name="Wolf Hydration Live Tame",x=1056.5,y=150,z=1032.5,distance=..0.8] add wolf_hydr_live
+cmd execute if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] {Health:8f,DeathTime:0s} if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Owner unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8304}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8304}}}}] run say WOLFHYDR_LIVE_REAL_PAID_UNTAMED8
+expect \bWOLFHYDR_LIVE_REAL_PAID_UNTAMED8$
+cmd data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] UUID
+expect ^Wolf Hydration Live Tame has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Pos
+expect ^Wolf Hydration Live Tame has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd attribute @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] minecraft:max_health base get
+expect ^The base value of attribute Max Health for entity Wolf Hydration Live Tame is 8(?:\.0)?$
+cmd data merge entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] {Health:8f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Owner run say WOLFHYDR_LIVE_UNTAMED_LIVE_READY8
+expect \bWOLFHYDR_LIVE_UNTAMED_LIVE_READY8$
+cmd data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] UUID
+expect ^Wolf Hydration Live Tame has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Pos
+expect ^Wolf Hydration Live Tame has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd attribute @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] minecraft:max_health base get
+expect ^The base value of attribute Max Health for entity Wolf Hydration Live Tame is 8(?:\.0)?$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 1056.5 150 1030.5 0 0
+client wait_position {"pos":[1056.5,150,1030.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1056,149,1030],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1056,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1056.5,150,1030.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1056.5,y=150,z=1030.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1056\.5d,\s*150d,\s*1030\.5d\]$
+client hotbar_select {"slot":4}
+client look_at {"pos":[1056.5,150.4,1032.5]}
+cmd execute if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] {Health:8f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Owner if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bone",count:16,components:{"minecraft:custom_data":{WolfHydrationControl:8305}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8301}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8302}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8303}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8304}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8301}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8302}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8303}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8304}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8305}}}}] run say WOLFHYDR_LIVE_TAME_REAL_BONES_BEFORE
+expect \bWOLFHYDR_LIVE_TAME_REAL_BONES_BEFORE$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[1056.5,150.4,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client-step 1 use {"phase":"tap"}
+client look_at {"pos":[1056.5,150.4,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client-step 1 use {"phase":"tap"}
+client look_at {"pos":[1056.5,150.4,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client-step 1 use {"phase":"tap"}
+client look_at {"pos":[1056.5,150.4,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client-step 1 use {"phase":"tap"}
+client look_at {"pos":[1056.5,150.4,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client-step 1 use {"phase":"tap"}
+client look_at {"pos":[1056.5,150.4,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client-step 1 use {"phase":"tap"}
+client look_at {"pos":[1056.5,150.4,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client-step 1 use {"phase":"tap"}
+client look_at {"pos":[1056.5,150.4,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client-step 1 use {"phase":"tap"}
+client look_at {"pos":[1056.5,150.4,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client-step 1 use {"phase":"tap"}
+client look_at {"pos":[1056.5,150.4,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client-step 1 use {"phase":"tap"}
+client look_at {"pos":[1056.5,150.4,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client-step 1 use {"phase":"tap"}
+client look_at {"pos":[1056.5,150.4,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client-step 1 use {"phase":"tap"}
+client look_at {"pos":[1056.5,150.4,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client-step 1 use {"phase":"tap"}
+client look_at {"pos":[1056.5,150.4,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client-step 1 use {"phase":"tap"}
+client look_at {"pos":[1056.5,150.4,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client-step 1 use {"phase":"tap"}
+client look_at {"pos":[1056.5,150.4,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client-step 1 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] {Health:40f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] attributes[{id:"minecraft:max_health",base:40d}] if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Owner unless data entity TestClient Inventory[{Slot:4b,id:"minecraft:bone",count:16,components:{"minecraft:custom_data":{WolfHydrationControl:8305}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8301}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8302}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8303}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8304}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8305}}}}] run say WOLFHYDR_LIVE_ACTUAL_TAME_HEALTH40_PAID
+expect \bWOLFHYDR_LIVE_ACTUAL_TAME_HEALTH40_PAID$
+cmd data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Owner
+expect ^Wolf Hydration Live Tame has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] UUID
+expect ^Wolf Hydration Live Tame has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Pos
+expect ^Wolf Hydration Live Tame has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd attribute @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] minecraft:max_health base get
+expect ^The base value of attribute Max Health for entity Wolf Hydration Live Tame is 40(?:\.0)?$
+cmd clear TestClient minecraft:bone 0
+expect ^(?:Found (?:[1-9]|1[0-5]) matching item\(s\) on player TestClient|No items were found on player TestClient)$
+cmd execute if data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] {Health:8f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] Owner if data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] {Health:8f,DeathTime:0s,NoAI:1b} if data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] Owner if data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] {Health:8f,DeathTime:0s,NoAI:1b} if data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] Owner if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] {Health:40f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] attributes[{id:"minecraft:max_health",base:40d}] if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Owner unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8301}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8302}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8303}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8304}}}] unless data entity TestClient Inventory[{Slot:4b,id:"minecraft:bone",count:16,components:{"minecraft:custom_data":{WolfHydrationControl:8305}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8301}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8302}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8303}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8304}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8305}}}}] run say WOLFHYDR_WARM_FOUR_REAL_ACTORS_EXACT_CUSTODY
+expect \bWOLFHYDR_WARM_FOUR_REAL_ACTORS_EXACT_CUSTODY$
+cmd execute if entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] UUID
+expect ^Wolf Hydration Vanilla has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] Pos
+expect ^Wolf Hydration Vanilla has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd attribute @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] minecraft:max_health base get
+expect ^The base value of attribute Max Health for entity Wolf Hydration Vanilla is 8(?:\.0)?$
+cmd execute if entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] UUID
+expect ^Wolf Hydration Foxhound has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] Pos
+expect ^Wolf Hydration Foxhound has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd attribute @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] minecraft:max_health base get
+expect ^The base value of attribute Max Health for entity Wolf Hydration Foxhound is 8(?:\.0)?$
+cmd execute if entity @e[type=quark:shiba,tag=wolf_hydr_shiba]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] UUID
+expect ^Wolf Hydration Shiba has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] Pos
+expect ^Wolf Hydration Shiba has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd attribute @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] minecraft:max_health base get
+expect ^The base value of attribute Max Health for entity Wolf Hydration Shiba is 8(?:\.0)?$
+cmd execute if entity @e[type=minecraft:wolf,tag=wolf_hydr_live]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] UUID
+expect ^Wolf Hydration Live Tame has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Pos
+expect ^Wolf Hydration Live Tame has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd attribute @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] minecraft:max_health base get
+expect ^The base value of attribute Max Health for entity Wolf Hydration Live Tame is 40(?:\.0)?$
+cmd data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Owner
+expect ^Wolf Hydration Live Tame has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: (?:\[\]|\[\{.*\}\])$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd forceload add 1024 1024 1071 1039
+cmd execute if loaded 1032 149 1032 if loaded 1048 149 1032 if loaded 1056 149 1032 run say WOLFHYDR_COLD_ALL_THREE_CHUNKS_LOADED
+expect \bWOLFHYDR_COLD_ALL_THREE_CHUNKS_LOADED$
+client wait_position {"pos":[1056.5,150,1030.5],"tolerance":0.15}
+client wait_chunks
+cmd execute if data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] {Health:8f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] Owner if data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] {Health:8f,DeathTime:0s,NoAI:1b} if data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] Owner if data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] {Health:8f,DeathTime:0s,NoAI:1b} if data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] Owner if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] {Health:40f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] attributes[{id:"minecraft:max_health",base:40d}] if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Owner unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8301}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8302}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8303}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8304}}}] unless data entity TestClient Inventory[{Slot:4b,id:"minecraft:bone",count:16,components:{"minecraft:custom_data":{WolfHydrationControl:8305}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8301}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8302}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8303}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8304}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8305}}}}] run say WOLFHYDR_COLD_FOUR_REAL_ACTORS_EXACT_CUSTODY
+expect \bWOLFHYDR_COLD_FOUR_REAL_ACTORS_EXACT_CUSTODY$
+cmd execute if entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] UUID
+expect ^Wolf Hydration Vanilla has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] Pos
+expect ^Wolf Hydration Vanilla has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd attribute @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] minecraft:max_health base get
+expect ^The base value of attribute Max Health for entity Wolf Hydration Vanilla is 8(?:\.0)?$
+cmd execute if entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] UUID
+expect ^Wolf Hydration Foxhound has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] Pos
+expect ^Wolf Hydration Foxhound has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd attribute @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] minecraft:max_health base get
+expect ^The base value of attribute Max Health for entity Wolf Hydration Foxhound is 8(?:\.0)?$
+cmd execute if entity @e[type=quark:shiba,tag=wolf_hydr_shiba]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] UUID
+expect ^Wolf Hydration Shiba has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] Pos
+expect ^Wolf Hydration Shiba has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd attribute @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] minecraft:max_health base get
+expect ^The base value of attribute Max Health for entity Wolf Hydration Shiba is 8(?:\.0)?$
+cmd execute if entity @e[type=minecraft:wolf,tag=wolf_hydr_live]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] UUID
+expect ^Wolf Hydration Live Tame has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Pos
+expect ^Wolf Hydration Live Tame has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd attribute @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] minecraft:max_health base get
+expect ^The base value of attribute Max Health for entity Wolf Hydration Live Tame is 40(?:\.0)?$
+cmd data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Owner
+expect ^Wolf Hydration Live Tame has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: (?:\[\]|\[\{.*\}\])$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+stop

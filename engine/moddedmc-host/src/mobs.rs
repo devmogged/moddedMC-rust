@@ -2984,15 +2984,33 @@ pub fn mob_profile(entity: &pumpkin_core::entity::Entity) -> Option<EmbeddedMobP
     profile_for_kind(registered_native_kind(entity)?)
 }
 
+/// Only a registered Wolf carrier with its own different, valid health base
+/// may suppress the carrier's untamed NBT hydration reset. The last declared
+/// attribute is the effective registration value, as in `create_with_uuid`.
+fn declares_distinct_wolf_health(mob: &Registration) -> bool {
+    use pumpkin_core::entity::passive::wolf::WolfEntity;
+
+    mob.carrier == &EntityType::WOLF
+        && mob
+            .attributes
+            .iter()
+            .rev()
+            .find(|(attribute, _)| attribute.id == Attributes::MAX_HEALTH.id)
+            .is_some_and(|(_, base)| {
+                base.is_finite() && *base > 0.0 && *base != WolfEntity::UNTAMED_MAX_HEALTH
+            })
+}
+
 fn profile_for_kind(kind: &str) -> Option<EmbeddedMobProfile> {
     use pumpkin_core::entity::mob::carrier_behavior as native_flags;
-    let (config, standing_fluids, filter_push) = {
+    let (config, standing_fluids, filter_push, preserve_wolf_health) = {
         let types = types();
         let mob = types.get(kind)?;
         let filter_push = !mob.push_exclusions.is_empty();
+        let preserve_wolf_health = declares_distinct_wolf_health(mob);
         let config = mob.lifecycle?;
         if let Some(standing_fluids) = config.standing_resolved {
-            (config, standing_fluids, filter_push)
+            (config, standing_fluids, filter_push, preserve_wolf_health)
         } else {
             drop(types);
             let mut types = types_mut();
@@ -3007,12 +3025,16 @@ fn profile_for_kind(kind: &str) -> Option<EmbeddedMobProfile> {
                         .collect::<Box<[_]>>(),
                 )
             });
-            (*config, standing_fluids, filter_push)
+            (*config, standing_fluids, filter_push, preserve_wolf_health)
         }
     };
     let mut flags = 0;
     for (enabled, native) in [
         (filter_push, native_flags::PUSH_FILTER),
+        (
+            preserve_wolf_health,
+            native_flags::PRESERVE_WOLF_HEALTH_ON_LOAD,
+        ),
         (
             config.witch_self_drink_disabled,
             native_flags::WITCH_SELF_DRINK,
@@ -6760,5 +6782,39 @@ mod juvenile_geometry_tests {
             assert_eq!(registered_juvenile_kind(&committed, token), None);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod wolf_health_hydration_tests {
+    use super::*;
+
+    #[test]
+    fn only_explicit_distinct_wolf_health_opts_into_hydration_preservation() {
+        use pumpkin_core::entity::passive::wolf::WolfEntity;
+        let native = WolfEntity::UNTAMED_MAX_HEALTH;
+        assert_eq!(native, 8.0);
+        for (carrier, attributes, expected) in [
+            (&EntityType::WOLF, vec![], false),
+            (&EntityType::WOLF, vec![(&Attributes::MAX_HEALTH, native)], false),
+            (&EntityType::WOLF, vec![(&Attributes::MAX_HEALTH, 28.0)], true),
+            (&EntityType::WOLF, vec![(&Attributes::ATTACK_DAMAGE, 28.0)], false),
+            (&EntityType::WOLF, vec![(&Attributes::MAX_HEALTH, f64::NAN)], false),
+            (&EntityType::WOLF, vec![(&Attributes::MAX_HEALTH, 0.0)], false),
+            (
+                &EntityType::WOLF,
+                vec![(&Attributes::MAX_HEALTH, 28.0), (&Attributes::MAX_HEALTH, native)],
+                false,
+            ),
+            (
+                &EntityType::WOLF,
+                vec![(&Attributes::MAX_HEALTH, native), (&Attributes::MAX_HEALTH, 28.0)],
+                true,
+            ),
+            (&EntityType::COW, vec![(&Attributes::MAX_HEALTH, 28.0)], false),
+        ] {
+            let registration = Registration::new("fixture:wolf-health", carrier, attributes);
+            assert_eq!(declares_distinct_wolf_health(&registration), expected);
+        }
     }
 }

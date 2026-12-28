@@ -1,0 +1,556 @@
+# Ordinary paid Vallumraptor fresh Elder, actual base health/armor and first-live cold heal. No chosen random state/group or renderer. Cold ordinary base28 must remain.
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd forceload add 1024 1024 1071 1039
+cmd forceload add 1200 1024 1215 1039
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 30 \bELDER_SETUP_ALL_TOUCHED_CHUNKS_ACTUAL_LOADED$ && execute if loaded 1032 149 1032 if loaded 1048 149 1032 if loaded 1064 149 1032 if loaded 1204 149 1032 run say ELDER_SETUP_ALL_TOUCHED_CHUNKS_ACTUAL_LOADED
+cmd fill 1028 149 1028 1061 149 1037 minecraft:smooth_stone
+cmd fill 1028 150 1028 1061 156 1037 minecraft:air
+cmd fill 1202 149 1030 1206 149 1034 minecraft:smooth_stone
+cmd fill 1202 150 1030 1206 155 1034 minecraft:air
+botstart elder_keeper
+await 30 \[bot\] joined as elder_keeper
+bot physics manual
+cmd gamemode survival elder_keeper
+cmd tp elder_keeper 1032.5 150 1030.5
+await 20 \[bot\] teleported to .*1032\.5.*1030\.5
+bot expect pos 1032.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1032 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 149 1030 smooth_stone$
+await-cmd 45 ^Completed overworld game time 4862001: [0-9]+ tick\(s\)$ && tick query completed 4862001
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 elder_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity elder_keeper UUID
+cmd item replace entity elder_keeper hotbar.0 with alexscaves:spawn_egg_vallumraptor[minecraft:custom_name="Elder Paid A",minecraft:custom_data={ElderPaid:8201}]
+cmd item replace entity elder_keeper hotbar.1 with alexscaves:spawn_egg_vallumraptor[minecraft:custom_name="Elder Paid B",minecraft:custom_data={ElderPaid:8202}]
+cmd item replace entity elder_keeper hotbar.2 with alexscaves:spawn_egg_vallumraptor[minecraft:custom_name="Elder Paid C",minecraft:custom_data={ElderPaid:8203}]
+cmd item replace entity elder_keeper hotbar.3 with alexscaves:spawn_egg_vallumraptor[minecraft:custom_name="Elder Paid D",minecraft:custom_data={ElderPaid:8204}]
+cmd item replace entity elder_keeper hotbar.4 with minecraft:iron_sword[minecraft:custom_data={ElderPaid:8210}]
+await-cmd 30 \bELDER_FOUR_REAL_PAID_EGGS_AND_SWORD_FUNDED$ && execute if data entity elder_keeper Inventory[{Slot:0b,id:"alexscaves:spawn_egg_vallumraptor",count:1,components:{"minecraft:custom_data":{ElderPaid:8201}}}] if data entity elder_keeper Inventory[{Slot:1b,id:"alexscaves:spawn_egg_vallumraptor",count:1,components:{"minecraft:custom_data":{ElderPaid:8202}}}] if data entity elder_keeper Inventory[{Slot:2b,id:"alexscaves:spawn_egg_vallumraptor",count:1,components:{"minecraft:custom_data":{ElderPaid:8203}}}] if data entity elder_keeper Inventory[{Slot:3b,id:"alexscaves:spawn_egg_vallumraptor",count:1,components:{"minecraft:custom_data":{ElderPaid:8204}}}] if data entity elder_keeper Inventory[{Slot:4b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ElderPaid:8210}}}] unless data entity elder_keeper Inventory[{Slot:4b}].components."minecraft:damage" unless entity @e[type=alexscaves:vallumraptor] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8203}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8204}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8210}}}}] run say ELDER_FOUR_REAL_PAID_EGGS_AND_SWORD_FUNDED
+cmd tp elder_keeper 1032.5 150 1030.5
+await 20 \[bot\] teleported to .*1032\.5.*1030\.5
+bot expect pos 1032.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1032 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 149 1030 smooth_stone$
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar 0$
+bot look-at 1032.5 149.99 1032.5
+await 20 ^\[bot\] did: look-at 1032\.5 149\.99 1032\.5$
+bot use 1032 149 1032 up
+await 20 ^\[bot\] did: use 1032 149 1032 up$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 4862002: [0-9]+ tick\(s\)$ && tick query completed 4862002
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vallumraptor,name="Elder Paid A",x=1032,y=150,z=1032,dx=1,dy=2,dz=1]
+cmd tag @e[type=alexscaves:vallumraptor,name="Elder Paid A",x=1032,y=150,z=1032,dx=1,dy=2,dz=1] add elder_paid_a
+cmd data merge entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {NoAI:1b}
+await-cmd 30 \bELDER_A_ONE_REAL_EGG_DEBIT$ && execute if entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] data."alexscaves:vallumraptor_elder" unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8201}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8203}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8204}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8210}}}}] run say ELDER_A_ONE_REAL_EGG_DEBIT
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] data."alexscaves:vallumraptor_elder"{Elder:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {Health:32f,DeathTime:0s} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] attributes[{id:"minecraft:max_health",base:32d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] attributes[{id:"minecraft:armor",base:5d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {Age:0,DeathTime:0s} run say ELDER_FRESH_A_ELDER
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] data."alexscaves:vallumraptor_elder"{Elder:0b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {Health:28f,DeathTime:0s} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] attributes[{id:"minecraft:max_health",base:28d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] attributes[{id:"minecraft:armor",base:0d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {Age:0,DeathTime:0s} run say ELDER_FRESH_A_ORDINARY
+await 30 \bELDER_FRESH_A_(?:ELDER|ORDINARY)$
+await-cmd 30 Elder Paid A has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] UUID
+await-cmd 30 Elder Paid A has the following entity data: \[-?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] Pos
+await-cmd 30 Elder Paid A has the following entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] Health
+await-cmd 30 Elder Paid A has the following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] Age
+await-cmd 30 Elder Paid A has the following entity data: \{Elder: [01]b\}$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 is (?:28|32)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] minecraft:max_health base get
+await-cmd 30 is (?:0|5)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] minecraft:armor base get
+cmd tp elder_keeper 1040.5 150 1030.5
+await 20 \[bot\] teleported to .*1040\.5.*1030\.5
+bot expect pos 1040.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1040 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1040 149 1030 smooth_stone$
+bot hotbar 1
+await 20 ^\[bot\] did: hotbar 1$
+bot look-at 1040.5 149.99 1032.5
+await 20 ^\[bot\] did: look-at 1040\.5 149\.99 1032\.5$
+bot use 1040 149 1032 up
+await 20 ^\[bot\] did: use 1040 149 1032 up$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 4862003: [0-9]+ tick\(s\)$ && tick query completed 4862003
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vallumraptor,name="Elder Paid B",x=1040,y=150,z=1032,dx=1,dy=2,dz=1]
+cmd tag @e[type=alexscaves:vallumraptor,name="Elder Paid B",x=1040,y=150,z=1032,dx=1,dy=2,dz=1] add elder_paid_b
+cmd data merge entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {NoAI:1b}
+await-cmd 30 \bELDER_B_ONE_REAL_EGG_DEBIT$ && execute if entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] data."alexscaves:vallumraptor_elder" unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8202}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8203}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8204}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8210}}}}] run say ELDER_B_ONE_REAL_EGG_DEBIT
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] data."alexscaves:vallumraptor_elder"{Elder:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {Health:32f,DeathTime:0s} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] attributes[{id:"minecraft:max_health",base:32d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] attributes[{id:"minecraft:armor",base:5d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {Age:0,DeathTime:0s} run say ELDER_FRESH_B_ELDER
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] data."alexscaves:vallumraptor_elder"{Elder:0b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {Health:28f,DeathTime:0s} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] attributes[{id:"minecraft:max_health",base:28d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] attributes[{id:"minecraft:armor",base:0d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {Age:0,DeathTime:0s} run say ELDER_FRESH_B_ORDINARY
+await 30 \bELDER_FRESH_B_(?:ELDER|ORDINARY)$
+await-cmd 30 Elder Paid B has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] UUID
+await-cmd 30 Elder Paid B has the following entity data: \[-?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] Pos
+await-cmd 30 Elder Paid B has the following entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] Health
+await-cmd 30 Elder Paid B has the following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] Age
+await-cmd 30 Elder Paid B has the following entity data: \{Elder: [01]b\}$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 is (?:28|32)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] minecraft:max_health base get
+await-cmd 30 is (?:0|5)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] minecraft:armor base get
+cmd tp elder_keeper 1048.5 150 1030.5
+await 20 \[bot\] teleported to .*1048\.5.*1030\.5
+bot expect pos 1048.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1048 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1048 149 1030 smooth_stone$
+bot hotbar 2
+await 20 ^\[bot\] did: hotbar 2$
+bot look-at 1048.5 149.99 1032.5
+await 20 ^\[bot\] did: look-at 1048\.5 149\.99 1032\.5$
+bot use 1048 149 1032 up
+await 20 ^\[bot\] did: use 1048 149 1032 up$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 4862004: [0-9]+ tick\(s\)$ && tick query completed 4862004
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vallumraptor,name="Elder Paid C",x=1048,y=150,z=1032,dx=1,dy=2,dz=1]
+cmd tag @e[type=alexscaves:vallumraptor,name="Elder Paid C",x=1048,y=150,z=1032,dx=1,dy=2,dz=1] add elder_paid_c
+cmd data merge entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {NoAI:1b}
+await-cmd 30 \bELDER_C_ONE_REAL_EGG_DEBIT$ && execute if entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] data."alexscaves:vallumraptor_elder" unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8203}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8203}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8204}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8210}}}}] run say ELDER_C_ONE_REAL_EGG_DEBIT
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] data."alexscaves:vallumraptor_elder"{Elder:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {Health:32f,DeathTime:0s} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] attributes[{id:"minecraft:max_health",base:32d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] attributes[{id:"minecraft:armor",base:5d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {Age:0,DeathTime:0s} run say ELDER_FRESH_C_ELDER
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] data."alexscaves:vallumraptor_elder"{Elder:0b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {Health:28f,DeathTime:0s} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] attributes[{id:"minecraft:max_health",base:28d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] attributes[{id:"minecraft:armor",base:0d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {Age:0,DeathTime:0s} run say ELDER_FRESH_C_ORDINARY
+await 30 \bELDER_FRESH_C_(?:ELDER|ORDINARY)$
+await-cmd 30 Elder Paid C has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] UUID
+await-cmd 30 Elder Paid C has the following entity data: \[-?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] Pos
+await-cmd 30 Elder Paid C has the following entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] Health
+await-cmd 30 Elder Paid C has the following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] Age
+await-cmd 30 Elder Paid C has the following entity data: \{Elder: [01]b\}$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 is (?:28|32)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] minecraft:max_health base get
+await-cmd 30 is (?:0|5)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] minecraft:armor base get
+cmd tp elder_keeper 1056.5 150 1030.5
+await 20 \[bot\] teleported to .*1056\.5.*1030\.5
+bot expect pos 1056.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1056 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1056 149 1030 smooth_stone$
+bot hotbar 3
+await 20 ^\[bot\] did: hotbar 3$
+bot look-at 1056.5 149.99 1032.5
+await 20 ^\[bot\] did: look-at 1056\.5 149\.99 1032\.5$
+bot use 1056 149 1032 up
+await 20 ^\[bot\] did: use 1056 149 1032 up$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 4862005: [0-9]+ tick\(s\)$ && tick query completed 4862005
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vallumraptor,name="Elder Paid D",x=1056,y=150,z=1032,dx=1,dy=2,dz=1]
+cmd tag @e[type=alexscaves:vallumraptor,name="Elder Paid D",x=1056,y=150,z=1032,dx=1,dy=2,dz=1] add elder_paid_d
+cmd data merge entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {NoAI:1b}
+await-cmd 30 \bELDER_D_ONE_REAL_EGG_DEBIT$ && execute if entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] data."alexscaves:vallumraptor_elder" unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8204}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8203}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8204}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8210}}}}] run say ELDER_D_ONE_REAL_EGG_DEBIT
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] data."alexscaves:vallumraptor_elder"{Elder:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {Health:32f,DeathTime:0s} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] attributes[{id:"minecraft:max_health",base:32d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] attributes[{id:"minecraft:armor",base:5d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {Age:0,DeathTime:0s} run say ELDER_FRESH_D_ELDER
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] data."alexscaves:vallumraptor_elder"{Elder:0b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {Health:28f,DeathTime:0s} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] attributes[{id:"minecraft:max_health",base:28d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] attributes[{id:"minecraft:armor",base:0d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {Age:0,DeathTime:0s} run say ELDER_FRESH_D_ORDINARY
+await 30 \bELDER_FRESH_D_(?:ELDER|ORDINARY)$
+await-cmd 30 Elder Paid D has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] UUID
+await-cmd 30 Elder Paid D has the following entity data: \[-?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] Pos
+await-cmd 30 Elder Paid D has the following entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] Health
+await-cmd 30 Elder Paid D has the following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] Age
+await-cmd 30 Elder Paid D has the following entity data: \{Elder: [01]b\}$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 is (?:28|32)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] minecraft:max_health base get
+await-cmd 30 is (?:0|5)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] minecraft:armor base get
+await-cmd 30 ^Test passed\. Count: 4$ && execute if entity @e[type=alexscaves:vallumraptor]
+cmd tick sprint 22t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 4862006: [0-9]+ tick\(s\)$ && tick query completed 4862006
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp elder_keeper 1032.5 150 1030.5
+await 20 \[bot\] teleported to .*1032\.5.*1030\.5
+bot expect pos 1032.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1032 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 149 1030 smooth_stone$
+bot hotbar 4
+await 20 ^\[bot\] did: hotbar 4$
+bot look-at 1032.5 150.65 1032.5
+await 20 ^\[bot\] did: look-at 1032\.5 150\.65 1032\.5$
+bot physics-tick 2
+await 25 ^\[bot\] did: physics-tick 2$
+bot expect pos 1032.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+await-cmd 30 elder_keeper has the following entity data: 1b$ && data get entity elder_keeper OnGround
+await-cmd 30 elder_keeper has the following entity data: 0(?:\.0)?d$ && data get entity elder_keeper fall_distance
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] data."alexscaves:vallumraptor_elder"{Elder:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {Health:32f,DeathTime:0s} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] attributes[{id:"minecraft:max_health",base:32d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] attributes[{id:"minecraft:armor",base:5d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {Age:0,DeathTime:0s} run say ELDER_PRE_HIT_A_ELDER
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] data."alexscaves:vallumraptor_elder"{Elder:0b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {Health:28f,DeathTime:0s} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] attributes[{id:"minecraft:max_health",base:28d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] attributes[{id:"minecraft:armor",base:0d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {Age:0,DeathTime:0s} run say ELDER_PRE_HIT_A_ORDINARY
+await 30 \bELDER_PRE_HIT_A_(?:ELDER|ORDINARY)$
+await-cmd 30 Elder Paid A has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] UUID
+await-cmd 30 Elder Paid A has the following entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] Health
+await-cmd 30 Elder Paid A has the following entity data: \{Elder: [01]b\}$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 is (?:28|32)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] minecraft:max_health base get
+await-cmd 30 is (?:0|5)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] minecraft:armor base get
+await-cmd 30 \bELDER_A_REAL_FULL_COOLDOWN_GROUNDED_HIT_PREIMAGE$ && execute if data entity elder_keeper Inventory[{Slot:4b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ElderPaid:8210}}}] unless data entity elder_keeper Inventory[{Slot:4b}].components."minecraft:damage" if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {NoAI:1b} unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8201}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8202}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8203}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8204}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8203}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8204}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8210}}}}] run say ELDER_A_REAL_FULL_COOLDOWN_GROUNDED_HIT_PREIMAGE
+bot attack minecraft:wolf 1032.5 150 1032.5
+await 20 ^\[bot\] did: attack minecraft:wolf 1032\.5 150 1032\.5$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 4862007: [0-9]+ tick\(s\)$ && tick query completed 4862007
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] data."alexscaves:vallumraptor_elder"{Elder:1b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {Health:32f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] attributes[{id:"minecraft:max_health",base:32d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] attributes[{id:"minecraft:armor",base:5d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {Age:0,DeathTime:0s} run say ELDER_AFTER_HIT_A_ELDER_WOUND
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] data."alexscaves:vallumraptor_elder"{Elder:0b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {Health:28f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] attributes[{id:"minecraft:max_health",base:28d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] attributes[{id:"minecraft:armor",base:0d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {Age:0,DeathTime:0s} run say ELDER_AFTER_HIT_A_ORDINARY_WOUND
+await 30 \bELDER_AFTER_HIT_A_(?:ELDER_WOUND|ORDINARY_WOUND)$
+await-cmd 30 \bELDER_A_ACTUAL_SWORD_WEAR_AND_HURT_OWNER$ && execute if data entity elder_keeper Inventory[{Slot:4b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ElderPaid:8210},"minecraft:damage":1}}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] last_hurt_by_player if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] last_hurt_by_mob if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {NoAI:1b} unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8201}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8202}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8203}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8204}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8203}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8204}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8210}}}}] run say ELDER_A_ACTUAL_SWORD_WEAR_AND_HURT_OWNER
+await-cmd 30 Elder Paid A has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] UUID
+await-cmd 30 Elder Paid A has the following entity data: \[-?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] Pos
+await-cmd 30 Elder Paid A has the following entity data: (?:[1-9]|[12][0-9]|3[01])(?:\.\d+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] Health
+await-cmd 30 Elder Paid A has the following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] Age
+await-cmd 30 Elder Paid A has the following entity data: \{Elder: [01]b\}$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 is (?:28|32)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] minecraft:max_health base get
+await-cmd 30 is (?:0|5)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] minecraft:armor base get
+await-cmd 30 Elder Paid A has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] last_hurt_by_player
+probe elder_a_last_hurt_mob_fence execute if entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a]
+expect ^\[probe\] elder_a_last_hurt_mob_fence=1$
+await-cmd 30 Elder Paid A has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] last_hurt_by_mob
+await-cmd 30 Elder Paid A has the following entity data: \d+L$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] last_hurt_by_mob_game_time
+await-cmd 30 elder_keeper has the following entity data: \[\{.*\}\]$ && data get entity elder_keeper Inventory
+cmd tick sprint 22t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 4862008: [0-9]+ tick\(s\)$ && tick query completed 4862008
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp elder_keeper 1040.5 150 1030.5
+await 20 \[bot\] teleported to .*1040\.5.*1030\.5
+bot expect pos 1040.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1040 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1040 149 1030 smooth_stone$
+bot hotbar 4
+await 20 ^\[bot\] did: hotbar 4$
+bot look-at 1040.5 150.65 1032.5
+await 20 ^\[bot\] did: look-at 1040\.5 150\.65 1032\.5$
+bot physics-tick 2
+await 25 ^\[bot\] did: physics-tick 2$
+bot expect pos 1040.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+await-cmd 30 elder_keeper has the following entity data: 1b$ && data get entity elder_keeper OnGround
+await-cmd 30 elder_keeper has the following entity data: 0(?:\.0)?d$ && data get entity elder_keeper fall_distance
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] data."alexscaves:vallumraptor_elder"{Elder:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {Health:32f,DeathTime:0s} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] attributes[{id:"minecraft:max_health",base:32d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] attributes[{id:"minecraft:armor",base:5d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {Age:0,DeathTime:0s} run say ELDER_PRE_HIT_B_ELDER
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] data."alexscaves:vallumraptor_elder"{Elder:0b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {Health:28f,DeathTime:0s} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] attributes[{id:"minecraft:max_health",base:28d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] attributes[{id:"minecraft:armor",base:0d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {Age:0,DeathTime:0s} run say ELDER_PRE_HIT_B_ORDINARY
+await 30 \bELDER_PRE_HIT_B_(?:ELDER|ORDINARY)$
+await-cmd 30 Elder Paid B has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] UUID
+await-cmd 30 Elder Paid B has the following entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] Health
+await-cmd 30 Elder Paid B has the following entity data: \{Elder: [01]b\}$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 is (?:28|32)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] minecraft:max_health base get
+await-cmd 30 is (?:0|5)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] minecraft:armor base get
+await-cmd 30 \bELDER_B_REAL_FULL_COOLDOWN_GROUNDED_HIT_PREIMAGE$ && execute if data entity elder_keeper Inventory[{Slot:4b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ElderPaid:8210},"minecraft:damage":1}}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {NoAI:1b} unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8201}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8202}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8203}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8204}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8203}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8204}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8210}}}}] run say ELDER_B_REAL_FULL_COOLDOWN_GROUNDED_HIT_PREIMAGE
+bot attack minecraft:wolf 1040.5 150 1032.5
+await 20 ^\[bot\] did: attack minecraft:wolf 1040\.5 150 1032\.5$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 4862009: [0-9]+ tick\(s\)$ && tick query completed 4862009
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] data."alexscaves:vallumraptor_elder"{Elder:1b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {Health:32f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] attributes[{id:"minecraft:max_health",base:32d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] attributes[{id:"minecraft:armor",base:5d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {Age:0,DeathTime:0s} run say ELDER_AFTER_HIT_B_ELDER_WOUND
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] data."alexscaves:vallumraptor_elder"{Elder:0b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {Health:28f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] attributes[{id:"minecraft:max_health",base:28d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] attributes[{id:"minecraft:armor",base:0d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {Age:0,DeathTime:0s} run say ELDER_AFTER_HIT_B_ORDINARY_WOUND
+await 30 \bELDER_AFTER_HIT_B_(?:ELDER_WOUND|ORDINARY_WOUND)$
+await-cmd 30 \bELDER_B_ACTUAL_SWORD_WEAR_AND_HURT_OWNER$ && execute if data entity elder_keeper Inventory[{Slot:4b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ElderPaid:8210},"minecraft:damage":2}}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] last_hurt_by_player if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] last_hurt_by_mob if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {NoAI:1b} unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8201}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8202}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8203}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8204}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8203}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8204}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8210}}}}] run say ELDER_B_ACTUAL_SWORD_WEAR_AND_HURT_OWNER
+await-cmd 30 Elder Paid B has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] UUID
+await-cmd 30 Elder Paid B has the following entity data: \[-?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] Pos
+await-cmd 30 Elder Paid B has the following entity data: (?:[1-9]|[12][0-9]|3[01])(?:\.\d+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] Health
+await-cmd 30 Elder Paid B has the following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] Age
+await-cmd 30 Elder Paid B has the following entity data: \{Elder: [01]b\}$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 is (?:28|32)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] minecraft:max_health base get
+await-cmd 30 is (?:0|5)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] minecraft:armor base get
+await-cmd 30 Elder Paid B has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] last_hurt_by_player
+probe elder_b_last_hurt_mob_fence execute if entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b]
+expect ^\[probe\] elder_b_last_hurt_mob_fence=1$
+await-cmd 30 Elder Paid B has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] last_hurt_by_mob
+await-cmd 30 Elder Paid B has the following entity data: \d+L$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] last_hurt_by_mob_game_time
+await-cmd 30 elder_keeper has the following entity data: \[\{.*\}\]$ && data get entity elder_keeper Inventory
+cmd tick sprint 22t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 4862010: [0-9]+ tick\(s\)$ && tick query completed 4862010
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp elder_keeper 1048.5 150 1030.5
+await 20 \[bot\] teleported to .*1048\.5.*1030\.5
+bot expect pos 1048.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1048 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1048 149 1030 smooth_stone$
+bot hotbar 4
+await 20 ^\[bot\] did: hotbar 4$
+bot look-at 1048.5 150.65 1032.5
+await 20 ^\[bot\] did: look-at 1048\.5 150\.65 1032\.5$
+bot physics-tick 2
+await 25 ^\[bot\] did: physics-tick 2$
+bot expect pos 1048.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+await-cmd 30 elder_keeper has the following entity data: 1b$ && data get entity elder_keeper OnGround
+await-cmd 30 elder_keeper has the following entity data: 0(?:\.0)?d$ && data get entity elder_keeper fall_distance
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] data."alexscaves:vallumraptor_elder"{Elder:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {Health:32f,DeathTime:0s} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] attributes[{id:"minecraft:max_health",base:32d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] attributes[{id:"minecraft:armor",base:5d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {Age:0,DeathTime:0s} run say ELDER_PRE_HIT_C_ELDER
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] data."alexscaves:vallumraptor_elder"{Elder:0b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {Health:28f,DeathTime:0s} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] attributes[{id:"minecraft:max_health",base:28d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] attributes[{id:"minecraft:armor",base:0d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {Age:0,DeathTime:0s} run say ELDER_PRE_HIT_C_ORDINARY
+await 30 \bELDER_PRE_HIT_C_(?:ELDER|ORDINARY)$
+await-cmd 30 Elder Paid C has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] UUID
+await-cmd 30 Elder Paid C has the following entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] Health
+await-cmd 30 Elder Paid C has the following entity data: \{Elder: [01]b\}$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 is (?:28|32)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] minecraft:max_health base get
+await-cmd 30 is (?:0|5)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] minecraft:armor base get
+await-cmd 30 \bELDER_C_REAL_FULL_COOLDOWN_GROUNDED_HIT_PREIMAGE$ && execute if data entity elder_keeper Inventory[{Slot:4b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ElderPaid:8210},"minecraft:damage":2}}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {NoAI:1b} unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8201}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8202}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8203}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8204}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8203}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8204}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8210}}}}] run say ELDER_C_REAL_FULL_COOLDOWN_GROUNDED_HIT_PREIMAGE
+bot attack minecraft:wolf 1048.5 150 1032.5
+await 20 ^\[bot\] did: attack minecraft:wolf 1048\.5 150 1032\.5$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 4862011: [0-9]+ tick\(s\)$ && tick query completed 4862011
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] data."alexscaves:vallumraptor_elder"{Elder:1b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {Health:32f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] attributes[{id:"minecraft:max_health",base:32d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] attributes[{id:"minecraft:armor",base:5d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {Age:0,DeathTime:0s} run say ELDER_AFTER_HIT_C_ELDER_WOUND
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] data."alexscaves:vallumraptor_elder"{Elder:0b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {Health:28f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] attributes[{id:"minecraft:max_health",base:28d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] attributes[{id:"minecraft:armor",base:0d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {Age:0,DeathTime:0s} run say ELDER_AFTER_HIT_C_ORDINARY_WOUND
+await 30 \bELDER_AFTER_HIT_C_(?:ELDER_WOUND|ORDINARY_WOUND)$
+await-cmd 30 \bELDER_C_ACTUAL_SWORD_WEAR_AND_HURT_OWNER$ && execute if data entity elder_keeper Inventory[{Slot:4b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ElderPaid:8210},"minecraft:damage":3}}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] last_hurt_by_player if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] last_hurt_by_mob if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {NoAI:1b} unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8201}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8202}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8203}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8204}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8203}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8204}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8210}}}}] run say ELDER_C_ACTUAL_SWORD_WEAR_AND_HURT_OWNER
+await-cmd 30 Elder Paid C has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] UUID
+await-cmd 30 Elder Paid C has the following entity data: \[-?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] Pos
+await-cmd 30 Elder Paid C has the following entity data: (?:[1-9]|[12][0-9]|3[01])(?:\.\d+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] Health
+await-cmd 30 Elder Paid C has the following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] Age
+await-cmd 30 Elder Paid C has the following entity data: \{Elder: [01]b\}$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 is (?:28|32)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] minecraft:max_health base get
+await-cmd 30 is (?:0|5)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] minecraft:armor base get
+await-cmd 30 Elder Paid C has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] last_hurt_by_player
+probe elder_c_last_hurt_mob_fence execute if entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c]
+expect ^\[probe\] elder_c_last_hurt_mob_fence=1$
+await-cmd 30 Elder Paid C has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] last_hurt_by_mob
+await-cmd 30 Elder Paid C has the following entity data: \d+L$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] last_hurt_by_mob_game_time
+await-cmd 30 elder_keeper has the following entity data: \[\{.*\}\]$ && data get entity elder_keeper Inventory
+cmd tick sprint 22t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 4862012: [0-9]+ tick\(s\)$ && tick query completed 4862012
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp elder_keeper 1056.5 150 1030.5
+await 20 \[bot\] teleported to .*1056\.5.*1030\.5
+bot expect pos 1056.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1056 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1056 149 1030 smooth_stone$
+bot hotbar 4
+await 20 ^\[bot\] did: hotbar 4$
+bot look-at 1056.5 150.65 1032.5
+await 20 ^\[bot\] did: look-at 1056\.5 150\.65 1032\.5$
+bot physics-tick 2
+await 25 ^\[bot\] did: physics-tick 2$
+bot expect pos 1056.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+await-cmd 30 elder_keeper has the following entity data: 1b$ && data get entity elder_keeper OnGround
+await-cmd 30 elder_keeper has the following entity data: 0(?:\.0)?d$ && data get entity elder_keeper fall_distance
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] data."alexscaves:vallumraptor_elder"{Elder:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {Health:32f,DeathTime:0s} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] attributes[{id:"minecraft:max_health",base:32d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] attributes[{id:"minecraft:armor",base:5d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {Age:0,DeathTime:0s} run say ELDER_PRE_HIT_D_ELDER
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] data."alexscaves:vallumraptor_elder"{Elder:0b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {Health:28f,DeathTime:0s} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] attributes[{id:"minecraft:max_health",base:28d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] attributes[{id:"minecraft:armor",base:0d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {Age:0,DeathTime:0s} run say ELDER_PRE_HIT_D_ORDINARY
+await 30 \bELDER_PRE_HIT_D_(?:ELDER|ORDINARY)$
+await-cmd 30 Elder Paid D has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] UUID
+await-cmd 30 Elder Paid D has the following entity data: (?:28|32)(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] Health
+await-cmd 30 Elder Paid D has the following entity data: \{Elder: [01]b\}$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 is (?:28|32)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] minecraft:max_health base get
+await-cmd 30 is (?:0|5)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] minecraft:armor base get
+await-cmd 30 \bELDER_D_REAL_FULL_COOLDOWN_GROUNDED_HIT_PREIMAGE$ && execute if data entity elder_keeper Inventory[{Slot:4b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ElderPaid:8210},"minecraft:damage":3}}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {NoAI:1b} unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8201}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8202}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8203}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8204}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8203}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8204}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8210}}}}] run say ELDER_D_REAL_FULL_COOLDOWN_GROUNDED_HIT_PREIMAGE
+bot attack minecraft:wolf 1056.5 150 1032.5
+await 20 ^\[bot\] did: attack minecraft:wolf 1056\.5 150 1032\.5$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 4862013: [0-9]+ tick\(s\)$ && tick query completed 4862013
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] data."alexscaves:vallumraptor_elder"{Elder:1b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {Health:32f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] attributes[{id:"minecraft:max_health",base:32d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] attributes[{id:"minecraft:armor",base:5d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {Age:0,DeathTime:0s} run say ELDER_AFTER_HIT_D_ELDER_WOUND
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] data."alexscaves:vallumraptor_elder"{Elder:0b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {Health:28f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] attributes[{id:"minecraft:max_health",base:28d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] attributes[{id:"minecraft:armor",base:0d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {Age:0,DeathTime:0s} run say ELDER_AFTER_HIT_D_ORDINARY_WOUND
+await 30 \bELDER_AFTER_HIT_D_(?:ELDER_WOUND|ORDINARY_WOUND)$
+await-cmd 30 \bELDER_D_ACTUAL_SWORD_WEAR_AND_HURT_OWNER$ && execute if data entity elder_keeper Inventory[{Slot:4b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ElderPaid:8210},"minecraft:damage":4}}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] last_hurt_by_player if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] last_hurt_by_mob if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {NoAI:1b} unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8201}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8202}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8203}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8204}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8203}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8204}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8210}}}}] run say ELDER_D_ACTUAL_SWORD_WEAR_AND_HURT_OWNER
+await-cmd 30 Elder Paid D has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] UUID
+await-cmd 30 Elder Paid D has the following entity data: \[-?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] Pos
+await-cmd 30 Elder Paid D has the following entity data: (?:[1-9]|[12][0-9]|3[01])(?:\.\d+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] Health
+await-cmd 30 Elder Paid D has the following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] Age
+await-cmd 30 Elder Paid D has the following entity data: \{Elder: [01]b\}$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 is (?:28|32)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] minecraft:max_health base get
+await-cmd 30 is (?:0|5)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] minecraft:armor base get
+await-cmd 30 Elder Paid D has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] last_hurt_by_player
+probe elder_d_last_hurt_mob_fence execute if entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d]
+expect ^\[probe\] elder_d_last_hurt_mob_fence=1$
+await-cmd 30 Elder Paid D has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] last_hurt_by_mob
+await-cmd 30 Elder Paid D has the following entity data: \d+L$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] last_hurt_by_mob_game_time
+await-cmd 30 elder_keeper has the following entity data: \[\{.*\}\]$ && data get entity elder_keeper Inventory
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] data."alexscaves:vallumraptor_elder"{Elder:1b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {Health:32f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] attributes[{id:"minecraft:max_health",base:32d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] attributes[{id:"minecraft:armor",base:5d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {Age:0,DeathTime:0s} run say ELDER_WARM_WOUNDED_A_ELDER_WOUND
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] data."alexscaves:vallumraptor_elder"{Elder:0b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {Health:28f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] attributes[{id:"minecraft:max_health",base:28d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] attributes[{id:"minecraft:armor",base:0d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {Age:0,DeathTime:0s} run say ELDER_WARM_WOUNDED_A_ORDINARY_WOUND
+await 30 \bELDER_WARM_WOUNDED_A_(?:ELDER_WOUND|ORDINARY_WOUND)$
+await-cmd 30 Elder Paid A has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] UUID
+await-cmd 30 Elder Paid A has the following entity data: \[-?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] Pos
+await-cmd 30 Elder Paid A has the following entity data: (?:[1-9]|[12][0-9]|3[01])(?:\.\d+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] Health
+await-cmd 30 Elder Paid A has the following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] Age
+await-cmd 30 Elder Paid A has the following entity data: \{Elder: [01]b\}$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 is (?:28|32)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] minecraft:max_health base get
+await-cmd 30 is (?:0|5)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] minecraft:armor base get
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] data."alexscaves:vallumraptor_elder"{Elder:1b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {Health:32f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] attributes[{id:"minecraft:max_health",base:32d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] attributes[{id:"minecraft:armor",base:5d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {Age:0,DeathTime:0s} run say ELDER_WARM_WOUNDED_B_ELDER_WOUND
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] data."alexscaves:vallumraptor_elder"{Elder:0b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {Health:28f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] attributes[{id:"minecraft:max_health",base:28d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] attributes[{id:"minecraft:armor",base:0d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {Age:0,DeathTime:0s} run say ELDER_WARM_WOUNDED_B_ORDINARY_WOUND
+await 30 \bELDER_WARM_WOUNDED_B_(?:ELDER_WOUND|ORDINARY_WOUND)$
+await-cmd 30 Elder Paid B has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] UUID
+await-cmd 30 Elder Paid B has the following entity data: \[-?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] Pos
+await-cmd 30 Elder Paid B has the following entity data: (?:[1-9]|[12][0-9]|3[01])(?:\.\d+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] Health
+await-cmd 30 Elder Paid B has the following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] Age
+await-cmd 30 Elder Paid B has the following entity data: \{Elder: [01]b\}$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 is (?:28|32)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] minecraft:max_health base get
+await-cmd 30 is (?:0|5)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] minecraft:armor base get
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] data."alexscaves:vallumraptor_elder"{Elder:1b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {Health:32f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] attributes[{id:"minecraft:max_health",base:32d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] attributes[{id:"minecraft:armor",base:5d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {Age:0,DeathTime:0s} run say ELDER_WARM_WOUNDED_C_ELDER_WOUND
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] data."alexscaves:vallumraptor_elder"{Elder:0b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {Health:28f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] attributes[{id:"minecraft:max_health",base:28d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] attributes[{id:"minecraft:armor",base:0d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {Age:0,DeathTime:0s} run say ELDER_WARM_WOUNDED_C_ORDINARY_WOUND
+await 30 \bELDER_WARM_WOUNDED_C_(?:ELDER_WOUND|ORDINARY_WOUND)$
+await-cmd 30 Elder Paid C has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] UUID
+await-cmd 30 Elder Paid C has the following entity data: \[-?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] Pos
+await-cmd 30 Elder Paid C has the following entity data: (?:[1-9]|[12][0-9]|3[01])(?:\.\d+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] Health
+await-cmd 30 Elder Paid C has the following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] Age
+await-cmd 30 Elder Paid C has the following entity data: \{Elder: [01]b\}$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 is (?:28|32)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] minecraft:max_health base get
+await-cmd 30 is (?:0|5)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] minecraft:armor base get
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] data."alexscaves:vallumraptor_elder"{Elder:1b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {Health:32f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] attributes[{id:"minecraft:max_health",base:32d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] attributes[{id:"minecraft:armor",base:5d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {Age:0,DeathTime:0s} run say ELDER_WARM_WOUNDED_D_ELDER_WOUND
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] data."alexscaves:vallumraptor_elder"{Elder:0b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {Health:28f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] attributes[{id:"minecraft:max_health",base:28d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] attributes[{id:"minecraft:armor",base:0d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {Age:0,DeathTime:0s} run say ELDER_WARM_WOUNDED_D_ORDINARY_WOUND
+await 30 \bELDER_WARM_WOUNDED_D_(?:ELDER_WOUND|ORDINARY_WOUND)$
+await-cmd 30 Elder Paid D has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] UUID
+await-cmd 30 Elder Paid D has the following entity data: \[-?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] Pos
+await-cmd 30 Elder Paid D has the following entity data: (?:[1-9]|[12][0-9]|3[01])(?:\.\d+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] Health
+await-cmd 30 Elder Paid D has the following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] Age
+await-cmd 30 Elder Paid D has the following entity data: \{Elder: [01]b\}$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 is (?:28|32)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] minecraft:max_health base get
+await-cmd 30 is (?:0|5)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] minecraft:armor base get
+await-cmd 30 \bELDER_WARM_EXACT_FOUR_WOUNDED_NO_DUPLICATES$ && execute if data entity elder_keeper Inventory[{Slot:4b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ElderPaid:8210},"minecraft:damage":4}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8201}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8202}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8203}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8204}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8203}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8204}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8210}}}}] run say ELDER_WARM_EXACT_FOUR_WOUNDED_NO_DUPLICATES
+await-cmd 30 ^Test passed\. Count: 4$ && execute if entity @e[type=alexscaves:vallumraptor]
+await-cmd 30 elder_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity elder_keeper UUID
+await-cmd 30 elder_keeper has the following entity data: \[\{.*\}\]$ && data get entity elder_keeper Inventory
+cmd tp elder_keeper 1204.5 150 1032.5
+await 20 \[bot\] teleported to .*1204\.5.*1032\.5
+cmd forceload remove 1024 1024 1199 1039
+await-cmd 45 ^Completed overworld game time 4862014: [0-9]+ tick\(s\)$ && tick query completed 4862014
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start frozen
+cmd tick freeze
+await 15 The game is frozen
+cmd forceload add 1024 1024 1071 1039
+await-cmd 30 \bELDER_COLD_ACTOR_CHUNKS_LOADED_BEFORE_ANY_CONTROLLED_TICK$ && execute if loaded 1032 149 1032 if loaded 1048 149 1032 if loaded 1064 149 1032 run say ELDER_COLD_ACTOR_CHUNKS_LOADED_BEFORE_ANY_CONTROLLED_TICK
+await-cmd 45 ^Completed overworld game time 4862015: [0-9]+ tick\(s\)$ && tick query completed 4862015
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed\. Count: 4$ && execute if entity @e[type=alexscaves:vallumraptor]
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] data."alexscaves:vallumraptor_elder"{Elder:1b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {Health:32f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] attributes[{id:"minecraft:max_health",base:32d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] attributes[{id:"minecraft:armor",base:5d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {Age:0,DeathTime:0s} run say ELDER_COLD_BEFORE_FIRST_TICK_A_ELDER_WOUND
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] data."alexscaves:vallumraptor_elder"{Elder:0b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {Health:28f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] attributes[{id:"minecraft:max_health",base:28d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] attributes[{id:"minecraft:armor",base:0d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {Age:0,DeathTime:0s} run say ELDER_COLD_BEFORE_FIRST_TICK_A_ORDINARY_WOUND
+await 30 \bELDER_COLD_BEFORE_FIRST_TICK_A_(?:ELDER_WOUND|ORDINARY_WOUND)$
+await-cmd 30 Elder Paid A has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] UUID
+await-cmd 30 Elder Paid A has the following entity data: \[-?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] Pos
+await-cmd 30 Elder Paid A has the following entity data: (?:[1-9]|[12][0-9]|3[01])(?:\.\d+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] Health
+await-cmd 30 Elder Paid A has the following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] Age
+await-cmd 30 Elder Paid A has the following entity data: \{Elder: [01]b\}$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 is (?:28|32)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] minecraft:max_health base get
+await-cmd 30 is (?:0|5)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] minecraft:armor base get
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] data."alexscaves:vallumraptor_elder"{Elder:1b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {Health:32f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] attributes[{id:"minecraft:max_health",base:32d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] attributes[{id:"minecraft:armor",base:5d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {Age:0,DeathTime:0s} run say ELDER_COLD_BEFORE_FIRST_TICK_B_ELDER_WOUND
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] data."alexscaves:vallumraptor_elder"{Elder:0b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {Health:28f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] attributes[{id:"minecraft:max_health",base:28d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] attributes[{id:"minecraft:armor",base:0d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {Age:0,DeathTime:0s} run say ELDER_COLD_BEFORE_FIRST_TICK_B_ORDINARY_WOUND
+await 30 \bELDER_COLD_BEFORE_FIRST_TICK_B_(?:ELDER_WOUND|ORDINARY_WOUND)$
+await-cmd 30 Elder Paid B has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] UUID
+await-cmd 30 Elder Paid B has the following entity data: \[-?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] Pos
+await-cmd 30 Elder Paid B has the following entity data: (?:[1-9]|[12][0-9]|3[01])(?:\.\d+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] Health
+await-cmd 30 Elder Paid B has the following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] Age
+await-cmd 30 Elder Paid B has the following entity data: \{Elder: [01]b\}$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 is (?:28|32)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] minecraft:max_health base get
+await-cmd 30 is (?:0|5)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] minecraft:armor base get
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] data."alexscaves:vallumraptor_elder"{Elder:1b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {Health:32f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] attributes[{id:"minecraft:max_health",base:32d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] attributes[{id:"minecraft:armor",base:5d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {Age:0,DeathTime:0s} run say ELDER_COLD_BEFORE_FIRST_TICK_C_ELDER_WOUND
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] data."alexscaves:vallumraptor_elder"{Elder:0b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {Health:28f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] attributes[{id:"minecraft:max_health",base:28d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] attributes[{id:"minecraft:armor",base:0d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {Age:0,DeathTime:0s} run say ELDER_COLD_BEFORE_FIRST_TICK_C_ORDINARY_WOUND
+await 30 \bELDER_COLD_BEFORE_FIRST_TICK_C_(?:ELDER_WOUND|ORDINARY_WOUND)$
+await-cmd 30 Elder Paid C has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] UUID
+await-cmd 30 Elder Paid C has the following entity data: \[-?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] Pos
+await-cmd 30 Elder Paid C has the following entity data: (?:[1-9]|[12][0-9]|3[01])(?:\.\d+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] Health
+await-cmd 30 Elder Paid C has the following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] Age
+await-cmd 30 Elder Paid C has the following entity data: \{Elder: [01]b\}$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 is (?:28|32)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] minecraft:max_health base get
+await-cmd 30 is (?:0|5)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] minecraft:armor base get
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] data."alexscaves:vallumraptor_elder"{Elder:1b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {Health:32f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] attributes[{id:"minecraft:max_health",base:32d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] attributes[{id:"minecraft:armor",base:5d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {Age:0,DeathTime:0s} run say ELDER_COLD_BEFORE_FIRST_TICK_D_ELDER_WOUND
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] data."alexscaves:vallumraptor_elder"{Elder:0b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {Health:28f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] attributes[{id:"minecraft:max_health",base:28d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] attributes[{id:"minecraft:armor",base:0d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {Age:0,DeathTime:0s} run say ELDER_COLD_BEFORE_FIRST_TICK_D_ORDINARY_WOUND
+await 30 \bELDER_COLD_BEFORE_FIRST_TICK_D_(?:ELDER_WOUND|ORDINARY_WOUND)$
+await-cmd 30 Elder Paid D has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] UUID
+await-cmd 30 Elder Paid D has the following entity data: \[-?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] Pos
+await-cmd 30 Elder Paid D has the following entity data: (?:[1-9]|[12][0-9]|3[01])(?:\.\d+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] Health
+await-cmd 30 Elder Paid D has the following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] Age
+await-cmd 30 Elder Paid D has the following entity data: \{Elder: [01]b\}$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 is (?:28|32)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] minecraft:max_health base get
+await-cmd 30 is (?:0|5)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] minecraft:armor base get
+botstart elder_keeper
+await 30 \[bot\] joined as elder_keeper
+bot physics manual
+cmd tp elder_keeper 1032.5 150 1030.5
+await 20 \[bot\] teleported to .*1032\.5.*1030\.5
+bot expect pos 1032.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1032 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 149 1030 smooth_stone$
+await-cmd 45 ^Completed overworld game time 4862016: [0-9]+ tick\(s\)$ && tick query completed 4862016
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 4862017: [0-9]+ tick\(s\)$ && tick query completed 4862017
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] data."alexscaves:vallumraptor_elder"{Elder:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {Health:32f,DeathTime:0s} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] attributes[{id:"minecraft:max_health",base:32d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] attributes[{id:"minecraft:armor",base:5d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {Age:0,DeathTime:0s} run say ELDER_COLD_AFTER_ONE_LIVE_TICK_A_ELDER
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] data."alexscaves:vallumraptor_elder"{Elder:0b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {Health:28f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] attributes[{id:"minecraft:max_health",base:28d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] attributes[{id:"minecraft:armor",base:0d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] {Age:0,DeathTime:0s} run say ELDER_COLD_AFTER_ONE_LIVE_TICK_A_ORDINARY_WOUND
+await 30 \bELDER_COLD_AFTER_ONE_LIVE_TICK_A_(?:ELDER|ORDINARY_WOUND)$
+await-cmd 30 Elder Paid A has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] UUID
+await-cmd 30 Elder Paid A has the following entity data: \[-?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] Pos
+await-cmd 30 Elder Paid A has the following entity data: (?:[1-9]|[12][0-9]|3[0-2])(?:\.\d+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] Health
+await-cmd 30 Elder Paid A has the following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] Age
+await-cmd 30 Elder Paid A has the following entity data: \{Elder: [01]b\}$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 is (?:28|32)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] minecraft:max_health base get
+await-cmd 30 is (?:0|5)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_a,limit=1] minecraft:armor base get
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] data."alexscaves:vallumraptor_elder"{Elder:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {Health:32f,DeathTime:0s} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] attributes[{id:"minecraft:max_health",base:32d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] attributes[{id:"minecraft:armor",base:5d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {Age:0,DeathTime:0s} run say ELDER_COLD_AFTER_ONE_LIVE_TICK_B_ELDER
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] data."alexscaves:vallumraptor_elder"{Elder:0b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {Health:28f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] attributes[{id:"minecraft:max_health",base:28d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] attributes[{id:"minecraft:armor",base:0d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] {Age:0,DeathTime:0s} run say ELDER_COLD_AFTER_ONE_LIVE_TICK_B_ORDINARY_WOUND
+await 30 \bELDER_COLD_AFTER_ONE_LIVE_TICK_B_(?:ELDER|ORDINARY_WOUND)$
+await-cmd 30 Elder Paid B has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] UUID
+await-cmd 30 Elder Paid B has the following entity data: \[-?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] Pos
+await-cmd 30 Elder Paid B has the following entity data: (?:[1-9]|[12][0-9]|3[0-2])(?:\.\d+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] Health
+await-cmd 30 Elder Paid B has the following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] Age
+await-cmd 30 Elder Paid B has the following entity data: \{Elder: [01]b\}$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 is (?:28|32)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] minecraft:max_health base get
+await-cmd 30 is (?:0|5)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_b,limit=1] minecraft:armor base get
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] data."alexscaves:vallumraptor_elder"{Elder:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {Health:32f,DeathTime:0s} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] attributes[{id:"minecraft:max_health",base:32d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] attributes[{id:"minecraft:armor",base:5d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {Age:0,DeathTime:0s} run say ELDER_COLD_AFTER_ONE_LIVE_TICK_C_ELDER
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] data."alexscaves:vallumraptor_elder"{Elder:0b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {Health:28f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] attributes[{id:"minecraft:max_health",base:28d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] attributes[{id:"minecraft:armor",base:0d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] {Age:0,DeathTime:0s} run say ELDER_COLD_AFTER_ONE_LIVE_TICK_C_ORDINARY_WOUND
+await 30 \bELDER_COLD_AFTER_ONE_LIVE_TICK_C_(?:ELDER|ORDINARY_WOUND)$
+await-cmd 30 Elder Paid C has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] UUID
+await-cmd 30 Elder Paid C has the following entity data: \[-?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] Pos
+await-cmd 30 Elder Paid C has the following entity data: (?:[1-9]|[12][0-9]|3[0-2])(?:\.\d+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] Health
+await-cmd 30 Elder Paid C has the following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] Age
+await-cmd 30 Elder Paid C has the following entity data: \{Elder: [01]b\}$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 is (?:28|32)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] minecraft:max_health base get
+await-cmd 30 is (?:0|5)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_c,limit=1] minecraft:armor base get
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] data."alexscaves:vallumraptor_elder"{Elder:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {Health:32f,DeathTime:0s} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] attributes[{id:"minecraft:max_health",base:32d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] attributes[{id:"minecraft:armor",base:5d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {Age:0,DeathTime:0s} run say ELDER_COLD_AFTER_ONE_LIVE_TICK_D_ELDER
+cmd execute if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] data."alexscaves:vallumraptor_elder"{Elder:0b} unless data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {Health:28f} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] attributes[{id:"minecraft:max_health",base:28d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] attributes[{id:"minecraft:armor",base:0d}] if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] {Age:0,DeathTime:0s} run say ELDER_COLD_AFTER_ONE_LIVE_TICK_D_ORDINARY_WOUND
+await 30 \bELDER_COLD_AFTER_ONE_LIVE_TICK_D_(?:ELDER|ORDINARY_WOUND)$
+await-cmd 30 Elder Paid D has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] UUID
+await-cmd 30 Elder Paid D has the following entity data: \[-?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] Pos
+await-cmd 30 Elder Paid D has the following entity data: (?:[1-9]|[12][0-9]|3[0-2])(?:\.\d+)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] Health
+await-cmd 30 Elder Paid D has the following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] Age
+await-cmd 30 Elder Paid D has the following entity data: \{Elder: [01]b\}$ && data get entity @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] data."alexscaves:vallumraptor_elder"
+await-cmd 30 is (?:28|32)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] minecraft:max_health base get
+await-cmd 30 is (?:0|5)(?:\.0)?$ && attribute @e[type=alexscaves:vallumraptor,tag=elder_paid_d,limit=1] minecraft:armor base get
+await-cmd 30 \bELDER_COLD_SAME_FOUR_REAL_ACTORS_AND_EXACT_NO_COPY$ && execute if data entity elder_keeper Inventory[{Slot:4b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ElderPaid:8210},"minecraft:damage":4}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8201}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8202}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8203}}}] unless data entity elder_keeper Inventory[{components:{"minecraft:custom_data":{ElderPaid:8204}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8203}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8204}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{ElderPaid:8210}}}}] run say ELDER_COLD_SAME_FOUR_REAL_ACTORS_AND_EXACT_NO_COPY
+await-cmd 30 ^Test passed\. Count: 4$ && execute if entity @e[type=alexscaves:vallumraptor]
+await-cmd 30 elder_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity elder_keeper UUID
+await-cmd 30 elder_keeper has the following entity data: \[\{.*\}\]$ && data get entity elder_keeper Inventory
+await-cmd 45 ^Completed overworld game time 4862018: [0-9]+ tick\(s\)$ && tick query completed 4862018
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
