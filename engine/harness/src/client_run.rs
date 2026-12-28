@@ -81,7 +81,7 @@ impl ClientBundlePins {
         if !metadata.is_file() || is_link(&metadata) || metadata.len() > MAX_CLIENT_RECEIPT {
             return Err("invalid prebuilt client bundle receipt".into());
         }
-        if is_hardlinked_receipt(&metadata) {
+        if has_nonexclusive_link_count(&metadata) {
             return Err("hardlinked prebuilt client bundle receipt".into());
         }
         let file = File::open(path).map_err(|error| error.to_string())?;
@@ -145,13 +145,7 @@ impl ClientSlot {
     }
 
     fn acquire_single(path: &Path, wait: bool) -> Result<Self, String> {
-        let file = File::options()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(path)
-            .map_err(|error| format!("opening client slot {}: {error}", path.display()))?;
+        let file = open_slot_file(path)?;
         // MMC_CLIENT_WAIT=block queues for the slot instead of reporting it busy, so a run
         // started in the background takes the slot as soon as the previous one releases it.
         let locked = if wait {
@@ -169,13 +163,7 @@ impl ClientSlot {
     }
 
     fn try_acquire_at(path: &Path) -> Result<Option<Self>, String> {
-        let file = File::options()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(path)
-            .map_err(|error| format!("opening client slot {}: {error}", path.display()))?;
+        let file = open_slot_file(path)?;
         match file.try_lock() {
             Ok(()) => Ok(Some(Self { file })),
             Err(TryLockError::WouldBlock) => Ok(None),
@@ -193,6 +181,38 @@ impl Drop for ClientSlot {
         // Release the slot at the actual owning guard's lifetime, not the last FD close.
         let _ = self.file.unlock();
     }
+}
+
+// Only the final slot file is checked here. Linux also refuses following a
+// final-component symlink on open; this is not a general path-race guarantee.
+fn open_slot_file(path: &Path) -> Result<File, String> {
+    fn valid(metadata: &fs::Metadata) -> bool {
+        metadata.is_file() && !is_link(metadata) && !has_nonexclusive_link_count(metadata)
+    }
+    let invalid = || format!("invalid graphical client slot {}", path.display());
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if valid(&metadata) => {}
+        Ok(_) => return Err(invalid()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("checking client slot {}: {error}", path.display())),
+    }
+    let mut options = File::options();
+    options.create(true).truncate(false).read(true).write(true);
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.custom_flags(libc::O_NOFOLLOW)
+    };
+    let file = options
+        .open(path)
+        .map_err(|error| format!("opening client slot {}: {error}", path.display()))?;
+    let metadata = file
+        .metadata()
+        .map_err(|error| format!("checking open client slot {}: {error}", path.display()))?;
+    if !valid(&metadata) {
+        return Err(invalid());
+    }
+    Ok(file)
 }
 
 fn slot_path(root: &Path, index: usize) -> PathBuf {
@@ -404,7 +424,7 @@ impl RunArtifacts {
                 {
                     return Err("invalid client build receipt in the client run".into());
                 }
-                if is_hardlinked_receipt(&metadata) {
+                if has_nonexclusive_link_count(&metadata) {
                     return Err("hardlinked client build receipt in the client run".into());
                 }
             }
@@ -467,18 +487,18 @@ fn is_link(metadata: &fs::Metadata) -> bool {
     }
 }
 
-/// Stable receipt custody only: a copied hardlink can disguise outside-run
-/// bytes in a retained report. This is not a concurrent path-replacement guard.
+/// Stable file custody only: a copied hardlink can disguise outside-run
+/// receipt bytes, or redirect a shared slot to a different file.
 /// The stable Rust link count is available on Unix; other platforms retain
-/// their existing link/reparse and size checks.
+/// their link/reparse checks. This is not a concurrent path-replacement guard.
 #[cfg(unix)]
-fn is_hardlinked_receipt(metadata: &fs::Metadata) -> bool {
+fn has_nonexclusive_link_count(metadata: &fs::Metadata) -> bool {
     use std::os::unix::fs::MetadataExt as _;
     metadata.nlink() != 1
 }
 
 #[cfg(not(unix))]
-const fn is_hardlinked_receipt(_: &fs::Metadata) -> bool {
+const fn has_nonexclusive_link_count(_: &fs::Metadata) -> bool {
     false
 }
 
@@ -626,6 +646,55 @@ mod tests {
             let third = ClientSlot::acquire_in(dir.path(), 1, false);
             assert!(third.is_ok());
         }
+    }
+
+    #[test]
+    fn slot_directory_is_refused_without_removing_it() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let slot = slot_path(root.path(), 0);
+        fs::create_dir(&slot)?;
+        for count in [1, 2] {
+            assert!(matches!(
+                ClientSlot::acquire_in(root.path(), count, false),
+                Err(error) if error.contains("invalid graphical client slot")
+            ));
+        }
+        assert!(slot.is_dir());
+        fs::remove_dir(&slot)?;
+        assert!(ClientSlot::acquire_in(root.path(), 1, false).is_ok());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn slot_refuses_stable_symlinks_and_hardlinks() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let slot = slot_path(root.path(), 0);
+        let outside = root.path().join("outside-slot");
+        fs::write(&outside, b"unrelated synthetic fixture")?;
+        std::os::unix::fs::symlink(&outside, &slot)?;
+        for count in [1, 2] {
+            assert!(matches!(
+                ClientSlot::acquire_in(root.path(), count, false),
+                Err(error) if error.contains("invalid graphical client slot")
+            ));
+        }
+        assert!(fs::symlink_metadata(&slot)?.file_type().is_symlink());
+        assert_eq!(fs::read(&outside)?, b"unrelated synthetic fixture");
+        fs::remove_file(&slot)?;
+        fs::hard_link(&outside, &slot)?;
+        for count in [1, 2] {
+            assert!(matches!(
+                ClientSlot::acquire_in(root.path(), count, false),
+                Err(error) if error.contains("invalid graphical client slot")
+            ));
+        }
+        assert!(slot.is_file());
+        assert_eq!(fs::read(&outside)?, b"unrelated synthetic fixture");
+        fs::remove_file(&slot)?;
+        assert!(ClientSlot::acquire_in(root.path(), 1, false).is_ok());
+        assert_eq!(fs::read(&outside)?, b"unrelated synthetic fixture");
+        Ok(())
     }
 
     #[cfg(unix)]
