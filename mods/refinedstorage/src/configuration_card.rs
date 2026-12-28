@@ -48,6 +48,18 @@ fn configuration_type(kind: &str) -> &str {
                         | "refinedstorage:constructor"
                         | "refinedstorage:destructor"
                         | "refinedstorage:wireless_transmitter"
+                        | "refinedstorage:autocrafter"
+                        | "refinedstorage:autocrafting_monitor"
+                        | "refinedstorage:cable"
+                        | "refinedstorage:controller"
+                        | "refinedstorage:creative_controller"
+                        | "refinedstorage:grid"
+                        | "refinedstorage:crafting_grid"
+                        | "refinedstorage:pattern_grid"
+                        | "refinedstorage:disk_interface"
+                        | "refinedstorage:network_receiver"
+                        | "refinedstorage:network_transmitter"
+                        | "refinedstorage:security_manager"
                 )
         })
         .map_or(kind, |variant| variant.base)
@@ -500,10 +512,28 @@ fn old_color_cards_match_only_registered_variants_of_the_same_type() {
         ("constructor", Role::Constructor),
         ("destructor", Role::Destructor),
         ("wireless_transmitter", Role::Wireless),
+        ("autocrafter", Role::Autocrafter),
+        ("autocrafting_monitor", Role::Monitor),
+        ("cable", Role::Cable),
+        ("controller", Role::Controller),
+        ("creative_controller", Role::Controller),
+        ("grid", Role::Grid),
+        ("crafting_grid", Role::CraftingGrid),
+        ("pattern_grid", Role::PatternGrid),
+        ("disk_interface", Role::DiskInterface),
+        ("network_receiver", Role::NetworkReceiver),
+        ("network_transmitter", Role::NetworkTransmitter),
+        ("security_manager", Role::SecurityManager),
     ] {
         let blue = format!("refinedstorage:blue_{base}");
         let red = format!("refinedstorage:red_{base}");
         let canonical = format!("refinedstorage:{base}");
+        for id in [&blue, &red, &canonical] {
+            assert!(
+                blocks::definitions()
+                    .any(|definition| definition.id == id.as_str() && definition.role == role)
+            );
+        }
         let card = capture(&blue, role, &Compound::new()).unwrap();
         assert_eq!(card.kind, canonical);
         let legacy = Card {
@@ -525,6 +555,99 @@ fn old_color_cards_match_only_registered_variants_of_the_same_type() {
         configuration_type("refinedstorage:red_exporter"),
         configuration_type("refinedstorage:red_importer"),
     );
+    for (left, right) in [
+        ("controller", "creative_controller"),
+        ("grid", "crafting_grid"),
+        ("grid", "pattern_grid"),
+        ("crafting_grid", "pattern_grid"),
+        ("network_receiver", "network_transmitter"),
+        ("autocrafter", "autocrafting_monitor"),
+    ] {
+        let card = Card {
+            kind: format!("refinedstorage:blue_{left}"),
+            config: Compound::new(),
+        };
+        assert!(!matches_target(&card, &format!("refinedstorage:red_{right}")));
+    }
+}
+
+#[test]
+fn applying_a_colored_autocrafter_card_keeps_runtime_state_and_requires_upgrade_payment() {
+    use crate::{autocrafting::LockMode, storage_policy::Redstone};
+
+    let source = Autocrafter {
+        priority: -7,
+        lock_mode: LockMode::UntilAllOutputsAreReceived,
+        upgrades: vec![Stack::of("refinedstorage:speed_upgrade").unwrap()],
+        ..Default::default()
+    };
+    let mut root = Compound::new();
+    source.encode(&mut root).unwrap();
+    let card = capture("refinedstorage:blue_autocrafter", Role::Autocrafter, &root).unwrap();
+    assert_eq!(card.kind, "refinedstorage:autocrafter");
+
+    let target = Autocrafter {
+        priority: 14,
+        redstone: Redstone::High,
+        locked: true,
+        was_powered: true,
+        hidden_from_manager: true,
+        upgrades: vec![Stack::of("refinedstorage:speed_upgrade").unwrap()],
+        ..Default::default()
+    };
+    target.encode(&mut root).unwrap();
+    let before = root.clone();
+    assert!(
+        apply(
+            &card,
+            "refinedstorage:red_autocrafting_monitor",
+            Role::Monitor,
+            &mut root,
+            |_, _| panic!("different type must not offer an upgrade"),
+        )
+        .is_none()
+    );
+    assert_eq!(root, before);
+
+    let mut offered = 0;
+    apply(
+        &card,
+        "refinedstorage:red_autocrafter",
+        Role::Autocrafter,
+        &mut root,
+        |desired, _| {
+            offered += 1;
+            assert!(desired.same_item(&source.upgrades[0]));
+        },
+    )
+    .unwrap();
+    let saved = Autocrafter::decode(&root).unwrap();
+    assert_eq!(offered, 1);
+    assert_eq!(saved.priority, source.priority);
+    assert_eq!(saved.lock_mode, source.lock_mode);
+    assert_eq!(saved.redstone, target.redstone);
+    assert_eq!(saved.locked, target.locked);
+    assert_eq!(saved.was_powered, target.was_powered);
+    assert_eq!(saved.hidden_from_manager, target.hidden_from_manager);
+    assert_eq!(saved.upgrades.len(), 1);
+    assert!(saved.upgrades[0].same_item(&target.upgrades[0]));
+
+    apply(
+        &card,
+        "refinedstorage:red_autocrafter",
+        Role::Autocrafter,
+        &mut root,
+        |desired, install| assert!(install(desired)),
+    )
+    .unwrap();
+    let saved = Autocrafter::decode(&root).unwrap();
+    assert_eq!(saved.upgrades.len(), 2);
+    assert!(saved.upgrades[0].same_item(&target.upgrades[0]));
+    assert!(saved.upgrades[1].same_item(&source.upgrades[0]));
+    assert_eq!(saved.priority, source.priority);
+    assert_eq!(saved.lock_mode, source.lock_mode);
+    assert_eq!(saved.locked, target.locked);
+    assert_eq!(saved.was_powered, target.was_powered);
 }
 
 #[test]
