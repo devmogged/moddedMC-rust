@@ -279,7 +279,7 @@ fn capacity(
         }
     }
     if me.leader == Some(candidate.uuid) {
-        followers <= PACK_CAPACITY - 1 || rank < PACK_CAPACITY - 1
+        followers < PACK_CAPACITY || rank < PACK_CAPACITY - 1
     } else {
         followers < PACK_CAPACITY - 1
     }
