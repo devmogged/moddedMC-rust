@@ -110,9 +110,8 @@ mod tests {
             checks.set(checks.get() + 1);
             false
         };
-        let eligible = |position| {
-            nearby_award_eligible(position, [0.0; 3], 32.0, false, dead_or_unavailable)
-        };
+        let eligible =
+            |position| nearby_award_eligible(position, [0.0; 3], 32.0, false, dead_or_unavailable);
         assert!(eligible(Some([32.0, 0.0, 0.0])));
         assert!(eligible(Some([0.0, 0.0, 0.0])));
         assert!(!eligible(Some([32.01, 0.0, 0.0])));
@@ -126,7 +125,15 @@ mod tests {
     fn legacy_boxed_award_still_requires_living_evidence() {
         let corner = Some([32.0; 3]);
         assert!(nearby_award_eligible(corner, [0.0; 3], 32.0, true, || true));
-        assert!(!nearby_award_eligible(corner, [0.0; 3], 32.0, true, || false));
-        assert!(!nearby_award_eligible(corner, [0.0; 3], 32.0, false, || true));
+        assert!(!nearby_award_eligible(corner, [0.0; 3], 32.0, true, || {
+            false
+        }));
+        assert!(!nearby_award_eligible(
+            corner,
+            [0.0; 3],
+            32.0,
+            false,
+            || true
+        ));
     }
 }
