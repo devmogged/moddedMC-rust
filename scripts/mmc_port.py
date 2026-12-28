@@ -557,6 +557,34 @@ def guide(args):
 
 def stock_inputs(args):
     import port_stock_inputs as stock
+    runtime_inputs = (args.runtime_manifest, args.runtime_manifest_sha256, args.runtime_pf_emi_mirror)
+    closure_inputs = (args.runtime_source_head, args.runtime_standalone_log, args.runtime_linked_log)
+    if args.verify_runtime_closure is not None:
+        if (args.runtime_manifest is not None or args.runtime_pf_emi_mirror is not None or
+                any(value is not None for value in (args.archive, args.archive_sha256, args.modal_volume,
+                    args.modal_profile, args.modal_remote_path, args.drive_id, args.archive_url))):
+            raise ValueError("runtime closure verification cannot use staging or recovery inputs")
+        if not args.runtime_manifest_sha256 or not all(closure_inputs):
+            raise ValueError("runtime closure requires its reviewed manifest pin, exact source revision and both actual logs")
+        return stock.verify_restored_runtime(args.gradle_home, args.verify_runtime_closure,
+            args.runtime_standalone_log, args.runtime_linked_log,
+            manifest_sha256=args.runtime_manifest_sha256, source_head=args.runtime_source_head)
+    if any(value is not None for value in closure_inputs):
+        raise ValueError("runtime closure inputs require --verify-runtime-closure")
+    if args.stage_runtime_archive is not None:
+        if any(value is not None for value in (args.archive, args.archive_sha256, args.modal_volume,
+                                               args.modal_profile, args.modal_remote_path, args.drive_id, args.archive_url)):
+            raise ValueError("local runtime staging cannot use game archive or remote source options")
+        if not all(runtime_inputs):
+            raise ValueError("runtime staging requires the reviewed manifest, its SHA-256 and exact PF-EMI mirror")
+        report = stock.verify_worker(args.gradle_home)
+        report.update(stock.stage_runtime_archive(args.gradle_home, args.runtime_pf_emi_mirror,
+                                                   args.runtime_manifest, args.runtime_manifest_sha256,
+                                                   args.stage_runtime_archive))
+        report["wrapper_present"] = True
+        return report
+    if any(value is not None for value in runtime_inputs):
+        raise ValueError("runtime staging inputs require --stage-runtime-archive")
     if args.export_assets:
         report = stock.stage(args.gradle_home, args.export_assets, assets_only=True)
         report["next"] = "Keep parts private. Use --restore-assets DIR only on an authorized isolated worker."
@@ -796,6 +824,16 @@ def main(argv=None):
                               help="idempotently verify or auto-recover stock assets from pinned archive/Modal/Drive/env")
             mode.add_argument("--backup-to-modal", action="store_true",
                               help="verify local stock assets and upload pinned archive to a private Modal Volume")
+            mode.add_argument("--stage-runtime-archive", type=Path,
+                              help="stage one separate reviewed private Gradle code-cache tar without uploading")
+            mode.add_argument("--verify-runtime-closure", type=Path,
+                              help="read-only verify original runtime artifact logs and exact files in this Stock checkout")
+            sub.add_argument("--runtime-source-head", help="exact current checked out Stock source revision")
+            sub.add_argument("--runtime-standalone-log", type=Path, help="actual standalone offline runtime artifact task stdout")
+            sub.add_argument("--runtime-linked-log", type=Path, help="actual linked offline runtime artifact task stdout")
+            sub.add_argument("--runtime-manifest", type=Path, help="reviewed fixed runtime code file inventory")
+            sub.add_argument("--runtime-manifest-sha256", help="exact separate SHA-256 of the approved runtime manifest")
+            sub.add_argument("--runtime-pf-emi-mirror", type=Path, help="exact private two-file PF-EMI mirror")
             sub.add_argument("--archive", type=Path, default=None, help="local verified stock-assets archive (.tar.gz/.zip)")
             sub.add_argument("--archive-sha256", default=None, help="pinned SHA-256 checksum for stock-assets archive")
             sub.add_argument("--modal-volume", default=None, help="private Modal Volume name for Drive-free stock backup/recovery")

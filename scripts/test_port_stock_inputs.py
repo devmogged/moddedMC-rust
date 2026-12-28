@@ -7,9 +7,13 @@ import io
 import json
 import os
 from pathlib import Path
+import platform
 import subprocess
+import sys
+import tarfile
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 import mmc_port
@@ -777,3 +781,846 @@ class StockInputs(unittest.TestCase):
         self.assertFalse((target / stock._RECOVERY_LOCK).exists())
         self.assertFalse((fresh / stock.LOOM).exists())
 
+
+
+@unittest.skipUnless(sys.platform == "linux" and platform.machine() in ("x86_64", "amd64"),
+                     "reviewed runtime cache is Linux x86-64 only")
+class StockRuntimeArchive(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.home, self.mirror = self.root / "source", self.root / "mirror"
+        self.home.mkdir(mode=0o700)
+        self.mirror.mkdir(mode=0o700)
+        artifact = b"reviewed fake Java code"
+        path = ("caches/modules-2/files-2.1/example.group/example-module/1.0/"
+                + hashlib.sha1(artifact).hexdigest() + "/example-module-1.0.jar")
+        self.payloads = {
+            path: artifact,
+            **{name: b"fake repository resolution metadata " + name.encode()
+               for name in stock._RUNTIME_INDEXES},
+            "caches/modules-2/metadata-2.107/descriptors/example.group/example-module/1.0/"
+            + "a" * 32 + "/descriptor.bin": b"fake descriptor",
+        }
+        self.pf_paths = {name: b"fake original PF " + name.encode() for name in stock._RUNTIME_PF_EMI}
+        self.loom_paths = {name: b"fake original Loom release " + name.encode() for name in stock._RUNTIME_LOOM}
+        self.payloads.update(self.pf_paths)
+        self.payloads.update(self.loom_paths)
+        self.enterContext(patch.object(stock, "_RUNTIME_PF_EMI", {
+            name: (len(data), hashlib.sha256(data).hexdigest()) for name, data in self.pf_paths.items()
+        }))
+        self.enterContext(patch.object(stock, "_RUNTIME_LOOM", {
+            name: (len(data), hashlib.sha256(data).hexdigest(), hashlib.sha1(data).hexdigest())
+            for name, data in self.loom_paths.items()
+        }))
+        for name, data in self.payloads.items():
+            target = (self.mirror / name.removeprefix(stock._RUNTIME_PREFIX)
+                      if name.startswith(stock._RUNTIME_PREFIX) else self.home / name)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        # The official cache-copy contract omits these transient files, not
+        # arbitrary project inputs or binary repository-resolution metadata.
+        (self.home / "caches/modules-2/modules-2.lock").write_bytes(b"do not copy")
+        (self.home / "caches/modules-2/gc.properties").write_bytes(b"do not copy")
+        self.manifest = self.root / "approved-manifest.json"
+        self.manifest.write_bytes(self.manifest_bytes())
+        self.manifest_pin = stock._file_sha256(self.manifest)
+        self.output = self.root / stock.RUNTIME_ARCHIVE_NAME
+        self.enterContext(patch.multiple(stock, _RUNTIME_PROOF_MANIFEST_SHA=self.manifest_pin,
+            _RUNTIME_PROOF_MANIFEST_BYTES=self.manifest.stat().st_size,
+            _RUNTIME_PROOF_CACHE_ROWS=len(self.payloads),
+            _RUNTIME_PROOF_CACHE_BYTES=sum(len(data) for data in self.payloads.values())))
+
+    def restore(self, home, **kwargs):
+        kwargs.setdefault("expected_manifest_sha256", self.manifest_pin)
+        return stock.restore_runtime_archive(home, **kwargs)
+
+    def ready_marker(self, report, *, volume_id="vo-fake"):
+        remote, digest = stock.RUNTIME_ARCHIVE_NAME, report["archive_sha256"]
+        side = (digest + "  " + remote + "\n").encode("ascii")
+        members = stock._RUNTIME_PROOF_MEMBERS
+        return {"schema": 1, "status": "VERIFIED_PORTABLE_OFFLINE_STOCK_RUNTIME_READY",
+                "runtime_ready": True, "canonical_full_remote_readback": True,
+                "force": False, "stock_gameplay_qualified": False, "private_volume_id": volume_id,
+                "canonical_archive": remote, "archive_bytes": report["archive_bytes"], "archive_sha256": digest,
+                "manifest_sha256": self.manifest_pin, "manifest_rows": len(self.payloads),
+                "manifest_bytes": self.manifest.stat().st_size, "manifest_content_bytes": sum(map(len, self.payloads.values())),
+                "sidecar_bytes": len(side), "sidecar_sha256": hashlib.sha256(side).hexdigest(),
+                **{key: stock._RUNTIME_CONTEXT[key] for key in ("minecraft", "gradle", "jdk", "platform")},
+                "direct_upstream_rows_exact": stock._RUNTIME_PROOF_UPSTREAM_ROWS,
+                "companion_sha256": stock._RUNTIME_PROOF_COMPANION[1], "actual_assets_verified_per_home": 5404,
+                "original_asset_index_sha1": stock.INDEX[2],
+                "original_version_info_sha256": stock._RUNTIME_LOOM["caches/fabric-loom/26.4.1/minecraft_info_c4676b62.json"][1],
+                "source_head": stock._RUNTIME_PROOF_SOURCE_HEAD, "source_manifest_sha256": stock._RUNTIME_PROOF_SOURCE_MANIFEST_SHA,
+                "a6_terminal_sha256": stock._RUNTIME_PROOF_TERMINAL_SHA,
+                "a6_external_readback_sha256": stock._RUNTIME_PROOF_EXTERNAL_SHA,
+                "generated_dependency_rule": {"name": stock._RUNTIME_PROOF_GENERATED, "raw_bytes": stock._RUNTIME_PROOF_GENERATED_SIZE,
+                    "canonical_member_manifest_sha256": members["manifest_sha256"], "canonical_member_manifest_bytes": members["manifest_bytes"],
+                    "members": members["members"], "files": members["file_members"], "expanded_bytes": members["expanded_bytes"],
+                    "actual_raw_sha256": list(stock._RUNTIME_PROOF_RAW_GENERATED), "historical_a5_raw_equivalence_claimed": False},
+                "two_actual_home_proofs": [{"home": f"fresh-{i+1}", "assets_verified": 5404,
+                    "upstream_exact_count": stock._RUNTIME_PROOF_UPSTREAM_ROWS, "companion_exact": True,
+                    "testkit_classes": stock._RUNTIME_PROOF_TESTKIT, "manifest": {"bytes": members["manifest_bytes"], "sha256": members["manifest_sha256"]},
+                    "members": members["members"], "file_members": members["file_members"], "expanded_bytes": members["expanded_bytes"],
+                    "raw_generated_sha256": stock._RUNTIME_PROOF_RAW_GENERATED[i]} for i in range(2)]}
+
+    def manifest_bytes(self, *, payloads=None, **updates):
+        values = self.payloads if payloads is None else payloads
+        data = dict(stock._RUNTIME_CONTEXT, files=[
+            {"path": name, "size": len(value), "sha256": hashlib.sha256(value).hexdigest()}
+            for name, value in sorted(values.items())
+        ])
+        data.update(updates)
+        return json.dumps(data, sort_keys=True).encode()
+
+    def make_archive(self, path, *, raw=None, extra=(), changed=None):
+        raw = self.manifest_bytes() if raw is None else raw
+        payloads = dict(self.payloads)
+        payloads.update(changed or {})
+        with tarfile.open(path, "w", format=tarfile.USTAR_FORMAT) as tf:
+            for name, data in [(stock._RUNTIME_MANIFEST, raw), *sorted(payloads.items())]:
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                tf.addfile(info, io.BytesIO(data))
+            for entry, data in extra:
+                tf.addfile(entry, io.BytesIO(data) if data is not None else None)
+        return stock._file_sha256(path)
+
+    def stage(self):
+        return stock.stage_runtime_archive(
+            self.home, self.mirror, self.manifest,
+            stock._file_sha256(self.manifest), self.output)
+
+    def test_reviewed_runtime_archive_roundtrip_no_overwrite_and_no_asset_claim(self):
+        report = self.stage()
+        self.assertEqual(report["files_verified"], len(self.payloads))
+        self.assertFalse(report["offline_verified"])
+        with tarfile.open(self.output, "r:") as tf:
+            self.assertEqual(tf.getnames(), [stock._RUNTIME_MANIFEST, *sorted(self.payloads)])
+        with self.assertRaisesRegex(ValueError, "new separate"):
+            self.stage()
+
+        fresh = self.root / "fresh"
+        fresh.mkdir(mode=0o700)
+        game = fresh / stock.LOOM / "assets/objects/existing"
+        game.parent.mkdir(parents=True)
+        game.write_bytes(b"old independently verified asset witness")
+        with patch.object(stock, "_download_from_modal_volume") as download:
+            restored = self.restore(
+                fresh, archive_path=self.output, expected_sha256=report["archive_sha256"])
+            self.assertEqual(restored["files_installed"], len(self.payloads))
+            self.assertEqual(restored["manifest_sha256"], self.manifest_pin)
+            marker = Path(restored["manifest_path"])
+            self.assertEqual(marker, fresh / stock._RUNTIME_RESTORED_MANIFEST)
+            self.assertEqual(marker.read_bytes(), self.manifest.read_bytes())
+            self.assertEqual(marker.stat().st_nlink, 1)
+            self.assertEqual(marker.stat().st_mode & 0o777, 0o600)
+            self.assertFalse(restored["remote_ready_receipt_verified"])
+            self.assertEqual(restored["pf_emi_mirror"], str(fresh / stock._RUNTIME_PREFIX))
+            original = "caches/fabric-loom/26.4.1/minecraft_info_c4676b62.json"
+            self.assertEqual(restored["original_minecraft_metadata_path"], str(fresh / original))
+            self.assertEqual(restored["original_minecraft_metadata_sha256"],
+                             hashlib.sha256(self.payloads[original]).hexdigest())
+            self.assertFalse(restored["offline_verified"])
+            self.assertEqual(game.read_bytes(), b"old independently verified asset witness")
+            for name, data in self.payloads.items():
+                self.assertEqual((fresh / name).read_bytes(), data)
+                self.assertEqual((fresh / name).stat().st_nlink, 1)
+                self.assertEqual((fresh / name).stat().st_mode & 0o777, 0o600)
+            again = self.restore(
+                fresh, archive_path=self.output, expected_sha256=report["archive_sha256"])
+            self.assertEqual(again["files_installed"], 0)
+            download.assert_not_called()
+        refused = self.root / "wrong-manifest-pin"
+        with self.assertRaisesRegex(ValueError, "separate reviewed pin"):
+            self.restore(refused, archive_path=self.output, expected_sha256=report["archive_sha256"], expected_manifest_sha256="a" * 64)
+        self.assertFalse((refused / "caches").exists())
+        self.assertFalse((refused / stock._RUNTIME_RESTORED_MANIFEST).exists())
+        collision = self.root / "existing-manifest"
+        collision.mkdir(mode=0o700)
+        old_marker = collision / stock._RUNTIME_RESTORED_MANIFEST
+        old_marker.write_bytes(b"old unrelated manifest")
+        with self.assertRaisesRegex(ValueError, "manifest conflicts"):
+            self.restore(collision, archive_path=self.output, expected_sha256=report["archive_sha256"])
+        self.assertEqual(old_marker.read_bytes(), b"old unrelated manifest")
+        self.assertFalse((collision / "caches").exists())
+
+        conflict = next(name for name in self.payloads if name.startswith("caches/modules-2/files-2.1/"))
+        (fresh / conflict).write_bytes(b"do not overwrite this changed file")
+        missing = next(iter(self.loom_paths))
+        (fresh / missing).unlink()
+        with self.assertRaisesRegex(ValueError, "conflicts"):
+            self.restore(fresh, archive_path=self.output,
+                                          expected_sha256=report["archive_sha256"])
+        self.assertEqual((fresh / conflict).read_bytes(), b"do not overwrite this changed file")
+        self.assertFalse((fresh / missing).exists())
+
+    def test_runtime_restore_refuses_existing_mutable_metadata_without_touching_it(self):
+        report = self.stage()
+        dest = self.root / "stale-home"
+        dest.mkdir(mode=0o700)
+        stale = dest / "caches/fabric-loom/26.4.1/mojang_minecraft_info.json"
+        stale.parent.mkdir(parents=True)
+        stale.write_bytes(b"unreviewed mutable version metadata")
+        with self.assertRaisesRegex(ValueError, "fresh home without mutable Minecraft"):
+            self.restore(dest, archive_path=self.output, expected_sha256=report["archive_sha256"])
+        self.assertEqual(stale.read_bytes(), b"unreviewed mutable version metadata")
+        self.assertFalse((dest / "caches/modules-2").exists())
+
+    def test_runtime_archive_rejects_unreviewed_paths_context_members_links_and_tail(self):
+        target = self.root / "input.tar"
+        example = next(name for name in self.payloads if name.startswith("caches/modules-2/files-2.1/"))
+        forbidden = {**self.payloads, "caches/modules-2/files-2.1/g/m/v/" + "a" * 40
+                     + "/music.ogg": b"not permitted"}
+        duplicated = json.loads(self.manifest_bytes())
+        duplicated["files"].append(duplicated["files"][0])
+        wrong_pf = dict(self.payloads)
+        pf = next(iter(self.pf_paths))
+        wrong_pf[pf] = b"not the separately pinned PF file"
+        original = "caches/fabric-loom/26.4.1/minecraft_info_c4676b62.json"
+        self.assertIn(original, stock._RUNTIME_LOOM)
+        fabric_api = "caches/fabric-loom/fabric-api/fabric-api-0.170.0+26.4.1.pom"
+        self.assertIn(fabric_api, stock._RUNTIME_LOOM)
+        invalid_manifests = [
+            self.manifest_bytes(payloads={k: v for k, v in self.payloads.items() if k != fabric_api}),
+            self.manifest_bytes(payloads={**self.payloads, fabric_api: b"changed direct Maven metadata"}),
+            self.manifest_bytes(payloads={**self.payloads, "caches/fabric-loom/fabric-api/fabric-api-deprecated-0.170.0+26.4.1.pom": b"unreviewed"}),
+            self.manifest_bytes(payloads={**self.payloads, "caches/fabric-loom/mojang_versions_manifest.json": b"mutable"}),
+            self.manifest_bytes(payloads={**self.payloads, "caches/fabric-loom/26.4.1/mojang_minecraft_info.json": b"mutable"}),
+            self.manifest_bytes(payloads={k: v for k, v in self.payloads.items() if k != original}),
+            self.manifest_bytes(gradle="9.9.0"),
+            json.dumps(duplicated).encode(),
+            self.manifest_bytes(payloads=wrong_pf),
+            self.manifest_bytes(payloads=forbidden),
+            self.manifest_bytes(payloads={**self.payloads, "gradle.properties": b"not permitted"}),
+            self.manifest_bytes(payloads={**self.payloads, "../secret": b"not permitted"}),
+            self.manifest_bytes().replace(b'"schema": 1', b'"schema": 1, "schema": 1'),
+        ]
+        for index, raw in enumerate(invalid_manifests):
+            with self.subTest(manifest=index):
+                sha = self.make_archive(target, raw=raw)
+                fresh = self.root / f"bad-manifest-{index}"
+                with self.assertRaises(ValueError):
+                    self.restore(fresh, archive_path=target, expected_sha256=sha,
+                                 expected_manifest_sha256=hashlib.sha256(raw).hexdigest())
+                self.assertFalse((fresh / "caches").exists())
+
+        duplicate = tarfile.TarInfo(example)
+        duplicate.size = len(self.payloads[example])
+        # USTAR linkname has a 100-byte field (unlike the split member path).
+        # Link to a real short reviewed member so both archive records reach
+        # the production rejection instead of failing during fixture creation.
+        self.assertIn(original, self.payloads)
+        self.assertLessEqual(len(original.encode("ascii")), 100)
+        link = tarfile.TarInfo("extra-link")
+        link.type, link.linkname = tarfile.SYMTYPE, original
+        hardlink = tarfile.TarInfo("extra-hardlink")
+        hardlink.type, hardlink.linkname = tarfile.LNKTYPE, original
+        for index, (entry, data) in enumerate(((duplicate, self.payloads[example]), (link, None), (hardlink, None))):
+            with self.subTest(member=entry.name):
+                sha = self.make_archive(target, extra=[(entry, data)])
+                fresh = self.root / f"bad-member-{index}"
+                with self.assertRaises(ValueError):
+                    self.restore(fresh, archive_path=target, expected_sha256=sha)
+                self.assertFalse((fresh / "caches").exists())
+        sha = self.make_archive(target, changed={example: b"x" * len(self.payloads[example])})
+        with self.assertRaisesRegex(ValueError, "changed runtime archive member"):
+            self.restore(self.root / "bad-size", archive_path=target, expected_sha256=sha)
+        self.make_archive(target)
+        # A valid historical/GNU regular header is not the promised USTAR
+        # format, even if tarfile agrees on member names, offsets and bytes.
+        raw = self.manifest_bytes()
+        with tarfile.open(target, "w", format=tarfile.GNU_FORMAT) as tf:
+            for name, data in [(stock._RUNTIME_MANIFEST, raw), *sorted(self.payloads.items())]:
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                tf.addfile(info, io.BytesIO(data))
+        with self.assertRaisesRegex(ValueError, "not standard USTAR"):
+            self.restore(self.root / "bad-header", archive_path=target,
+                                          expected_sha256=stock._file_sha256(target))
+        self.make_archive(target)
+        with tarfile.open(target, "r:") as tf:
+            member = next(m for m in tf if m.size % 512)
+        with target.open("r+b") as stream:
+            stream.seek(member.offset_data + member.size)
+            stream.write(b"X")
+        with self.assertRaisesRegex(ValueError, "alignment padding"):
+            self.restore(self.root / "bad-padding", archive_path=target,
+                                          expected_sha256=stock._file_sha256(target))
+        self.assertFalse((self.root / "bad-header/caches").exists())
+        self.assertFalse((self.root / "bad-padding/caches").exists())
+        self.make_archive(target)
+        with target.open("ab") as stream:
+            stream.write(b"hidden trailing data")
+        with self.assertRaisesRegex(ValueError, "trailing"):
+            self.restore(self.root / "bad-tail", archive_path=target,
+                                          expected_sha256=stock._file_sha256(target))
+        with self.assertRaises(ValueError):
+            self.restore(self.root / "bad-pin", archive_path=target,
+                                          expected_sha256="0" * 64)
+
+        # Extra source cache entries and exclusive source hardlinks are refused
+        # before an output archive is published.
+        extra = self.home / "caches/modules-2/extra"
+        extra.write_bytes(b"not reviewed")
+        with self.assertRaisesRegex(ValueError, "unexpected runtime cache file"):
+            self.stage()
+        self.assertFalse(self.output.exists())
+        extra.unlink()
+        alias = self.root / "alias"
+        os.link(self.home / example, alias)
+        with self.assertRaisesRegex(ValueError, "link or non-regular"):
+            self.stage()
+        self.assertFalse(self.output.exists())
+        alias.unlink()
+        # An extra destination file is never overwritten or silently accepted.
+        valid = self.stage()
+        broad = self.root / "broad-runtime"
+        broad.mkdir(mode=0o700)
+        broad.chmod(0o755)
+        with self.assertRaisesRegex(ValueError, "owned private"):
+            self.restore(broad, archive_path=self.output, expected_sha256=valid["archive_sha256"])
+        self.assertEqual(broad.stat().st_mode & 0o777, 0o755)
+        self.assertEqual(list(broad.iterdir()), [])
+        dest_root = self.root / "extra-destination"
+        dest_root.mkdir(mode=0o700)
+        unexpected = dest_root / "caches/modules-2/extra"
+        unexpected.parent.mkdir(parents=True)
+        unexpected.write_bytes(b"preserve")
+        with self.assertRaisesRegex(ValueError, "unexpected runtime cache file"):
+            self.restore(self.root / "extra-destination", archive_path=self.output,
+                                          expected_sha256=valid["archive_sha256"])
+        self.assertEqual(unexpected.read_bytes(), b"preserve")
+        self.assertFalse((self.root / "extra-destination" / next(iter(self.loom_paths))).exists())
+
+    def test_runtime_archive_explicit_modal_pin_profile_workspace_separate_path_and_no_ambient_token(self):
+        report = self.stage()
+        sha = report["archive_sha256"]
+        n = report["archive_bytes"]
+        fresh = self.root / "remote"
+        with (patch.dict(os.environ, {}, clear=True),
+              patch.object(stock, "_download_from_modal_volume") as legacy,
+              patch.object(stock.subprocess, "run") as transfer):
+            ready = json.dumps(self.ready_marker(report), sort_keys=True).encode()
+            ready_pin = hashlib.sha256(ready).hexdigest()
+            remote = {"expected_sha256": sha, "expected_bytes": n, "modal_volume": "volume",
+                      "modal_profile": "acct1", "modal_workspace": "expected",
+                      "modal_remote_path": stock.RUNTIME_ARCHIVE_NAME, "expected_manifest_sha256": self.manifest_pin,
+                      "expected_ready_bytes": len(ready), "expected_ready_sha256": ready_pin}
+            for delta in ({"expected_sha256": ""}, {"expected_bytes": None}, {"expected_bytes": 0},
+                          {"expected_manifest_sha256": None}, {"expected_manifest_sha256": "a"*64},
+                          {"expected_ready_bytes": None}, {"expected_ready_sha256": None},
+                          {"modal_profile": None}, {"modal_workspace": None},
+                          {"modal_remote_path": stock.DEFAULT_MODAL_STOCK_REMOTE_PATH}):
+                with self.assertRaises(ValueError):
+                    self.restore(fresh, **{**remote, **delta})
+            with patch.dict(os.environ, {"MODAL_TOKEN_ID": "never-print-fake-token"}):
+                with self.assertRaisesRegex(ValueError, "clear ambient MODAL_TOKEN_ID"):
+                    self.restore(fresh, **remote)
+            transfer.assert_not_called()
+            legacy.assert_not_called()
+            transfer.return_value = subprocess.CompletedProcess([], 3, stdout=b"", stderr=b"not for logs")
+            with self.assertRaisesRegex(RuntimeError, "explicit identity and exact named pair"):
+                self.restore(fresh, **remote)
+            legacy.assert_not_called()
+            transfer.reset_mock()
+
+            def mock_get(argv, **kwargs):
+                dest, volume, workspace, path, size, digest, manifest_sha, ready_size, ready_sha = json.loads(argv[-1])
+                self.assertEqual((volume, workspace, path, size, digest, manifest_sha, ready_size, ready_sha),
+                                 ("volume", "expected", stock.RUNTIME_ARCHIVE_NAME, n, sha, self.manifest_pin, len(ready), ready_pin))
+                self.assertEqual(kwargs["env"]["MODAL_PROFILE"], "acct1")
+                self.assertNotIn("MODAL_TOKEN_ID", kwargs["env"])
+                self.assertIn("_runtime_modal_archive_child", argv[-3])
+                Path(dest).write_bytes(self.output.read_bytes())
+                return subprocess.CompletedProcess([], 0, stdout=json.dumps(
+                    {"identity_verified": True, "bytes": n, "sha256": sha, "manifest_sha256": self.manifest_pin,
+                     "ready_receipt_sha256": ready_pin, "ready_receipt_verified": True}).encode(), stderr=b"")
+            transfer.side_effect = mock_get
+            restored = self.restore(fresh, **remote)
+            self.assertEqual(restored["files_installed"], len(self.payloads))
+            self.assertFalse(restored["offline_verified"])
+            self.assertTrue(restored["remote_ready_receipt_verified"])
+            self.assertTrue(restored["remote_named_pair_readback_verified"])
+            self.assertEqual(restored["remote_ready_receipt_sha256"], ready_pin)
+            transfer.assert_called_once()
+            legacy.assert_not_called()
+
+    def test_runtime_modal_child_requires_exact_pair_and_verified_sidecar(self):
+        report = self.stage()
+        sha = report["archive_sha256"]
+        n = report["archive_bytes"]
+        remote = stock.RUNTIME_ARCHIVE_NAME
+        volume = StockCodeInputTests.FakeVolume(StockCodeInputTests.Missing)
+        volume.object_id = "vo-fake"
+        ready = json.dumps(self.ready_marker(report), sort_keys=True).encode()
+        ready_pin = hashlib.sha256(ready).hexdigest()
+        args = ("volume", "expected", remote, n, sha, self.manifest_pin, len(ready), ready_pin)
+        root = self.root / "remote-stage"
+        root.mkdir(mode=0o700)
+        destination = root / "runtime.tar"
+        with patch.object(stock, "_stock_modal_volume", return_value=(volume, StockCodeInputTests.Missing)):
+            volume.files["/" + remote] = self.output.read_bytes()
+            with self.assertRaisesRegex(ValueError, "archive and sidecar"):
+                stock._runtime_modal_archive_child(destination, *args)
+            self.assertFalse(destination.exists())
+            volume.files["/" + remote + ".sha256"] = (sha + "  " + remote + "\n").encode()
+            with self.assertRaisesRegex(ValueError, "canonical runtime READY receipt"):
+                stock._runtime_modal_archive_child(destination, *args)
+            self.assertFalse(destination.exists())
+            for nbad, changes in enumerate(({"runtime_ready": False}, {"private_volume_id": "vo-other"},
+                                            {"manifest_sha256": "a" * 64}, {"canonical_full_remote_readback": False})):
+                bad = json.dumps({**self.ready_marker(report), **changes}, sort_keys=True).encode()
+                volume.files["/" + remote + ".ready.json"] = bad
+                bad_root = self.root / f"bad-ready-{nbad}"
+                bad_root.mkdir(mode=0o700)
+                with self.assertRaisesRegex(ValueError, "READY receipt"):
+                    stock._runtime_modal_archive_child(bad_root / "runtime.tar", *args[:6], len(bad), hashlib.sha256(bad).hexdigest())
+                self.assertFalse((bad_root / "runtime.tar").exists())
+            volume.files["/" + remote + ".ready.json"] = ready
+            # A present but wrong exact-length sidecar must fail before any
+            # runtime cache is published just as an absent sidecar does.
+            side = (sha + "  " + remote + "\n").encode()
+            remote_side = "/" + remote + ".sha256"
+            wrong_digest = (("0" if sha[0] != "0" else "1") + sha[1:] + "  " + remote + "\n").encode()
+            wrong_filename = (sha + "  " + ("x" if remote[0] != "x" else "y") + remote[1:] + "\n").encode()
+            for idx, bad in enumerate((wrong_digest, wrong_filename)):
+                self.assertEqual(len(bad), len(side))
+                volume.files[remote_side] = bad
+                fresh = self.root / f"wrong-runtime-sidecar-{idx}"
+                def fake_download(dest, *, volume, profile, workspace, remote_path, size, digest, manifest_sha256, ready_size, ready_digest, timeout_s):
+                    self.assertEqual((volume, profile, workspace, remote_path, size, digest, manifest_sha256, ready_size, ready_digest),
+                                     ("volume", "acct1", "expected", remote, n, sha, self.manifest_pin, len(ready), ready_pin))
+                    return stock._runtime_modal_archive_child(dest, volume, workspace, remote_path, size, digest,
+                                                             manifest_sha256, ready_size, ready_digest)
+                with patch.object(stock, "_download_runtime_modal_archive", side_effect=fake_download):
+                    with self.assertRaisesRegex(ValueError, "remote readback or staged copy mismatch"):
+                        self.restore(fresh, expected_sha256=sha, expected_bytes=n,
+                                     modal_volume="volume", modal_profile="acct1",
+                                     modal_workspace="expected", modal_remote_path=remote,
+                                     expected_ready_bytes=len(ready), expected_ready_sha256=ready_pin)
+                self.assertFalse((fresh / "caches").exists())
+            volume.files[remote_side] = side
+            r = stock._runtime_modal_archive_child(destination, *args)
+            self.assertEqual(r, {"identity_verified": True, "bytes": n, "sha256": sha,
+                                 "manifest_sha256": self.manifest_pin, "ready_receipt_sha256": ready_pin,
+                                 "ready_receipt_verified": True})
+            self.assertEqual(destination.read_bytes(), self.output.read_bytes())
+            self.assertEqual(volume.calls[-2:], [("read", "/" + remote), ("read", "/" + remote + ".sha256")])
+    def test_runtime_staging_cli_requires_separate_reviewed_inputs_and_never_uploads(self):
+        argv = ["stock-inputs", "--gradle-home", str(self.home),
+                "--stage-runtime-archive", str(self.output),
+                "--runtime-manifest", str(self.manifest),
+                "--runtime-manifest-sha256", stock._file_sha256(self.manifest),
+                "--runtime-pf-emi-mirror", str(self.mirror)]
+        with (patch.object(stock, "verify_worker", return_value={"missing": 0, "changed": 0, "objects_verified": 2}) as game,
+              patch.object(stock, "_download_from_modal_volume") as download,
+              patch.object(stock, "backup_to_modal_volume") as upload,
+              redirect_stdout(io.StringIO())):
+            self.assertEqual(mmc_port.main(argv), 0)
+            game.assert_called_once_with(self.home)
+            self.assertTrue(self.output.is_file())
+            download.assert_not_called()
+            upload.assert_not_called()
+
+
+    def test_generated_runtime_members_compare_only_complete_supported_jar_payload(self):
+        import stat
+        import warnings
+        first, second, changed = (self.root / name for name in ("one.jar", "two.jar", "changed.jar"))
+        def build(path, rows, year):
+            with zipfile.ZipFile(path, "w") as jar:
+                for name, payload in rows:
+                    info = zipfile.ZipInfo(name, date_time=(year, 1, 1, 0, 0, 0))
+                    info.compress_type = zipfile.ZIP_STORED
+                    jar.writestr(info, payload)
+        rows = [("pkg/", b""), ("pkg/A.class", b"fake code"), ("pkg/B.class", b"other code")]
+        build(first, rows, 2020); build(second, list(reversed(rows)), 2021)
+        build(changed, [*rows[:2], ("pkg/B.class", b"changed code")], 2020)
+        def proof(path):
+            return stock._runtime_generated_members(path, path.stat().st_size, stock._file_sha256(path))
+        self.assertNotEqual(stock._file_sha256(first), stock._file_sha256(second))
+        self.assertEqual(proof(first), proof(second))
+        self.assertNotEqual(proof(first), proof(changed))
+        self.assertEqual(proof(first)["members"], 3)
+        self.assertEqual(proof(first)["file_members"], 2)
+        for index, malformed in enumerate((
+                [("pkg/A.class", b"ok"), ("pkg/A.class", b"duplicate")],
+                [("pkg/../A.class", b"escape")], [("pkg", b"file"), ("pkg/A.class", b"conflict")])):
+            target = self.root / f"invalid-jar-{index}"
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                build(target, malformed, 2020)
+            with self.assertRaises(ValueError):
+                proof(target)
+        link = self.root / "linked.jar"
+        with zipfile.ZipFile(link, "w") as jar:
+            info = zipfile.ZipInfo("bad-link")
+            info.create_system = 3
+            info.external_attr = (stat.S_IFLNK | 0o777) << 16
+            jar.writestr(info, b"regular-name")
+        with self.assertRaisesRegex(ValueError, "unsupported generated"):
+            proof(link)
+        unsupported = self.root / "unsupported-method.jar"
+        with zipfile.ZipFile(unsupported, "w", compression=zipfile.ZIP_BZIP2) as jar:
+            jar.writestr("pkg/A.class", b"fake code")
+        with self.assertRaisesRegex(ValueError, "unsupported generated"):
+            proof(unsupported)
+
+    def test_current_restored_closure_keeps_raw_upstream_and_exact_generated_member_pin(self):
+        import port_delta
+        staged = self.stage()
+        home = self.root / "closure-home"
+        self.restore(home, archive_path=self.output, expected_sha256=staged["archive_sha256"])
+        root = self.root / "checkout"
+        root.mkdir(mode=0o700)
+        def put(relative, data):
+            path = root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            return path
+        control_path = "client-testkit/build.gradle"
+        control = put(control_path, b"fake reviewed build config")
+        generated = root / stock._RUNTIME_PROOF_GENERATED_PATH
+        generated.parent.mkdir(parents=True)
+        with zipfile.ZipFile(generated, "w") as jar:
+            jar.writestr("pkg/Generated.class", b"generated dependency code")
+            jar.writestr("pkg/Other.class", b"other code")
+        g_sha = stock._file_sha256(generated)
+        members = stock._runtime_generated_members(generated, generated.stat().st_size, g_sha)
+        upstream_path = next(name for name in self.payloads if name.startswith("caches/modules-2/files-2.1/"))
+        upstream_bytes = self.payloads[upstream_path]
+        upstream = (hashlib.sha256(upstream_bytes).hexdigest(), len(upstream_bytes), Path(upstream_path).name)
+        upstream_pin = hashlib.sha256(json.dumps([upstream], separators=(",", ":")).encode()).hexdigest()
+        companion = put("companion/build/libs/" + stock._RUNTIME_PROOF_COMPANION_NAME, b"fake exact Companion")
+        companion_pin = (companion.stat().st_size, stock._file_sha256(companion))
+        receipt = {"schema": 1, "input_sha256": "a"*64, "jar_sha256": companion_pin[1],
+                   "id": "moddedmc-companion", "version": "0.1.0", "minecraft": "26.4.1"}
+        put("companion/build/libs/" + stock._RUNTIME_PROOF_COMPANION_NAME + ".freshness.json", json.dumps(receipt).encode())
+        java = put("client-testkit/src/main/java/Test.java", b"class Test {}")
+        cls = put("client-testkit/build/classes/java/main/Test.class", b"test class")
+        def fingerprint(relative, data):
+            return hashlib.sha256(relative.encode() + b"\0" + hashlib.sha256(data).digest()).hexdigest()
+        source_sha = fingerprint("src/main/java/Test.java", java.read_bytes())
+        class_sha = fingerprint("build/classes/java/main/Test.class", cls.read_bytes())
+        class_receipt = (source_sha + ":" + class_sha).encode()
+        put("client-testkit/build/testkit-classes.sha256", class_receipt)
+        testkit = {"source_files": 1, "source_sha256": source_sha, "class_files": 1,
+                   "classes_sha256": class_sha, "receipt_sha256": hashlib.sha256(class_receipt).hexdigest()}
+        standalone = self.root / "standalone.stdout"
+        linked = self.root / "linked.stdout"
+        def logs():
+            generated_row = (stock._file_sha256(generated), generated.stat().st_size, stock._RUNTIME_PROOF_GENERATED)
+            companion_row = (companion_pin[1], companion_pin[0], stock._RUNTIME_PROOF_COMPANION_NAME)
+            marker = stock._RUNTIME_LOOM["caches/fabric-loom/26.4.1/minecraft_info_c4676b62.json"][1]
+            for file, rows in ((standalone, [upstream, generated_row]), (linked, [upstream, generated_row, companion_row])):
+                file.write_text("[stock-runtime] original-minecraft-metadata-sha256=" + marker + "\n" +
+                    "".join("stock-runtime-artifact %s %d %s\n" % tuple(row) for row in rows) +
+                    f"Verified offline stock runtime artifacts: {len(rows)}; exact Linux native classifiers: 0\nBUILD SUCCESSFUL in 1s\n")
+        logs()
+        assets = {"client_verified": True, "index_verified": True, "objects_verified": 5404,
+                  "objects_expected": 5404, "missing": 0, "changed": 0}
+        head = "b"*40
+        def git(selected_root, *args):
+            self.assertEqual(selected_root, root)
+            outputs = {("rev-parse", "--verify", "HEAD"): head + "\n",
+                       ("rev-parse", "--show-toplevel"): str(root) + "\n",
+                       ("rev-parse", "--verify", "HEAD:companion"): stock._RUNTIME_PROOF_COMPANION_TREE + "\n",
+                       ("rev-parse", "--verify", "HEAD:client-testkit"): stock._RUNTIME_PROOF_TESTKIT_TREE + "\n"}
+            return subprocess.CompletedProcess([], 0, outputs.get(tuple(args), "").encode(), b"")
+        with (patch.object(port_delta, "_public_git", side_effect=git),
+              patch.object(stock, "verify_worker", return_value=assets.copy()),
+              patch.multiple(stock, _RUNTIME_PROOF_UPSTREAM_ROWS=1, _RUNTIME_PROOF_UPSTREAM_SHA=upstream_pin,
+                             _RUNTIME_PROOF_GENERATED_SIZE=generated.stat().st_size, _RUNTIME_PROOF_MEMBERS=members,
+                             _RUNTIME_PROOF_COMPANION=companion_pin, _RUNTIME_PROOF_TESTKIT=testkit,
+                             _RUNTIME_PROOF_CONTROLS={control_path: (control.stat().st_size, stock._file_sha256(control))})):
+            def verify():
+                return stock.verify_restored_runtime(home, root, standalone, linked, manifest_sha256=self.manifest_pin, source_head=head)
+            good = verify()
+            self.assertEqual(good["status"], "runtime_artifacts_verified")
+            self.assertFalse(good["runtime_ready"])
+            self.assertFalse(good["offline_verified"])
+            self.assertEqual(good["generated_member_proof"], members)
+            self.assertEqual(good["generated_raw_sha256"], g_sha)
+            # A clean newer checkout with changed Companion Java must not
+            # treat the old exact A6 JAR and receipt as proof of new source.
+            other_head = "c"*40
+            def changed_companion(selected_root, *args):
+                if args == ("rev-parse", "--verify", "HEAD"):
+                    return subprocess.CompletedProcess([], 0, (other_head + "\n").encode(), b"")
+                if args == ("rev-parse", "--verify", "HEAD:companion"):
+                    return subprocess.CompletedProcess([], 0, (("d"*40) + "\n").encode(), b"")
+                return git(selected_root, *args)
+            with patch.object(port_delta, "_public_git", side_effect=changed_companion):
+                with self.assertRaisesRegex(ValueError, "original independently proved client trees"):
+                    stock.verify_restored_runtime(home, root, standalone, linked,
+                                                  manifest_sha256=self.manifest_pin, source_head=other_head)
+            (home / upstream_path).write_bytes(b"x" * len(upstream_bytes))
+            with self.assertRaisesRegex(ValueError, "changed runtime archive member"):
+                verify()
+            (home / upstream_path).write_bytes(upstream_bytes)
+            with linked.open("a") as stream:
+                stream.write("stock-runtime-artifact %s %d %s\n" % upstream)
+            with self.assertRaisesRegex(ValueError, "duplicate actual runtime artifact"):
+                verify()
+            logs()
+            cls.write_bytes(b"new class output")
+            with self.assertRaises(ValueError):
+                verify()
+
+    def test_runtime_closure_cli_requires_actual_logs_and_explicit_manifest_and_source(self):
+        args = ["stock-inputs", "--gradle-home", str(self.home), "--verify-runtime-closure", str(self.root),
+                "--runtime-manifest-sha256", self.manifest_pin, "--runtime-source-head", "b"*40,
+                "--runtime-standalone-log", str(self.root/"standalone"), "--runtime-linked-log", str(self.root/"linked")]
+        with (patch.object(stock, "verify_restored_runtime", return_value={"missing": 0, "changed": 0, "runtime_ready": False}) as verify,
+              patch.object(stock, "auto_recover") as recover, redirect_stdout(io.StringIO())):
+            self.assertEqual(mmc_port.main(args), 0)
+            verify.assert_called_once_with(self.home, self.root, self.root/"standalone", self.root/"linked",
+                                           manifest_sha256=self.manifest_pin, source_head="b"*40)
+            recover.assert_not_called()
+            verify.reset_mock()
+            for bad in (args[:-2], args + ["--runtime-pf-emi-mirror", str(self.mirror)]):
+                with self.assertRaises(SystemExit):
+                    mmc_port.main(bad)
+            verify.assert_not_called()
+
+
+class StockCodeInputAuthorityTests(unittest.TestCase):
+    def test_named_raw_native_and_stock_inputs_keep_distinct_exact_pins(self):
+        pins = stock.STOCK_CODE_INPUTS
+        self.assertEqual(set(pins), {"jdk", "gradle", "pwsh", "pf-emi", "minecraft-server",
+                                     "minecraft-version-info", "rustup"})
+        self.assertEqual(len({row[0] for row in pins.values()}), len(pins))
+        self.assertEqual(len({row[1] for row in pins.values()}), len(pins))
+        self.assertEqual(pins["minecraft-server"],
+                         ("server.jar", "stock-26.4.1-server-20079a47.jar", 64187408,
+                          "ca9ff6a1b27e603d4abb3660eb00884019675471f8cfe99a4f4659d2c79ffa96"))
+        self.assertEqual(pins["minecraft-version-info"],
+                         ("mojang_minecraft_info.json", "stock-26.4.1-version-info-2e78ccd2.json",
+                          47944, "357e97fcea9159ae972397c8dcc6936b54725a203f9058f92cff145f87b4fcf2"))
+        self.assertEqual(pins["rustup"],
+                         ("rustup-init-x86_64-linux-gnu", "stock-26.4.1-code-rustup-init-x86_64-linux-gnu",
+                          21372136, "dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13"))
+
+
+class StockCodeInputTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+        self.payload = b"fake exact official archive bytes"
+        self.pin = ("code.tar", "fixed-code.tar", len(self.payload),
+                    hashlib.sha256(self.payload).hexdigest())
+        self.patch = patch.object(stock, "STOCK_CODE_INPUTS", {"jdk": self.pin})
+        self.patch.start()
+        self.addCleanup(self.patch.stop)
+
+    class Missing(Exception):
+        pass
+
+    class FakeVolume:
+        def __init__(self, missing):
+            self.missing = missing
+            self.files = {}
+            self.calls = []
+
+        def listdir(self, path, recursive=False):
+            self.calls.append(("list", path))
+            if path not in self.files:
+                raise self.missing()
+            if recursive:
+                raise AssertionError("unbounded listing")
+
+        def read_file(self, path):
+            self.calls.append(("read", path))
+            raw = self.files[path]
+            yield raw[:3]
+            yield raw[3:]
+
+        def batch_upload(self, *, force):
+            volume = self
+            self.calls.append(("upload", force))
+            if force:
+                raise AssertionError("overwrite")
+            class Batch:
+                def __enter__(self):
+                    self.staged = {}
+                    return self
+
+                def put_file(self, local, remote):
+                    if remote in volume.files:
+                        raise AssertionError("overwrite")
+                    self.staged[remote] = Path(local).read_bytes()
+
+                def __exit__(self, typ, value, tb):
+                    if typ is None:
+                        volume.files.update(self.staged)
+            return Batch()
+
+    def test_each_verified_code_input_backup_and_fresh_restore(self):
+        root = self.root / "original"
+        root.mkdir(mode=0o700)
+        (root / self.pin[0]).write_bytes(self.payload)
+        vol = self.FakeVolume(self.Missing)
+        result = stock._code_input_exchange(vol, self.Missing, root, "jdk", True)
+        self.assertEqual(result["status"], "backed_up")
+        self.assertTrue(result["published"])
+        self.assertTrue(result["remote_full_readback"])
+        remote = "/" + self.pin[1]
+        self.assertEqual(vol.files, {remote: self.payload,
+                                     remote + ".sha256": (self.pin[3] + "  " + self.pin[1] + "\n").encode()})
+        self.assertEqual(vol.calls, [("list", remote), ("list", remote + ".sha256"),
+                                     ("upload", False), ("read", remote), ("read", remote + ".sha256")])
+        vol.calls.clear()
+        result = stock._code_input_exchange(vol, self.Missing, root, "jdk", True)
+        self.assertFalse(result["published"])
+        self.assertNotIn(("upload", False), vol.calls)
+        fresh = self.root / "fresh"
+        result = stock._code_input_exchange(vol, self.Missing, fresh, "jdk", False)
+        self.assertEqual(result["status"], "restored")
+        self.assertTrue(result["remote_full_readback"])
+        self.assertEqual((fresh / self.pin[0]).read_bytes(), self.payload)
+        self.assertEqual((fresh / self.pin[0]).stat().st_nlink, 1)
+        vol.calls.clear()
+        self.assertEqual(stock._code_input_exchange(vol, self.Missing, fresh, "jdk", False)["status"],
+                         "verified_local")
+        self.assertEqual(vol.calls, [])
+
+    def test_upload_reads_only_verified_stage_even_if_original_changes(self):
+        root = self.root / "original"
+        root.mkdir(mode=0o700)
+        original = root / self.pin[0]
+        original.write_bytes(self.payload)
+        before = self.payload
+        remote = "/" + self.pin[1]
+        class MutatingVolume(self.FakeVolume):
+            def batch_upload(inner, *, force):
+                batch = super().batch_upload(force=force)
+                put = batch.put_file
+                def mutating_put(local, name):
+                    if name == remote:
+                        if Path(local) == original:
+                            raise AssertionError("upload must not read mutable original")
+                        original.write_bytes(b"X" * len(before))
+                    return put(local, name)
+                batch.put_file = mutating_put
+                return batch
+        vol = MutatingVolume(self.Missing)
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            stock._code_input_exchange(vol, self.Missing, root, "jdk", True)
+        self.assertEqual(original.read_bytes(), b"X" * len(before))
+        self.assertEqual(vol.files[remote], before)
+        self.assertEqual(vol.files[remote + ".sha256"],
+                         (self.pin[3] + "  " + self.pin[1] + "\n").encode())
+        self.assertEqual(list(root.iterdir()), [original])
+
+    @unittest.skipUnless(os.name == "posix", "POSIX directory ownership/mode")
+    def test_existing_nonprivate_code_input_directory_is_not_changed(self):
+        root = self.root / "broad"
+        root.mkdir(mode=0o700)
+        root.chmod(0o755)
+        vol = self.FakeVolume(self.Missing)
+        with self.assertRaisesRegex(ValueError, "owned and private"):
+            stock._code_input_exchange(vol, self.Missing, root, "jdk", False)
+        self.assertEqual(vol.calls, [])
+        self.assertEqual(root.stat().st_mode & 0o777, 0o755)
+        self.assertEqual(list(root.iterdir()), [])
+        with patch.dict(os.environ, {}, clear=True), patch.object(stock.subprocess, "run") as child:
+            with self.assertRaisesRegex(ValueError, "owned and private"):
+                stock.stock_code_inputs(root, ["jdk"], volume="volume", profile="selected", workspace="expected")
+            child.assert_not_called()
+
+    def test_missing_partial_corrupt_or_unsafe_code_input_never_overwrites(self):
+        vol = self.FakeVolume(self.Missing)
+        fresh = self.root / "fresh"
+        self.assertEqual(stock._code_input_exchange(vol, self.Missing, fresh, "jdk", False)["status"],
+                         "not_backed_up")
+        remote = "/" + self.pin[1]
+        vol.files[remote] = self.payload
+        with self.assertRaisesRegex(ValueError, "partial"):
+            stock._code_input_exchange(vol, self.Missing, fresh, "jdk", False)
+        self.assertFalse((fresh / self.pin[0]).exists())
+        vol.files[remote + ".sha256"] = b"wrong"
+        with self.assertRaisesRegex(ValueError, "remote readback or staged copy mismatch"):
+            stock._code_input_exchange(vol, self.Missing, fresh, "jdk", False)
+        self.assertFalse((fresh / self.pin[0]).exists())
+        self.assertEqual(list(fresh.iterdir()), [])
+        (fresh / self.pin[0]).write_bytes(b"wrong")
+        vol.calls.clear()
+        with self.assertRaisesRegex(ValueError, "wrong size"):
+            stock._code_input_exchange(vol, self.Missing, fresh, "jdk", True)
+        self.assertEqual(vol.calls, [])
+        self.assertEqual((fresh / self.pin[0]).read_bytes(), b"wrong")
+        with self.assertRaisesRegex(ValueError, "unknown pinned"):
+            stock._code_input_exchange(vol, self.Missing, fresh, "../other", False)
+        # Identical bytes through a hard link still cannot be uploaded.
+        (fresh / self.pin[0]).unlink()
+        original = self.root / "original-code"
+        original.write_bytes(self.payload)
+        try:
+            os.link(original, fresh / self.pin[0])
+        except OSError as exc:
+            self.skipTest(str(exc))
+        with self.assertRaisesRegex(ValueError, "linked"):
+            stock._code_input_exchange(vol, self.Missing, fresh, "jdk", True)
+        self.assertEqual(vol.calls, [])
+        self.assertEqual(original.read_bytes(), self.payload)
+        (fresh / self.pin[0]).unlink()
+        vol.files[remote] = b"X" * len(self.payload)
+        vol.files[remote + ".sha256"] = (self.pin[3] + "  " + self.pin[1] + "\n").encode()
+        with self.assertRaisesRegex(ValueError, "remote readback or staged copy mismatch"):
+            stock._code_input_exchange(vol, self.Missing, fresh, "jdk", False)
+        self.assertFalse((fresh / self.pin[0]).exists())
+
+    def test_explicit_code_input_profile_rejects_override_and_checks_receipt(self):
+        with patch.dict(os.environ, {"MODAL_TOKEN_ID": "not-read"}, clear=True):
+            with patch.object(stock.subprocess, "run") as run:
+                with self.assertRaisesRegex(ValueError, "clear ambient MODAL_TOKEN_ID"):
+                    stock.stock_code_inputs(self.root, ["jdk"], volume="volume", profile="selected",
+                                             workspace="expected")
+                run.assert_not_called()
+        receipt = {"runtime_ready": False, "identity_verified": True,
+                   "inputs": [{"input": "jdk", "status": "not_backed_up"}]}
+        with patch.dict(os.environ, {"MODAL_PROFILE": "another", "MODAL_CONFIG_PATH": "explicit-config",
+                                    "UNRELATED": "not-forwarded"}, clear=True):
+            with patch.object(stock.subprocess, "run", return_value=subprocess.CompletedProcess(
+                    [], 0, json.dumps(receipt).encode(), b"PRIVATE SDK OUTPUT")) as run:
+                self.assertEqual(stock.stock_code_inputs(self.root, ["jdk"], volume="volume",
+                                                         profile="selected", workspace="expected"), receipt)
+                self.assertEqual(run.call_args.kwargs["env"],
+                                 {"MODAL_PROFILE": "selected", "MODAL_CONFIG_PATH": "explicit-config"})
+                self.assertIn("-I", run.call_args.args[0])
+                self.assertEqual(json.loads(run.call_args.args[0][-1])[1:], [["jdk"], "volume", "expected", False])
+            bad = dict(receipt, runtime_ready=True)
+            with patch.object(stock.subprocess, "run", return_value=subprocess.CompletedProcess(
+                    [], 0, json.dumps(bad).encode(), b"")):
+                with self.assertRaisesRegex(RuntimeError, "invalid Stock code input transfer receipt"):
+                    stock.stock_code_inputs(self.root, ["jdk"], volume="volume", profile="selected",
+                                             workspace="expected")
+            with patch.object(stock.subprocess, "run", return_value=subprocess.CompletedProcess(
+                    [], 3, b"", b"PRIVATE SDK ERROR")):
+                with self.assertRaisesRegex(RuntimeError, "explicit identity and exact named pair"):
+                    stock.stock_code_inputs(self.root, ["jdk"], volume="volume", profile="selected",
+                                             workspace="expected")
+
+
+    def test_hydrated_workspace_refusal_never_touches_volume(self):
+        from types import ModuleType, SimpleNamespace
+        from unittest.mock import Mock
+        import sys
+        import importlib.metadata
+        modal = ModuleType("modal")
+        exception = ModuleType("modal.exception")
+        exception.NotFoundError = self.Missing
+        ws = SimpleNamespace(name=None)
+        def hydrate():
+            ws.name = "different"
+        ws.hydrate = hydrate
+        modal.Client = SimpleNamespace(from_env=Mock(return_value=object()))
+        modal.Workspace = SimpleNamespace(from_context=Mock(return_value=ws))
+        modal.Volume = SimpleNamespace(from_name=Mock())
+        with patch.dict(sys.modules, {"modal": modal, "modal.exception": exception}):
+            with patch.object(importlib.metadata, "version", return_value="1.7.1"):
+                with self.assertRaisesRegex(ValueError, "workspace identity not verified"):
+                    stock._code_input_modal_child(self.root, ["jdk"], "volume", "expected", False)
+        self.assertEqual(ws.name, "different")
+        modal.Volume.from_name.assert_not_called()
