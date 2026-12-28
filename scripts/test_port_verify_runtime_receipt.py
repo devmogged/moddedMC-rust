@@ -104,6 +104,88 @@ class ReceiptTest(unittest.TestCase):
         self.assertEqual(raw_git("diff", "--name-only", before, after, "--"), "")
         self.assertEqual(verifier.scope(root, before, after, host=True), expected_pin)
 
+    def test_engine_index_rejects_incomplete_or_unmerged_entries(self):
+        normal = f"H 100644 {'a' * 40} 0\tsource.txt\0"
+        with patch.object(verifier, "git", return_value=normal):
+            verifier.check_engine_index(Path("."))
+        for raw in (normal[:-1], normal.replace(" 0\t", " 2\t")):
+            with (self.subTest(index=raw),
+                  patch.object(verifier, "git", return_value=raw),
+                  self.assertRaisesRegex(ValueError, "index")):
+                verifier.check_engine_index(Path("."))
+        with (patch.object(verifier, "git", return_value=normal.replace("100644", "160000")),
+              self.assertRaisesRegex(ValueError, "nested submodule needs review")):
+            verifier.check_engine_index(Path("."))
+
+    def test_engine_checkout_cannot_hide_tracked_changes_or_run_configured_filters(self):
+        from test_port_fast_tooling import PackModTests
+
+        PackModTests()._with_isolated_git_fixture(self._exercise_engine_checkout)
+
+    def _exercise_engine_checkout(self, root):
+        def raw_git(repo, *args):
+            return subprocess.check_output(["git", *args], cwd=repo).decode("utf-8").strip()
+
+        def init(repo):
+            raw_git(repo, "init")
+            raw_git(repo, "config", "user.name", "Fixture Test")
+            raw_git(repo, "config", "user.email", "fixture@example.invalid")
+            raw_git(repo, "config", "core.autocrlf", "false")
+
+        init(root)
+        nested = root / "engine" / "pumpkin"
+        nested.mkdir(parents=True)
+        init(nested)
+        source = nested / "source.txt"
+        pristine = b"owned engine fixture\n"
+        source.write_bytes(pristine)
+        raw_git(nested, "add", "source.txt")
+        raw_git(nested, "commit", "-m", "owned engine fixture")
+        pin = raw_git(nested, "rev-parse", "HEAD")
+        raw_git(root, "update-index", "--add", "--cacheinfo", f"160000,{pin},engine/pumpkin")
+        raw_git(root, "commit", "-m", "owned root gitlink")
+        expected = {"root_head": raw_git(root, "rev-parse", "HEAD"), "nested_head": pin}
+        with patch.object(verifier, "git", wraps=verifier.git) as calls:
+            self.assertEqual(verifier.checkout_engine(root), expected)
+        self.assertIn(
+            (nested, "-c", "core.fsmonitor=false", "status", "--porcelain", "--untracked-files=normal"),
+            [call.args for call in calls.call_args_list],
+        )
+
+        source.write_bytes(b"changed ordinary fixture\n")
+        with self.assertRaisesRegex(ValueError, "checkout is dirty"):
+            verifier.checkout_engine(root)
+        source.write_bytes(pristine)
+        self.assertEqual(verifier.checkout_engine(root), expected)
+
+        for flag in ("assume-unchanged", "skip-worktree"):
+            with self.subTest(flag=flag):
+                raw_git(nested, "update-index", "--" + flag, "source.txt")
+                source.write_bytes(b"changed hidden fixture\n")
+                self.assertEqual(raw_git(nested, "status", "--porcelain", "--untracked-files=normal"), "")
+                with self.assertRaisesRegex(ValueError, "index has hidden or unresolved"):
+                    verifier.checkout_engine(root)
+                source.write_bytes(pristine)
+                raw_git(nested, "update-index", "--no-" + flag, "source.txt")
+                self.assertEqual(verifier.checkout_engine(root), expected)
+
+        real_git = verifier.git
+
+        def no_status(repo, *args):
+            if "status" in args:
+                raise AssertionError("status must not run with a configured filter")
+            return real_git(repo, *args)
+
+        for kind in ("clean", "process"):
+            with self.subTest(filter=kind):
+                key = "filter.synthetic." + kind
+                raw_git(nested, "config", key, "inert-receipt-filter-never-run")
+                with (patch.object(verifier, "git", side_effect=no_status),
+                      self.assertRaisesRegex(ValueError, "clean/process filters need review")):
+                    verifier.checkout_engine(root)
+                raw_git(nested, "config", "--unset", key)
+                self.assertEqual(verifier.checkout_engine(root), expected)
+
     def test_docs_only_vs_known_and_unclassified_input(self):
         self.assertEqual(verifier.note_changes(
             ["README.md", "docs/changes.md"], host=True)["runtime_or_unclassified"], [])
