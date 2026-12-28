@@ -425,9 +425,50 @@ client wait_chunks
 cmd data get entity TestClient Pos
 expect ^TestClient has the following entity data: \[8\.5d,\s*149d,\s*10\.5d\]$
 client look_at {"pos":[8.5,149.65,7.9375]}
+# DIAGNOSTIC ONLY: same existing final cold use exactly once; observe current actual server hand, actor pose/rotation, cooler and ticker. No new input or server tick.
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity TestClient SelectedItemSlot
+expect ^TestClient has the following entity data: -?\d+$
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity TestClient Rotation
+expect ^TestClient has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?f,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?f\]$
+cmd data get block 8 149 7
+expect ^(?:8, 149, 7 has the following block data: \{.*\}|The target block is not a block entity|commands\.data\.block\.invalid)$
+cmd data get block 7 149 7
+expect ^(?:7, 149, 7 has the following block data: \{.*\}|The target block is not a block entity|commands\.data\.block\.invalid)$
+completed-clock
+cmd time query gametime
+expect ^The game time is 142 tick\(s\)$
 client assert_pick {"expected":{"type":"block","block_pos":[8,149,7],"face":"south"}}
 client use {"phase":"tap"}
 tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 150 tick\(s\)$
+# DIAGNOSTIC ONLY: same one original tap and original completed T150. Read immediate actual local screen and HUD, then current server raw; allow only bounded local client ticks and preserve the original final strict screen result.
+client read_screen {"button_label":"minecraft:diamond x 6 [request 0]"}
+client read_action_bar
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity TestClient SelectedItemSlot
+expect ^TestClient has the following entity data: -?\d+$
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity TestClient Rotation
+expect ^TestClient has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?f,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?f\]$
+cmd data get block 8 149 7
+expect ^(?:8, 149, 7 has the following block data: \{.*\}|The target block is not a block entity|commands\.data\.block\.invalid)$
+cmd data get block 7 149 7
+expect ^(?:7, 149, 7 has the following block data: \{.*\}|The target block is not a block entity|commands\.data\.block\.invalid)$
+client wait_ticks {"ticks":4}
+client read_screen {"button_label":"minecraft:diamond x 6 [request 0]"}
+client wait_ticks {"ticks":8}
 completed-clock
 cmd time query gametime
 expect ^The game time is 150 tick\(s\)$
