@@ -312,21 +312,13 @@ def non_ore_dependencies(release):
     return paths
 
 
-def local_only_placed_owners(local, after, before):
-    """Recognize direct qualified holders in independently authored local modifiers."""
+def local_only_records(local, after, before, prefix):
+    """Read effective top-level fields of local records absent from both releases."""
     class ObjectPairs(list):
         pass
 
-    def holders(value):
-        if isinstance(value, str):
-            return [value]
-        if type(value) is list and all(isinstance(item_id, str) for item_id in value):
-            return value
-        return []
-
-    owners = {}
     for root, local_path in sorted(local.items()):
-        if (not root.partition("/")[2].startswith(ROOT)
+        if (not root.partition("/")[2].startswith(prefix)
                 or root in after.data or root in after.issues
                 or before is not None and (root in before.data or root in before.issues)):
             continue
@@ -343,7 +335,20 @@ def local_only_placed_owners(local, after, before):
             continue
         # Native reads a JSON value, using the final value of duplicate
         # object keys. Only these effective literal holder fields matter.
-        modifier = dict(value)
+        yield root, dict(value)
+
+
+def local_only_placed_owners(local, after, before):
+    """Recognize direct qualified holders in independently authored local modifiers."""
+    def holders(value):
+        if isinstance(value, str):
+            return [value]
+        if type(value) is list and all(isinstance(item_id, str) for item_id in value):
+            return value
+        return []
+
+    owners = {}
+    for root, modifier in local_only_records(local, after, before, ROOT):
         if (modifier.get("type") != "neoforge:add_features"
                 or modifier.get("step") not in ("underground_ores", *NON_ORE_STEPS)
                 or not holders(modifier.get("biomes"))):
@@ -357,6 +362,23 @@ def local_only_placed_owners(local, after, before):
             except ValueError:
                 continue
             owners.setdefault(placed, root)
+    return owners
+
+
+def local_only_configured_owners(local, after, before):
+    """Recognize direct qualified configured holders in independent local placed records."""
+    owners = {}
+    for root, record in local_only_records(local, after, before, "worldgen/placed_feature/"):
+        reference = record.get("feature")
+        if (type(record.get("placement")) is not list
+                or not isinstance(reference, str) or ":" not in reference):
+            continue
+        try:
+            owner = item(reference).split(":")[0]
+            configured = path_for(owner, "feature", reference)
+        except ValueError:
+            continue
+        owners.setdefault(configured, root)
     return owners
 
 
@@ -392,6 +414,7 @@ def compare(after, before, port, patterns=(), filters=()):
     if before:
         non_ore_shared.update(non_ore_dependencies(before))
     local_owners = None
+    configured_owners = None
     for row in selected:
         if "review" in row:
             continue
@@ -428,6 +451,13 @@ def compare(after, before, port, patterns=(), filters=()):
                     if target in local_owners:
                         status[target] = "shared"
                         row["review"] = f"review local biome modifier {local_owners[target]} using {target}"
+                        continue
+                elif target.partition("/")[2].startswith("worldgen/feature/"):
+                    if configured_owners is None:
+                        configured_owners = local_only_configured_owners(local, after, before)
+                    if target in configured_owners:
+                        status[target] = "shared"
+                        row["review"] = f"review local placed feature {configured_owners[target]} using {target}"
                         continue
                 status[target] = "update" if current else "add"
                 pending[path] = (json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode()
