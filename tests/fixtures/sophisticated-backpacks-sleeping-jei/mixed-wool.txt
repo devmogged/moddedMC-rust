@@ -1,0 +1,130 @@
+# Opt-in actual mixed-wool JEI transfer discriminator for #2700. Not run.
+# First independently paid matched-red craft is the real recipe-search anchor.
+properties save-player-data=true
+properties gamemode=survival
+seed 3005
+area -6 145 -6 6 157 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add -5 -5 5 5
+tick 50
+cmd execute if loaded -5 148 -5 if loaded 5 148 -5 if loaded -5 148 5 if loaded 5 148 5 run say SBJEI_LOADED
+expect \bSBJEI_LOADED$
+cmd fill -5 148 -5 5 148 5 minecraft:smooth_stone
+cmd fill -5 149 -5 5 155 5 minecraft:air
+cmd setblock 0 149 0 minecraft:crafting_table
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.1 with minecraft:red_wool 3
+cmd item replace entity TestClient hotbar.2 with sophisticatedbackpacks:upgrade_base
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:red_wool",count:3}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:upgrade_base",count:1}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity TestClient Inventory[2] run say SBJEI_MATCHED_FUNDS
+expect \bSBJEI_MATCHED_FUNDS$
+client hotbar_select {"slot":8}
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":22}
+client look_at {"pos":[0.5,149.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.CraftingScreen"}
+client-step 12 slot_click {"slot":38,"button":0}
+client-step 12 slot_click {"slot":1,"button":1}
+client-step 12 slot_click {"slot":2,"button":1}
+client-step 12 slot_click {"slot":3,"button":0}
+client-step 12 slot_click {"slot":39,"button":0}
+client-step 12 slot_click {"slot":5,"button":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.CraftingScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:sleeping_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":38,"button":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.CraftingScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/38/properties/model","equals":"sophisticatedbackpacks:sleeping_upgrade"}
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:sleeping_bag_color":11546150}}}] unless data entity TestClient Inventory[{id:"minecraft:red_wool"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:upgrade_base"}] unless data entity TestClient Inventory[1] run say SBJEI_MATCHED_PAID
+expect \bSBJEI_MATCHED_PAID$
+# Only these three distinct wool units and a second base are available.
+cmd item replace entity TestClient hotbar.2 with minecraft:red_wool
+cmd item replace entity TestClient hotbar.3 with minecraft:blue_wool
+cmd item replace entity TestClient hotbar.4 with minecraft:yellow_wool
+cmd item replace entity TestClient hotbar.5 with sophisticatedbackpacks:upgrade_base
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:sleeping_bag_color":11546150}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:red_wool",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:blue_wool",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:yellow_wool",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedbackpacks:upgrade_base",count:1}] unless data entity TestClient Inventory[5] run say SBJEI_MIXED_FUNDS
+expect \bSBJEI_MIXED_FUNDS$
+cmd recipe give TestClient sophisticated-backpacks:sleeping_upgrade
+client-step 16 wait_ticks {"ticks":12}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.CraftingScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client assert_result {"pointer":"/slots/6/count","equals":0}
+client assert_result {"pointer":"/slots/7/count","equals":0}
+client assert_result {"pointer":"/slots/8/count","equals":0}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+# JEI search is anchored to the actual paid colored upgrade, not a seeded output.
+client-step 12 screen_key {"key":"key.keyboard.r","slot":38}
+client read_screen {"jei_recipe":"sophisticated-backpacks:sleeping_upgrade"}
+client assert_result {"pointer":"/jei/category","equals":"moddedmc:crafting"}
+client assert_result {"pointer":"/jei/outputs/0/model","equals":"sophisticatedbackpacks:sleeping_upgrade"}
+client assert_result {"pointer":"/jei/outputs/0/count","equals":1}
+client-step 16 screen_click {"jei_transfer":"sophisticated-backpacks:sleeping_upgrade"}
+client assert_result {"pointer":"/handled","equals":true}
+# Read the untouched transferred grid. The offline checker uses its raw
+# slot multiset rather than guessing which wool the picker puts first.
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.CraftingScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/5/properties/model","equals":"sophisticatedbackpacks:upgrade_base"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:sleeping_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client assert_result {"pointer":"/slots/6/count","equals":0}
+client assert_result {"pointer":"/slots/7/count","equals":0}
+client assert_result {"pointer":"/slots/8/count","equals":0}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:sleeping_bag_color":11546150}}}] unless data entity TestClient Inventory[{id:"minecraft:red_wool"}] unless data entity TestClient Inventory[{id:"minecraft:blue_wool"}] unless data entity TestClient Inventory[{id:"minecraft:yellow_wool"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:upgrade_base"}] unless data entity TestClient Inventory[1] run say SBJEI_TRANSFER_GRID
+expect \bSBJEI_TRANSFER_GRID$
+# Take the actual result directly; no manual changes to the transferred grid.
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":39,"button":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.CraftingScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/38/properties/model","equals":"sophisticatedbackpacks:sleeping_upgrade"}
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/39/properties/model","equals":"sophisticatedbackpacks:sleeping_upgrade"}
+client assert_result {"pointer":"/slots/39/count","equals":1}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client assert_result {"pointer":"/slots/6/count","equals":0}
+client assert_result {"pointer":"/slots/7/count","equals":0}
+client assert_result {"pointer":"/slots/8/count","equals":0}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client-step 12 wait_ticks {"ticks":8}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedbackpacks:sleeping_bag_color":11546150}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data"."sophisticatedbackpacks:sleeping_bag_color" unless data entity TestClient Inventory[{id:"minecraft:red_wool"}] unless data entity TestClient Inventory[{id:"minecraft:blue_wool"}] unless data entity TestClient Inventory[{id:"minecraft:yellow_wool"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:upgrade_base"}] unless data entity TestClient Inventory[2] run say SBJEI_MIXED_PAID
+expect \bSBJEI_MIXED_PAID$
+client assert_no_render_errors
+client disconnect
+reject-log (?i)panicked|Unknown or incomplete command|Unknown recipe:|Failed to load resource pack|clicked invalid slot|failed to register|\[bot\] error:
+stop
