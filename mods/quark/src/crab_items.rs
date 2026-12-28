@@ -111,21 +111,19 @@ fn potion(form: &str, name: &str) -> Result<Vec<u8>, RegistrationError> {
 
 fn register_resilience(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
-    effects::require()
-        .map_err(missing)?
-        .register_custom_effect(
-            reg,
-            RESILIENCE,
-            EffectCategory::Beneficial,
-            COLOR as u32,
-            &[EffectModifier {
-                attribute: "minecraft:knockback_resistance",
-                id: "quark:resilience_knockback_resistance",
-                amount: 0.5,
-                operation: EffectModifierOperation::AddValue,
-            }],
-            |_: World<'_>, _: Entity<'_>, _: EffectInstance| true,
-        )
+    effects::require().map_err(missing)?.register_custom_effect(
+        reg,
+        RESILIENCE,
+        EffectCategory::Beneficial,
+        COLOR as u32,
+        &[EffectModifier {
+            attribute: "minecraft:knockback_resistance",
+            id: "quark:resilience_knockback_resistance",
+            amount: 0.5,
+            operation: EffectModifierOperation::AddValue,
+        }],
+        |_: World<'_>, _: Entity<'_>, _: EffectInstance| true,
+    )
 }
 
 fn register_brewing(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -236,10 +234,9 @@ mod tests {
         assert_eq!(defaults.enabled_brewing(), Some(true));
         assert!(defaults.add_fisherman_trade);
 
-        let config = Config::parse(
-            r#"{"enableBrewing":false,"resilienceRequiredForAllEffects":true}"#,
-        )
-        .unwrap();
+        let config =
+            Config::parse(r#"{"enableBrewing":false,"resilienceRequiredForAllEffects":true}"#)
+                .unwrap();
         assert_eq!(config.enabled_brewing(), Some(false));
         assert!(config.add_fisherman_trade);
         assert!(Config::parse(r#"{"enableBrewing":"false"}"#).is_none());
