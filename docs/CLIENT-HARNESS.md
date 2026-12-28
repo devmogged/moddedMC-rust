@@ -493,6 +493,26 @@ sides. A camera command never changes the player's local position.
 
 ## Evidence and launch constraints
 
+Stock scenarios may add `reject-log REGEX` as a negative server-console
+assertion. A reached guard remains pending until every authored normal stop,
+then checks the complete owned per-boot server console files before the
+report can pass or a warm client can be reused. Missing, linked, unreadable,
+empty, unexpected or matching logs fail. This does not replace a gameplay
+assertion. The optional JSON form
+`reject-log {"pattern":"...","ignore_registered_info":["moddedmc: registered content block example:trapped_chest (24 states)"]}`
+accepts only unique literal registered-block INFO messages with the exact
+owned plaintext timestamp/INFO envelope; other severities, IDs, counts or
+extra text are still checked. It does not accept an arbitrary ignore regex.
+
+For asynchronous read-only native goal logs, an exact `cmd moddedmc goals
+namespace:kind` immediately followed by `await-console 5000 REGEX` may
+wait for the current request's own INFO output (milliseconds, 1–30000).
+The harness first drains the actual FIFO goal queue with one unique
+read-only unknown-kind sentinel, then issues the authored query once
+and waits only on its fresh scoped console cursor. It verifies the
+unchanged frozen raw game age before and after. Ordinary `expect` stays
+synchronous; there is no command reissue, implicit retry, sleep or game tick.
+
 1280x720 framebuffer, render distance 6, 60 FPS default or uncapped, no shaders,
 no pause on lost focus. Do not bring the window to the foreground, move the
 owner's cursor, send global input, or manipulate the owner's launcher/profile.

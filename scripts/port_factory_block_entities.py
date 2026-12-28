@@ -8,7 +8,7 @@ import struct
 import zipfile
 
 from port_classfile import read_classes
-from port_factory_named_sources import registrations, sealed_initializer
+from port_factory_named_sources import literal_registration_sites, registrations, sealed_initializer
 from port_factory_receivers import ClassIndex, MAX_DEPTH, OWNER
 from port_factory_variants import REFERENCE, STRING, SUPPLIER
 
@@ -157,14 +157,16 @@ def resolve(release, methods, rows, families):
         tables, sites = index.tables["--tables"], index.tables["--factory-services"]
         callers = {factory[0] for factory in builders}
         candidates = list(registrations(methods, sites, [r for r in rows if r["caller"][0] in callers], ROOT, FACTORY_DESC))
-        counts = Counter(name for _, _, name, _ in candidates)
+        anchors = set(literal_registration_sites(tables, sites, ROOT))
+        counts = Counter(name for _, _, name in anchors)
         for row, pc, name, field in candidates:
             if row["factory"] not in builders:
                 continue
             supply, invoke, uses = builders[row["factory"]]
             sam = ("SAM", str(pc), "()Ljava/lang/Object;", FACTORY_DESC)
             owner = invoke[0]
-            if (counts[name] != 1 or sam not in sites.get(row["caller"], ())
+            if (counts[name] != 1 or (row["caller"], pc, name) not in anchors
+                    or sam not in sites.get(row["caller"], ())
                     or sites.get((owner, "<factory-service>", "-"), ())[:1] != [("INTERFACE",)]
                     or ("PUBLIC",) not in sites.get(invoke, ()) or tables.get(invoke) != [("?",)]
                     or not (finder := loader(supply, owner, tables, sites))

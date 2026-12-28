@@ -1,16 +1,23 @@
 //! Deep One donor credit from the pinned 2.0.2 altar and reaction bytecode.
-use std::{collections::BTreeMap, sync::OnceLock};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::OnceLock,
+};
+
+use fastnbt::{Value, nbt};
 
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     abi::target_reason,
     block_output::{self, ArchiveEdit},
-    content::World,
+    carried_item_ticks::{self, CarriedItem, InventoryTick},
+    content::{self, World, WorldExtension},
     entities::{self, ENTITY_ALIVE, EntitiesExtension},
     lifecycle,
     mob_ai::{self, MobAiExtension},
     mobs::{self, MobsExtension},
     multi_entity_cas,
+    player_transactions::{self, SlotEdit},
     saved_data::{self, Key},
     tags,
 };
@@ -22,9 +29,17 @@ const NEUTRAL: &str = "alexscaves:deep_one_neutral";
 const HELPFUL: &str = "alexscaves:deep_one_helpful";
 pub(crate) const STALKED: &str = "alexscaves:stalked_by_deep_one";
 const OFFERING: &str = "alexscaves:alexscaves/pearl_on_abyssal_altar";
+const GAZING_PEARL: &str = "alexscaves:gazing_pearl";
+type PearlNbt = HashMap<String, Value>;
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     saved_data::require()?;
+    carried_item_ticks::require()?;
+    player_transactions::require()?;
+    let content = content::require()?;
+    content.require_extension(WorldExtension::GameTime)?;
+    content.require_extension(WorldExtension::Dimension)?;
+    entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
     multi_entity_cas::require_archive()?;
     entities::require()?.require_extension(EntitiesExtension::Player)?;
     lifecycle::require()?.require_components()?;
@@ -36,6 +51,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let mobs = mobs::require()?;
     mobs.require_extension(MobsExtension::CriterionTriggers)?;
     mobs.require_extension(MobsExtension::Advancements)?;
+    mobs.require_extension(MobsExtension::Taming)?;
     entities::require()?.require_extension(EntitiesExtension::Players)?;
     entities::require()?.require_extension(EntitiesExtension::Pickable)?;
     tags::require()?;
@@ -48,6 +64,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .register(registry, "deep_one_reputation")?;
     KEY.set(key).map_err(|_| RegistrationError::DuplicateId)?;
+    carried_item_ticks::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register::<GazingPearl>(registry, GAZING_PEARL)?;
     let mobs = mobs::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for trigger in [TRADE, NEUTRAL, HELPFUL, STALKED] {
         mobs.register_criterion_trigger(registry, trigger)?;
@@ -201,6 +220,161 @@ pub(crate) fn donor_points(world: World<'_>, uuid: [u8; 16]) -> Option<i32> {
                     .unwrap_or(&0),
             )
         }
+    }
+}
+
+fn gazing_pearl_line(points: i32) -> Value {
+    let (key, fallback) = match Reaction::from_points(points) {
+        Reaction::Aggressive => (
+            "item.alexscaves.gazing_pearl.desc_aggressive",
+            "The pearl glistens with malevolence...",
+        ),
+        Reaction::Stalking => (
+            "item.alexscaves.gazing_pearl.desc_stalking",
+            "The gleam of the pearl wanes cautiously...",
+        ),
+        Reaction::Neutral => (
+            "item.alexscaves.gazing_pearl.desc_neutral",
+            "The pearl reflects a neutral light...",
+        ),
+        Reaction::Helpful => (
+            "item.alexscaves.gazing_pearl.desc_helpful",
+            "The pearl beams with a joyous shine...",
+        ),
+    };
+    nbt!({"translate": key, "fallback": fallback, "color": "gray", "italic": 1i8})
+}
+
+fn compound_entry<'a>(fields: &'a mut PearlNbt, key: &str) -> Option<&'a mut PearlNbt> {
+    match fields
+        .entry(key.to_owned())
+        .or_insert_with(|| Value::Compound(PearlNbt::new()))
+    {
+        Value::Compound(value) => Some(value),
+        _ => None,
+    }
+}
+
+// Stock items cannot execute the released client tooltip callback. Carry the
+// exact localized reaction line as real lore, without replacing unrelated
+// authored lore or trying to represent the pearl's time-dependent color.
+fn gazing_pearl_lore(components: &mut PearlNbt, previous: Option<i32>, points: i32) {
+    if components.contains_key("!minecraft:lore") {
+        return;
+    }
+    let Value::List(lines) = components
+        .entry("minecraft:lore".to_owned())
+        .or_insert_with(|| Value::List(Vec::new()))
+    else {
+        return;
+    };
+    let line = gazing_pearl_line(points);
+    if let Some(previous) = previous {
+        let old = gazing_pearl_line(previous);
+        if let Some(index) = lines.iter().rposition(|existing| *existing == old) {
+            lines[index] = line;
+            return;
+        }
+    }
+    // Respect the native lore cap. Normalize a list of plain string
+    // components to equivalent text compounds only if needed for NBT's list
+    // type; never delete or rewrite a styled or compound-authored line.
+    if lines.len() >= 256 {
+        return;
+    }
+    if lines.iter().all(|line| matches!(line, Value::String(_))) {
+        for existing in lines.iter_mut() {
+            if let Value::String(text) = existing {
+                *existing = nbt!({"text": text.as_str()});
+            }
+        }
+    }
+    if lines.iter().all(|line| matches!(line, Value::Compound(_))) {
+        lines.push(line);
+    }
+}
+
+fn refresh_gazing_pearl(
+    raw: &[u8],
+    now: i64,
+    points: impl FnOnce() -> Option<i32>,
+) -> Option<Vec<u8>> {
+    if now < 0 {
+        return None;
+    }
+    let mut fields: PearlNbt = fastnbt::from_bytes(raw).ok()?;
+    if fields.get("id") != Some(&Value::String(GAZING_PEARL.to_owned()))
+        || fields.get("count") != Some(&Value::Int(1))
+    {
+        return None;
+    }
+    let components = compound_entry(&mut fields, "components")?;
+    if components.contains_key("!minecraft:custom_data") {
+        return None;
+    }
+    let data = compound_entry(components, "minecraft:custom_data")?;
+    let stamp = match data.get("LastReputationTimestamp") {
+        None => 0,
+        Some(Value::Long(stamp)) => *stamp,
+        _ => return None,
+    };
+    // Released code treats a missing or nonpositive stamp as due, and uses
+    // a strict greater-than comparison for positive stamps.
+    if stamp > 0 && now.wrapping_sub(stamp) <= 100 {
+        return None;
+    }
+    let old_points = match (data.get("HasReputation"), data.get("Reputation")) {
+        (Some(Value::Byte(1)), Some(Value::Int(points))) => Some(*points),
+        _ => None,
+    };
+    let points = points()?;
+    data.insert("LastReputationTimestamp".into(), Value::Long(now));
+    data.insert("HasReputation".into(), Value::Byte(1));
+    data.insert("Reputation".into(), Value::Int(points));
+    gazing_pearl_lore(components, old_points, points);
+    fastnbt::to_bytes(&fields).ok()
+}
+
+struct GazingPearl;
+
+impl CarriedItem for GazingPearl {
+    fn inventory_tick(event: InventoryTick<'_>) {
+        // The released ACWorldData is overworld-owned. This is the existing
+        // ordinary overworld donor ledger; do not report a different world's
+        // unqualified local balance as if it were that global reputation.
+        if event.item != GAZING_PEARL
+            || event.count != 1
+            || !(event.slot < 36 || event.slot == 40)
+            || event.world.dimension_id() != Some("minecraft:overworld")
+        {
+            return;
+        }
+        let (Some(raw), Some(now), Ok(mobs), Ok(transactions)) = (
+            event.player.player_inventory_stack(event.slot),
+            event.world.game_time(),
+            mobs::require(),
+            player_transactions::require(),
+        ) else {
+            return;
+        };
+        let Some(after) = refresh_gazing_pearl(&raw, now, || {
+            donor_points(event.world, mobs.uuid(event.player)?)
+        }) else {
+            return;
+        };
+        // Compare the physical slot's complete current image, including the
+        // player's marks, name and all other components. A replaced or moved
+        // stack is never overwritten with a detached inventory-tick snapshot.
+        transactions.compare(
+            event.world,
+            event.player,
+            &[SlotEdit {
+                slot: event.slot,
+                expected: &raw,
+                replacement: &after,
+            }],
+            None,
+        );
     }
 }
 
@@ -441,6 +615,67 @@ pub(crate) fn recover_from_guardian(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gazing_pearl_uses_strict_carried_clock_and_preserves_marked_lore() {
+        let initial = fastnbt::to_bytes(&nbt!({
+            "id": GAZING_PEARL,
+            "count": 1i32,
+            "components": {
+                "minecraft:custom_data": {"PearlPaid": 7831i32},
+                "minecraft:lore": [{"text": "Private lore", "color": "gold", "italic": 0i8}],
+            },
+        }))
+        .unwrap();
+        let first = refresh_gazing_pearl(&initial, 20, || Some(0)).unwrap();
+        assert!(refresh_gazing_pearl(&first, 120, || panic!("old stamp is not due")).is_none());
+        let refreshed = refresh_gazing_pearl(&first, 121, || Some(-10)).unwrap();
+        let saved: PearlNbt = fastnbt::from_bytes(&refreshed).unwrap();
+        let Value::Compound(components) = saved.get("components").unwrap() else {
+            panic!("components")
+        };
+        assert_eq!(
+            components.get("minecraft:custom_data"),
+            Some(&nbt!({
+                "PearlPaid": 7831i32, "LastReputationTimestamp": 121i64,
+                "HasReputation": 1i8, "Reputation": -10i32,
+            }))
+        );
+        assert_eq!(
+            components.get("minecraft:lore"),
+            Some(&Value::List(vec![
+                nbt!({"text": "Private lore", "color": "gold", "italic": 0i8}),
+                gazing_pearl_line(-10),
+            ]))
+        );
+        assert!(refresh_gazing_pearl(&refreshed, 121, || panic!("same tick")).is_none());
+    }
+
+    #[test]
+    fn gazing_pearl_first_nonpositive_and_capacity_controls() {
+        let raw = |id: &str, stamp: i64| {
+            fastnbt::to_bytes(&nbt!({
+            "id": id, "count": 1i32, "components": {"minecraft:custom_data": {"LastReputationTimestamp": stamp}},
+        })).unwrap()
+        };
+        for stamp in [0, -1] {
+            assert!(refresh_gazing_pearl(&raw(GAZING_PEARL, stamp), 1, || Some(31)).is_some());
+        }
+        assert!(
+            refresh_gazing_pearl(&raw("minecraft:paper", 0), 1, || panic!("wrong item")).is_none()
+        );
+        assert!(refresh_gazing_pearl(&raw(GAZING_PEARL, 0), 1, || None).is_none());
+        let mut components = PearlNbt::from([(
+            "minecraft:lore".into(),
+            Value::List(vec![nbt!({"text": "Untouched", "color": "gold"}); 256]),
+        )]);
+        let before = components.clone();
+        gazing_pearl_lore(&mut components, None, 11);
+        assert_eq!(components, before);
+        assert_ne!(gazing_pearl_line(-10), gazing_pearl_line(-9));
+        assert_ne!(gazing_pearl_line(10), gazing_pearl_line(11));
+        assert_ne!(gazing_pearl_line(30), gazing_pearl_line(31));
+    }
 
     #[test]
     fn exact_inclusive_reaction_thresholds() {

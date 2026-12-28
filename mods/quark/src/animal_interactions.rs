@@ -98,6 +98,8 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     }
     if pet.is_some() {
         entities.require_extension(EntitiesExtension::Senses)?;
+        entities.require_extension(EntitiesExtension::PlayerInventory)?;
+        entities.require_extension(EntitiesExtension::PlayerFlight)?;
         mobs.require_extension(MobsExtension::TameStatus)?;
         content.require_extension(WorldExtension::GameTime)?;
         content.require_extension(WorldExtension::RandomDistributions)?;
@@ -171,11 +173,37 @@ pub(crate) fn tick(world: World<'_>) {
     }
 }
 
+// The released pet event reads the real main hand even for an offhand click.
+// A borrowed actual player and both inventory extensions are required above.
+fn empty_selected_main_hand(player: Entity<'_>) -> bool {
+    let Some(slot) = player.player_selected_slot().filter(|slot| *slot < 9) else {
+        return false;
+    };
+    player.player_inventory_item(slot).is_none() && player.player_selected_slot() == Some(slot)
+}
+
 pub(crate) fn interact(args: &mut UseMob<'_>) -> UseResult {
     let (Some(host), Some(player), Some(target)) = (HOST.get(), args.player, args.mob) else {
         return UseResult::Pass;
     };
-    if !args.main_hand || args.stack.count() != 0 || target.flags() & ENTITY_ALIVE == 0 {
+    if target.flags() & ENTITY_ALIVE == 0 {
+        return UseResult::Pass;
+    }
+    if !args.main_hand {
+        // PatTheDogs cancels both hands for an ordinary Wolf when crouching
+        // with an empty main hand. Only the main hand plays pet feedback.
+        // Do not consume, damage or otherwise mutate the offered offhand.
+        if args.sneaking
+            && host.pet.is_some()
+            && target.registry_id() == "minecraft:wolf"
+            && host.mobs.kind(target).is_none()
+            && empty_selected_main_hand(player)
+        {
+            return UseResult::Consume;
+        }
+        return UseResult::Pass;
+    }
+    if args.stack.count() != 0 {
         return UseResult::Pass;
     }
     if args.sneaking {

@@ -565,7 +565,9 @@ pub fn tick(world: World<'_>, _time: u64, events: &[ContentEvent]) {
     };
     for pos in positions {
         let _mutation = MUTATIONS.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut data = load(world, pos);
+        let Some(mut data) = load_current_nucleus_encounter(world, pos) else {
+            continue;
+        };
         let now = game_time(world);
         let migrated = data.migrate_timers(now);
         animate(world, pos, data.encounter_active());
@@ -781,6 +783,29 @@ fn discard_owned_member(
         .is_some_and(|link| link.position == [origin.x, origin.y, origin.z] && discard())
 }
 
+// A cached controller position is only a candidate. Recheck the exact live
+// registered nucleus state before reading its generic content block entity.
+fn with_current_nucleus<T>(
+    registered: Option<(u32, u32)>,
+    read_state: impl FnOnce() -> Option<u32>,
+    load_encounter: impl FnOnce() -> T,
+) -> Option<T> {
+    let (locked, open) = registered?;
+    let state = read_state()?;
+    (state != UNLOADED_STATE && [locked, open].contains(&state)).then(load_encounter)
+}
+
+fn load_current_nucleus_encounter(world: World<'_>, pos: Pos) -> Option<Encounter> {
+    with_current_nucleus(
+        states(),
+        || {
+            let mut state = [UNLOADED_STATE];
+            world.read(&[pos], &mut state).then_some(state[0])
+        },
+        || load(world, pos),
+    )
+}
+
 fn change_encounters(world: World<'_>, player: Entity<'_>, sneaking: bool) -> bool {
     let (Some(view), Some(mobs), Some(entities)) = (player.view(), MOBS.get(), ENTITIES.get())
     else {
@@ -807,7 +832,9 @@ fn change_encounters(world: World<'_>, player: Entity<'_>, sneaking: bool) -> bo
     let mut changed = false;
     let now = game_time(world);
     for pos in &nearby {
-        let mut data = load(world, *pos);
+        let Some(mut data) = load_current_nucleus_encounter(world, *pos) else {
+            continue;
+        };
         if data.owner != Some(owner) || data.wave == 0 || data.complete {
             continue;
         }
@@ -840,7 +867,9 @@ fn change_encounters(world: World<'_>, player: Entity<'_>, sneaking: bool) -> bo
         return changed;
     }
     for pos in nearby {
-        let mut data = load(world, pos);
+        let Some(mut data) = load_current_nucleus_encounter(world, pos) else {
+            continue;
+        };
         let migrated = data.migrate_timers(now);
         if data.owner != Some(owner) || data.wave > 0 || data.complete || data.cooling_down(now) {
             if migrated {
@@ -1106,5 +1135,98 @@ mod cancellation_tests {
                 assert_eq!(discards.get(), 1);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod controller_state_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn controller_load_requires_exact_live_registered_state() {
+        let registered = (71, 72);
+        for (ids, state, expected_reads) in [
+            (None, Some(71), 0),
+            (Some(registered), None, 1),
+            (Some(registered), Some(UNLOADED_STATE), 1),
+            (Some(registered), Some(70), 1),
+            (Some(registered), Some(73), 1),
+        ] {
+            let reads = Cell::new(0);
+            let loads = Cell::new(0);
+            assert_eq!(
+                with_current_nucleus(
+                    ids,
+                    || {
+                        reads.set(reads.get() + 1);
+                        state
+                    },
+                    || {
+                        loads.set(loads.get() + 1);
+                        10
+                    },
+                ),
+                None
+            );
+            assert_eq!(reads.get(), expected_reads);
+            assert_eq!(loads.get(), 0);
+        }
+    }
+
+    #[test]
+    fn both_locked_and_open_states_keep_the_existing_load() {
+        for state in [71, 72] {
+            let reads = Cell::new(0);
+            let loads = Cell::new(0);
+            assert_eq!(
+                with_current_nucleus(
+                    Some((71, 72)),
+                    || {
+                        reads.set(reads.get() + 1);
+                        Some(state)
+                    },
+                    || {
+                        loads.set(loads.get() + 1);
+                        10
+                    },
+                ),
+                Some(10)
+            );
+            assert_eq!(reads.get(), 1);
+            assert_eq!(loads.get(), 1);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tick_state_tests {
+    use super::*;
+
+    #[test]
+    fn cached_tick_candidates_load_only_current_nuclei_in_order() {
+        let mut loaded = Vec::new();
+        let mut admitted = Vec::new();
+        for (candidate, state) in [
+            (1, Some(71)),
+            (2, Some(70)),
+            (3, None),
+            (4, Some(UNLOADED_STATE)),
+            (5, Some(72)),
+        ] {
+            let Some(value) = with_current_nucleus(
+                Some((71, 72)),
+                || state,
+                || {
+                    loaded.push(candidate);
+                    candidate
+                },
+            ) else {
+                continue;
+            };
+            admitted.push(value);
+        }
+        assert_eq!(loaded, [1, 5]);
+        assert_eq!(admitted, loaded);
     }
 }
