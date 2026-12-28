@@ -110,6 +110,10 @@ def loot_predicate_sites(table, *, receipt=None):
             inline = entry.get("value", entry.get("name"))
             if isinstance(inline, dict):
                 yield from visit_table(inline)
+            elif isinstance(inline, str) and "type" not in entry:
+                # Native kind also falls back to condition/function, while
+                # the named dependency scan recognizes explicit type only.
+                raise ValueError("review implicit named loot table entry discriminator")
 
     def visit_table(value):
         if not isinstance(value, dict):
