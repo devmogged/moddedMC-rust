@@ -77,6 +77,16 @@ impl Archive {
             return Ok((saved, true, hashed));
         }
 
+        // tempfile persists with raw Windows paths via MoveFileExW. Resolve the
+        // existing cache directory before either cold output, as for the
+        // bounded catalog writer. Warm reuse and non-Windows paths stay unchanged.
+        #[cfg(windows)]
+        let cache_path = cache.canonicalize()?;
+        #[cfg(windows)]
+        let cache = cache_path.as_path();
+        #[cfg(windows)]
+        let index = cache.join("resource-pack-index.json");
+
         let mut temp = NamedTempFile::new_in(cache)?;
         let hashed = {
             let writer = BufWriter::with_capacity(256 * 1024, temp.as_file_mut());
@@ -153,4 +163,53 @@ impl Archive {
 fn file_mtime(meta: &Metadata) -> Option<(u64, u32)> {
     let duration = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
     Some((duration.as_secs(), duration.subsec_nanos()))
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn long_windows_archive_persists_and_reuses() -> io::Result<()> {
+    let scratch = tempfile::tempdir()?;
+    let parent = scratch.path().canonicalize()?;
+    // Start with an ordinary local path: a cache and its temporary file fit
+    // MAX_PATH, while the final 40-hex ZIP name does not.
+    let ordinary = parent
+        .to_str()
+        .and_then(|path| path.strip_prefix(r"\\?\"))
+        .filter(|path| Path::new(path).is_absolute())
+        .ok_or_else(|| io::Error::other("expected a local verbatim Windows path"))?;
+    let pad = 224usize
+        .checked_sub(ordinary.encode_utf16().count() + 1)
+        .filter(|&n| n > 0)
+        .ok_or_else(|| io::Error::other("archive test parent is too long"))?;
+    let cache = Path::new(ordinary).join("a".repeat(pad));
+    std::fs::create_dir_all(&cache)?;
+    let length = |path: &Path| path.to_string_lossy().encode_utf16().count();
+    assert_eq!(length(&cache), 224);
+    assert!(length(&cache.join("resource-pack-index.json")) < 260);
+
+    let make_pack = || {
+        let mut pack = Pack::default();
+        pack.files.insert("assets/demo/lang/en_us.json".into(), b"{}".to_vec());
+        pack
+    };
+    let (first, reused, _) = Archive::prepare_and_hash(make_pack(), &cache)?;
+    assert!(!reused);
+    let zip = first.path(&cache);
+    assert!(length(&zip) > 260);
+    assert_eq!(File::open(&zip)?.metadata()?.len(), first.size);
+    assert_eq!(
+        Archive::hashes(File::open(&zip)?)?,
+        (first.sha1, first.sha256)
+    );
+    assert!(cache.join("resource-pack-index.json").is_file());
+    let (second, reused, _) = Archive::prepare_and_hash(make_pack(), &cache)?;
+    assert!(reused);
+    assert_eq!(second.sha1, first.sha1);
+    assert_eq!(second.sha256, first.sha256);
+    assert_eq!(second.size, first.size);
+    assert_eq!(
+        std::fs::read_dir(&cache)?.collect::<io::Result<Vec<_>>>()?.len(),
+        2
+    );
+    Ok(())
 }
