@@ -5812,9 +5812,15 @@ time (no package dependency) and `Table::equipped(world, player_uuid, slot)` for
 the occupied slots of one slot type, keyed by index, as saved stack NBT. The read
 is a snapshot. `Table::replace` (appended in v1; check `size`) writes one worn
 stack only if it still equals the bytes the consumer read, and an empty
-replacement empties the slot. It returns false on a stale read or an older provider. `Table::slots` (also appended) lists the player's slot types in screen order, and
-`Table::find_first(world, player, matches)` returns the first worn stack, with its slot
-type and index, that the predicate accepts, like `CuriosApi.findFirstCurio`.
+replacement empties the slot. It returns false on a stale read or an older
+provider. `Table::slots` (also appended) lists the player's slot types in screen
+order. To perform a read-only first-match lookup like `CuriosApi.findFirstCurio`,
+visit those slot types in order, then the entries returned by `Table::equipped`
+for each type. Retain the slot type, index, and saved stack NBT of the first
+entry that matches the predicate. The former `Table::find_first` SDK convenience
+method was removed; the underlying v1 methods remain available. An empty
+result can also indicate an unavailable provider method or failed read; it
+is not proof that an accessory is absent.
 
 ### Curios storage v1
 
