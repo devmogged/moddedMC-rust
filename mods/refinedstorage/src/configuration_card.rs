@@ -1115,7 +1115,11 @@ fn importer_and_exporter_cards_keep_editor_mode_local_and_paid_upgrades() {
             source.allowlist = !exporter;
             source.fuzzy = true;
             source.redstone = Redstone::High;
-            assert!(source.filters.set(2, Some(&Stack::of("minecraft:gold_ingot").unwrap())));
+            assert!(
+                source
+                    .filters
+                    .set(2, Some(&Stack::of("minecraft:gold_ingot").unwrap()))
+            );
             source.fluid_filters[4] = Some(Resource {
                 id: "minecraft:water".into(),
                 components: Compound::new(),
