@@ -357,11 +357,9 @@ unsafe extern "C" fn set_state(raw: WorldRef, id: i32, block: u32) -> bool {
         // Offloaded primary rotations deliberately leave its metadata at the
         // last transmitted pose. Initialize the replacement at the latest
         // requested pose while the primary's existing spin continues.
-        let pose = pose_for_replacement(
-            state.block_spin.is_streaming(),
-            state.last_pose,
-            || current_pose(&display.block.display, display.position()),
-        );
+        let pose = pose_for_replacement(state.block_spin.is_streaming(), state.last_pose, || {
+            current_pose(&display.block.display, display.position())
+        });
         display.draw(&world, block, &pose, &mut state);
         state.last_pose = pose;
     }
