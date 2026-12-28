@@ -1006,10 +1006,15 @@ class StockRuntimeArchive(unittest.TestCase):
 
         duplicate = tarfile.TarInfo(example)
         duplicate.size = len(self.payloads[example])
+        # USTAR linkname has a 100-byte field (unlike the split member path).
+        # Link to a real short reviewed member so both archive records reach
+        # the production rejection instead of failing during fixture creation.
+        self.assertIn(original, self.payloads)
+        self.assertLessEqual(len(original.encode("ascii")), 100)
         link = tarfile.TarInfo("extra-link")
-        link.type, link.linkname = tarfile.SYMTYPE, example
+        link.type, link.linkname = tarfile.SYMTYPE, original
         hardlink = tarfile.TarInfo("extra-hardlink")
-        hardlink.type, hardlink.linkname = tarfile.LNKTYPE, example
+        hardlink.type, hardlink.linkname = tarfile.LNKTYPE, original
         for index, (entry, data) in enumerate(((duplicate, self.payloads[example]), (link, None), (hardlink, None))):
             with self.subTest(member=entry.name):
                 sha = self.make_archive(target, extra=[(entry, data)])
