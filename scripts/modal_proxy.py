@@ -288,19 +288,18 @@ def select_modal_function_name(kind: str | None) -> str:
 
 
 def build_modal_invoke_runner(app_name: str, fn_name: str) -> str:
-    """Build the isolated child-process Modal invocation script with fallback for older deploys."""
+    """Build the isolated child-process Modal invocation script with lookup-only fallback for older deploys."""
     return (
         "import json, modal, sys\n"
         "payload = json.loads(sys.stdin.read())\n"
         f"fn_name = {fn_name!r}\n"
-        "try:\n"
-        f"    fn = modal.Function.from_name({app_name!r}, fn_name)\n"
-        "    res = fn.remote(payload)\n"
-        "except Exception as exc:\n"
-        "    if fn_name == 'run_native_job' and 'not found' in str(exc).lower():\n"
-        f"        res = modal.Function.from_name({app_name!r}, 'run_build_or_native').remote(payload)\n"
-        "    else:\n"
-        "        raise\n"
+        f"fn = modal.Function.from_name({app_name!r}, fn_name)\n"
+        "if fn_name == 'run_native_job':\n"
+        "    try:\n"
+        "        fn.hydrate()\n"
+        "    except modal.exception.NotFoundError:\n"
+        f"        fn = modal.Function.from_name({app_name!r}, 'run_build_or_native')\n"
+        "res = fn.remote(payload)\n"
         "print(json.dumps(res))\n"
     )
 

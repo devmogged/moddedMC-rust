@@ -2041,13 +2041,14 @@ class ModalProxyAndRouterTests(unittest.TestCase):
 
         runner_src = modal_proxy.build_modal_invoke_runner("moddedmc-worker", "run_native_job")
         compile(runner_src, "<modal-runner>", "exec")
-        self.assertIn("run_native_job", runner_src)
-        self.assertIn("run_build_or_native", runner_src)
+        self.assertIn("fn.hydrate()", runner_src)
+        self.assertIn("modal.exception.NotFoundError", runner_src)
+        self.assertGreater(runner_src.index("res = fn.remote(payload)"), runner_src.index("run_build_or_native"))
 
         self.assertEqual(modal_worker.DEFAULT_NATIVE_MAX_CONTAINERS, 4)
         self.assertGreaterEqual(modal_worker.DEFAULT_BUILD_SCALEDOWN_S, 10)
-        self.assertGreaterEqual(modal_worker.DEFAULT_NATIVE_SCALEDOWN_S, 10)
-        self.assertGreaterEqual(modal_worker.DEFAULT_STOCK_SCALEDOWN_S, 10)
+        self.assertTrue(modal_worker.delta_touches_rust_sources({"files": {"mods/create/src/lib.rs": "x"}}))
+        self.assertFalse(modal_worker.delta_touches_rust_sources({"files": {"tests/create/foo.txt": "x"}}))
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -2058,20 +2059,47 @@ class ModalProxyAndRouterTests(unittest.TestCase):
                 (pack_dir / name).write_bytes(b"ELF-prebuilt-" + name.encode("ascii"))
             (pack_dir / "unrelated-file").write_bytes(b"ignore")
 
-            eph_target = root / "ephemeral-target"
-            env = modal_worker.build_remote_env(
-                {},
-                cargo_cache_dir=cargo_cache,
-                stock_assets_dir=root / "stock",
-                cpus=4,
-                ephemeral_target_dir=eph_target,
+            # Unverified cache (no manifest) refuses staging by filename alone.
+            eph_unverified = root / "eph-unverified"
+            modal_worker.build_remote_env(
+                {}, cargo_cache_dir=cargo_cache, stock_assets_dir=root / "stock",
+                cpus=4, ephemeral_target_dir=eph_unverified, expected_base_commit="abc123",
             )
-            self.assertEqual(env["CARGO_TARGET_DIR"], str(eph_target))
+            self.assertFalse((eph_unverified / "pack" / "pack-dev").exists())
+
+            # Write verified manifest; wrong commit or dirty Rust delta still refuses staging.
+            modal_worker.write_prebuilt_manifest(cargo_cache, base_commit="abc123", submodules={"engine/pumpkin": "eng999"})
+            for sub_name, commit, dirty in (("wrong-commit", "def456", False), ("dirty", "abc123", True)):
+                eph = root / f"eph-{sub_name}"
+                modal_worker.build_remote_env(
+                    {}, cargo_cache_dir=cargo_cache, stock_assets_dir=root / "stock",
+                    cpus=4, ephemeral_target_dir=eph, expected_base_commit=commit,
+                    expected_submodules={"engine/pumpkin": "eng999"}, delta_invalidates_rust=dirty,
+                )
+                self.assertFalse((eph / "pack" / "pack-dev").exists())
+
+            # Matching commit + clean delta stages verified binaries only.
+            eph_ok = root / "eph-ok"
+            env = modal_worker.build_remote_env(
+                {}, cargo_cache_dir=cargo_cache, stock_assets_dir=root / "stock",
+                cpus=4, ephemeral_target_dir=eph_ok, expected_base_commit="abc123",
+                expected_submodules={"engine/pumpkin": "eng999"},
+            )
+            self.assertEqual(env["CARGO_TARGET_DIR"], str(eph_ok))
             for name in ("pack-dev", "moddedmc-bot", "moddedmc-harness"):
-                staged_bin = eph_target / "pack" / name
-                self.assertTrue(staged_bin.exists(), f"missing staged binary {name}")
-                self.assertEqual(staged_bin.read_bytes(), b"ELF-prebuilt-" + name.encode("ascii"))
-            self.assertFalse((eph_target / "pack" / "unrelated-file").exists())
+                self.assertEqual((eph_ok / "pack" / name).read_bytes(), b"ELF-prebuilt-" + name.encode("ascii"))
+            self.assertFalse((eph_ok / "pack" / "unrelated-file").exists())
+
+            # Tampered binary fails sha256 check and is skipped.
+            (pack_dir / "pack-dev").write_bytes(b"TAMPERED")
+            eph_tampered = root / "eph-tampered"
+            modal_worker.build_remote_env(
+                {}, cargo_cache_dir=cargo_cache, stock_assets_dir=root / "stock",
+                cpus=4, ephemeral_target_dir=eph_tampered, expected_base_commit="abc123",
+                expected_submodules={"engine/pumpkin": "eng999"},
+            )
+            self.assertFalse((eph_tampered / "pack" / "pack-dev").exists())
+            self.assertTrue((eph_tampered / "pack" / "moddedmc-bot").exists())
 
 if __name__ == "__main__":
     unittest.main()
