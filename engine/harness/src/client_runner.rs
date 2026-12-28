@@ -1294,9 +1294,13 @@ fn reject_complete_console(
         let file = fs::File::open(&path).map_err(|error| format!("reading {name}: {error}"))?;
         #[cfg(unix)]
         {
-            let opened = file.metadata().map_err(|error| format!("reading {name}: {error}"))?;
+            let opened = file
+                .metadata()
+                .map_err(|error| format!("reading {name}: {error}"))?;
             if !exclusive_console_file(&opened) {
-                return Err(format!("invalid or hardlinked opened server console: {name}"));
+                return Err(format!(
+                    "invalid or hardlinked opened server console: {name}"
+                ));
             }
         }
         let mut nonempty = false;
@@ -1523,7 +1527,10 @@ fn stock_log_rejection_requires_distinct_single_link_boot_files()
         );
     };
     verify_refusal();
-    assert_eq!(fs::read_to_string(&outside)?, "ordinary unrelated synthetic text\n");
+    assert_eq!(
+        fs::read_to_string(&outside)?,
+        "ordinary unrelated synthetic text\n"
+    );
     fs::remove_file(&first)?;
     fs::write(&first, "ordinary first boot\n")?;
     fs::remove_file(&last)?;
@@ -1545,7 +1552,10 @@ fn stock_log_rejection_requires_distinct_single_link_boot_files()
             "checked_server_console_logs": ["console-1.log", "console.log"]
         }))
     );
-    assert_eq!(fs::read_to_string(&outside)?, "ordinary unrelated synthetic text\n");
+    assert_eq!(
+        fs::read_to_string(&outside)?,
+        "ordinary unrelated synthetic text\n"
+    );
     Ok(())
 }
 
