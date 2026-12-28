@@ -9,7 +9,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{Content, World, WorldExtension},
     effects::{self, Effects, SOUND_NEUTRAL},
-    entities::{self, ENTITY_ALIVE, Entities, EntitiesExtension, Entity},
+    entities::{self, ENTITY_ALIVE, ENTITY_NON_LIVING, Entities, EntitiesExtension, Entity},
     mob_ai::{self, Goal, MobAi, MobAiExtension, goal_control, goal_phase},
     mobs::{self, Mobs, MobsExtension},
     tags,
@@ -96,6 +96,7 @@ pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     let entities = entities::require()?;
     for ext in [
         EntitiesExtension::Movement,
+        EntitiesExtension::Carriers,
         EntitiesExtension::AnimalClass,
         EntitiesExtension::MobGeometry,
         EntitiesExtension::EntityEvents,
@@ -365,28 +366,50 @@ fn approach(host: &Host, world: World<'_>, animal: Entity<'_>, mut target: Targe
     }
 }
 
-fn within_limit(host: &Host, world: World<'_>, pos: Pos) -> bool {
-    let min = [pos.x, pos.y, pos.z].map(f64::from);
-    let range = host.config.range;
+fn crowd_bounds(pos: Pos, range: f64) -> Option<([f64; 3], [f64; 3])> {
+    if !range.is_finite() || range < 0. {
+        return None;
+    }
+    let origin = [pos.x, pos.y, pos.z].map(f64::from);
+    let min = origin.map(|n| n - range);
+    let max = origin.map(|n| n + 1. + range);
+    min.into_iter()
+        .zip(max)
+        .all(|(a, b)| a.is_finite() && b.is_finite() && a < b)
+        .then_some((min, max))
+}
+
+fn within_animal_limit(
+    candidates: impl IntoIterator<Item = i32>,
+    limit: usize,
+    mut is_animal: impl FnMut(i32) -> bool,
+) -> bool {
     let mut animals = 0;
-    for id in host.entities.entities_in(
-        world,
-        min.map(|n| n - range),
-        min.map(|n| n + 1. + range),
-        -1,
-    ) {
-        if host
-            .entities
-            .with_entity(world, id, |a| a.is_animal() == Some(true))
-            == Some(true)
-        {
+    for id in candidates {
+        if is_animal(id) {
             animals += 1;
-            if animals > host.config.max_animals {
+            if animals > limit {
                 return false;
             }
         }
     }
     true
+}
+
+fn within_limit(host: &Host, world: World<'_>, pos: Pos) -> bool {
+    let Some((min, max)) = crowd_bounds(pos, host.config.range) else {
+        return false;
+    };
+    // The release counts the complete Animal class census in the inflated
+    // trough cell. Other living types still pass through the exact predicate.
+    let candidates = host
+        .entities
+        .entities_matching(world, min, max, -1, ENTITY_NON_LIVING);
+    within_animal_limit(candidates, host.config.max_animals, |id| {
+        host.entities
+            .with_entity(world, id, |a| a.is_animal() == Some(true))
+            == Some(true)
+    })
 }
 
 fn eating(effects: Effects, world: World<'_>, animal: Entity<'_>, stack: &[u8]) {
@@ -434,5 +457,31 @@ fn eating(effects: Effects, world: World<'_>, animal: Entity<'_>, stack: &[u8]) 
             1,
             None,
         );
+    }
+}
+
+#[test]
+fn trough_complete_census_counts_late_animals_and_includes_the_limit() {
+    let animal = |id| (267..300).contains(&id);
+    assert!(within_animal_limit(0..256, 32, animal));
+    assert!(!within_animal_limit(0..300, 32, animal));
+    assert!(within_animal_limit(0..299, 32, animal));
+    assert!(within_animal_limit(0..267, 0, animal));
+    assert!(!within_animal_limit(0..268, 0, animal));
+}
+
+#[test]
+fn trough_crowd_bounds_keep_the_inflated_cell_and_reject_invalid_range() {
+    let pos = Pos { x: -2, y: 64, z: 9 };
+    assert_eq!(
+        crowd_bounds(pos, 10.),
+        Some(([-12., 54., -1.], [9., 75., 20.]))
+    );
+    assert_eq!(
+        crowd_bounds(pos, 0.),
+        Some(([-2., 64., 9.], [-1., 65., 10.]))
+    );
+    for invalid in [f64::NAN, f64::INFINITY, -1.] {
+        assert!(crowd_bounds(pos, invalid).is_none());
     }
 }
