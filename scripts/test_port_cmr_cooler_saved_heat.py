@@ -86,6 +86,8 @@ def rehash(transcript, previous, log):
 
 class CoolerSavedHeat(unittest.TestCase):
     def test_both_arms_use_strict_frozen_grammar_and_only_expected_differences(self):
+        readme = (FIXTURE / "README.md").read_text(encoding="utf-8")
+        self.assertIn("$env:MODDEDMC_BOT_HARNESS = '1'", readme)
         baseline, candidate = (expected_steps(arm) for arm in ("baseline", "candidate"))
         self.assertEqual(len(baseline), len(candidate))
         for arm, steps in (("baseline", baseline), ("candidate", candidate)):

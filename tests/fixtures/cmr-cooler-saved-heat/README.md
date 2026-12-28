@@ -57,10 +57,15 @@ media, music, unrelated files or ambient asset JARs. If a matching permitted
 package cannot be built or obtained, remain held. No default run-all entry.
 
 For a future authorized run from the repo root, with explicit owned paths
-already established:
+already established, use a separate disposable PowerShell session. The
+existing bot prints block acknowledgements only when `MODDEDMC_BOT_HARNESS`
+is set; the runner itself does not set it, and this also keeps the bot in
+manual rather than realtime movement mode. Set it only in the isolated run
+shell, not machine-wide:
 
 ```powershell
 # $Arm is baseline or candidate; $RunDir must not exist.
+$env:MODDEDMC_BOT_HARNESS = '1'
 # $ReceiptDir is an independently fresh owned output directory outside RunDir.
 & pwsh -NoProfile -File scripts/scenario.ps1 `
     -Scenario "tests/fixtures/cmr-cooler-saved-heat/$Arm.txt" `
