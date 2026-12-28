@@ -1234,6 +1234,21 @@ pub fn sweep() {
     }
 }
 
+// The roost's pre-entry settling clock must not bank time through a target.
+// Once sleeping or transitioning, the existing continuation/wake path owns it.
+fn ready_after_settling(
+    settled_since: &mut Option<u64>,
+    now: u64,
+    sleeping: bool,
+    has_target: impl FnOnce() -> bool,
+) -> bool {
+    if !sleeping && has_target() {
+        *settled_since = None;
+        return false;
+    }
+    now.saturating_sub(*settled_since.get_or_insert(now)) >= SETTLE_TICKS
+}
+
 pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(ai) = MOB_AI.get() else { return false };
     let id = mob.id();
@@ -1388,9 +1403,12 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     ai.stop(mob);
                 }
                 if view.on_ground && !wet && !lava {
-                    let settled = *state.settled_since.get_or_insert(now);
-                    if now.saturating_sub(settled) >= SETTLE_TICKS
-                        && !crate::hunt::active(id)
+                    if ready_after_settling(
+                        &mut state.settled_since,
+                        now,
+                        state.sleep_since.is_some(),
+                        || ai.target(mob).is_some(),
+                    ) && !crate::hunt::active(id)
                         && !ability
                         && state.sleep_since.is_none()
                         && pressure.is_some_and(|p| {
@@ -1623,5 +1641,39 @@ mod lookup_tests {
             Some([8, 64, 0])
         );
         assert!(nearest_anchor(home, min, max, [(1, [9.0, 64.5, 0.5])]).is_none());
+    }
+}
+
+#[cfg(test)]
+mod sleep_readiness_tests {
+    use super::ready_after_settling;
+
+    #[test]
+    fn observed_target_resets_pre_entry_settling_before_sleep_can_start() {
+        let mut since = None;
+        assert!(!ready_after_settling(&mut since, 100, false, || false));
+        assert_eq!(since, Some(100));
+        assert!(!ready_after_settling(&mut since, 159, false, || false));
+        // A target on the exact otherwise-ready boundary cannot start sleep.
+        assert!(!ready_after_settling(&mut since, 160, false, || true));
+        assert_eq!(since, None);
+        assert!(!ready_after_settling(&mut since, 161, false, || false));
+        assert!(!ready_after_settling(&mut since, 220, false, || false));
+        assert!(ready_after_settling(&mut since, 221, false, || false));
+        assert_eq!(since, Some(161));
+    }
+
+    #[test]
+    fn existing_sleep_and_transition_keep_their_prior_settling_state() {
+        let mut since = Some(100);
+        assert!(ready_after_settling(&mut since, 160, true, || {
+            panic!("existing sleep must not consult the new pre-entry gate")
+        }));
+        assert_eq!(since, Some(100));
+        since = None;
+        assert!(!ready_after_settling(&mut since, 161, true, || {
+            panic!("existing sleep must preserve the old settling path")
+        }));
+        assert_eq!(since, Some(161));
     }
 }
