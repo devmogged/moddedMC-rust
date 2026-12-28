@@ -559,7 +559,7 @@ impl WiredGrid {
         receiver_leaf(api, local, self.receiver, self.leaf_storage)
     }
 
-    /// One deliberately direct ordinary Grid, Receiver and Storage Block on
+    /// One deliberately direct ordinary Grid, Receiver and same-kind owned bank on
     /// this side, with one directly attached Controller, Transmitter and Bank
     /// at the source. No relays, extra cables, tasks or external providers can
     /// silently participate in this first item-pair settlement.
@@ -570,18 +570,20 @@ impl WiredGrid {
         source: World<'_>,
         net: &crate::Network,
         [grid, near, far]: [Pos; 3],
+        bank_role: Role,
     ) -> Option<bool> {
         let role = |nodes: &HashMap<Pos, crate::network::Node>, at, role| {
             nodes.get(&at).is_some_and(|node| node.role == role)
         };
         let adjacent = |a, b| (0..6).any(|side| crate::network::neighbor(a, side) == Some(b));
-        if self.device_role != Role::Grid
+        if !matches!(bank_role, Role::Storage | Role::Drive)
+            || self.device_role != Role::Grid
             || self.secured()
             || net.controller != self.controller
             || net.nodes.len() != 3
             || !role(&net.nodes, self.controller, Role::Controller)
             || !role(&net.nodes, self.sender, Role::NetworkTransmitter)
-            || !role(&net.nodes, far, Role::Storage)
+            || !role(&net.nodes, far, bank_role)
             || !adjacent(self.sender, self.controller)
             || !adjacent(self.controller, far)
             || !net.bridges.is_empty()
@@ -597,7 +599,7 @@ impl WiredGrid {
         if leaf.len() != 3
             || !role(&leaf, grid, Role::Grid)
             || !role(&leaf, self.receiver, Role::NetworkReceiver)
-            || !role(&leaf, near, Role::Storage)
+            || !role(&leaf, near, bank_role)
             || !adjacent(grid, self.receiver)
             || !adjacent(self.receiver, near)
         {

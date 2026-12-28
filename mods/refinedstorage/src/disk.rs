@@ -569,6 +569,42 @@ impl Default for Drive {
 }
 
 impl Drive {
+    /// A paired Drive offer must represent one real mounted finite item
+    /// cartridge, not an old envelope-less slot, a fluid or creative disk,
+    /// or two separately owned disk images assigned to one quote.
+    pub(crate) fn one_physical_item_disk(&self) -> bool {
+        let mut mounted = self.disks.iter().flatten();
+        mounted.next().is_some_and(|disk| {
+            disk.carrier.is_some() && !disk.tier.fluid() && !disk.tier.unlimited()
+        }) && mounted.next().is_none()
+    }
+
+    /// Exact positive item stock on every mounted cartridge in this narrow
+    /// paired exhaustion quote. No legacy, fluid, creative or extra disks.
+    fn physical_pair_item_total(&self, item: &Stack, disks: usize) -> Option<u32> {
+        if !matches!(disks, 1 | 2) || self.disks.len() != DRIVE_SLOTS {
+            return None;
+        }
+        let mut mounted = 0;
+        let mut total = 0u32;
+        for disk in self.disks.iter().flatten() {
+            if disk.carrier.is_none() || disk.tier.fluid() || disk.tier.unlimited() {
+                return None;
+            }
+            mounted += 1;
+            let count = disk
+                .items
+                .iter()
+                .find(|record| record.sample.same_item(item))?
+                .count;
+            if count == 0 {
+                return None;
+            }
+            total = total.checked_add(u32::try_from(count).ok()?)?;
+        }
+        (mounted == disks).then_some(total)
+    }
+
     pub fn capacity(&self) -> u64 {
         self.disks
             .iter()
@@ -746,6 +782,21 @@ pub fn edit_drive<T>(
     let result = apply(&mut drive)?;
     drive.encode(root)?;
     Some(result)
+}
+
+/// Admit only an exact current ordinary physical Drive image for the
+/// multi-cartridge exhaustion path. A noncanonical image or an unknown saved
+/// extension remains outside this new scope instead of being rewritten.
+pub(crate) fn exact_physical_pair_total(
+    root: &Compound,
+    item: &Stack,
+    disks: usize,
+) -> Option<u32> {
+    let drive = Drive::decode(root)?;
+    let mut canonical = Compound::new();
+    drive.encode(&mut canonical)?;
+    (canonical.get(KEY) == root.get(KEY)).then_some(())?;
+    drive.physical_pair_item_total(item, disks)
 }
 
 /// A disk item's private NBT carries its contents when moved between drives.
@@ -1022,6 +1073,99 @@ mod mounted_disk_tests {
         };
         assert_eq!(custom.get("mark"), Some(&Value::Int(443)));
         assert!(components.contains_key("minecraft:custom_name"));
+    }
+
+    #[test]
+    fn paired_drive_needs_exactly_one_physical_finite_item_cartridge() -> Result<(), &'static str> {
+        let cartridge = |id: &str| {
+            let raw = fastnbt::to_bytes(&fastnbt::nbt!({
+                "id": id, "count": 1i32,
+                "components": {"minecraft:custom_data": {"mark": 992i32}}
+            }))
+            .map_err(|_| "encode cartridge")?;
+            Stack::parse(&raw).ok_or("decode cartridge")
+        };
+        let mut drive = Drive::default();
+        assert!(!drive.one_physical_item_disk());
+        assert!(drive.install(&cartridge("refinedstorage:1k_storage_disk")?));
+        assert!(drive.one_physical_item_disk());
+        let mut root = Compound::new();
+        drive.encode(&mut root).ok_or("save drive")?;
+        assert!(
+            Drive::decode(&root)
+                .ok_or("decode drive")?
+                .one_physical_item_disk()
+        );
+        assert!(drive.install(&cartridge("refinedstorage:4k_storage_disk")?));
+        assert!(!drive.one_physical_item_disk());
+        for id in [
+            "refinedstorage:64b_fluid_storage_disk",
+            "refinedstorage:creative_storage_disk",
+        ] {
+            let mut excluded = Drive::default();
+            assert!(excluded.install(&cartridge(id)?));
+            assert!(!excluded.one_physical_item_disk());
+        }
+        let mut legacy = Drive::default();
+        legacy.disks[0] = Some(MountedDisk {
+            contents: Disk::empty(Tier::OneK),
+            carrier: None,
+        });
+        assert!(!legacy.one_physical_item_disk());
+        Ok(())
+    }
+
+    #[test]
+    fn paired_drive_exhaustion_is_independent_of_two_cartridge_order() -> Result<(), &'static str> {
+        let stack = |id: &str, mark: i32| {
+            let raw = fastnbt::to_bytes(&fastnbt::nbt!({
+                "id": id, "count": 1i32,
+                "components": {"minecraft:custom_data": {"pair_mark": mark}}
+            }))
+            .map_err(|_| "encode stack")?;
+            Stack::parse(&raw).ok_or("decode stack")
+        };
+        let item = stack("minecraft:diamond", 1)?;
+        let decoy = stack("minecraft:diamond", 2)?;
+        let mut drive = Drive::default();
+        assert!(drive.install(&stack("refinedstorage:1k_storage_disk", 3)?));
+        assert!(drive.install(&stack("refinedstorage:4k_storage_disk", 4)?));
+        let first = drive.disks[0].as_mut().ok_or("first cartridge")?;
+        assert_eq!(first.insert(&item, 2), 2);
+        assert_eq!(first.insert(&decoy, 1), 1);
+        let second = drive.disks[1].as_mut().ok_or("second cartridge")?;
+        assert_eq!(second.insert(&item, 3), 3);
+        assert_eq!(second.insert(&decoy, 1), 1);
+        let mut root = Compound::new();
+        drive.encode(&mut root).ok_or("save drive")?;
+        assert_eq!(exact_physical_pair_total(&root, &item, 2), Some(5));
+        assert_eq!(exact_physical_pair_total(&root, &item, 1), None);
+        let mut extended = root.clone();
+        let Some(Value::Compound(saved)) = extended.get_mut(KEY) else {
+            return Err("drive compound");
+        };
+        saved.insert("opaque_extension".into(), Value::Int(1));
+        assert_eq!(exact_physical_pair_total(&extended, &item, 2), None);
+        let mut extra = drive.clone();
+        assert!(extra.install(&stack("refinedstorage:1k_storage_disk", 5)?));
+        assert_eq!(extra.physical_pair_item_total(&item, 2), None);
+        let mut legacy = drive.clone();
+        legacy.disks[1].as_mut().ok_or("legacy cartridge")?.carrier = None;
+        assert_eq!(legacy.physical_pair_item_total(&item, 2), None);
+
+        let mut reverse = drive.clone();
+        reverse.disks.reverse();
+        assert_eq!(drive.change(&item, 9, false, Some(("payer", 100))), 5);
+        assert_eq!(reverse.change(&item, 9, false, Some(("payer", 100))), 5);
+        reverse.disks.reverse();
+        let mut forward_image = Compound::new();
+        let mut reverse_image = Compound::new();
+        drive.encode(&mut forward_image).ok_or("forward image")?;
+        reverse.encode(&mut reverse_image).ok_or("reverse image")?;
+        assert_eq!(forward_image, reverse_image);
+        assert_eq!(exact_physical_pair_total(&forward_image, &item, 2), None);
+        assert_eq!(exact_physical_pair_total(&forward_image, &decoy, 2), Some(2));
+        Ok(())
     }
 
     #[test]
