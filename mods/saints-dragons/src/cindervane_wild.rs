@@ -249,6 +249,28 @@ fn better(candidate: Member, current: Member) -> bool {
             })
 }
 
+fn inflate_capacity_bounds(
+    min: [f64; 3],
+    max: [f64; 3],
+    radius: f64,
+) -> Option<([f64; 3], [f64; 3])> {
+    if !radius.is_finite()
+        || radius < 0.0
+        || min
+            .into_iter()
+            .zip(max)
+            .any(|(lo, hi)| !lo.is_finite() || !hi.is_finite() || lo > hi)
+    {
+        return None;
+    }
+    let min = min.map(|v| v - radius);
+    let max = max.map(|v| v + radius);
+    min.into_iter()
+        .chain(max)
+        .all(f64::is_finite)
+        .then_some((min, max))
+}
+
 // DragonPackFollowBehaviour.hasCapacity counts followers around the candidate,
 // not around the dragon seeking a leader.
 fn capacity(
@@ -258,14 +280,17 @@ fn capacity(
     query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
     mut sample: impl FnMut(i32) -> Option<Member>,
 ) -> bool {
-    let Some((min, max)) = bounds else {
+    // Invalid raw host geometry otherwise looks like an empty candidate query.
+    let Some((min, max)) =
+        bounds.and_then(|(min, max)| inflate_capacity_bounds(min, max, PACK_RADIUS))
+    else {
         return false;
     };
     let mut followers = 0;
     let mut rank = 0;
     for id in query(
-        min.map(|v| v - PACK_RADIUS),
-        max.map(|v| v + PACK_RADIUS),
+        min,
+        max,
         candidate.id,
         moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
     ) {
@@ -971,7 +996,7 @@ mod parent_search_tests {
 
 #[cfg(test)]
 mod pack_capacity_tests {
-    use super::{Member, capacity};
+    use super::{Member, capacity, inflate_capacity_bounds};
 
     fn test_member(id: i32, key: u8, leader: Option<[u8; 16]>) -> Member {
         Member {
@@ -1071,5 +1096,30 @@ mod pack_capacity_tests {
                 |_| panic!("no candidate query"),
             ));
         }
+    }
+
+    #[test]
+    fn malformed_or_overflowing_candidate_bounds_fail_closed() {
+        let candidate = test_member(42, 250, None);
+        let me = test_member(43, 128, None);
+        for bounds in [
+            ([f64::NAN, 0.0, 0.0], [1.0; 3]),
+            ([0.0; 3], [1.0, f64::INFINITY, 1.0]),
+            ([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3]),
+            ([0.0, 2.0, 0.0], [1.0; 3]),
+        ] {
+            assert!(!capacity(
+                candidate,
+                me,
+                Some(bounds),
+                |_, _, _, _| panic!("invalid candidate body"),
+                |_| panic!("no candidate query"),
+            ));
+        }
+        // The production radius is 48; exercise the shared arithmetic guard
+        // with a finite radius large enough to overflow expanded bounds.
+        let extremes = ([-f64::MAX, 0.0, 0.0], [f64::MAX, 1.0, 1.0]);
+        assert!(inflate_capacity_bounds(extremes.0, extremes.1, f64::MAX).is_none());
+        assert!(inflate_capacity_bounds([0.0; 3], [1.0; 3], -1.0).is_none());
     }
 }
