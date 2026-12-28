@@ -40,6 +40,12 @@ struct Config {
     cooldown: i32,
 }
 
+fn configured_cooldown(value: &Value) -> i32 {
+    // The release stores the signed cooldown as configured. Only positive
+    // saved values count down; negative values remain nonzero.
+    setting(value, "cooldownTicks", 1200)
+}
+
 static CONFIG: OnceLock<Config> = OnceLock::new();
 
 #[derive(Default, Debug, Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
@@ -131,7 +137,7 @@ pub(super) fn register(reg: &mut Registry<'_>, value: &Value) -> Result<(), Regi
             habitat,
             foods,
             chance: setting(value, "regrowChance", 3).max(0),
-            cooldown: setting(value, "cooldownTicks", 1200).max(0),
+            cooldown: configured_cooldown(value),
         })
         .map_err(|_| RegistrationError::DuplicateId)
 }
@@ -453,6 +459,47 @@ mod tests {
             let candidates = stomp_candidates(center, |_, _, _| panic!("bad bounds"));
             assert!(candidates.is_empty());
         }
+    }
+
+    #[test]
+    fn cooldown_config_keeps_signed_values_and_existing_invalid_defaults() {
+        for ticks in [i32::MIN, -12, -1, 0, 1, 1200, i32::MAX] {
+            assert_eq!(
+                configured_cooldown(&serde_json::json!({"cooldownTicks": ticks})),
+                ticks
+            );
+        }
+        for value in [
+            serde_json::json!({}),
+            serde_json::json!({"cooldownTicks": null}),
+            serde_json::json!({"cooldownTicks": 1.5}),
+            serde_json::json!({"cooldownTicks": "0"}),
+            serde_json::json!({"cooldownTicks": 2147483648_i64}),
+            serde_json::json!({"cooldownTicks": -2147483649_i64}),
+        ] {
+            assert_eq!(configured_cooldown(&value), 1200);
+        }
+    }
+
+    #[test]
+    fn signed_negative_cooldown_survives_save_and_blocks_another_regrowth() {
+        let mut state = State {
+            tamed: true,
+            ..State::default()
+        };
+        let cooldown = configured_cooldown(&serde_json::json!({"cooldownTicks": -7}));
+        state.feed(3, cooldown, |bound| if bound == 3 { 0 } else { 4 });
+        assert_eq!(state.ore(), Some("copper"));
+        assert_eq!(state.eat_cooldown, -7);
+
+        // A later harvest leaves the signed cooldown intact.
+        state.ore_type = 0;
+        let bytes = serde_json::to_vec(&state).unwrap();
+        let mut restored = State::read(&bytes).unwrap();
+        assert_eq!(restored.eat_cooldown, -7);
+        restored.feed(3, cooldown, |_| unreachable!());
+        assert_eq!(restored.ore(), None);
+        assert_eq!(restored.eat_cooldown, -7);
     }
 
     #[test]
