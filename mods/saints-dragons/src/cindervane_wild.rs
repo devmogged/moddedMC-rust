@@ -1270,7 +1270,10 @@ mod pack_threat_tests {
             },
         );
         assert_eq!(target, Some(88));
-        let expected: Vec<_> = std::iter::once(99).chain(1000..1298).chain([1299]).collect();
+        let expected: Vec<_> = std::iter::once(99)
+            .chain(1000..1298)
+            .chain([1299])
+            .collect();
         assert_eq!(seen, expected);
     }
 
@@ -1289,10 +1292,15 @@ mod pack_threat_tests {
             Some(88)
         );
         assert_eq!(
-            first_pack_threat(42, Some(42), || vec![99], |id| {
-                assert_eq!(id, 99);
-                Some(88)
-            }),
+            first_pack_threat(
+                42,
+                Some(42),
+                || vec![99],
+                |id| {
+                    assert_eq!(id, 99);
+                    Some(88)
+                }
+            ),
             Some(88)
         );
     }
