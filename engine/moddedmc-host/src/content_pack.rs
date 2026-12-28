@@ -1701,10 +1701,11 @@ fn build_and_snapshot(
     drop(display_models_map);
     let started_archive = Instant::now();
     fs::create_dir_all(cache)?;
-    let (resource, reused) = archive::Archive::prepare(&pack, cache)?;
+    let (resource, reused, hashed_files) = archive::Archive::prepare_and_hash(pack, cache)?;
     let archive = started_archive.elapsed();
-    let (catalog, catalog_warnings) =
-        snapshot::record_warnings(|| pack.catalog(&hex(&resource.sha256), cache));
+    let (catalog, catalog_warnings) = snapshot::record_warnings(|| {
+        Pack::catalog_from_hashed(&hashed_files, &hex(&resource.sha256), cache)
+    });
     let catalog = catalog?;
     warnings.extend(catalog_warnings);
     #[cfg(test)]
@@ -2260,6 +2261,7 @@ fn build_pack(
     pack.jars = HashMap::new();
     pack.jar_namespaces = HashMap::new();
     pack.visited = HashSet::new();
+    pack.resolved_models = HashMap::new();
     pack.model_scale_prefixes = HashMap::new();
     pack.half_size_models = HashSet::new();
     if !pack.missing_optional_assets.is_empty() {
@@ -2279,30 +2281,51 @@ fn build_pack(
     ))
 }
 
+fn sound_profile_eq(
+    a: &pumpkin_data::block_state::SoundType,
+    b: &pumpkin_data::block_state::SoundType,
+) -> bool {
+    std::ptr::eq(a, b)
+        || (a.volume.to_bits() == b.volume.to_bits()
+            && a.pitch.to_bits() == b.pitch.to_bits()
+            && a.break_sound == b.break_sound
+            && a.step_sound == b.step_sound
+            && a.place_sound == b.place_sound
+            && a.hit_sound == b.hit_sound
+            && a.fall_sound == b.fall_sound)
+}
+
+fn sound_profile_json(sound: &pumpkin_data::block_state::SoundType) -> Value {
+    json!({
+        "volume": sound.volume, "pitch": sound.pitch,
+        "break": sound.break_sound.map(|sound| sound.to_name()),
+        "step": sound.step_sound.map(|sound| sound.to_name()),
+        "place": sound.place_sound.map(|sound| sound.to_name()),
+        "hit": sound.hit_sound.map(|sound| sound.to_name()),
+        "fall": sound.fall_sound.map(|sound| sound.to_name()),
+    })
+}
+
 /// A wire state alone identifies a profile only when every logical state using
 /// that reserved carrier agrees. Shared carriers use the exact overlay model.
 fn block_sound_profiles(
     blocks: &[BlockAssets],
     overlays: &HashMap<u32, OverlayModel>,
 ) -> io::Result<Value> {
-    let mut groups = BTreeMap::<u16, Vec<_>>::new();
+    let mut groups = BTreeMap::<
+        u16,
+        Vec<(
+            BlockStateId,
+            Option<&'static pumpkin_data::block_state::SoundType>,
+        )>,
+    >::new();
     for block in blocks {
         if let Some(registered) = Block::from_name(&block.id) {
             for state in registered.states {
-                let profile = state.custom_sound_profile().map(|sound| {
-                    json!({
-                        "volume": sound.volume, "pitch": sound.pitch,
-                        "break": sound.break_sound.map(|sound| sound.to_name()),
-                        "step": sound.step_sound.map(|sound| sound.to_name()),
-                        "place": sound.place_sound.map(|sound| sound.to_name()),
-                        "hit": sound.hit_sound.map(|sound| sound.to_name()),
-                        "fall": sound.fall_sound.map(|sound| sound.to_name()),
-                    })
-                });
                 groups
                     .entry(state.id.vanilla_view().as_u16())
                     .or_default()
-                    .push((state.id, profile));
+                    .push((state.id, state.custom_sound_profile()));
             }
         }
     }
@@ -2317,17 +2340,17 @@ fn block_sound_profiles(
         if wire.vanilla_view() != wire
             && group
                 .iter()
-                .all(|(_, profile)| profile.as_ref() == Some(first))
+                .all(|(_, profile)| profile.is_some_and(|p| sound_profile_eq(p, first)))
         {
-            direct.insert(carrier.to_string(), first.clone());
+            direct.insert(carrier.to_string(), sound_profile_json(first));
             continue;
         }
-        let mut models = BTreeMap::new();
+        let mut models = BTreeMap::<ModelId, &'static pumpkin_data::block_state::SoundType>::new();
         for (id, profile) in group {
             let Some(profile) = profile else { continue };
             if let Some(model) = overlays.get(&id.as_u32()) {
-                if let Some(previous) = models.insert(model.id.clone(), profile.clone())
-                    && previous != profile
+                if let Some(previous) = models.insert(model.id.clone(), profile)
+                    && !sound_profile_eq(previous, profile)
                 {
                     return Err(io::Error::other(
                         "conflicting native block sound profiles for an overlay",
@@ -2336,7 +2359,7 @@ fn block_sound_profiles(
             } else if pumpkin_data::content::state(id.as_u32())
                 .is_some_and(|entry| entry.logical_model)
             {
-                logical.insert(id.as_u32().to_string(), profile);
+                logical.insert(id.as_u32().to_string(), sound_profile_json(profile));
             } else {
                 return Err(io::Error::other(
                     "ambiguous native block sound profile without an overlay",
@@ -2344,7 +2367,11 @@ fn block_sound_profiles(
             }
         }
         if !models.is_empty() {
-            displays.insert(carrier.to_string(), models);
+            let serialized: BTreeMap<ModelId, Value> = models
+                .into_iter()
+                .map(|(id, profile)| (id, sound_profile_json(profile)))
+                .collect();
+            displays.insert(carrier.to_string(), serialized);
         }
     }
     if logical.is_empty() {
@@ -2912,10 +2939,18 @@ struct Pack {
     missing: bool,
     missing_optional_assets: BTreeMap<String, usize>,
     visited: HashSet<String>,
+    /// Fast zero-alloc cache of already-resolved model IDs (`true` = present, `false` = placeholder).
+    resolved_models: HashMap<String, bool>,
     model_scale_prefixes: HashMap<String, Vec<String>>,
     half_size_models: HashSet<String>,
     /// Shipped files read ahead of the build, taken on their first read.
     prefetched: HashMap<String, Vec<u8>>,
+}
+
+pub struct HashedPackFile {
+    pub path: String,
+    pub digest: [u8; 32],
+    pub size: usize,
 }
 
 type CarrierModels<'a> = BTreeMap<Arc<str>, (&'a str, i16, i16, bool)>;
@@ -5429,12 +5464,42 @@ impl Pack {
         if tints.is_empty() {
             return self.item(path, id);
         }
-        let colors = tint_layers(tints);
+        let Some((&last, _)) = tints.last_key_value() else {
+            return self.item(path, id);
+        };
         let model = self.model(id);
-        self.json(
-            path,
-            &json!({"model": {"type": "minecraft:model", "model": model, "tints": colors}}),
-        )
+        if model.bytes().any(|b| b == b'"' || b == b'\\' || b < 0x20) {
+            let tints: Vec<Value> = (0..=last)
+                .map(|index| {
+                    let color = tints.get(&index).map_or(0xFF_FFFF, |tint| tint.item_rgb);
+                    json!({ "type": "minecraft:constant", "value": color })
+                })
+                .collect();
+            return self.json(
+                path,
+                &json!({
+                    "model": {
+                        "type": "minecraft:model",
+                        "model": model,
+                        "tints": tints,
+                    }
+                }),
+            );
+        }
+        let mut out = String::with_capacity(64 + model.len() + usize::from(last + 1) * 44);
+        out.push_str(r#"{"model":{"type":"minecraft:model","model":""#);
+        out.push_str(model);
+        out.push_str(r#"","tints":["#);
+        for index in 0..=last {
+            if index != 0 {
+                out.push(',');
+            }
+            let color = tints.get(&index).map_or(0xFF_FFFF, |tint| tint.item_rgb);
+            let _ = write!(out, r#"{{"type":"minecraft:constant","value":{color}}}"#);
+        }
+        out.push_str("]}}");
+        self.files.insert(path.to_owned(), out.into_bytes());
+        Ok(())
     }
 
     fn item(&mut self, path: &str, id: &str) -> io::Result<()> {
@@ -5442,10 +5507,23 @@ impl Pack {
             return self.json(path, &compass_item_definition());
         }
         let model = self.model(id);
-        self.json(
-            path,
-            &json!({"model": {"type": "minecraft:model", "model": model}}),
-        )
+        if model.bytes().any(|b| b == b'"' || b == b'\\' || b < 0x20) {
+            return self.json(
+                path,
+                &json!({
+                    "model": {
+                        "type": "minecraft:model",
+                        "model": model,
+                    }
+                }),
+            );
+        }
+        let mut out = Vec::with_capacity(48 + model.len());
+        out.extend_from_slice(br#"{"model":{"type":"minecraft:model","model":""#);
+        out.extend_from_slice(model.as_bytes());
+        out.extend_from_slice(br#""}}"#);
+        self.files.insert(path.to_owned(), out);
+        Ok(())
     }
 
     fn oriented_stair_item(
@@ -5733,10 +5811,13 @@ impl Pack {
     }
 
     fn model<'a>(&mut self, id: &'a str) -> &'a str {
-        if id.is_empty() || !valid_model(id) {
-            return PLACEHOLDER;
+        if let Some(&ok) = self.resolved_models.get(id) {
+            return if ok { id } else { PLACEHOLDER };
         }
-        let Some((namespace, path)) = id.split_once(':') else {
+        let Some((namespace, path)) = (!id.is_empty() && valid_model(id))
+            .then(|| id.split_once(':'))
+            .flatten()
+        else {
             return PLACEHOLDER;
         };
         if namespace == "minecraft" || namespace == "moddedmc" {
@@ -5751,13 +5832,16 @@ impl Pack {
             };
         }
         let Some(bytes) = self.asset(namespace, &key) else {
+            self.resolved_models.insert(id.to_owned(), false);
             return PLACEHOLDER;
         };
         let Ok(mut model) = serde_json::from_slice::<Value>(&bytes) else {
             self.missing = true;
+            self.resolved_models.insert(id.to_owned(), false);
             return PLACEHOLDER;
         };
         if !self.normalize_legacy_model(namespace, path, id, &mut model) {
+            self.resolved_models.insert(id.to_owned(), false);
             return PLACEHOLDER;
         }
         let half_size = self.fit_model_geometry(namespace, path, &mut model);
@@ -5822,9 +5906,11 @@ impl Pack {
                 self.half_size_models.insert(id.to_owned());
             }
             self.files.insert(key, bytes);
+            self.resolved_models.insert(id.to_owned(), true);
             id
         } else {
             self.missing = true;
+            self.resolved_models.insert(id.to_owned(), false);
             PLACEHOLDER
         }
     }
@@ -6623,9 +6709,12 @@ impl Pack {
             .into_par_iter()
             .filter_map(|(file, key)| Some((key, read_shipped_file(&file)?)))
             .collect();
-        for (_, (archive, items)) in archive_batches {
-            self.prefetched
-                .extend(archive.read_batch_capped(&items, MAX_ASSET));
+        let archive_results: Vec<Vec<(String, Vec<u8>)>> = archive_batches
+            .into_par_iter()
+            .map(|(_, (archive, items))| archive.read_batch_capped(&items, MAX_ASSET))
+            .collect();
+        for batch in archive_results {
+            self.prefetched.extend(batch);
         }
         for (namespace, keys) in unshipped {
             let Some(jar) = self.jar(&namespace) else {
@@ -6672,42 +6761,102 @@ impl Pack {
         read_jar_entry(self.jar(namespace)?, path)
     }
 
+    #[cfg(test)]
     fn write_zip<W: Write + Seek>(&self, writer: W) -> io::Result<W> {
+        let files: Vec<(String, Vec<u8>)> = self
+            .files
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        let per_file: Vec<([u8; 32], usize)> = files
+            .iter()
+            .map(|(_, bytes)| ([0u8; 32], bytes.len()))
+            .collect();
+        let (writer, _) = Self::write_zip_consuming(files, per_file, writer)?;
+        Ok(writer)
+    }
+
+    fn write_zip_consuming<W: Write + Seek>(
+        files: Vec<(String, Vec<u8>)>,
+        per_file: Vec<([u8; 32], usize)>,
+        writer: W,
+    ) -> io::Result<(W, Vec<HashedPackFile>)> {
         // Deflating ~100k entries is CPU bound. Contiguous slices are compressed into separate
-        // archives in parallel, then merged in order without recompressing.
-        let files: Vec<_> = self.files.iter().collect();
-        let chunk = files.len().div_ceil(rayon::current_num_threads()).max(1);
-        let parts = files
-            .par_chunks(chunk)
-            .map(|files| -> io::Result<Vec<u8>> {
+        // archives in parallel (dropping each file's uncompressed bytes immediately after writing),
+        // then merged in order directly into `writer` without buffering a full copy in RAM.
+        type ChunkEntry = (String, Vec<u8>, [u8; 32], usize);
+        let file_count = files.len();
+        let chunk_len = file_count.div_ceil(rayon::current_num_threads()).max(1);
+        let mut chunks: Vec<Vec<ChunkEntry>> = Vec::new();
+        let mut iter = files
+            .into_iter()
+            .zip(per_file)
+            .map(|((name, bytes), (digest, size))| (name, bytes, digest, size));
+        loop {
+            let chunk: Vec<_> = iter.by_ref().take(chunk_len).collect();
+            if chunk.is_empty() {
+                break;
+            }
+            chunks.push(chunk);
+        }
+        let parts = chunks
+            .into_par_iter()
+            .map(|chunk| -> io::Result<(Vec<u8>, Vec<HashedPackFile>)> {
                 let mut zip = ZipWriter::new(io::Cursor::new(Vec::new()));
                 let deflated = SimpleFileOptions::default()
                     .compression_method(zip::CompressionMethod::Deflated)
                     .compression_level(Some(1));
                 let stored =
                     SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-                for (name, bytes) in files {
-                    let options = if std::path::Path::new(name).extension().is_some_and(|ext| {
+                let mut meta = Vec::with_capacity(chunk.len());
+                for (name, bytes, digest, size) in chunk {
+                    let options = if std::path::Path::new(&name).extension().is_some_and(|ext| {
                         ext.eq_ignore_ascii_case("ogg") || ext.eq_ignore_ascii_case("png")
                     }) {
                         stored
                     } else {
                         deflated
                     };
-                    zip.start_file(*name, options)?;
-                    zip.write_all(bytes)?;
+                    zip.start_file(&name, options)?;
+                    zip.write_all(&bytes)?;
+                    drop(bytes);
+                    meta.push(HashedPackFile {
+                        path: name,
+                        digest,
+                        size,
+                    });
                 }
-                Ok(zip.finish()?.into_inner())
+                Ok((zip.finish()?.into_inner(), meta))
             })
             .collect::<io::Result<Vec<_>>>()?;
         let mut zip = ZipWriter::new(writer);
-        for part in parts {
+        let mut hashed = Vec::with_capacity(file_count);
+        for (part, meta) in parts {
             zip.merge_archive(ZipArchive::new(io::Cursor::new(part))?)?;
+            hashed.extend(meta);
         }
-        Ok(zip.finish()?)
+        Ok((zip.finish()?, hashed))
     }
 
-    fn catalog(self, version: &str, cache: &FilePath) -> io::Result<Option<CatalogFiles>> {
+    #[cfg(test)]
+    fn catalog(&self, version: &str, cache: &FilePath) -> io::Result<Option<CatalogFiles>> {
+        let hashed: Vec<HashedPackFile> = self
+            .files
+            .iter()
+            .map(|(path, bytes)| HashedPackFile {
+                path: path.clone(),
+                digest: Sha256::digest(bytes).into(),
+                size: bytes.len(),
+            })
+            .collect();
+        Self::catalog_from_hashed(&hashed, version, cache)
+    }
+
+    fn catalog_from_hashed(
+        hashed: &[HashedPackFile],
+        version: &str,
+        cache: &FilePath,
+    ) -> io::Result<Option<CatalogFiles>> {
         #[derive(serde::Serialize)]
         struct AssetEntry<'a> {
             path: &'a str,
@@ -6720,45 +6869,36 @@ impl Pack {
             assets: Vec<AssetEntry<'a>>,
         }
 
-        if self.files.len() > MAX_CATALOG_FILES
-            || self
-                .files
-                .values()
-                .any(|bytes| bytes.len() as u64 > MAX_ASSET)
-            || self.files.values().map(Vec::len).sum::<usize>() > 256 * 1024 * 1024
+        if hashed.len() > MAX_CATALOG_FILES
+            || hashed.iter().any(|file| file.size as u64 > MAX_ASSET)
+            || hashed.iter().map(|file| file.size).sum::<usize>() > 256 * 1024 * 1024
         {
             tracing::warn!("moddedmc: asset catalog exceeds companion limits");
             return Ok(None);
         }
-        let file_count = self.files.len();
-        let files: Vec<(String, Vec<u8>)> = self.files.into_iter().collect();
-        let hashed: Vec<(String, [u8; 32], [u8; 64], usize)> = files
-            .into_par_iter()
-            .map(|(path, bytes)| {
-                let digest: [u8; 32] = Sha256::digest(&bytes).into();
-                let sha256 = hex_sha256(&digest);
-                let size = bytes.len();
-                (path, digest, sha256, size)
-            })
-            .collect();
+        let file_count = hashed.len();
+        let hex_digests: Vec<[u8; 64]> = hashed.iter().map(|f| hex_sha256(&f.digest)).collect();
         let mut seen_digests = HashSet::with_capacity(file_count);
         let mut blob_paths = String::new();
         let mut blob_entries = Vec::with_capacity(file_count);
-        for (path, digest, _, _) in &hashed {
-            if seen_digests.insert(*digest)
-                && let (Ok(start), Ok(len)) =
-                    (u32::try_from(blob_paths.len()), u32::try_from(path.len()))
+        for file in hashed {
+            if seen_digests.insert(file.digest)
+                && let (Ok(start), Ok(len)) = (
+                    u32::try_from(blob_paths.len()),
+                    u32::try_from(file.path.len()),
+                )
             {
-                blob_paths.push_str(path);
-                blob_entries.push((*digest, start, len));
+                blob_paths.push_str(&file.path);
+                blob_entries.push((file.digest, start, len));
             }
         }
         let assets: Vec<AssetEntry<'_>> = hashed
             .iter()
-            .map(|(path, _, sha256, size)| AssetEntry {
-                path,
+            .zip(&hex_digests)
+            .map(|(file, sha256)| AssetEntry {
+                path: &file.path,
                 sha256: std::str::from_utf8(sha256).unwrap_or(""),
-                size: *size,
+                size: file.size,
             })
             .collect();
         let manifest = serde_json::to_vec(&Manifest {
@@ -6776,8 +6916,12 @@ impl Pack {
         let blob_index_size = blob_bytes.len() as u64;
         let manifest_path = cache.join(manifest_file_name(&manifest_hash));
         let blob_index_path = cache.join(blob_index_file_name(&manifest_hash));
-        write_atomic_file(cache, &manifest_path, &manifest)?;
-        write_atomic_file(cache, &blob_index_path, &blob_bytes)?;
+        let (manifest_res, blob_res) = rayon::join(
+            || write_atomic_file(cache, &manifest_path, &manifest),
+            || write_atomic_file(cache, &blob_index_path, &blob_bytes),
+        );
+        manifest_res?;
+        blob_res?;
         Ok(Some(CatalogFiles {
             manifest_hash,
             manifest_size,
@@ -7140,6 +7284,131 @@ fn damaged_named_jar_is_distinct_from_absent_artwork() -> io::Result<()> {
     ZipWriter::new(File::create(&empty)?).finish()?;
     assert!(select_jar("other", vec![empty], &mut seen).is_none());
     assert!(!damaged_jar("other", &seen));
+    Ok(())
+}
+
+#[test]
+fn item_and_tinted_item_json_match_serde_json_byte_for_byte() -> io::Result<()> {
+    let mut pack = Pack::default();
+    pack.prefetched.insert(
+        "assets/demo/models/item/plain.json".into(),
+        br#"{"parent":"minecraft:item/generated"}"#.to_vec(),
+    );
+    pack.prefetched.insert(
+        "assets/demo/models/item/tinted.json".into(),
+        br#"{"parent":"minecraft:item/generated"}"#.to_vec(),
+    );
+    pack.item("assets/demo/items/plain.json", "demo:item/plain")?;
+    // Second call hits `resolved_models` cache directly.
+    pack.item("assets/demo/items/plain2.json", "demo:item/plain")?;
+
+    let mut tints = BTreeMap::new();
+    tints.insert(
+        0,
+        ModelTint {
+            kind: 0,
+            rgb: 0x3F_76E4,
+            item_rgb: 0x3F_76E4,
+            position_noise: None,
+        },
+    );
+    tints.insert(
+        2,
+        ModelTint {
+            kind: 0,
+            rgb: 0x12_3456,
+            item_rgb: 0x12_3456,
+            position_noise: None,
+        },
+    );
+    pack.tinted_item("assets/demo/items/tinted.json", "demo:item/tinted", &tints)?;
+
+    let expected_plain = serde_json::to_vec(&json!({
+        "model": {
+            "type": "minecraft:model",
+            "model": "demo:item/plain",
+        }
+    }))?;
+    let expected_tinted = serde_json::to_vec(&json!({
+        "model": {
+            "type": "minecraft:model",
+            "model": "demo:item/tinted",
+            "tints": [
+                { "type": "minecraft:constant", "value": 0x3F_76E4 },
+                { "type": "minecraft:constant", "value": 0xFF_FFFF },
+                { "type": "minecraft:constant", "value": 0x12_3456 },
+            ],
+        }
+    }))?;
+
+    assert_eq!(
+        pack.files
+            .get("assets/demo/items/plain.json")
+            .map(Vec::as_slice),
+        Some(expected_plain.as_slice()),
+    );
+    assert_eq!(
+        pack.files
+            .get("assets/demo/items/plain2.json")
+            .map(Vec::as_slice),
+        Some(expected_plain.as_slice()),
+    );
+    assert_eq!(
+        pack.files
+            .get("assets/demo/items/tinted.json")
+            .map(Vec::as_slice),
+        Some(expected_tinted.as_slice()),
+    );
+    Ok(())
+}
+
+#[test]
+fn prepare_and_hash_streams_zip_reuses_cache_and_builds_catalog() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let make_pack = || -> io::Result<Pack> {
+        let mut pack = Pack::default();
+        pack.files.insert(
+            "pack.mcmeta".into(),
+            br#"{"pack":{"pack_format":61}}"#.to_vec(),
+        );
+        pack.files.insert(
+            "assets/demo/models/item/widget.json".into(),
+            br#"{"parent":"minecraft:item/generated"}"#.to_vec(),
+        );
+        pack.files.insert(
+            "assets/demo/textures/item/widget.png".into(),
+            PLACEHOLDER_PNG.to_vec(),
+        );
+        Ok(pack)
+    };
+
+    let (first, reused_first, hashed_first) =
+        archive::Archive::prepare_and_hash(make_pack()?, dir.path())?;
+    assert!(!reused_first);
+    assert_eq!(hashed_first.len(), 3);
+
+    let catalog = Pack::catalog_from_hashed(&hashed_first, &hex(&first.sha256), dir.path())?
+        .ok_or_else(|| io::Error::other("expected catalog"))?;
+    let blob_index = BlobIndex::load(&catalog.blob_index_path)?;
+    let png_hash = hex(&Sha256::digest(PLACEHOLDER_PNG));
+    assert_eq!(
+        blob_index.get(&png_hash),
+        Some("assets/demo/textures/item/widget.png")
+    );
+
+    let mut zip = open_asset_archive(&first.path(dir.path()))?;
+    assert_eq!(
+        read_zip_asset(&mut zip, "assets/demo/textures/item/widget.png")?.as_ref(),
+        PLACEHOLDER_PNG
+    );
+
+    // Second run with identical files reuses the persisted archive and still produces hashes.
+    let (second, reused_second, hashed_second) =
+        archive::Archive::prepare_and_hash(make_pack()?, dir.path())?;
+    assert!(reused_second);
+    assert_eq!(first.sha1, second.sha1);
+    assert_eq!(first.sha256, second.sha256);
+    assert_eq!(hashed_second.len(), 3);
     Ok(())
 }
 

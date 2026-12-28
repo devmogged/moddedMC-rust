@@ -6,6 +6,7 @@
 engine/moddedmc-host/src/block_output/archive_drops.rs
 engine/moddedmc-host/src/content.rs
 engine/moddedmc-host/src/content_pack.rs
+engine/moddedmc-host/src/content_pack/archive.rs
 engine/moddedmc-host/src/content_pack/jukebox.rs
 engine/moddedmc-host/src/content_pack/snapshot.rs
 engine/moddedmc-host/src/content_walls.rs
@@ -13,6 +14,7 @@ engine/moddedmc-host/src/inventory_menu.rs
 engine/moddedmc-host/src/lib.rs
 engine/moddedmc-host/src/loaded_worlds.rs
 engine/moddedmc-host/src/menu_checkpoint/transfer/block.rs
+engine/moddedmc-host/src/mmc_archive.rs
 engine/moddedmc-host/src/native.rs
 engine/moddedmc-host/src/pack_item_filter.rs
 engine/pumpkin/crates/pumpkin-core/src/block/blocks/piston/mod.rs
