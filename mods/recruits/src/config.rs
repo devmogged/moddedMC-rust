@@ -621,13 +621,51 @@ pub(crate) fn golem_override() -> bool {
     !SETTINGS.get().is_some_and(|s| s.disable_golem_override)
 }
 
-pub(crate) fn max_village_recruits() -> usize {
-    usize::from(
-        SETTINGS
-            .get()
-            .and_then(|s| s.max_village_recruits)
-            .unwrap_or(1),
-    )
+pub(crate) fn golem_census_full(recruits: usize) -> bool {
+    let configured = SETTINGS.get().and_then(|s| s.max_village_recruits);
+    golem_census_full_with_limit(recruits, configured)
+}
+
+fn golem_census_full_with_limit(recruits: usize, configured: Option<u16>) -> bool {
+    // Released VillagerEvents tests list1.size() > 1 at the default census.
+    // Preserve the native inclusive cap for explicitly non-default overrides.
+    match configured {
+        None | Some(1) => recruits > 1,
+        Some(maximum) => recruits >= usize::from(maximum),
+    }
+}
+
+#[test]
+fn default_golem_census_allows_one_existing_recruit() -> Result<(), &'static str> {
+    let absent = parse("{}").ok_or("missing default configuration")?;
+    let explicit = parse(r#"{"MaxSpawnRecruitsInVillage":1}"#).ok_or("explicit default")?;
+    assert_eq!(absent.max_village_recruits, None);
+    assert_eq!(explicit.max_village_recruits, Some(1));
+    for configured in [None, absent.max_village_recruits, explicit.max_village_recruits] {
+        assert!(!golem_census_full_with_limit(0, configured));
+        assert!(!golem_census_full_with_limit(1, configured));
+        assert!(golem_census_full_with_limit(2, configured));
+        assert!(golem_census_full_with_limit(3, configured));
+    }
+    Ok(())
+}
+
+#[test]
+fn nondefault_golem_census_preserves_the_native_inclusive_cap() -> Result<(), &'static str> {
+    for maximum in [2_u16, 5, 1453] {
+        let settings = parse(&format!(r#"{{"MaxSpawnRecruitsInVillage":{maximum}}}"#))
+            .ok_or("explicit override")?;
+        let configured = settings.max_village_recruits;
+        assert_eq!(configured, Some(maximum));
+        let maximum = usize::from(maximum);
+        assert!(!golem_census_full_with_limit(maximum - 1, configured));
+        assert!(golem_census_full_with_limit(maximum, configured));
+        assert!(golem_census_full_with_limit(maximum + 1, configured));
+    }
+    assert!(parse(r#"{"MaxSpawnRecruitsInVillage":0}"#).is_none());
+    assert!(parse(r#"{"MaxSpawnRecruitsInVillage":1454}"#).is_none());
+    assert!(parse(r#"{"MaxSpawnRecruitsInVillage":"1"}"#).is_none());
+    Ok(())
 }
 
 pub(crate) fn profession_block_trades() -> bool {
