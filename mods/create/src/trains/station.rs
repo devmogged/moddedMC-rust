@@ -1159,6 +1159,12 @@ pub(super) fn return_operator_schedules(
     })
 }
 
+/// Use the same ordinary live/retained station admission as destination selection.
+pub(super) fn ordinary_navigation_point(world: World<'_>, content: Content, position: Pos) -> bool {
+    state_at(world, position)
+        .is_none_or(|state| station_states(content)[..2].contains(&Some(state)))
+}
+
 pub(super) fn can_schedule(world: World<'_>, content: Content, destination: &Selection) -> bool {
     let Some(data) = read(world) else {
         return false;
@@ -1166,10 +1172,7 @@ pub(super) fn can_schedule(world: World<'_>, content: Content, destination: &Sel
     data.stations
         .iter()
         .find(|station| station.selection() == *destination)
-        .is_some_and(|station| {
-            state_at(world, pos(station.position))
-                .is_none_or(|state| station_states(content)[..2].contains(&Some(state)))
-        })
+        .is_some_and(|station| ordinary_navigation_point(world, content, pos(station.position)))
 }
 
 pub(crate) fn use_station(context: &UseBlock<'_>, content: Content) -> Option<BlockUseResult> {

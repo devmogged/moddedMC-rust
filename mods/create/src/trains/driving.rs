@@ -1677,6 +1677,7 @@ impl TrainRuntime {
                         signals,
                         docks: &docks,
                         endpoints: &traffic,
+                        stations: &self.stations,
                     };
                     let status = self.train_status.entry(train.id).or_default();
                     let mut step = super::schedule::InstructionStep {
@@ -1712,7 +1713,7 @@ impl TrainRuntime {
                         step.status,
                         available,
                         station,
-                        &traffic,
+                        route_traffic,
                     );
                     schedule_pulses.extend(runner.take_signal());
                     changed |= runner.checkpoint_motion(train);

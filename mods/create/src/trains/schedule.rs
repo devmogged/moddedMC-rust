@@ -1,5 +1,5 @@
 //! Train Schedule items and the native station and mail paths through Create's ScheduleRuntime.
-use std::collections::HashMap;
+use std::{cell::OnceCell, collections::HashMap};
 
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
@@ -1529,10 +1529,70 @@ fn navigation_penalty(
 /// Penalties are collected before the tick's trains plan their next legs.
 type EdgeIndex<T> = HashMap<TrackNodeLocation, HashMap<TrackNodeLocation, Vec<T>>>;
 
+struct StationTrafficPoint {
+    distance: f64,
+    selection: Selection,
+    approach: bool,
+}
+
+/// A released GlobalStation is one point on both directions of its edge.
+/// The selected direction alone admits arrival, but either direction pays
+/// the through-station penalty. Keep this independent of the mutable signal
+/// weight budget and of the existing train-wheel endpoint penalty.
+#[derive(Default)]
+struct StationTrafficCosts(EdgeIndex<StationTrafficPoint>);
+
+impl StationTrafficCosts {
+    fn insert(&mut self, edge: &TrackEdge, distance: f64, selection: &Selection) {
+        if !distance.is_finite() || !(0.0..=edge.length()).contains(&distance) {
+            return;
+        }
+        for (from, to, at, approach) in [
+            (&edge.from, &edge.to, distance, true),
+            (&edge.to, &edge.from, edge.length() - distance, false),
+        ] {
+            self.0.entry(from.clone()).or_default().entry(to.clone()).or_default().push(
+                StationTrafficPoint { distance: at, selection: selection.clone(), approach },
+            );
+        }
+    }
+
+    fn load(world: World<'_>, content: Content, network: &RailwayData,
+        stations: &HashMap<Selection, Pos>) -> Self {
+        let mut costs = Self::default();
+        for (selection, &position) in stations {
+            if station::ordinary_navigation_point(world, content, position)
+                && let Some((edge, distance)) = station_point(world, content, network, selection)
+            {
+                costs.insert(edge, distance, selection);
+            }
+        }
+        costs
+    }
+
+    fn cost(&self, edge: &TrackEdge, start: f64, end: f64, own: i32,
+        goal: bool, docks: &HashMap<Selection, i32>) -> f64 {
+        self.0.get(&edge.from).and_then(|out| out.get(&edge.to)).into_iter().flatten()
+            .filter(|point| (start..=end).contains(&point.distance))
+            .map(|point| {
+                let present = docks.get(&point.selection).copied();
+                if present == Some(own) {
+                    return 0.0;
+                }
+                // A foreign present train is charged before testing the target.
+                // An accepted target itself does not pay the subsequent 50.
+                let occupied = if present.is_some() { 300.0 } else { 0.0 };
+                let accepted = goal && point.approach && point.distance == end;
+                occupied + if accepted { 0.0 } else { 50.0 }
+            }).sum()
+    }
+}
+
 #[derive(Default)]
 pub(super) struct RouteTrafficCosts {
     clock: Option<i64>,
     endpoints: EdgeIndex<(i32, u16)>,
+    stations: OnceCell<StationTrafficCosts>,
 }
 
 impl RouteTrafficCosts {
@@ -1621,6 +1681,7 @@ pub(super) struct NamedRouteTraffic<'a, 'g> {
     pub(super) signals: &'a SignalPlan<'g>,
     pub(super) docks: &'a HashMap<Selection, i32>,
     pub(super) endpoints: &'a RouteTrafficCosts,
+    pub(super) stations: &'a HashMap<Selection, Pos>,
 }
 
 enum RouteChoice {
@@ -1649,6 +1710,18 @@ impl InstructionStep<'_, '_> {
 }
 
 impl NamedRouteTraffic<'_, '_> {
+    fn station_costs(&self, world: World<'_>, content: Content, network: &RailwayData,
+        train: &Train) -> Option<&StationTrafficCosts> {
+        // Only the ordinary named automatic route adopts this price. Manual
+        // approach, legacy physical destinations and mail keep their old policy.
+        let schedule = train.schedule.as_ref()?;
+        if schedule.named.is_none() || train.portable_definition().is_some() {
+            return None;
+        }
+        Some(self.endpoints.stations.get_or_init(||
+            StationTrafficCosts::load(world, content, network, self.stations)))
+    }
+
     fn select(
         &self,
         world: World<'_>,
@@ -1680,6 +1753,7 @@ impl NamedRouteTraffic<'_, '_> {
             a.target.cmp(&b.target).then_with(|| a.front.cmp(&b.front))
         });
         let targets: Vec<_> = stations.iter().map(|&(_, edge, at)| (edge, at)).collect();
+        let station_costs = self.station_costs(world, content, network, train);
         let Some((arrival, backwards)) = schedule_route::for_train(
             train.staffed_cabs().occupied,
             content,
@@ -1700,6 +1774,8 @@ impl NamedRouteTraffic<'_, '_> {
                     train.id,
                 )
             },
+            &|edge, start, end, goal| station_costs.map_or(0.0, |costs|
+                costs.cost(edge, start, end, train.id, goal, self.docks)),
         ) else {
             return Some(RouteChoice::NoPath);
         };
@@ -1873,6 +1949,57 @@ mod traffic_tests {
         assert_eq!((&physical.from, &physical.to), (&nodes[0], &nodes[1]));
         assert_eq!(offset, 6.);
         assert_eq!(route.remaining(&graph, &rear), Some(0.));
+    }
+
+    #[test]
+    fn ordinary_station_prefix_prices_are_directional_and_exclude_the_accepted_goal() {
+        let nodes = [
+            (0.0, 0.0), (10.0, 0.0), (20.0, 2.0),
+            (30.0, 2.0), (40.0, 0.0), (50.0, 0.0),
+        ].map(|(x, z)| TrackNodeLocation::from_world(
+            "minecraft:overworld", Vec3 { x, y: 64.0, z }, 0));
+        let mut graph = TrackGraph::default();
+        for node in &nodes {
+            graph.create_node_if_absent(node.clone(), Vec3 { x: 0.0, y: 1.0, z: 0.0 });
+        }
+        for (a, b) in [(0, 1), (1, 4), (1, 2), (2, 3), (3, 4), (4, 5)] {
+            assert!(graph.connect_nodes_with_curve(&nodes[a], &nodes[b], "create:track", None));
+        }
+        let direct = graph.edge(&nodes[1], &nodes[4]).unwrap();
+        let reverse = graph.edge(&nodes[4], &nodes[1]).unwrap();
+        let selection = |x| Selection {
+            dimension: "minecraft:overworld".into(), target: [x, 64, 0], front: true, curve: None,
+        };
+        let near = selection(16);
+        let farther = selection(28);
+        let mut prices = StationTrafficCosts::default();
+        let mut docks = HashMap::new();
+        prices.insert(direct, 6.0, &near);
+        prices.insert(direct, 18.0, &farther);
+        assert_eq!(prices.cost(direct, 0.0, 5.0, 17, false, &docks), 0.0);
+        assert_eq!(prices.cost(direct, 0.0, 6.0, 17, true, &docks), 0.0);
+        assert_eq!(prices.cost(direct, 0.0, 6.0, 17, false, &docks), 50.0);
+        assert_eq!(prices.cost(direct, 0.0, 18.0, 17, true, &docks), 50.0);
+        assert_eq!(prices.cost(direct, 0.0, 18.0, 17, false, &docks), 100.0);
+        // Reverse passage sees both physical points, but cannot claim the
+        // primary station's target exemption from the wrong side.
+        assert_eq!(prices.cost(reverse, 0.0, 12.0, 17, true, &docks), 50.0);
+        assert_eq!(prices.cost(reverse, 0.0, 24.0, 17, false, &docks), 100.0);
+        docks.insert(near.clone(), 42);
+        assert_eq!(prices.cost(direct, 0.0, 6.0, 17, true, &docks), 300.0);
+        assert_eq!(prices.cost(direct, 0.0, 6.0, 17, false, &docks), 350.0);
+        assert_eq!(prices.cost(direct, 0.0, 6.0, 42, false, &docks), 0.0);
+        docks.clear();
+        let first = graph.edge(&nodes[0], &nodes[1]).unwrap();
+        let target = graph.edge(&nodes[4], &nodes[5]).unwrap();
+        let search = |stations: &StationTrafficCosts| schedule_route::nearest_with_station_price(
+            &graph, (first, 2.0), &[(target, 5.0)], |_| true, 25, &|_, _, _, _| 0.0,
+            &|edge, from, to, goal| stations.cost(edge, from, to, 17, goal, &docks),
+            0.0..=f64::INFINITY,
+        ).unwrap();
+        assert_eq!(search(&StationTrafficCosts::default()).path[1],
+            (nodes[1].clone(), nodes[4].clone()));
+        assert_eq!(search(&prices).path[1], (nodes[1].clone(), nodes[2].clone()));
     }
 
     #[test]
@@ -2583,8 +2710,9 @@ impl ScheduleRunner {
         status: &mut super::train_status::TrainStatus,
         available: bool,
         station: Option<Pos>,
-        parked: &RouteTrafficCosts,
+        traffic: NamedRouteTraffic<'_, 'g>,
     ) -> (bool, bool) {
+        let parked = traffic.endpoints;
         self.distance_to_signal = None;
         self.distance_to_destination = None;
         if let Some(changed) = tick_dwell(world, content, train, station) {
@@ -2747,6 +2875,7 @@ impl ScheduleRunner {
                 }
                 return (released, false);
             }
+            let station_costs = traffic.station_costs(world, content, network, train);
             self.route = station_point(world, content, network, &destination).and_then(
                 |(edge, distance)| {
                     let (arrival, backwards) = schedule_route::for_train(
@@ -2766,6 +2895,8 @@ impl ScheduleRunner {
                                 train.id,
                             )
                         },
+                        &|edge, start, end, goal| station_costs.map_or(0.0, |costs|
+                            costs.cost(edge, start, end, train.id, goal, traffic.docks)),
                     )?;
                     Some(Route::directed(arrival, distance, backwards))
                 },

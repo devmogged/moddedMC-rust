@@ -1,0 +1,333 @@
+# packages: create.mmc
+# Ordinary named automatic service: one paid nonmatching opposite-facing through station; longer branch wins. Both actual target stations are empty. No synthetic train or schedule.
+seed 20270117
+area -16 149 -14 11 159 7
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add -16 -14 11 7
+bot join Builder
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd op Builder
+cmd gamemode creative Builder
+cmd execute if loaded -16 150 -14 if loaded 11 150 -14 if loaded -16 150 7 if loaded 11 150 7
+expect ^Test passed$
+cmd tp Builder -1.5 152 -0.5 90 35
+bot Builder await-teleport
+cmd fill -16 151 -14 11 157 7 minecraft:air
+cmd fill -16 150 -14 11 150 7 minecraft:stone
+cmd fill -12 151 1 8 151 1 create:track[shape=xo,turn=false,waterlogged=false]
+cmd fill -12 151 -13 -12 151 -7 create:track[shape=zo,turn=false,waterlogged=false]
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd railway -4 151 1
+expect ^Create railway: Graphs=2
+cmd item replace entity Builder weapon.mainhand with create:track 16
+cmd tp Builder -3.5 152 -0.5 90 35
+bot Builder await-teleport
+bot Builder use -4 151 1 up
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity Builder Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;
+cmd tp Builder -11.5 152 -4.5 180 35
+bot Builder await-teleport
+bot Builder use -12 151 -7 up
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd railway -4 151 1
+expect ^Create railway: Graphs=1 .* Curves=1$
+cmd gamemode survival Builder
+cmd item replace entity Builder weapon.mainhand with create:track_station 4
+cmd tp Builder -7.5 152 -0.5 90 35
+bot Builder await-teleport
+bot Builder use -9 151 1 up
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+bot Builder use -8 150 2 up
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd station -8 151 2
+expect Track Station targets -9 151 1 Connected
+cmd tp Builder -9.5 152 -8.5 180 35
+bot Builder await-teleport
+bot Builder use -12 151 -10 up
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+bot Builder use -10 150 -10 up
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd station -10 151 -10
+expect Track Station targets -12 151 -10 Connected
+cmd tp Builder -7.5 152 -0.5 -90 35
+bot Builder await-teleport
+bot Builder use -6 151 1 up
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity Builder Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;.*1b,\s*0b,\s*5b,\s*102b,\s*114b,\s*111b,\s*110b,\s*116b,\s*0b(?:,|\])
+bot Builder use -5 150 2 up
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd station -5 151 2
+expect ^Track Station targets -6 151 1 Connected at [0-9.]+/[0-9.]+$
+cmd tp Builder 3.5 152 -0.5 90 35
+bot Builder await-teleport
+bot Builder use 1 151 1 up
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+bot Builder use 3 150 2 up
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd station 3 151 2
+expect Track Station targets 1 151 1 Connected
+cmd clear Builder create:track_station 0
+expect ^No items were found on player Builder$
+bot Builder use 3 151 2 up
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd station 3 151 2
+expect Assembling$
+cmd item replace entity Builder weapon.mainhand with create:railway_casing
+bot Builder use 2 151 1 up
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 2 152 1 create:small_bogey[axis=x]
+expect ^Test passed$
+cmd setblock 2 153 1 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 3 152 1 minecraft:oak_planks
+cmd setblock 3 153 1 create:red_seat
+cmd setblock 3 151 3 minecraft:stone
+cmd setblock 5 151 3 minecraft:stone
+cmd item replace entity Builder weapon.mainhand with create:super_glue
+cmd tp Builder 3.5 152 3.5 180 35
+bot Builder await-teleport
+bot Builder use 3 152 1 south
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+bot Builder use 2 153 1 south
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:marker,x=3,y=152,z=1.5,distance=..0.9] run say StationCostPricedRealCabGlued
+expect \bStationCostPricedRealCabGlued$
+cmd item replace entity Builder weapon.mainhand with minecraft:air
+bot Builder input sneak
+bot Builder use 3 151 2 up
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+bot Builder input none
+cmd station 3 151 2
+expect Docked Carriages=1 WheelPoints=2$
+cmd tp Builder 10.5 151 6.5 0 0
+bot Builder await-teleport
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.7 with create:wrench[minecraft:custom_data={StationCostWrench:9812}] 1
+cmd item replace entity TestClient hotbar.8 with minecraft:stick[minecraft:custom_data={StationCostStick:9812}] 1
+client hotbar_select {"slot":7}
+client camera {"pos":[-7.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-7.5,151.5,2.5]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Door Control"}
+client-step 8 screen_click {"label":"Rename station"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Name"}
+client type_text {"text":"Fork Near"}
+client screen_key {"key":"enter"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd station -8 151 2
+expect ^Fork Near targets -9 151 1 Connected at [0-9.]+/[0-9.]+$
+client camera {"pos":[-8.5,151,-9.5],"yaw":90,"pitch":35}
+client look_at {"pos":[-9.5,151.5,-9.5]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Door Control"}
+client-step 8 screen_click {"label":"Rename station"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Name"}
+client type_text {"text":"Fork Far"}
+client screen_key {"key":"enter"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd station -10 151 -10
+expect ^Fork Far targets -12 151 -10 Connected at [0-9.]+/[0-9.]+$
+cmd station -5 151 2
+expect ^Track Station targets -6 151 1 Connected at [0-9.]+/[0-9.]+$
+cmd summon minecraft:pig 5.5 152 3.5 {NoAI:1b,PersistenceRequired:1b,Tags:["StationCostPricedConductor"]}
+cmd item replace entity TestClient hotbar.0 with minecraft:lead 1
+client hotbar_select {"slot":0}
+client camera {"pos":[3.5,152,3.5],"yaw":-90,"pitch":20}
+client look_at {"pos":[5.5,152.45,3.5]}
+client-step 8 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=StationCostPricedConductor,limit=1] leash.UUID
+expect following entity data:
+cmd clear TestClient minecraft:lead 0
+expect ^No items were found on player TestClient$
+client look_at {"pos":[3.5,153.2,1.75]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute as @e[tag=StationCostPricedConductor,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say StationCostPricedRealForwardCrew
+expect \bStationCostPricedRealForwardCrew$
+cmd data get entity @e[tag=StationCostPricedConductor,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with create:schedule[minecraft:custom_data={StationCostTicket:9812}] 1
+client hotbar_select {"slot":0}
+client camera {"pos":[3.5,151,5.5],"yaw":0,"pitch":0}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client type_text {"text":"Fork *"}
+client screen_key {"key":"enter"}
+client assert_result {"pointer":"/class","equals":null}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Schedule"}
+client-step 8 screen_click {"label":"Run itinerary once"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd station -8 151 2
+expect ^Fork Near targets -9 151 1 Connected at [0-9.]+/[0-9.]+$
+cmd station -10 151 -10
+expect ^Fork Far targets -12 151 -10 Connected at [0-9.]+/[0-9.]+$
+cmd station 3 151 2
+expect Docked Carriages=1 WheelPoints=2$
+cmd station -5 151 2
+expect ^Track Station targets -6 151 1 Connected at [0-9.]+/[0-9.]+$
+cmd data get entity TestClient Inventory[{Slot:0b,id:"create:schedule"}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;.*70b,\s*111b,\s*114b,\s*107b,\s*32b,\s*42b.*\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationCostTicket:9812}}}] if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationCostTicket:9812}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:7b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{StationCostWrench:9812}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationCostStick:9812}}}] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say StationCostPricedExactPaidOffer
+expect \bStationCostPricedExactPaidOffer$
+client camera {"pos":[3.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[3.5,151.5,2.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[3,151,2],"face":"south"}}
+client-step 8 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd clear TestClient create:schedule 0
+expect ^No items were found on player TestClient$
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{StationCostWrench:9812}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationCostStick:9812}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say StationCostPricedInstalledOnce
+expect \bStationCostPricedInstalledOnce$
+tick 400
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd station -10 151 -10
+expect ^Fork Far targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd station -8 151 2
+expect ^Fork Near targets .*Connected at [0-9.]+/[0-9.]+$
+cmd station 3 151 2
+expect ^Track Station targets 1 151 1 Connected at [0-9.]+/[0-9.]+$
+cmd station -5 151 2
+expect ^Track Station targets -6 151 1 Connected at [0-9.]+/[0-9.]+$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd station -10 151 -10
+expect ^Fork Far targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd station -8 151 2
+expect ^Fork Near targets .*Connected at [0-9.]+/[0-9.]+$
+cmd station -5 151 2
+expect ^Track Station targets -6 151 1 Connected at [0-9.]+/[0-9.]+$
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{StationCostWrench:9812}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationCostStick:9812}}}] unless data entity TestClient Inventory[{id:"create:schedule"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say StationCostPricedImmediateColdNoCopy
+expect \bStationCostPricedImmediateColdNoCopy$
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute as @e[tag=StationCostPricedConductor,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say StationCostPricedSameColdCrew
+expect \bStationCostPricedSameColdCrew$
+cmd data get entity @e[tag=StationCostPricedConductor,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client hotbar_select {"slot":6}
+client camera {"pos":[-7.5,151,-9.5],"yaw":90,"pitch":35}
+client look_at {"pos":[-9.5,151.5,-9.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[-10,151,-10],"face":"east"}}
+client-step 8 use {"ticks":1,"sneaking":true}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd clear TestClient create:schedule 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd data get entity TestClient Inventory[{id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;\s*10b,\s*0b,\s*0b,\s*4b,\s*0b,\s*5b,\s*110b,\s*111b,\s*110b,\s*99b,\s*101b,\s*(?:-?\d+b,\s*){8}8b,\s*0b,\s*14b,\s*115b,\s*116b,\s*97b,\s*116b,\s*105b,\s*111b,\s*110b,\s*95b,\s*102b,\s*105b,\s*108b,\s*116b,\s*101b,\s*114b,\s*0b,\s*6b,\s*70b,\s*111b,\s*114b,\s*107b,\s*32b,\s*42b,\s*1b,\s*0b,\s*12b,\s*99b,\s*121b,\s*99b,\s*108b,\s*101b,\s*95b,\s*99b,\s*104b,\s*111b,\s*105b,\s*99b,\s*101b,\s*0b,\s*4b,\s*0b,\s*14b,\s*115b,\s*97b,\s*118b,\s*101b,\s*100b,\s*95b,\s*112b,\s*114b,\s*111b,\s*103b,\s*114b,\s*101b,\s*115b,\s*115b,\s*0b,\s*0b,\s*0b,\s*0b,\s*0b,\s*0b,\s*0b,\s*0b,\s*1b,\s*0b,\s*6b,\s*97b,\s*112b,\s*112b,\s*101b,\s*110b,\s*100b,\s*0b,\s*0b\]$
+cmd execute if data entity TestClient Inventory[{id:"create:schedule",count:1}] unless data entity TestClient Inventory[{id:"create:schedule"}].components."minecraft:custom_data".StationCostTicket if data entity TestClient Inventory[{id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:7b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{StationCostWrench:9812}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationCostStick:9812}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say StationCostPricedRecreatedProgramReturnedOnce
+expect \bStationCostPricedRecreatedProgramReturnedOnce$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client assert_no_render_errors
+stop
