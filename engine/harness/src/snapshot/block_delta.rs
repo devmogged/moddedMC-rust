@@ -72,7 +72,9 @@ struct Report {
 
 impl Report {
     fn count(&self, kind: Kind) -> usize {
-        self.categories.get(&kind).map_or(0, |category| category.count)
+        self.categories
+            .get(&kind)
+            .map_or(0, |category| category.count)
     }
 
     fn status(&self) -> u8 {
@@ -98,9 +100,16 @@ fn summarize(area: Area, maps: [&Blocks; 4]) -> Report {
             for y in area.min[1]..=area.max[1] {
                 let position = [x, y, z];
                 let states = maps.map(|blocks| {
-                    blocks.get(&position).map_or("minecraft:air", String::as_str)
+                    blocks
+                        .get(&position)
+                        .map_or("minecraft:air", String::as_str)
                 });
-                let [reference_before, subject_before, reference_after, subject_after] = states;
+                let [
+                    reference_before,
+                    subject_before,
+                    reference_after,
+                    subject_after,
+                ] = states;
                 let reference_changed = reference_before != reference_after;
                 let subject_changed = subject_before != subject_after;
                 let baseline_mismatch = reference_before != subject_before;
@@ -115,7 +124,9 @@ fn summarize(area: Area, maps: [&Blocks; 4]) -> Report {
                     (false, false) => Kind::UnchangedEqual,
                     (true, false) => Kind::ReferenceOnly,
                     (false, true) => Kind::SubjectOnly,
-                    (true, true) if !baseline_mismatch && !override_mismatch => Kind::SameTransition,
+                    (true, true) if !baseline_mismatch && !override_mismatch => {
+                        Kind::SameTransition
+                    }
                     (true, true) => Kind::DifferentTransitions,
                 };
                 report
@@ -136,10 +147,14 @@ fn summarize(area: Area, maps: [&Blocks; 4]) -> Report {
 #[expect(clippy::print_stdout, reason = "CLI observed block-transition report")]
 pub fn cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String> {
     let dirs = [
-        args.next().ok_or("missing baseline reference region directory")?,
-        args.next().ok_or("missing baseline subject region directory")?,
-        args.next().ok_or("missing override reference region directory")?,
-        args.next().ok_or("missing override subject region directory")?,
+        args.next()
+            .ok_or("missing baseline reference region directory")?,
+        args.next()
+            .ok_or("missing baseline subject region directory")?,
+        args.next()
+            .ok_or("missing override reference region directory")?,
+        args.next()
+            .ok_or("missing override subject region directory")?,
     ];
     let area = diagnostic_area(&args.collect::<Vec<_>>().join(" "))?;
     let [a, b, c, d] = dirs.map(|dir| {
@@ -148,9 +163,7 @@ pub fn cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String> {
             .map_err(|error| format!("{dir}: {error}"))
     });
     let paths = [a?, b?, c?, d?];
-    if paths.iter().any(|path| !path.is_dir())
-        || paths.iter().collect::<BTreeSet<_>>().len() != 4
-    {
+    if paths.iter().any(|path| !path.is_dir()) || paths.iter().collect::<BTreeSet<_>>().len() != 4 {
         return Err("expected four distinct existing region directories".into());
     }
     // The caller must establish the matched seeds, captures and configuration receipts;
@@ -161,7 +174,12 @@ pub fn cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String> {
     let subject_after = block_states(&paths[3], area)?;
     let report = summarize(
         area,
-        [&reference_before, &subject_before, &reference_after, &subject_after],
+        [
+            &reference_before,
+            &subject_before,
+            &reference_after,
+            &subject_after,
+        ],
     );
     println!(
         "{} sampled cells; baseline mismatches: {}; override mismatches: {}",
@@ -175,8 +193,12 @@ pub fn cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String> {
         print!("{}: {}", kind.label(), report.count(kind));
         if let Some(category) = report.categories.get(&kind) {
             let [x, y, z] = category.first_position;
-            let [reference_before, subject_before, reference_after, subject_after] =
-                &category.first_states;
+            let [
+                reference_before,
+                subject_before,
+                reference_after,
+                subject_after,
+            ] = &category.first_states;
             print!(
                 "; first ({x}, {y}, {z}) reference {reference_before} -> {reference_after}, subject {subject_before} -> {subject_after}"
             );
@@ -187,7 +209,8 @@ pub fn cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String> {
     println!(
         "{}",
         match status {
-            0 => "matching nonempty sampled transitions and override states; not full terrain acceptance",
+            0 =>
+                "matching nonempty sampled transitions and override states; not full terrain acceptance",
             1 => "sampled transitions or override states differ; no cause inferred",
             _ => "no observed change on either side; unqualified effect comparison",
         }
@@ -212,12 +235,8 @@ mod tests {
             min: [0, 0, 0],
             max: [5, 0, 0],
         };
-        let reference_before = blocks(&[
-            (0, "stone"),
-            (1, "stone"),
-            (3, "stone"),
-            (5, "blackstone"),
-        ]);
+        let reference_before =
+            blocks(&[(0, "stone"), (1, "stone"), (3, "stone"), (5, "blackstone")]);
         let subject_before = blocks(&[
             (0, "stone"),
             (1, "netherrack"),
@@ -241,7 +260,12 @@ mod tests {
         ]);
         let report = summarize(
             area,
-            [&reference_before, &subject_before, &reference_after, &subject_after],
+            [
+                &reference_before,
+                &subject_before,
+                &reference_after,
+                &subject_after,
+            ],
         );
         assert_eq!(report.cells, 6);
         assert_eq!(report.reference_changes, 3);
@@ -270,7 +294,10 @@ mod tests {
         let changed = blocks(&[(0, "stone")]);
         assert_eq!(summarize(area, [&air, &air, &air, &air]).status(), 2);
         assert_eq!(summarize(area, [&air, &air, &changed, &air]).status(), 1);
-        assert_eq!(summarize(area, [&air, &air, &changed, &changed]).status(), 0);
+        assert_eq!(
+            summarize(area, [&air, &air, &changed, &changed]).status(),
+            0
+        );
         let different_baseline = blocks(&[(1, "netherrack")]);
         let different_after = blocks(&[(0, "stone"), (1, "netherrack")]);
         let report = summarize(
@@ -315,17 +342,20 @@ mod tests {
 
     #[test]
     fn baseline_retains_exact_seed_and_probes_without_the_override() -> Result<(), String> {
-        let baseline = include_str!("../../../../tests/fixtures/ruined-portal-override/baseline.txt");
+        let baseline =
+            include_str!("../../../../tests/fixtures/ruined-portal-override/baseline.txt");
         let original = include_str!("../../../../tests/fixtures/ruined-portal-override/probe.txt");
         crate::scenario::parse(baseline)?;
         crate::scenario::parse(original)?;
-        let expected = original.lines().filter(|line| {
-            !line.starts_with('#')
-                && !line.starts_with("datapack-file ")
-                && *line != "cmd datapack list enabled"
-                && *line != r"expect \bfile/portal-probe\b"
-        })
-        .collect::<Vec<_>>();
+        let expected = original
+            .lines()
+            .filter(|line| {
+                !line.starts_with('#')
+                    && !line.starts_with("datapack-file ")
+                    && *line != "cmd datapack list enabled"
+                    && *line != r"expect \bfile/portal-probe\b"
+            })
+            .collect::<Vec<_>>();
         let actual = baseline
             .lines()
             .filter(|line| !line.starts_with('#'))
@@ -336,14 +366,13 @@ mod tests {
 
     #[test]
     fn repeated_region_directory_is_refused_before_reading_chunks()
-        -> Result<(), Box<dyn std::error::Error>>
-    {
+    -> Result<(), Box<dyn std::error::Error>> {
         let root = tempfile::tempdir()?;
         let directory = root.path().to_str().ok_or("non-UTF-8 test directory")?;
-        let result = cli(
-            [directory, directory, directory, directory, "0", "0", "0", "0", "0", "0"]
-                .into_iter(),
-        );
+        let result = cli([
+            directory, directory, directory, directory, "0", "0", "0", "0", "0", "0",
+        ]
+        .into_iter());
         assert_eq!(
             result,
             Err("expected four distinct existing region directories".into())
