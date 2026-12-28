@@ -111,7 +111,7 @@ pub(super) fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     if processing::cooking_page_kind(ctx.page).is_some() {
         slot < 2 && processing::cooking_cargo_stack(stack)
     } else if tank::index(ctx.page).is_some() {
-        tank::accepts(usize::from(slot), stack)
+        !guest_linked_child(ctx) && tank::accepts(usize::from(slot), stack)
     } else if processing::anvil_index(ctx.page).is_some() {
         processing::anvil_input(usize::from(slot), stack)
     } else if battery::index(ctx.page).is_some() {
@@ -442,6 +442,11 @@ pub(super) fn changed(mut event: ManagedChange<'_>) {
         return;
     }
     if let Some(index) = tank::index(ctx.page) {
+        // The linked-child guest gets only the private cursor gauge
+        // transaction. No native queue slot proposal can settle here.
+        if guest_linked_child(ctx) {
+            return;
+        }
         let Some(bag) = store.recipe_bag_mut(ctx) else {
             return;
         };

@@ -1712,6 +1712,7 @@ enum OpenRequest {
     TankCursor {
         context: Context,
         cursor: Vec<u8>,
+        linked_guest_gauge: Option<tank::GuestGauge>,
     },
     XpExchange {
         context: Context,
@@ -2850,8 +2851,8 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
                         };
                         OpenRequest::Guest { bag, tier, holder }
                     }
-                    OpenRequest::TankCursor { context, cursor } => {
-                        return tank::exchange_cursor(world, e, context, &cursor);
+                    OpenRequest::TankCursor { context, cursor, linked_guest_gauge } => {
+                        return tank::exchange_cursor(world, e, context, &cursor, linked_guest_gauge.as_ref());
                     }
                     OpenRequest::XpExchange { context, slot, tag } => {
                         return xp::exchange(world, e, context, slot, tag);

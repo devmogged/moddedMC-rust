@@ -1,0 +1,681 @@
+# -Seed 2194
+# Ordinary configured Backpack 11-slot partial-row MobCatcher; distinct 10-slot negative, paid real named rabbits and cold GUI release.
+mods target/mods/sophisticated-backpacks.mmc
+config-file ../fixtures/sophisticated-backpacks-mob-catcher-partial-row-tiers.json sophisticated-backpacks/tiers.json
+start frozen
+await 30 moddedmc: loaded sophisticated-backpacks
+cmd forceload add 0 0 15 15
+await-cmd 30 ^Completed overworld game time 6951001: 0 tick\(s\)$ && tick query completed 6951001
+await-cmd 30 ^The game time is 0 tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 30 ^Completed overworld game time 6951002: 5 tick\(s\)$ && tick query completed 6951002
+await-cmd 30 ^The game time is 5 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 10 150 4
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:block_drops true
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 2
+await-cmd 30 \bMCR_ARENA_READY$ && execute if block 4 149 4 minecraft:smooth_stone if block 10 149 4 minecraft:smooth_stone if block 4 150 4 minecraft:air if block 10 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless entity @e[type=minecraft:rabbit,tag=RowGood] unless entity @e[type=minecraft:rabbit,tag=RowBad] run say MCR_ARENA_READY
+botstart RowKeeper
+await 30 \[bot\] joined as RowKeeper
+bot physics manual
+cmd gamemode survival RowKeeper
+cmd tp RowKeeper 4.5 150 2.25 0 -20
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 2.25 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 RowKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RowKeeper UUID
+await-cmd 30 RowKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity RowKeeper Inventory
+cmd item replace entity RowKeeper hotbar.0 with sophisticatedbackpacks:backpack[minecraft:custom_data={MobRowPaid:6951}] 1
+cmd item replace entity RowKeeper hotbar.1 with sophisticatedbackpacks:mob_catcher_upgrade[minecraft:custom_data={MobRowPaid:6952}] 1
+cmd item replace entity RowKeeper hotbar.2 with minecraft:rabbit_spawn_egg[minecraft:custom_data={MobRowPaid:6953},minecraft:custom_name={text:"RowGood"},minecraft:entity_data={id:"minecraft:rabbit",NoAI:1b,Tags:["RowGood"]}] 1
+cmd item replace entity RowKeeper hotbar.3 with sophisticatedbackpacks:copper_backpack[minecraft:custom_data={MobRowPaid:6954}] 1
+cmd item replace entity RowKeeper hotbar.4 with sophisticatedbackpacks:mob_catcher_upgrade[minecraft:custom_data={MobRowPaid:6955}] 1
+cmd item replace entity RowKeeper hotbar.5 with minecraft:rabbit_spawn_egg[minecraft:custom_data={MobRowPaid:6956},minecraft:custom_name={text:"RowBad"},minecraft:entity_data={id:"minecraft:rabbit",NoAI:1b,Tags:["RowBad"]}] 1
+cmd item replace entity RowKeeper hotbar.6 with minecraft:emerald[minecraft:custom_data={MobRowPaid:6957}] 2
+cmd item replace entity RowKeeper hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={MobRowPaid:6958}] 3
+await-cmd 30 \bMCR_REAL_FUNDING$ && execute if entity @a[name=RowKeeper,gamemode=survival,limit=1] if data entity RowKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}] if data entity RowKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:mob_catcher_upgrade",count:1,components:{"minecraft:custom_data":{MobRowPaid:6952}}}] if data entity RowKeeper Inventory[{Slot:2b,id:"minecraft:rabbit_spawn_egg",count:1,components:{"minecraft:custom_data":{MobRowPaid:6953}}}] if data entity RowKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}] if data entity RowKeeper Inventory[{Slot:4b,id:"sophisticatedbackpacks:mob_catcher_upgrade",count:1,components:{"minecraft:custom_data":{MobRowPaid:6955}}}] if data entity RowKeeper Inventory[{Slot:5b,id:"minecraft:rabbit_spawn_egg",count:1,components:{"minecraft:custom_data":{MobRowPaid:6956}}}] if data entity RowKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{MobRowPaid:6957}}}] if data entity RowKeeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{MobRowPaid:6958}}}] unless data entity RowKeeper Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_REAL_FUNDING
+await-cmd 30 RowKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RowKeeper UUID
+await-cmd 30 RowKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity RowKeeper Inventory
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity RowKeeper {SelectedItemSlot:0}
+bot look-at 4.5 154 5.5
+await 15 ^\[bot\] did: look-at 4\.5 154 5\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 82 sophisticatedbackpacks:mob_catcher_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 82 sophisticatedbackpacks:mob_catcher_upgrade 1$
+bot inventory-click 82 shift-left
+await 15 ^\[bot\] did: inventory-click 82 shift-left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:mob_catcher_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 sophisticatedbackpacks:mob_catcher_upgrade 1$
+bot expect inventory-within 12 slot 82 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:name_tag 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:name_tag 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+await-cmd 30 \bMCR_ELEVEN_WRAPPER_PAID$ && execute if entity @a[name=RowKeeper,gamemode=survival,limit=1] if data entity RowKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}] if data entity RowKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6952}}}] if data entity RowKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}] if data entity RowKeeper Inventory[{Slot:4b,id:"sophisticatedbackpacks:mob_catcher_upgrade",count:1,components:{"minecraft:custom_data":{MobRowPaid:6955}}}] if data entity RowKeeper Inventory[{Slot:2b,id:"minecraft:rabbit_spawn_egg",count:1,components:{"minecraft:custom_data":{MobRowPaid:6953}}}] if data entity RowKeeper Inventory[{Slot:5b,id:"minecraft:rabbit_spawn_egg",count:1,components:{"minecraft:custom_data":{MobRowPaid:6956}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_ELEVEN_WRAPPER_PAID
+cmd tp RowKeeper 10.5 150 2.25 0 -20
+await 20 \[bot\] teleported to .*
+bot expect pos 10.5 150 2.25 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+await-cmd 30 ^Test passed$ && execute if data entity RowKeeper {SelectedItemSlot:3}
+bot look-at 10.5 154 5.5
+await 15 ^\[bot\] did: look-at 10\.5 154 5\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 85 sophisticatedbackpacks:mob_catcher_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 85 sophisticatedbackpacks:mob_catcher_upgrade 1$
+bot inventory-click 85 shift-left
+await 15 ^\[bot\] did: inventory-click 85 shift-left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:mob_catcher_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 sophisticatedbackpacks:mob_catcher_upgrade 1$
+bot expect inventory-within 12 slot 85 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:name_tag 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:name_tag 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+await-cmd 30 \bMCR_TEN_WRAPPER_PAID$ && execute if entity @a[name=RowKeeper,gamemode=survival,limit=1] if data entity RowKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}] if data entity RowKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}] if data entity RowKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}].components."minecraft:custom_data"."moddedmc:data" if data entity RowKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6952}}}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6955}}}] if data entity RowKeeper Inventory[{Slot:2b,id:"minecraft:rabbit_spawn_egg",count:1,components:{"minecraft:custom_data":{MobRowPaid:6953}}}] if data entity RowKeeper Inventory[{Slot:5b,id:"minecraft:rabbit_spawn_egg",count:1,components:{"minecraft:custom_data":{MobRowPaid:6956}}}] if data entity RowKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{MobRowPaid:6957}}}] if data entity RowKeeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{MobRowPaid:6958}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_TEN_WRAPPER_PAID
+await-cmd 30 ^Completed overworld game time 6951003: 117 tick\(s\)$ && tick query completed 6951003
+await-cmd 30 ^The game time is 117 tick\(s\)$ && time query gametime
+bot hotbar 5
+await 15 ^\[bot\] did: hotbar 5$
+await-cmd 30 ^Test passed$ && execute if data entity RowKeeper {SelectedItemSlot:5}
+bot look-at 10.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 10\.5 149\.99 4\.5$
+await-cmd 30 \bMCR_TEN_EGG_PAID_PRE$ && execute if entity @a[name=RowKeeper,gamemode=survival,limit=1] if data entity RowKeeper Inventory[{Slot:5b,id:"minecraft:rabbit_spawn_egg",count:1,components:{"minecraft:custom_data":{MobRowPaid:6956}}}] unless entity @e[type=minecraft:rabbit,tag=RowBad] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_TEN_EGG_PAID_PRE
+bot use 10 149 4 up
+await 15 ^\[bot\] did: use 10 149 4 up$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bMCR_TEN_EGG_SPAWNED$ && execute if entity @a[name=RowKeeper,gamemode=survival,limit=1] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6956}}}] if entity @e[type=minecraft:rabbit,tag=RowBad,x=9.5,y=149,z=3.5,dx=2,dy=3,dz=2,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:rabbit,tag=RowGood] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_TEN_EGG_SPAWNED
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=RowBad]
+await-cmd 30 RowBad has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] UUID
+await-cmd 30 RowBad has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Pos
+await-cmd 30 RowBad has the following entity data: 3(?:\.0)?f$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Health
+await-cmd 30 RowBad has the following entity data: 0$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Age
+await-cmd 30 RowBad has the following entity data: 1b$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] NoAI
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+await-cmd 30 ^Test passed$ && execute if data entity RowKeeper {SelectedItemSlot:3}
+bot look-at 10.5 150.3 4.5
+await 15 ^\[bot\] did: look-at 10\.5 150\.3 4\.5$
+bot use-entity minecraft:rabbit 10.5 150 4.5 main
+await 15 ^\[bot\] did: use-entity minecraft:rabbit 10\.5 150 4\.5 main$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bMCR_TEN_RECTANGLE_REFUSED$ && execute if entity @a[name=RowKeeper,gamemode=survival,limit=1] if data entity RowKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}] if data entity RowKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}] if data entity RowKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}].components."minecraft:custom_data"."moddedmc:data" if data entity RowKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}].components."minecraft:custom_data"."moddedmc:data" if entity @e[type=minecraft:rabbit,tag=RowBad,x=9.5,y=149,z=3.5,dx=2,dy=3,dz=2,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6956}}}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6952}}}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6955}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_TEN_RECTANGLE_REFUSED
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=RowBad]
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+await-cmd 30 RowBad has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] UUID
+await-cmd 30 RowBad has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Pos
+await-cmd 30 RowBad has the following entity data: 3(?:\.0)?f$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Health
+await-cmd 30 RowBad has the following entity data: 0$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Age
+await-cmd 30 RowBad has the following entity data: 1b$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] NoAI
+await-cmd 30 ^Completed overworld game time 6951004: 149 tick\(s\)$ && tick query completed 6951004
+await-cmd 30 ^The game time is 149 tick\(s\)$ && time query gametime
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+await-cmd 30 ^Test passed$ && execute if data entity RowKeeper {SelectedItemSlot:3}
+bot look-at 10.5 154 5.5
+await 15 ^\[bot\] did: look-at 10\.5 154 5\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 slot 9 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:air 0$
+bot expect inventory-within 12 slot 88 minecraft:gold_ingot 3
+await 14 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:gold_ingot 3$
+bot inventory-click 88 left
+await 15 ^\[bot\] did: inventory-click 88 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:gold_ingot 3
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:gold_ingot 3$
+bot inventory-click 9 left
+await 15 ^\[bot\] did: inventory-click 9 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 9 minecraft:gold_ingot 3
+await 14 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:gold_ingot 3$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:mob_catcher_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 sophisticatedbackpacks:mob_catcher_upgrade 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 10 left
+await 15 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+await-cmd 30 \bMCR_TEN_REAL_TAIL_CARGO$ && execute if entity @a[name=RowKeeper,gamemode=survival,limit=1] if data entity RowKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}] if data entity RowKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}] if data entity RowKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}].components."minecraft:custom_data"."moddedmc:data" if data entity RowKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6958}}}] if entity @e[type=minecraft:rabbit,tag=RowBad,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_TEN_REAL_TAIL_CARGO
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=RowBad]
+cmd tp RowKeeper 4.5 150 2.25 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 2.25 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 2
+await 15 ^\[bot\] did: hotbar 2$
+await-cmd 30 ^Test passed$ && execute if data entity RowKeeper {SelectedItemSlot:2}
+bot look-at 4.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 4\.5 149\.99 4\.5$
+await-cmd 30 \bMCR_ELEVEN_EGG_PAID_PRE$ && execute if entity @a[name=RowKeeper,gamemode=survival,limit=1] if data entity RowKeeper Inventory[{Slot:2b,id:"minecraft:rabbit_spawn_egg",count:1,components:{"minecraft:custom_data":{MobRowPaid:6953}}}] unless entity @e[type=minecraft:rabbit,tag=RowGood] if entity @e[type=minecraft:rabbit,tag=RowBad,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_ELEVEN_EGG_PAID_PRE
+bot use 4 149 4 up
+await 15 ^\[bot\] did: use 4 149 4 up$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bMCR_ELEVEN_EGG_SPAWNED$ && execute if entity @a[name=RowKeeper,gamemode=survival,limit=1] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6953}}}] if entity @e[type=minecraft:rabbit,tag=RowGood,x=3.5,y=149,z=3.5,dx=2,dy=3,dz=2,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] if entity @e[type=minecraft:rabbit,tag=RowBad,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_ELEVEN_EGG_SPAWNED
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=RowGood]
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=RowBad]
+await-cmd 30 RowGood has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] UUID
+await-cmd 30 RowGood has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] Pos
+await-cmd 30 RowGood has the following entity data: 3(?:\.0)?f$ && data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] Health
+await-cmd 30 RowGood has the following entity data: 0$ && data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] Age
+await-cmd 30 RowGood has the following entity data: 1b$ && data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] NoAI
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity RowKeeper {SelectedItemSlot:0}
+bot look-at 4.5 150.3 4.5
+await 15 ^\[bot\] did: look-at 4\.5 150\.3 4\.5$
+bot use-entity minecraft:rabbit 4.5 150 4.5 main
+await 15 ^\[bot\] did: use-entity minecraft:rabbit 4\.5 150 4\.5 main$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bMCR_ELEVEN_RECTANGLE_CAPTURED$ && execute if entity @a[name=RowKeeper,gamemode=survival,limit=1] if data entity RowKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}] if data entity RowKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}] if data entity RowKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}].components."minecraft:custom_data"."moddedmc:data" if data entity RowKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:rabbit,tag=RowGood] if entity @e[type=minecraft:rabbit,tag=RowBad,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6952}}}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6953}}}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6955}}}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6956}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_ELEVEN_RECTANGLE_CAPTURED
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=RowBad]
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+await-cmd 30 ^Completed overworld game time 6951005: 269 tick\(s\)$ && tick query completed 6951005
+await-cmd 30 ^The game time is 269 tick\(s\)$ && time query gametime
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity RowKeeper {SelectedItemSlot:0}
+bot look-at 4.5 154 5.5
+await 15 ^\[bot\] did: look-at 4\.5 154 5\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 slot 87 minecraft:emerald 2
+await 14 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:emerald 2$
+bot inventory-click 87 left
+await 15 ^\[bot\] did: inventory-click 87 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:emerald 2
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:emerald 2$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:emerald 2
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:emerald 2$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:emerald 2
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:emerald 2$
+bot expect inventory-within 12 slot 9 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:air 0$
+bot inventory-click 9 left
+await 15 ^\[bot\] did: inventory-click 9 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 9 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:emerald 2
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:emerald 2$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot inventory-click 10 left
+await 15 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:emerald 2
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:emerald 2$
+bot expect inventory-within 12 slot 11 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:air 0$
+bot inventory-click 2 left
+await 15 ^\[bot\] did: inventory-click 2 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 2 minecraft:emerald 2
+await 14 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:emerald 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:mob_catcher_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 sophisticatedbackpacks:mob_catcher_upgrade 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:mob_catcher_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 sophisticatedbackpacks:mob_catcher_upgrade 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 10 left
+await 15 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:name_tag 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:name_tag 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+await-cmd 30 \bMCR_CAPTURED_FOOTPRINT_AND_UPGRADE_HELD$ && execute if entity @a[name=RowKeeper,gamemode=survival,limit=1] if data entity RowKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}] if data entity RowKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}] if data entity RowKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}].components."minecraft:custom_data"."moddedmc:data" if data entity RowKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:rabbit,tag=RowGood] if entity @e[type=minecraft:rabbit,tag=RowBad,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6952}}}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6955}}}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6957}}}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6958}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_CAPTURED_FOOTPRINT_AND_UPGRADE_HELD
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=RowBad]
+await-cmd 30 RowKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RowKeeper UUID
+await-cmd 30 RowKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity RowKeeper Inventory
+await-cmd 30 ^Completed overworld game time 6951006: 437 tick\(s\)$ && tick query completed 6951006
+await-cmd 30 ^The game time is 437 tick\(s\)$ && time query gametime
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-backpacks
+botstart RowKeeper
+await 30 \[bot\] joined as RowKeeper
+bot physics manual
+await-cmd 30 ^Completed overworld game time 6951007: 437 tick\(s\)$ && tick query completed 6951007
+await-cmd 30 ^The game time is 437 tick\(s\)$ && time query gametime
+await-cmd 30 \bMCR_COLD_CAPTURED_AND_DISTINCT_NEGATIVE$ && execute if entity @a[name=RowKeeper,gamemode=survival,limit=1] if data entity RowKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}] if data entity RowKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}] if data entity RowKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}].components."minecraft:custom_data"."moddedmc:data" if data entity RowKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:rabbit,tag=RowGood] if entity @e[type=minecraft:rabbit,tag=RowBad,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6952}}}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6953}}}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6955}}}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6956}}}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6957}}}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6958}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_COLD_CAPTURED_AND_DISTINCT_NEGATIVE
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=RowBad]
+await-cmd 30 RowKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RowKeeper UUID
+await-cmd 30 RowKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity RowKeeper Inventory
+await-cmd 30 RowBad has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] UUID
+await-cmd 30 RowBad has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Pos
+await-cmd 30 RowBad has the following entity data: 3(?:\.0)?f$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Health
+await-cmd 30 RowBad has the following entity data: 0$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Age
+await-cmd 30 RowBad has the following entity data: 1b$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] NoAI
+cmd tp RowKeeper 10.5 150 2.25 0 -20
+await 20 \[bot\] teleported to .*
+bot expect pos 10.5 150 2.25 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+await-cmd 30 ^Test passed$ && execute if data entity RowKeeper {SelectedItemSlot:3}
+bot look-at 10.5 154 5.5
+await 15 ^\[bot\] did: look-at 10\.5 154 5\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 slot 9 minecraft:gold_ingot 3
+await 14 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:gold_ingot 3$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot inventory-click 9 left
+await 15 ^\[bot\] did: inventory-click 9 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:gold_ingot 3
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:gold_ingot 3$
+bot inventory-click 88 left
+await 15 ^\[bot\] did: inventory-click 88 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 9 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:mob_catcher_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 sophisticatedbackpacks:mob_catcher_upgrade 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 10 left
+await 15 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 45 left
+await 15 ^\[bot\] did: inventory-click 45 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor sophisticatedbackpacks:mob_catcher_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedbackpacks:mob_catcher_upgrade 1$
+bot inventory-click 85 left
+await 15 ^\[bot\] did: inventory-click 85 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+await-cmd 30 \bMCR_COLD_TEN_RETURNED$ && execute if entity @a[name=RowKeeper,gamemode=survival,limit=1] if data entity RowKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}] if data entity RowKeeper Inventory[{Slot:4b,id:"sophisticatedbackpacks:mob_catcher_upgrade",count:1,components:{"minecraft:custom_data":{MobRowPaid:6955}}}] if data entity RowKeeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{MobRowPaid:6958}}}] if entity @e[type=minecraft:rabbit,tag=RowBad,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:rabbit,tag=RowGood] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_COLD_TEN_RETURNED
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=RowBad]
+await-cmd 30 ^Completed overworld game time 6951008: 573 tick\(s\)$ && tick query completed 6951008
+await-cmd 30 ^The game time is 573 tick\(s\)$ && time query gametime
+cmd tp RowKeeper 4.5 150 2.25 0 -20
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 2.25 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity RowKeeper {SelectedItemSlot:0}
+bot look-at 4.5 154 5.5
+await 15 ^\[bot\] did: look-at 4\.5 154 5\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 slot 2 minecraft:emerald 2
+await 14 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:emerald 2$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 9 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:mob_catcher_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 sophisticatedbackpacks:mob_catcher_upgrade 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 10 left
+await 15 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:name_tag 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:name_tag 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+await-cmd 30 \bMCR_COLD_GUI_RELEASE_ONCE$ && execute if entity @a[name=RowKeeper,gamemode=survival,limit=1] if data entity RowKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}] if data entity RowKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}] if data entity RowKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}].components."minecraft:custom_data"."moddedmc:data" if data entity RowKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}].components."minecraft:custom_data"."moddedmc:data" if entity @e[type=minecraft:rabbit,tag=RowGood,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] if entity @e[type=minecraft:rabbit,tag=RowBad,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6952}}}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6953}}}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6956}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say MCR_COLD_GUI_RELEASE_ONCE
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=RowGood]
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=RowBad]
+await-cmd 30 RowGood has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] UUID
+await-cmd 30 RowGood has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] Pos
+await-cmd 30 RowGood has the following entity data: 3(?:\.0)?f$ && data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] Health
+await-cmd 30 RowGood has the following entity data: 0$ && data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] Age
+await-cmd 30 RowGood has the following entity data: 1b$ && data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] NoAI
+await-cmd 30 RowBad has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] UUID
+await-cmd 30 RowBad has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Pos
+await-cmd 30 RowBad has the following entity data: 3(?:\.0)?f$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Health
+await-cmd 30 RowBad has the following entity data: 0$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Age
+await-cmd 30 RowBad has the following entity data: 1b$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] NoAI
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 45 left
+await 15 ^\[bot\] did: inventory-click 45 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:mob_catcher_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 sophisticatedbackpacks:mob_catcher_upgrade 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 45 left
+await 15 ^\[bot\] did: inventory-click 45 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 2 minecraft:emerald 2
+await 14 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:emerald 2$
+bot inventory-click 2 left
+await 15 ^\[bot\] did: inventory-click 2 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:emerald 2
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:emerald 2$
+bot inventory-click 10 left
+await 15 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 10 minecraft:emerald 2
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:emerald 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 10 left
+await 15 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:emerald 2
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:emerald 2$
+bot inventory-click 87 left
+await 15 ^\[bot\] did: inventory-click 87 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:mob_catcher_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 sophisticatedbackpacks:mob_catcher_upgrade 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor sophisticatedbackpacks:mob_catcher_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedbackpacks:mob_catcher_upgrade 1$
+bot inventory-click 82 left
+await 15 ^\[bot\] did: inventory-click 82 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+await-cmd 30 \bMCR_LAST_ROW_UNLOCKED_AND_PAID_RETURN$ && execute if entity @a[name=RowKeeper,gamemode=survival,limit=1] if data entity RowKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}] if data entity RowKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}] if data entity RowKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}].components."minecraft:custom_data"."moddedmc:data" if data entity RowKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}].components."minecraft:custom_data"."moddedmc:data" if data entity RowKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:mob_catcher_upgrade",count:1,components:{"minecraft:custom_data":{MobRowPaid:6952}}}] if data entity RowKeeper Inventory[{Slot:4b,id:"sophisticatedbackpacks:mob_catcher_upgrade",count:1,components:{"minecraft:custom_data":{MobRowPaid:6955}}}] if data entity RowKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{MobRowPaid:6957}}}] if data entity RowKeeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{MobRowPaid:6958}}}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6953}}}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6956}}}] if entity @e[type=minecraft:rabbit,tag=RowGood,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] if entity @e[type=minecraft:rabbit,tag=RowBad,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity RowKeeper Inventory[6] run say MCR_LAST_ROW_UNLOCKED_AND_PAID_RETURN
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=RowGood]
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=RowBad]
+await-cmd 30 RowKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RowKeeper UUID
+await-cmd 30 RowKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity RowKeeper Inventory
+await-cmd 30 ^Completed overworld game time 6951009: 789 tick\(s\)$ && tick query completed 6951009
+await-cmd 30 ^The game time is 789 tick\(s\)$ && time query gametime
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-backpacks
+botstart RowKeeper
+await 30 \[bot\] joined as RowKeeper
+bot physics manual
+await-cmd 30 ^Completed overworld game time 6951010: 789 tick\(s\)$ && tick query completed 6951010
+await-cmd 30 ^The game time is 789 tick\(s\)$ && time query gametime
+await-cmd 30 \bMCR_FINAL_COLD_NO_COPY$ && execute if entity @a[name=RowKeeper,gamemode=survival,limit=1] if data entity RowKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}] if data entity RowKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}] if data entity RowKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6951}}}].components."minecraft:custom_data"."moddedmc:data" if data entity RowKeeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{MobRowPaid:6954}}}].components."minecraft:custom_data"."moddedmc:data" if data entity RowKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:mob_catcher_upgrade",count:1,components:{"minecraft:custom_data":{MobRowPaid:6952}}}] if data entity RowKeeper Inventory[{Slot:4b,id:"sophisticatedbackpacks:mob_catcher_upgrade",count:1,components:{"minecraft:custom_data":{MobRowPaid:6955}}}] if data entity RowKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{MobRowPaid:6957}}}] if data entity RowKeeper Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{MobRowPaid:6958}}}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6953}}}] unless data entity RowKeeper Inventory[{components:{"minecraft:custom_data":{MobRowPaid:6956}}}] if entity @e[type=minecraft:rabbit,tag=RowGood,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] if entity @e[type=minecraft:rabbit,tag=RowBad,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity RowKeeper Inventory[6] run say MCR_FINAL_COLD_NO_COPY
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=RowGood]
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=RowBad]
+await-cmd 30 RowKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RowKeeper UUID
+await-cmd 30 RowKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity RowKeeper Inventory
+await-cmd 30 RowGood has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] UUID
+await-cmd 30 RowGood has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] Pos
+await-cmd 30 RowGood has the following entity data: 3(?:\.0)?f$ && data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] Health
+await-cmd 30 RowGood has the following entity data: 0$ && data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] Age
+await-cmd 30 RowGood has the following entity data: 1b$ && data get entity @e[type=minecraft:rabbit,tag=RowGood,limit=1] NoAI
+await-cmd 30 RowBad has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] UUID
+await-cmd 30 RowBad has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Pos
+await-cmd 30 RowBad has the following entity data: 3(?:\.0)?f$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Health
+await-cmd 30 RowBad has the following entity data: 0$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] Age
+await-cmd 30 RowBad has the following entity data: 1b$ && data get entity @e[type=minecraft:rabbit,tag=RowBad,limit=1] NoAI
+reject (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop
