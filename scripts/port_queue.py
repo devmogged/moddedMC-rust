@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import sqlite3
@@ -1728,6 +1729,280 @@ def _reservation(row, cap, build_slots, available_cpu, available_stock, *, build
     return demand
 
 
+# Normal overflow is not permission to execute an arbitrary command just
+# because an explicit queue kind labels it as a build. Only the current
+# scoped Cargo/importer entrypoints and exact reviewed cohorts are eligible.
+_OVERFLOW_IDENT = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
+_OVERFLOW_LIST = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.+:/-]*(?:,[A-Za-z0-9_][A-Za-z0-9_.+:/-]*)*")
+_OVERFLOW_TEST = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:-]{0,255}")
+
+
+def _overflow_path(root, value, *, existing=False):
+    path = Path(value)
+    path = root / path if not path.is_absolute() else path
+    if not path.is_relative_to(root) or path.resolve() != path or path == root:
+        return False
+    return not existing or path.is_file()
+
+
+def _overflow_flags(args, root, switches, values, packages, *, suffix=()):
+    """Small positive exact option vocabulary; no abbreviations or arbitrary nested commands."""
+    args = list(args)
+    seen = set()
+    if suffix and tuple(args[-len(suffix):]) == suffix:
+        args = args[:-len(suffix)]
+    n = 0
+    while n < len(args):
+        flag = args[n]
+        if flag in switches:
+            seen.add(flag)
+            n += 1
+            continue
+        if flag not in values or n + 1 == len(args):
+            return None
+        value = args[n + 1]
+        if flag in packages:
+            if not all(_OVERFLOW_IDENT.fullmatch(x) for x in value.split(",")):
+                return None
+        elif flag in ("--manifest-path",):
+            if not _overflow_path(root, value, existing=True) or Path(value).name != "Cargo.toml":
+                return None
+        elif flag in ("-o", "--out-dir"):
+            if not _overflow_path(root, value):
+                return None
+        elif flag in ("-j", "--jobs"):
+            if not re.fullmatch(r"[1-9][0-9]?", value) or int(value) > 32:
+                return None
+        elif flag in ("--features", "--dependencies", "--message-format"):
+            if not _OVERFLOW_LIST.fullmatch(value):
+                return None
+        elif flag == "--test-filter":
+            if not _OVERFLOW_TEST.fullmatch(value):
+                return None
+        elif not _OVERFLOW_IDENT.fullmatch(value):
+            return None
+        seen.add(flag)
+        n += 2
+    return seen if seen.intersection(packages) else None
+
+
+def _overflow_control_inventory(root):
+    """Exact runtime script bytes of the selected public worker control tree."""
+    root = Path(root).resolve()
+    scripts = root / "scripts"
+    required = {"port_queue.py", "port_backends.py", "modal_proxy.py", "modal_worker.py",
+                "port_delta.py", "mmc_port.py", "port_batch.py", "pack_mod.py",
+                "importer_cohort.py", "port_preflight.py", "native_batch.py",
+                "port_clients.py", "port_stock_inputs.py", "client.ps1",
+                "client-companion-artifact.ps1", "prepare-stock-companion.ps1"}
+    try:
+        rows, total = {}, 0
+        if not scripts.is_dir() or scripts.is_symlink():
+            return None
+        def walk_error(error):
+            raise error
+        for folder, dirs, files in os.walk(scripts, followlinks=False, onerror=walk_error):
+            folder = Path(folder)
+            if any((folder / name).is_symlink() for name in dirs):
+                return None
+            for name in files:
+                path = folder / name
+                if (path.suffix not in (".py", ".ps1") or name.startswith("test_")
+                        or name.endswith(".test.ps1")):
+                    continue
+                st = path.lstat()
+                if (not stat.S_ISREG(st.st_mode) or path.resolve() != path or st.st_nlink != 1
+                        or not 0 <= st.st_size <= 2 << 20):
+                    return None
+                total += st.st_size
+                if total > 32 << 20 or len(rows) >= 512:
+                    return None
+                raw = path.read_bytes()
+                if len(raw) != st.st_size:
+                    return None
+                rows[path.relative_to(scripts).as_posix()] = hashlib.sha256(raw).hexdigest()
+        if not required <= rows.keys():
+            return None
+        # Cargo's selected root build configuration is executable control
+        # too, separate from the product crate manifests and Rust deltas.
+        cargo = root / ".cargo"
+        config = cargo / "config.toml"
+        legacy = cargo / "config"
+        if cargo.is_symlink() or legacy.exists() or legacy.is_symlink():
+            return None
+        st = config.lstat()
+        if (not stat.S_ISREG(st.st_mode) or config.resolve() != config or st.st_nlink != 1
+                or not 0 < st.st_size <= 2 << 20):
+            return None
+        raw = config.read_bytes()
+        if len(raw) != st.st_size:
+            return None
+        return hashlib.sha256(json.dumps({"scripts": rows, "cargo_config_sha256": hashlib.sha256(raw).hexdigest()},
+                                        sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    except (OSError, ValueError):
+        return None
+
+
+def _normal_overflow_checkout(row, trusted_control):
+    """Current admitted worktree, exact runtime control; product deltas are allowed locally/remotely."""
+    try:
+        root = Path(row["checkout_root"])
+        if (not trusted_control or _overflow_control_inventory(context.ROOT) != trusted_control
+                or _overflow_control_inventory(root) != trusted_control):
+            return False
+        if _checked_git(root, "status", "--porcelain=v1", "-z", "--untracked-files=all",
+                        "--", "scripts", "companion", "client-testkit", ".cargo"):
+            return False
+        head, signature = _worktree_identity(root, plan_sha256=row["plan_sha256"])
+        return (re.fullmatch("[0-9a-f]{40}", head) is not None
+                and (head, signature) == (row["git_head"], row["input_sig"]))
+    except (OSError, ValueError, TypeError, KeyError):
+        return False
+
+
+def _overflow_cohort(root, row, cmd):
+    import importer_cohort as cohort
+    import port_delta
+    import port_preflight
+
+    plan_path, pin = row["plan_path"], row["plan_sha256"]
+    if (len(cmd) != 7 or cmd[3] != "--run-cohort" or cmd[5] != "--sha256"
+            or cmd[4] != plan_path or cmd[6] != pin or not isinstance(pin, str)
+            or not re.fullmatch("[0-9a-f]{64}", pin) or not isinstance(plan_path, str)
+            or not Path(plan_path).is_absolute() or not _overflow_path(root, plan_path, existing=True)
+            or not port_delta._is_safe_staged_plan(Path(plan_path).relative_to(root).as_posix())):
+        return False
+    plan, _ = cohort.read_pinned_json(Path(plan_path), pin)
+    tasks, _ = cohort.precheck(plan, "auto")
+    if plan["revision"] != row["git_head"]:
+        return False
+    kind = row["kind"]
+    if kind == "build":
+        if row["stock_tasks"] or not row["build"] or any(t["kind"] != "check" for t in tasks.values()):
+            return False
+    elif kind == "stock":
+        if row["build"] or row["stock_tasks"] != len(tasks) or any(t["kind"] != "stock" for t in tasks.values()):
+            return False
+        # Validate the same review-kit identity and exact selected file
+        # pins as ordinary qualification; no harness/game execution here.
+        import native_batch as nb
+
+        pins = {"stock": set()}
+        for task in tasks.values():
+            kit, rig = task["kit"], task["rig"]
+            _review_kit(kit, pins, "stock")
+            nb.exact_keys(kit, "server bot mods_directory packages asset_jars")
+            if kit["asset_jars"]:
+                return False
+            nb.inputs(kit)
+            nb.exact_keys(rig, "gradle_home java pwsh companion"
+                          + (" linux_natives" if "linux_natives" in rig else "")
+                          + (" headless_audio" if "headless_audio" in rig else ""))
+            nb.verify_file(task["harness"], executable=True)
+            java = nb.verify_file(rig["java"], executable=True)
+            nb.verify_file(rig["pwsh"], executable=True)
+            companion = nb.verify_file(rig["companion"])
+            common = Path(nb.git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").decode().strip())
+            if (java != (common.parent / "cache/jdk-25.0.5+8/bin/java").resolve(strict=True)
+                    or companion != (root / cohort.COMPANION_JAR).resolve(strict=True)):
+                return False
+            home = Path(rig["gradle_home"])
+            if not home.is_absolute() or home.resolve() != home or not (home / "caches").is_dir():
+                return False
+            names = task.get("scenarios") or [task["scenario"]]
+            cohort.preflight_stock_scenes(names, root, plan["revision"], kit["packages"])
+            cohort.stock_native_mirror(rig)
+            cohort.stock_headless_audio(rig)
+            captured = json.loads(row.get("env_json") or "{}") if isinstance(row, dict) else json.loads(row["env_json"] or "{}")
+            if ("MMC_CLIENT_HEADLESS_AUDIO" in captured
+                    and captured["MMC_CLIENT_HEADLESS_AUDIO"] != rig.get("headless_audio")):
+                return False
+    else:
+        return False
+    # A digest and matching resource labels are insufficient without the
+    # real reviewed plan's current tracked fixture/crate inputs.
+    return port_preflight.preflight_cohort(root, plan, require_files=True)["ok"]
+
+
+def _overflow_command_eligible(row):
+    try:
+        cmd = json.loads(row["cmd_json"] or "[]")
+        if (not isinstance(cmd, list) or not cmd or not all(isinstance(x, str) for x in cmd)
+                or row["native_jobs"] or row["kind"] not in ("build", "stock")):
+            return False
+        root = Path(row["checkout_root"])
+        if (not root.is_absolute() or root.resolve() != root or not root.is_dir()
+                or Path(row["cwd"] or root).resolve() != root):
+            return False
+        if len(cmd) > 1 and cmd[0] == "cargo":
+            if row["kind"] != "build" or row["stock_tasks"] or row["plan_path"] or row["plan_sha256"]:
+                return False
+            if cmd[1] not in ("build", "check", "clippy", "test"):
+                return False
+            flags = {"--locked", "--offline", "--tests", "--all-targets", "--lib", "--bins", "--examples",
+                     "--benches", "--no-run", "--release", "--all-features", "--no-default-features"}
+            values = {"-p", "--package", "--profile", "--features", "--manifest-path", "--test", "--bin",
+                      "--example", "--bench", "-j", "--jobs", "--message-format", "--color"}
+            suffix = ("--", "-D", "warnings") if cmd[1] == "clippy" else ()
+            return _overflow_flags(cmd[2:], root, flags, values, {"-p", "--package"}, suffix=suffix) is not None
+        if (len(cmd) < 4 or cmd[0] not in (sys.executable, "python", "python3") or cmd[1] != "-B"
+                or cmd[2] not in tuple(str(root / "scripts" / name)
+                                       for name in ("mmc_port.py", "pack_mod.py", "port_batch.py"))
+                or not _overflow_path(root, cmd[2], existing=True)):
+            return False
+        script = Path(cmd[2]).name
+        if script == "port_batch.py":
+            return _overflow_cohort(root, row, cmd)
+        if row["kind"] != "build" or row["stock_tasks"] or row["plan_path"] or row["plan_sha256"]:
+            return False
+        if script == "mmc_port.py":
+            if cmd[3] != "verify":
+                return False
+            flags = {"--strict", "--fmt-check", "--check", "--clippy", "--test", "--pack"}
+            values = {"-c", "--crates", "--profile", "--test-filter", "-o", "--out-dir"}
+            seen = _overflow_flags(cmd[4:], root, flags, values, {"-c", "--crates"})
+            return seen is not None and bool(seen.intersection({"--strict", "--check", "--clippy", "--test", "--pack"}))
+        flags = {"--release", "--deflate", "--store"}
+        values = {"-c", "--crate", "--profile", "--features", "--dependencies", "--manifest-path", "-o", "--out-dir"}
+        return _overflow_flags(cmd[3:], root, flags, values, {"-c", "--crate"}) is not None
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, subprocess.SubprocessError):
+        # Malformed, changed, absent or unrecognized work remains local.
+        return False
+
+
+def _local_overflow_witness(row, demand, cap, *, used_cpu, used_ram, used_slots,
+                            used_stock, build_slots, stock_slots, local_conflict):
+    """A blocked ready pure build/Stock job needs an actual local reservation.
+
+    The worker's local demand totals exclude remote jobs (zero reservations).
+    HOL, load, port/checkout conflict, unmeasured pressure or an unavailable
+    machine without a running local heavy reservation are not overflow.
+    """
+    kind = row["kind"]
+    if (kind not in ("build", "stock") or row["native_jobs"]
+            or (kind == "build" and row["stock_tasks"])
+            or (kind == "stock" and (row["build"] or not row["stock_tasks"]
+                                       or not row["plan_path"] or not row["plan_sha256"]))
+            or local_conflict or cap.get("low_disk") is not False or used_cpu <= 0):
+        return False
+    cpus = cap.get("cpus")
+    ram = cap.get("ram_mib")
+    if not isinstance(cpus, int) or not 0 < demand["cpu"] <= cpus:
+        return False
+    # A job that cannot fit an otherwise empty machine is not routine overflow.
+    if ram is not None and not 0 < demand["ram_mib"] <= ram:
+        return False
+    if demand["stock_slot"] and not 0 < demand["stock_slot"] <= stock_slots:
+        return False
+    build_full = bool(demand["build_slot"] and build_slots > 0
+                      and all(slot in used_slots for slot in range(build_slots)))
+    stock_full = bool(demand["stock_slot"] and used_stock > 0
+                      and used_stock + demand["stock_slot"] > stock_slots)
+    cpu_full = used_cpu + demand["cpu"] > cpus
+    ram_full = ram is not None and used_ram > 0 and used_ram + demand["ram_mib"] > ram
+    return build_full or stock_full or cpu_full or ram_full
+
+
 def _headroom_overlap_blocked(cap, active_headroom, demand):
     """Avoid new build/game overlap if the current resource facts are unavailable."""
     return bool((active_headroom or demand.get("shared_build_headroom"))
@@ -1798,6 +2073,9 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
     router = port_backends.BackendRouter(local_runner=_execute_local_job, qdir=qd)
     build_cpu_cap = _configured_build_cpu_cap(router.mode)
     remote_cap = router.remote_capacity()
+    # Snapshot the designated worker's exact public runtime scripts once;
+    # absent/incomplete control cannot authorize ordinary overflow.
+    trusted_overflow_control = _overflow_control_inventory(context.ROOT) if remote_cap else None
     pool = ThreadPoolExecutor(max_workers=max(4, (os.cpu_count() or 4) + min(16, remote_cap)))
     active = {}
     slot_affinity = {}
@@ -1910,8 +2188,22 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
                 fits_stock = not demand["stock_slot"] or used_stock + demand["stock_slot"] <= stock_slots
                 local_fits = (not local_conflict) and (not local_pressure) and fits_cpu and fits_ram and fits_slot and fits_stock
 
+                overflow = (not local_fits and _local_overflow_witness(
+                    row, demand, cap, used_cpu=used_cpu, used_ram=used_ram, used_slots=used_slots,
+                    used_stock=used_stock, build_slots=build_slots, stock_slots=stock_slots,
+                    local_conflict=local_conflict))
+                if overflow:
+                    try:
+                        captured = json.loads(row["env_json"] or "{}")
+                    except (TypeError, ValueError):
+                        captured = None
+                    overflow = (trusted_overflow_control is not None
+                                and router.has_remote_spillover(kind, local_overflow=True)
+                                and port_backends.normal_overflow_env(captured) is not None
+                                and _overflow_command_eligible(row)
+                                and _normal_overflow_checkout(row, trusted_overflow_control))
                 try:
-                    executor = router.choose(kind, local_slots_free=local_fits)
+                    executor = router.choose(kind, local_slots_free=local_fits, local_overflow=overflow)
                 except port_backends.BackendUnavailableError:
                     # Remote accounts currently saturated or laptop heavy compute disabled.
                     if is_heavy and wait_s >= HOL_RESERVE_AGE_S:
@@ -1941,6 +2233,7 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
                     exec_demand = dict(
                         cpu=0, ram_mib=0, build_slot=0, stock_slot=0, ports=set(),
                         _executor=executor, _modal_lease=reserved_modal_lease,
+                        _overflow_control=trusted_overflow_control,
                     )
 
                 claimed = _claim_execution(conn, row, exec_slot, my_pid, now_w)

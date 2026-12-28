@@ -1720,6 +1720,18 @@ class ModalProxyAndRouterTests(unittest.TestCase):
                                           router.local)
                     self.assertEqual(router.summary()["modal"], {"enabled": False, "observed": False})
 
+                # Old direct remote mode requests never initialize or run a
+                # provider through the ordinary queue; explicit named
+                # recovery is a separate operator-approved workflow.
+                for mode in ("modal", "ssh"):
+                    os.environ["MMC_PORT_BACKEND"] = mode
+                    router = port_backends.BackendRouter(local_runner=lambda *a, **k: (0, {}), qdir=qdir)
+                    self.assertIsNone(router.modal)
+                    self.assertIs(router.choose("light"), router.local)
+                    for kind in ("build", "native", "stock"):
+                        with self.assertRaisesRegex(port_backends.BackendUnavailableError, "direct remote mode"):
+                            router.choose(kind, local_slots_free=False, local_overflow=True)
+
                 # Actual queue admission and status use the same default constructor, not an
                 # injected mock executor. The harmless local job must pass without a remote pool.
                 os.environ.pop("MMC_PORT_BACKEND", None)
@@ -1769,8 +1781,140 @@ class ModalProxyAndRouterTests(unittest.TestCase):
                 self.assertIs(router.choose("build"), router.local)
                 self.assertFalse(router.has_remote_spillover("build"))
 
-    @mock.patch.dict(os.environ, {"MMC_PORT_BACKEND": "auto"})
-    def test_backend_router_laptop_disabled_default_and_colab_spillover(self):
+    def test_normal_overflow_environment_only_forwards_explicit_portable_literals(self):
+        from port_backends import normal_overflow_env
+        captured = {"PATH": "/host/bin", "HOME": "/host", "CC": "/host/cc",
+                    "CARGO_HOME": "/host/cargo", "RUSTUP_HOME": "/host/rustup",
+                    "MMC_PORT_BACKEND": "auto", "MMC_PORT_JOBS": "4",
+                    "MMC_PORT_CARGO_PROFILE": "pack", "CARGO_PROFILE_PACK_INCREMENTAL": "false",
+                    "MMC_CLIENT_OFFLINE": "1", "MMC_CLIENT_HEADLESS_AUDIO": "pulse", "RUST_BACKTRACE": "1"}
+        self.assertEqual(normal_overflow_env(captured), {
+            "MMC_PORT_CARGO_PROFILE": "pack", "CARGO_PROFILE_PACK_INCREMENTAL": "false",
+            "MMC_CLIENT_OFFLINE": "1", "MMC_CLIENT_HEADLESS_AUDIO": "pulse", "RUST_BACKTRACE": "1"})
+        for extra in ({"RUSTFLAGS": "-C link-arg=unexpected"},
+                      {"CARGO_ENCODED_RUSTFLAGS": "unexpected"},
+                      {"CARGO_PROFILE_RELEASE_RUSTFLAGS": "unexpected"},
+                      {"CARGO_PROFILE_PACK_INCREMENTAL": "true"},
+                      {"MMC_PORT_CARGO_PROFILE": "unknown"},
+                      {"MMC_CLIENT_OFFLINE": "0"}, {"MMC_CLIENT_HEADLESS_AUDIO": "other"},
+                      {"MMC_CLIENT_FULL_JIT": "1"}, {"MMC_PORT_UNKNOWN": "x"}):
+            self.assertIsNone(normal_overflow_env({**captured, **extra}), extra)
+
+    def test_normal_overflow_admitted_product_identity_and_trusted_controls_are_exact(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            repo = _make_git_repo(base)
+            official = base / "control"
+            required = ("port_queue.py", "port_backends.py", "modal_proxy.py", "modal_worker.py",
+                        "port_delta.py", "mmc_port.py", "port_batch.py", "pack_mod.py",
+                        "importer_cohort.py", "port_preflight.py", "native_batch.py",
+                        "port_clients.py", "port_stock_inputs.py", "client.ps1",
+                        "client-companion-artifact.ps1", "prepare-stock-companion.ps1")
+            for root in (repo, official):
+                (root / "scripts").mkdir(parents=True)
+                for name in required:
+                    (root / "scripts" / name).write_text("# exact " + name + "\n", encoding="utf-8")
+                (root / ".cargo").mkdir()
+                (root / ".cargo/config.toml").write_text("[build]\n", encoding="utf-8")
+            _git(repo, "add", "scripts", ".cargo")
+            _git(repo, "commit", "-m", "reviewed synthetic control")
+            with mock.patch.object(port_queue.context, "ROOT", official):
+                trusted = port_queue._overflow_control_inventory(official)
+                self.assertIsNotNone(trusted)
+                (repo / "src/lib.rs").write_text("pub fn answer() -> i32 { 2 }\n", encoding="utf-8")
+                head, pin = port_queue._worktree_identity(repo)
+                row = {"checkout_root": str(repo), "git_head": head, "input_sig": pin, "plan_sha256": None}
+                self.assertTrue(port_queue._normal_overflow_checkout(row, trusted))
+                (repo / "src/lib.rs").write_text("pub fn answer() -> i32 { 3 }\n", encoding="utf-8")
+                self.assertFalse(port_queue._normal_overflow_checkout(row, trusted))
+                row["git_head"], row["input_sig"] = port_queue._worktree_identity(repo)
+                self.assertTrue(port_queue._normal_overflow_checkout(row, trusted))
+                (repo / ".cargo/config.toml").write_text("[build]\njobs = 2\n", encoding="utf-8")
+                row["git_head"], row["input_sig"] = port_queue._worktree_identity(repo)
+                self.assertFalse(port_queue._normal_overflow_checkout(row, trusted))
+                (repo / ".cargo/config.toml").write_text("[build]\n", encoding="utf-8")
+                row["git_head"], row["input_sig"] = port_queue._worktree_identity(repo)
+                self.assertTrue(port_queue._normal_overflow_checkout(row, trusted))
+                (repo / "scripts/mmc_port.py").write_text("# changed control\n", encoding="utf-8")
+                row["git_head"], row["input_sig"] = port_queue._worktree_identity(repo)
+                self.assertFalse(port_queue._normal_overflow_checkout(row, trusted))
+                (official / "scripts/mmc_port.py").write_text("# changed worker control\n", encoding="utf-8")
+                self.assertFalse(port_queue._normal_overflow_checkout(row, trusted))
+
+    def test_normal_overflow_expected_checkout_rejects_changed_delta_before_provider(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            repo = _make_git_repo(base)
+            cfg = modal_proxy.default_backends_config(base / "none.toml")
+            cfg["modal"]["profiles"] = ["acct1"]
+            invoker = mock.Mock(return_value={"exit_code": 0})
+            pool = modal_proxy.ModalAccountPool(config=cfg, state_dir=base / "state", invoker=invoker)
+            expected = port_queue._worktree_identity(repo)
+            (repo / "src/lib.rs").write_text("pub fn answer() -> i32 { 2 }\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "packed delta no longer matches"):
+                pool.dispatch_job(cmd=["cargo", "check", "-p", "create"], checkout_root=repo,
+                                  kind="build", expected_checkout=expected)
+            invoker.assert_not_called()
+            expected = port_queue._worktree_identity(repo)
+            original = port_delta.pack_delta
+            def mutate(*args, **kwargs):
+                payload = original(*args, **kwargs)
+                (repo / "src/lib.rs").write_text("pub fn answer() -> i32 { 3 }\n", encoding="utf-8")
+                return payload
+            with (mock.patch.object(port_delta, "pack_delta", side_effect=mutate),
+                  self.assertRaisesRegex(ValueError, "packed delta no longer matches")):
+                pool.dispatch_job(cmd=["cargo", "check", "-p", "create"], checkout_root=repo,
+                                  kind="build", expected_checkout=expected)
+            invoker.assert_not_called()
+
+            plan = repo / "cache/reviewed/cohort.json"
+            plan.parent.mkdir(parents=True)
+            plan.write_text('{"tasks":[]}', encoding="utf-8")
+            pin = hashlib.sha256(plan.read_bytes()).hexdigest()
+            expected = port_queue._worktree_identity(repo, plan_sha256=pin)
+            def missing(*args, **kwargs):
+                payload = original(*args, **kwargs)
+                self.assertEqual([(row["path"], row["sha256"]) for row in payload["staged_plans"]],
+                                 [("cache/reviewed/cohort.json", pin)])
+                payload["staged_plans"] = []
+                return payload
+            with (mock.patch.object(port_delta, "pack_delta", side_effect=missing),
+                  self.assertRaisesRegex(ValueError, "packed ordinary overflow plan is missing or changed")):
+                pool.dispatch_job(cmd=[sys.executable, "-B", "scripts/port_batch.py", "--run-cohort", str(plan), "--sha256", pin],
+                                  checkout_root=repo, kind="build", plan_path=str(plan),
+                                  plan_sha256=pin, expected_checkout=expected)
+            invoker.assert_not_called()
+
+    def test_normal_auto_pool_requires_designated_linux_colab(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            cfg = modal_proxy.default_backends_config(base / "none.toml")
+            for platform, role in (("linux", ""), ("linux", "vm"), ("linux", "worker"),
+                                   ("linux", "ci"), ("win32", "colab"), ("darwin", "colab")):
+                with (self.subTest(platform=platform, role=role),
+                      mock.patch.dict(os.environ, {"MMC_PORT_BACKEND": "auto", "MMC_HOST_ROLE": role}),
+                      mock.patch.object(port_backends.sys, "platform", platform),
+                      mock.patch.object(port_backends, "ModalExecutor") as executor):
+                    router = port_backends.BackendRouter(local_runner=lambda *a, **k: (0, {}), config=cfg)
+                    self.assertFalse(port_backends._designated_colab_primary())
+                    executor.assert_not_called()
+                    self.assertIsNone(router.modal)
+                    self.assertEqual(router.remote_capacity(), 0)
+                    self.assertFalse(router.has_remote_spillover("build", local_overflow=True))
+                    self.assertIs(router.choose("light"), router.local)
+                    with mock.patch.object(modal_proxy, "is_laptop_host", return_value=False):
+                        self.assertIs(router.choose("build", local_slots_free=False, local_overflow=True), router.local)
+            with (mock.patch.dict(os.environ, {"MMC_PORT_BACKEND": "auto", "MMC_HOST_ROLE": "colab"}),
+                  mock.patch.object(port_backends.sys, "platform", "linux"),
+                  mock.patch.object(port_backends, "ModalExecutor") as executor):
+                self.assertTrue(port_backends._designated_colab_primary())
+                router = port_backends.BackendRouter(local_runner=lambda *a, **k: (0, {}), config=cfg)
+                executor.assert_called_once()
+                self.assertIs(router.modal, executor.return_value)
+
+    @mock.patch.dict(os.environ, {"MMC_PORT_BACKEND": "auto", "MMC_HOST_ROLE": "colab"})
+    @mock.patch("port_backends._designated_colab_primary", return_value=True)
+    def test_backend_router_laptop_disabled_default_and_colab_spillover(self, _primary):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             cfg = modal_proxy.default_backends_config(base / "none.toml")
@@ -1781,40 +1925,61 @@ class ModalProxyAndRouterTests(unittest.TestCase):
 
             router = port_backends.BackendRouter(local_runner=lambda *a, **k: (0, {}), qdir=base / "q", config=cfg)
 
-            # 1. On laptop: light -> local; heavy -> Modal (never laptop).
+            # A laptop has no actual occupied Colab slot to authorize
+            # spillover, even if a caller passes the witness or accounts
+            # are healthy.
             with mock.patch.object(modal_proxy, "is_laptop_host", return_value=True):
-                self.assertEqual(router.choose("light", local_slots_free=True).name, "local")
-                self.assertEqual(router.choose("build", local_slots_free=True).name, "modal")
-                self.assertEqual(router.choose("native", local_slots_free=True).name, "modal")
-                self.assertEqual(router.choose("stock", local_slots_free=True).name, "modal")
+                self.assertEqual(router.choose("light").name, "local")
+                for kind in ("build", "native", "stock"):
+                    with self.assertRaisesRegex(port_backends.BackendUnavailableError, "laptop heavy compute is disabled"):
+                        router.choose(kind, local_slots_free=False, local_overflow=True)
 
-                # If all Modal accounts are exhausted and laptop is disabled -> fails closed cleanly.
+            with mock.patch.object(modal_proxy, "is_laptop_host", return_value=False):
+                self.assertIs(router.choose("light", local_slots_free=False, local_overflow=True), router.local)
+                for kind in ("build", "stock"):
+                    self.assertIs(router.choose(kind, local_slots_free=True, local_overflow=True), router.local)
+                    self.assertIs(router.choose(kind, local_slots_free=False), router.local)
+                    self.assertIs(router.choose(kind, local_slots_free=False, local_overflow=True), router.modal)
+                    with self.assertRaisesRegex(port_backends.BackendUnavailableError, "direct remote hint"):
+                        router.choose(kind, local_slots_free=True, preferred_backend="modal")
+                router.modal.pool.modal_cfg["eligible_kinds"] = ["build", "stock", "native"]
+                self.assertIs(router.choose("native", local_slots_free=False, local_overflow=True), router.local)
+                self.assertFalse(router.has_remote_spillover("native", local_overflow=True))
+                self.assertFalse(router.has_remote_spillover("build"))
+                self.assertTrue(router.has_remote_spillover("build", local_overflow=True))
                 router.modal.pool.release_account("acct1", kind="build", ok=False, elapsed_s=0.1, quota_error=True)
                 router.modal.pool.release_account("acct2", kind="build", ok=False, elapsed_s=0.1, quota_error=True)
-                with self.assertRaisesRegex(port_backends.BackendUnavailableError, "laptop heavy compute is disabled"):
-                    router.choose("build", local_slots_free=True)
+                self.assertIs(router.choose("build", local_slots_free=False, local_overflow=True), router.local)
 
-            # Reset accounts for Colab routing tests.
-            router.modal.pool.reset_account("acct1")
-            router.modal.pool.reset_account("acct2")
-
-            # 2. On Colab: free local slots -> local first; when local slots full -> spill to Modal!
-            with mock.patch.object(modal_proxy, "is_laptop_host", return_value=False):
-                self.assertEqual(router.choose("light", local_slots_free=False).name, "local")
-                self.assertEqual(router.choose("build", local_slots_free=True).name, "local")
-                self.assertEqual(router.choose("build", local_slots_free=False).name, "modal")
-                self.assertEqual(router.choose("stock", local_slots_free=False).name, "modal")
-
-    @mock.patch.dict(os.environ, {"MMC_PORT_BACKEND": "auto"})
-    def test_port_queue_end_to_end_routes_heavy_jobs_to_modal_and_light_locally(self):
+    @mock.patch.dict(os.environ, {"MMC_PORT_BACKEND": "auto", "MMC_HOST_ROLE": "colab"})
+    @mock.patch("port_backends._designated_colab_primary", return_value=True)
+    def test_port_queue_end_to_end_overflow_requires_occupied_local_slot(self, _primary):
+        import threading
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             repo = _make_git_repo(base)
+            # Exact current control code, not a mocked dirty arbitrary script.
+            control = port_queue.context.ROOT / "scripts"
+            for path in control.rglob("*"):
+                if (path.is_file() and path.suffix in (".py", ".ps1")
+                        and not path.name.startswith("test_") and not path.name.endswith(".test.ps1")):
+                    target = repo / "scripts" / path.relative_to(control)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(path.read_bytes())
+            (repo / ".cargo").mkdir()
+            (repo / ".cargo/config.toml").write_bytes((port_queue.context.ROOT / ".cargo/config.toml").read_bytes())
+            _git(repo, "add", "scripts", ".cargo")
+            _git(repo, "commit", "-m", "exact test control scripts and Cargo config")
+            self.assertEqual(port_queue._overflow_control_inventory(repo),
+                             port_queue._overflow_control_inventory(port_queue.context.ROOT))
+            sibling = base / "sibling"
+            _git(repo, "worktree", "add", "--detach", str(sibling), "HEAD")
             qdir = base / "q"
             cfg_path = base / "backends.json"
             cfg_path.write_text(json.dumps({
                 "allow_local_laptop": False,
-                "prefer_local_on_colab": False,
+                "prefer_local_on_colab": False,  # Cannot force a direct dispatch.
+                "routing_policy": "colab_first_then_modal",
                 "modal": {
                     "profiles": ["acct1", "acct2"],
                     "max_concurrency_per_account": 4,
@@ -1822,40 +1987,64 @@ class ModalProxyAndRouterTests(unittest.TestCase):
                     "repo_url": str(repo),
                 },
             }), encoding="utf-8")
-
             dispatched_profiles = []
+            local_claims = []
+            active_local = threading.Event()
+            release_local = threading.Event()
+            fixed_cap = {"cpus": 2, "ram_mib": 16384, "disk_mib": 100000,
+                         "low_disk": False, "tight_disk": False, "load1": 0.0}
+
+            def local_runner(row, *args):
+                local_claims.append(row["exec_id"])
+                if row["kind"] == "build":
+                    active_local.set()
+                    if not release_local.wait(10):
+                        raise AssertionError("occupied local build should release after eligible overflow")
+                return 0, {"parsed_json": {"ran": "local"}}
 
             def fake_invoke(self_pool, profile, payload, timeout_s):
+                self.assertTrue(active_local.wait(2))
+                self.assertFalse(release_local.is_set())
                 dispatched_profiles.append(profile)
-                return modal_worker.execute_remote_job(
-                    payload,
-                    repo_mirror_dir=base / "mirror" / profile,
-                    cargo_cache_dir=base / "cargo" / profile,
-                    stock_assets_dir=base / "stock" / profile,
-                )
+                try:
+                    self.assertEqual(payload["cmd"], ["cargo", "check", "-p", "another"])
+                    return {"exit_code": 0, "parsed_json": {"ran": "remote"}}
+                finally:
+                    release_local.set()
 
-            with (mock.patch.dict(os.environ, {"MMC_BACKENDS_CONFIG": str(cfg_path), "MMC_HOST_ROLE": "laptop"}),
+            with (mock.patch.dict(os.environ, {"MMC_BACKENDS_CONFIG": str(cfg_path), "MMC_HOST_ROLE": "colab",
+                                              "MMC_PORT_BUILD_SLOTS": "1"}),
+                  mock.patch.object(port_queue, "_machine_snapshot", return_value=fixed_cap),
+                  mock.patch.object(port_queue, "_execute_local_job", side_effect=local_runner),
                   mock.patch.object(modal_proxy.ModalAccountPool, "_default_invoke", new=fake_invoke)):
-                sub_light = port_queue.submit_job(
+                light = port_queue.submit_job(
                     [sys.executable, "-c", "print('local-light')"],
-                    root=repo, qdir=qdir, lane="create", kind="light", autostart=False,
-                )
-                sub_heavy = port_queue.submit_job(
-                    [sys.executable, "-c", "import json; print(json.dumps({'ran': 'remote'}))"],
-                    root=repo, qdir=qdir, lane="create", kind="build", crates=["create"], autostart=False,
-                )
-                port_queue.run_worker(qdir, idle_exit=0, max_cycles=80, poll_interval=0.02)
+                    root=repo, qdir=qdir, lane="create", kind="light", autostart=False)
+                first = port_queue.submit_job(
+                    ["cargo", "check", "-p", "create"],
+                    root=repo, qdir=qdir, lane="create", kind="build", crates=["create"],
+                    priority=20, autostart=False, env={})
+                overflow = port_queue.submit_job(
+                    ["cargo", "check", "-p", "another"],
+                    root=sibling, qdir=qdir, lane="another", kind="build", crates=["another"],
+                    priority=30, autostart=False, env={})
+                port_queue.run_worker(qdir, idle_exit=0, max_cycles=300, poll_interval=0.02)
                 jobs = {j["job_id"]: j for j in port_queue.poll_results(qdir=qdir)["jobs"]}
 
-            self.assertEqual(jobs[sub_light["job_id"]]["status"], "passed")
-            self.assertEqual(jobs[sub_light["job_id"]]["result"]["backend"], "local")
-            self.assertEqual(jobs[sub_heavy["job_id"]]["status"], "passed")
-            self.assertEqual(jobs[sub_heavy["job_id"]]["result"]["backend"], "modal")
-            self.assertEqual(jobs[sub_heavy["job_id"]]["result"]["parsed_json"], {"ran": "remote"})
+            self.assertEqual(jobs[light["job_id"]]["status"], "passed")
+            self.assertEqual(jobs[light["job_id"]]["result"]["backend"], "local")
+            self.assertEqual(jobs[first["job_id"]]["status"], "passed")
+            self.assertEqual(jobs[first["job_id"]]["result"]["backend"], "local")
+            self.assertEqual(jobs[overflow["job_id"]]["status"], "passed")
+            self.assertEqual(jobs[overflow["job_id"]]["result"]["backend"], "modal")
+            self.assertEqual(jobs[overflow["job_id"]]["result"]["parsed_json"], {"ran": "remote"})
             self.assertEqual(len(dispatched_profiles), 1)
+            self.assertIn(first["exec_id"], local_claims)
+            self.assertNotIn(overflow["exec_id"], local_claims)
 
-    @mock.patch.dict(os.environ, {"MMC_PORT_BACKEND": "auto"})
-    def test_zero_waste_routing_warm_cache_binpack_and_stale_lease_reap(self):
+    @mock.patch.dict(os.environ, {"MMC_PORT_BACKEND": "auto", "MMC_HOST_ROLE": "colab"})
+    @mock.patch("port_backends._designated_colab_primary", return_value=True)
+    def test_zero_waste_routing_warm_cache_binpack_and_stale_lease_reap(self, _primary):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             cfg = modal_proxy.default_backends_config(base / "none.toml")
@@ -1864,30 +2053,32 @@ class ModalProxyAndRouterTests(unittest.TestCase):
             cfg["modal"]["max_concurrency_per_account"] = 4
             cfg["modal"]["max_build_concurrency_per_account"] = 1
 
-            # 1. On Colab steady-state: native stays free locally (never burns Modal on 1-2s warm checks).
+            # Ordinary auto routing requires an actual occupied local reservation.
             router = port_backends.BackendRouter(local_runner=lambda *a, **k: (0, {}), qdir=base / "q1", config=cfg)
             with mock.patch.object(modal_proxy, "is_laptop_host", return_value=False):
-                self.assertEqual(router.choose("native", local_slots_free=False).name, "local")
-                self.assertEqual(router.choose("stock", local_slots_free=True).name, "local")
-                self.assertEqual(router.choose("stock", local_slots_free=False).name, "modal")
-                self.assertEqual(router.choose("build", local_slots_free=False).name, "modal")
+                self.assertIs(router.choose("native", local_slots_free=False, local_overflow=True), router.local)
+                self.assertIs(router.choose("stock", local_slots_free=True), router.local)
+                self.assertIs(router.choose("stock", local_slots_free=False), router.local)
+                self.assertIs(router.choose("stock", local_slots_free=False, local_overflow=True), router.modal)
+                self.assertIs(router.choose("build", local_slots_free=False, local_overflow=True), router.modal)
 
-            # 2. Expiring-credit burst mode (`modal_heavy_burst`): stock & build go directly to Modal
-            #    while light & warm-native stay free on Colab, and auto-fallback to Colab when Modal caps out.
+            # Stale expiring-credit burst policy does not authorize any
+            # normal remote execution. Keep testing the existing account
+            # lease mechanics independently of ordinary route admission.
             burst_cfg = json.loads(json.dumps(cfg))
             burst_cfg["routing_policy"] = "modal_heavy_burst"
             burst_router = port_backends.BackendRouter(
                 local_runner=lambda *a, **k: (0, {}), qdir=base / "q2", config=burst_cfg,
             )
+            self.assertIsNone(burst_router.modal)
             with mock.patch.object(modal_proxy, "is_laptop_host", return_value=False):
-                self.assertEqual(burst_router.choose("light", local_slots_free=True).name, "local")
-                self.assertEqual(burst_router.choose("native", local_slots_free=True).name, "local")
-                self.assertEqual(burst_router.choose("build", local_slots_free=True).name, "modal")
-                self.assertEqual(burst_router.choose("stock", local_slots_free=True).name, "modal")
+                for kind in ("light", "native", "build", "stock"):
+                    self.assertIs(burst_router.choose(kind, local_slots_free=True), burst_router.local)
+                    self.assertIs(burst_router.choose(kind, local_slots_free=False, local_overflow=True), burst_router.local)
 
             # 3. Warm-cache bin-packing for builds (drains acct1 first, max 1 concurrent build per account)
             #    vs parallel burst spread for stock.
-            pool = burst_router.modal.pool
+            pool = router.modal.pool
             b1 = pool.acquire_account(kind="build", crates=["create"])
             self.assertEqual(b1, "acct1")
             pool.release_account(b1, kind="build", ok=True, elapsed_s=30.0, crates=["create"])
@@ -1939,7 +2130,7 @@ class ModalProxyAndRouterTests(unittest.TestCase):
             self.assertEqual(resp["exit_code"], 0, resp)
             self.assertNotIn(str(base / "ro-cargo"), resp["parsed_json"]["td"])
 
-    @mock.patch.dict(os.environ, {"MMC_PORT_BACKEND": "auto"})
+    @mock.patch.dict(os.environ, {"MMC_PORT_BACKEND": "auto", "MMC_HOST_ROLE": "laptop"})
     def test_remote_env_isolation_cohort_staging_toml_normalize_and_dropped_receipts(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -2020,17 +2211,22 @@ class ModalProxyAndRouterTests(unittest.TestCase):
             self.assertEqual(len(kept), 1)
             self.assertEqual(dropped, 1)
 
-            # 5. Laptop stays off heavy compute when Modal is configured even if temporarily at capacity.
+            # 5. Explicit auto on a laptop never initializes the pool and still
+            # refuses heavy local compute without the existing explicit opt-in.
             laptop_cfg = modal_proxy.default_backends_config(base / "none.toml")
             laptop_cfg["_config_present"] = False
             laptop_cfg["allow_local_laptop"] = False
             laptop_cfg["modal"]["profiles"] = ["acct1"]
             laptop_cfg["modal"]["max_build_concurrency_per_account"] = 1
             router = port_backends.BackendRouter(local_runner=lambda *a, **k: (0, {}), qdir=base / "lq", config=laptop_cfg)
-            router.modal.pool.reserve_lease(kind="build")
+            self.assertIsNone(router.modal)
+            self.assertEqual(router.remote_capacity(), 0)
             with mock.patch.object(modal_proxy, "is_laptop_host", return_value=True):
-                with self.assertRaisesRegex(port_backends.BackendUnavailableError, "laptop heavy compute is disabled"):
-                    router.choose("build", local_slots_free=True)
+                with mock.patch.dict(os.environ, {"MMC_ALLOW_LOCAL_LAPTOP": ""}):
+                    with self.assertRaisesRegex(port_backends.BackendUnavailableError, "laptop heavy compute is disabled"):
+                        router.choose("build", local_slots_free=True)
+                with mock.patch.dict(os.environ, {"MMC_ALLOW_LOCAL_LAPTOP": "1"}):
+                    self.assertIs(router.choose("build", local_slots_free=True), router.local)
 
 
 if __name__ == "__main__":

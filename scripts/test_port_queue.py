@@ -1123,6 +1123,142 @@ else:
             self.assertEqual(r_light["status"], "passed")
             self.assertEqual(r_heavy["status"], "queued")
 
+    def test_true_overflow_witness_requires_actual_pure_ready_reservation(self):
+        cap = {"cpus": 8, "ram_mib": 16384, "low_disk": False}
+        row = {"kind": "build", "native_jobs": 0, "stock_tasks": 0, "build": 1,
+               "plan_path": None, "plan_sha256": None, "cmd_json": json.dumps(["cargo", "check"])}
+        demand = {"cpu": 4, "ram_mib": 4096, "build_slot": 1, "stock_slot": 0}
+        facts = {"used_cpu": 4, "used_ram": 4096, "used_slots": {0}, "used_stock": 0,
+                 "build_slots": 1, "stock_slots": 1, "local_conflict": False}
+
+        def witness(job=row, request=demand, machine=cap, **changes):
+            return port_queue._local_overflow_witness(job, request, machine, **{**facts, **changes})
+
+        self.assertTrue(witness())  # Actual occupied sole build slot.
+        self.assertFalse(witness(used_slots=set()))  # Load/HOL alone, CPU/RAM still fit.
+        self.assertFalse(witness(used_cpu=0, used_ram=0, used_slots=set()))  # Remote-only active/idle local.
+        self.assertFalse(witness(local_conflict=True))
+        self.assertFalse(witness(machine={**cap, "low_disk": True}))
+        self.assertFalse(witness(machine={**cap, "ram_mib": 1024}))  # Cannot fit empty.
+        self.assertTrue(witness(used_cpu=6, used_slots=set()))  # Actual local CPU reservation.
+        self.assertTrue(witness(used_ram=13000, used_slots=set()))  # Actual local RAM reservation.
+        for invalid in ({**row, "kind": "native"}, {**row, "native_jobs": 1},
+                        {**row, "stock_tasks": 1}):
+            self.assertFalse(witness(job=invalid))
+        stock_row = {**row, "kind": "stock", "build": 0, "stock_tasks": 1,
+                     "plan_path": "reviewed", "plan_sha256": "a"*64}
+        stock_demand = {"cpu": 3, "ram_mib": 4096, "build_slot": 0, "stock_slot": 1}
+        self.assertTrue(witness(job=stock_row, request=stock_demand, used_stock=1, used_slots=set()))
+        self.assertFalse(witness(job=stock_row, request=stock_demand, used_stock=0, used_slots=set()))
+        self.assertFalse(witness(job={**stock_row, "native_jobs": 1}, request=stock_demand, used_stock=1))
+        self.assertFalse(witness(job={**stock_row, "build": 1}, request=stock_demand, used_stock=1))
+        self.assertFalse(witness(job={**stock_row, "plan_sha256": None}, request=stock_demand, used_stock=1))
+
+    def test_normal_overflow_command_is_positive_scoped_and_exact_reviewed_plan(self):
+        import importer_cohort
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            scripts = root / "scripts"
+            scripts.mkdir()
+            for name in ("mmc_port.py", "pack_mod.py", "port_batch.py", "native_batch.py"):
+                (scripts / name).write_text("# synthetic command fixture\n", encoding="utf-8")
+            row = {"kind": "build", "checkout_root": str(root), "cwd": str(root),
+                   "git_head": "a"*40, "native_jobs": 0, "stock_tasks": 0, "build": 0,
+                   "plan_path": None, "plan_sha256": None}
+
+            def eligible(cmd, **fields):
+                return port_queue._overflow_command_eligible({**row, "cmd_json": json.dumps(cmd), **fields})
+
+            verify = [sys.executable, "-B", str(scripts / "mmc_port.py"), "verify"]
+            pack = [sys.executable, "-B", str(scripts / "pack_mod.py")]
+            self.assertTrue(eligible(["cargo", "check", "--locked", "--offline", "-p", "create"]))
+            self.assertTrue(eligible(["cargo", "clippy", "--all-targets", "-p", "create", "--", "-D", "warnings"]))
+            self.assertTrue(eligible(["cargo", "test", "-p", "create", "--lib"]))
+            self.assertTrue(eligible(["cargo", "build", "-p", "create", "--profile", "pack"]))
+            self.assertTrue(eligible(verify + ["--crates", "create,quark", "--strict"]))
+            self.assertTrue(eligible(verify + ["--crates", "create", "--check", "--clippy"]))
+            self.assertTrue(eligible(pack + ["-c", "create", "--profile", "pack"]))
+            for cmd in (["cargo", "run", "-p", "create"], ["cargo", "check", "--workspace"],
+                        ["cargo", "check", "-p", "create", "--config", "build.rustflags=[]"],
+                        ["cargo", "check", "-p", "create", "--", "arbitrary"],
+                        [sys.executable, "-c", "print('not a build')"],
+                        [sys.executable, "-B", str(scripts / "native_batch.py")],
+                        verify + ["--crates", "create", "--strict", "--native", "p.json"],
+                        verify + ["--crates", "create", "--strict", "--nat", "p.json"],
+                        verify + ["--crates", "create", "--fast"],
+                        verify + ["--crates", "create", "--fast", "--fmt-check"],
+                        verify + ["--crates", "create", "--fmt-check"],
+                        pack + ["-c", "create", "--no-build"],
+                        pack + ["-c", "create", "--out-dir", "../outside"]):
+                self.assertFalse(eligible(cmd), cmd)
+
+            cargo = root / "mods/create/Cargo.toml"
+            cargo.parent.mkdir(parents=True)
+            cargo.write_text("[package]\nname = \"create\"\n", encoding="utf-8")
+            plan_path = root / "cache/reviewed/plan.json"
+            plan_path.parent.mkdir(parents=True)
+            plan = {"version": 1, "revision": row["git_head"],
+                    "tasks": [{"kind": "check", "id": "check", "after": [], "package": "create"}]}
+            batch = [sys.executable, "-B", str(scripts / "port_batch.py"), "--run-cohort", str(plan_path), "--sha256"]
+
+            def write_plan(value):
+                raw = json.dumps(value).encode()
+                plan_path.write_bytes(raw)
+                return hashlib.sha256(raw).hexdigest()
+
+            pin = write_plan(plan)
+            fields = {"build": 1, "plan_path": str(plan_path), "plan_sha256": pin}
+            self.assertTrue(eligible(batch + [pin], **fields))
+            self.assertFalse(eligible(batch + ["b"*64], **fields))
+            self.assertFalse(eligible(batch + [pin], **{**fields, "plan_path": str(root / "other.json")}))
+            outside = root / "outside.json"
+            outside.write_bytes(plan_path.read_bytes())
+            self.assertFalse(eligible([*batch[:4], str(outside), "--sha256", pin],
+                                      **{**fields, "plan_path": str(outside)}))
+            self.assertFalse(eligible(batch + [pin], **{**fields, "git_head": "b"*40}))
+            self.assertFalse(eligible(batch + [pin], **{**fields, "kind": "stock", "stock_tasks": 1, "build": 0}))
+            self.assertFalse(eligible(verify + ["--crates", "create", "--strict"], **fields))
+            self.assertFalse(eligible(batch + [pin, "--jobs", "1"], **fields))
+            plan_path.write_bytes(b"{}")
+            self.assertFalse(eligible(batch + [pin], **fields))
+
+            # Real cohort schema and exact digest/path are checked before
+            # any selected file pin or ordinary strict fixture admission.
+            java = root / "cache/jdk-25.0.5+8/bin/java"
+            companion = root / importer_cohort.COMPANION_JAR
+            for path in (java, companion):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"synthetic selected input")
+            stock_task = {"kind": "stock", "id": "stock", "after": [], "scenario": "test",
+                          "port": 25600, "kit": {"server": {"sha256": "0"*64}, "bot": {"sha256": "1"*64},
+                          "mods_directory": str(root), "packages": {"create.mmc": "2"*64}, "asset_jars": []},
+                          "harness": {"path": str(root / "harness")}, "rigs": False,
+                          "rig": {"gradle_home": str(root / "home"), "java": {"path": str(java)},
+                                  "pwsh": {"path": str(root / "pwsh")}, "companion": {"path": str(companion)}}}
+            (root / "home/caches").mkdir(parents=True)
+            pin = write_plan({**plan, "tasks": [stock_task]})
+            fields = {"kind": "stock", "stock_tasks": 1, "plan_path": str(plan_path), "plan_sha256": pin}
+            with (mock.patch.dict(os.environ, {}, clear=True),
+                  mock.patch.object(port_queue, "_review_kit") as kit,
+                  mock.patch("native_batch.inputs"),
+                  mock.patch("native_batch.verify_file", side_effect=lambda rec, **kw: Path(rec["path"])),
+                  mock.patch("native_batch.git", return_value=str(root / ".git").encode()),
+                  mock.patch.object(importer_cohort, "preflight_stock_scenes") as scenes,
+                  mock.patch("port_preflight.preflight_cohort", return_value={"ok": True}) as preflight):
+                self.assertFalse(eligible(batch + ["b"*64], **fields))
+                self.assertFalse(eligible(batch + [pin], **{**fields, "plan_sha256": "a"*64}))
+                self.assertFalse(eligible(batch + [pin], **{**fields, "stock_tasks": 2}))
+                kit.assert_not_called()
+                preflight.assert_not_called()
+                self.assertTrue(eligible(batch + [pin], **fields))
+                preflight.assert_called_once()
+                scenes.assert_called_once_with(["test"], root, row["git_head"], stock_task["kit"]["packages"])
+                self.assertFalse(eligible(batch + [pin], **{**fields, "native_jobs": 1}))
+                changed = {**stock_task, "rig": {**stock_task["rig"], "java": {"path": str(companion)}}}
+                changed_pin = write_plan({**plan, "tasks": [changed]})
+                self.assertFalse(eligible(batch + [changed_pin], **{**fields, "plan_sha256": changed_pin}))
+
     def test_single_writer_build_cpu_cap_is_explicit_and_preserves_legacy_reservations(self):
         cap = dict(cpus=8, ram_mib=32768, disk_mib=100000, low_disk=False, tight_disk=False)
         build = dict(kind="build", ports="[]", build=1, stock_tasks=0, native_jobs=0)

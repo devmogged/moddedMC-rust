@@ -748,6 +748,7 @@ class ModalAccountPool:
         timeout_s: float | None = None,
         plan_sha256: str | None = None,
         plan_path: str | None = None,
+        expected_checkout: tuple[str, str] | None = None,
         reserved_lease: tuple[str, str] | None = None,
         before_invoke_hook: Any = None,
         stop_event: Any = None,
@@ -763,6 +764,27 @@ class ModalAccountPool:
 
         staged_plans = self._collect_cohort_stage_paths(root, workdir, cmd, plan_path=plan_path)
         delta = port_delta.pack_delta(root, plan_sha256=plan_sha256, extra_stage_paths=staged_plans)
+        if expected_checkout is not None:
+            # The ordinary queue has a fixed admitted revision/input
+            # signature. Check both the packed sender receipt and the
+            # current worktree again before any provider launch.
+            import port_queue
+
+            if ((delta["base_commit"], delta["input_sig"]) != expected_checkout
+                    or port_queue._worktree_identity(root, plan_sha256=plan_sha256) != expected_checkout):
+                raise ValueError("packed delta no longer matches the admitted ordinary overflow checkout")
+            if plan_path is not None:
+                import importer_cohort as cohort
+
+                selected = Path(plan_path)
+                if not selected.is_absolute() or not selected.is_relative_to(root):
+                    raise ValueError("ordinary overflow plan must be the exact reviewed cache file")
+                rel = selected.relative_to(root).as_posix()
+                staged = [row for row in delta.get("staged_plans", []) if row["path"] == rel]
+                if (not port_delta._is_safe_staged_plan(rel) or len(staged) != 1
+                        or staged[0]["sha256"] != plan_sha256):
+                    raise ValueError("packed ordinary overflow plan is missing or changed")
+                cohort.read_pinned_json(selected, plan_sha256)
 
         # Rebase local checkout-absolute script/file paths in cmd relative to remote `workdir`.
         remote_cmd: list[str] = []

@@ -2,8 +2,9 @@
 """Pluggable BackendExecutor interface and router for scripts/port_queue.py.
 
 Ordinary queue workers and status use only LocalExecutor, without reading
-remote configuration or selecting accounts. Remote routing is opt-in through
-the worker's explicit MMC_PORT_BACKEND mode (auto, modal, or ssh).
+remote configuration or selecting accounts. Only explicit auto mode may use
+actual occupied local capacity to admit an eligible normal build/Stock
+overflow. Named one-time recovery/prebuild is a separate workflow.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ import abc
 import json
 import os
 from pathlib import Path
+import sys
 import time
 from typing import Any
 
@@ -103,8 +105,46 @@ class LocalExecutor(BackendExecutor):
         return rc, res
 
 
+def normal_overflow_env(captured):
+    """Only known portable ordinary build/Stock literals may change remote execution.
+
+    The existing remote worker already drops host-only PATH, HOME, compiler
+    locations and other nonportable settings. Preserve that isolation;
+    ordinary overflow never ships arbitrary broad forwarded-prefix overrides.
+    The distinct explicitly authorized lower-level provider workflow is unchanged.
+    """
+    if not isinstance(captured, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in captured.items()):
+        return None
+    portable = {}
+    local_controls = {"MMC_PORT_BACKEND", "MMC_PORT_QUEUE_DIR", "MMC_PORT_WORKTREE",
+                      "MMC_PORT_BUILD_SLOTS", "MMC_PORT_BUILD_CPU_CAP", "MMC_PORT_JOBS",
+                      "MMC_CLIENT_SLOTS", "MMC_CLIENT_GRADLE_HOME"}
+    accepted = {
+        "MMC_PORT_CARGO_PROFILE": {"dev-pack", "dev", "pack", "release"},
+        "CARGO_PROFILE_PACK_INCREMENTAL": {"false"},
+        "MMC_CLIENT_OFFLINE": {"1"},
+        "MMC_CLIENT_HEADLESS_AUDIO": {"pulse"},
+        "MMC_CLIENT_GRADLE_DAEMON": {"0"},
+        "RUST_BACKTRACE": {"0", "1", "full"},
+        "RUST_LOG": {"off", "error", "warn", "info", "debug", "trace"},
+    }
+    for key, value in captured.items():
+        if key in accepted:
+            if value not in accepted[key]:
+                return None
+            portable[key] = value
+        elif key in local_controls:
+            continue
+        elif key in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"):
+            if value:
+                return None
+        elif key.startswith(("CARGO_PROFILE_", "MMC_PORT_", "MMC_CLIENT_")):
+            return None
+    return portable
+
+
 class ModalExecutor(BackendExecutor):
-    """Dispatches heavy build, native, and stock jobs across multiple Modal accounts."""
+    """Dispatches eligible ordinary overflow across preauthorized Modal accounts."""
 
     name = "modal"
 
@@ -171,24 +211,21 @@ class ModalExecutor(BackendExecutor):
         captured_env = json.loads(exec_row["env_json"] or "{}")
         crates = json.loads(exec_row["crates_json"] or "[]")
         cwd = exec_row["cwd"] or exec_row["checkout_root"]
-        checks = port_queue._is_checks_command(cmd)
-        verify = port_queue._is_verify_command(cmd) or checks
+        portable_env = normal_overflow_env(captured_env)
+        trusted_control = demand.get("_overflow_control") if isinstance(demand, dict) else None
+        if portable_env is None or not trusted_control:
+            _release_reserved()
+            return 1, {"backend": "modal", "error": "ordinary overflow environment/control admission is missing or unsupported"}
 
         def _check_checkout(stage: str) -> dict[str, Any] | None:
-            try:
-                head, current = port_queue._worktree_identity(exec_row["checkout_root"])
-            except port_queue.GitIdentityError as exc:
-                return {"backend": "modal", "error": f"checkout identity unavailable {stage} verification: {exc}"}
-            if head == "no-git" or head.startswith("unborn:"):
-                return {"backend": "modal", "error": f"fixed-checkout verification requires a Git worktree ({stage} verification)"}
-            if current != exec_row["input_sig"]:
-                return {"backend": "modal", "error": f"checkout changed {stage} verification, submit the current inputs"}
+            if not port_queue._normal_overflow_checkout(exec_row, trusted_control):
+                return {"backend": "modal", "error": f"checkout or trusted launcher changed {stage} normal overflow, submit current inputs"}
             return None
 
         if stop_event is not None and stop_event.is_set():
             _release_reserved()
             return 1, {"backend": "modal", "error": "worker stopping before remote dispatch"}
-        if verify and (problem := _check_checkout("before")):
+        if problem := _check_checkout("before"):
             _release_reserved()
             return 1, problem
 
@@ -209,7 +246,8 @@ class ModalExecutor(BackendExecutor):
                 cwd=cwd,
                 kind=exec_row["kind"],
                 crates=crates,
-                env=captured_env,
+                env=portable_env,
+                expected_checkout=(exec_row["git_head"], exec_row["input_sig"]),
                 plan_sha256=exec_row["plan_sha256"],
                 plan_path=exec_row["plan_path"],
                 reserved_lease=reserved_lease,
@@ -228,7 +266,7 @@ class ModalExecutor(BackendExecutor):
         res.setdefault("cwd", cwd)
         res.setdefault("checkout_root", exec_row["checkout_root"])
 
-        if verify and rc == 0 and (problem := _check_checkout("during")):
+        if rc == 0 and (problem := _check_checkout("during")):
             return 1, problem
 
         # Preserve port_queue's exact inline diagnosis and gameplay evidence checks on returned receipts.
@@ -279,6 +317,12 @@ class SshExecutor(BackendExecutor):
         )
 
 
+def _designated_colab_primary() -> bool:
+    """Explicitly designated Linux Colab worker, never arbitrary headless or CI."""
+    return (sys.platform.startswith("linux")
+            and os.environ.get("MMC_HOST_ROLE", "").strip().lower() == "colab")
+
+
 class BackendRouter:
     """Routes queued executions across LocalExecutor (Colab), ModalExecutor, and SshExecutor."""
 
@@ -293,7 +337,11 @@ class BackendRouter:
         requested_mode = os.environ.get("MMC_PORT_BACKEND", "").strip().lower()
         # A job hint or a remote configuration file is not permission to dispatch.
         # Decide this before any config/profile read or account-pool initialization.
-        self.mode = requested_mode if requested_mode in ("auto", "modal", "ssh") else "local"
+        # The ordinary queue may opt into *measured local overflow* only.
+        # Direct one-time recovery/prebuild has its separate named workflow;
+        # a legacy direct backend request must not initialize or dispatch it.
+        self.direct_remote_denied = requested_mode in ("modal", "ssh")
+        self.mode = "auto" if requested_mode == "auto" else "local"
         if self.mode == "local":
             self.config = {
                 "allow_local_laptop": False,
@@ -307,11 +355,13 @@ class BackendRouter:
             return
         self.config = config if config is not None else modal_proxy.load_backends_config()
         self.local = LocalExecutor(local_runner, config=self.config)
-        self.modal = ModalExecutor(pool=modal_pool, config=self.config, qdir=qdir)
-        self.ssh = SshExecutor(config=self.config)
+        policy = str(self.config.get("routing_policy", "colab_first_then_modal")).strip().lower()
+        self.modal = (ModalExecutor(pool=modal_pool, config=self.config, qdir=qdir)
+                      if policy == "colab_first_then_modal" and _designated_colab_primary() else None)
+        self.ssh = None  # Normal overflow is Modal only; no implicit SSH path.
 
     def remote_capacity(self) -> int:
-        if self.modal is None:
+        if self.modal is None or not _designated_colab_primary():
             return 0
         return len(self.modal.pool.profiles) * int(self.modal.pool.modal_cfg.get("max_concurrency_per_account", 4))
 
@@ -320,63 +370,43 @@ class BackendRouter:
         kind: str,
         *,
         local_slots_free: bool = True,
+        local_overflow: bool = False,
         preferred_backend: str | None = None,
     ) -> BackendExecutor:
         if self.mode == "local":
+            if self.direct_remote_denied and kind != "light":
+                raise BackendUnavailableError("direct remote mode is disabled in the ordinary queue; use the authorized named recovery/prebuild")
             if kind != "light" and not self.local.is_allowed_for_heavy():
                 raise BackendUnavailableError("laptop heavy compute is disabled in local-only mode")
             return self.local
-        override = (preferred_backend or self.mode).strip().lower()
-        if override == "local":
-            return self.local
-        if override == "modal":
-            if not self.modal.has_healthy_capacity():
-                raise BackendUnavailableError("MMC_PORT_BACKEND=modal requested but no healthy Modal account is available")
-            return self.modal
-        if override == "ssh":
-            if not self.ssh.can_handle(kind):
-                raise BackendUnavailableError("MMC_PORT_BACKEND=ssh requested but SSH backend is disabled or has no hosts")
-            return self.ssh
-
-        # Light / preflight / checks / slice jobs ALWAYS execute locally (<2s).
         if kind == "light":
             return self.local
-
-        laptop = modal_proxy.is_laptop_host()
-        modal_ready = self.modal.can_handle(kind, laptop_host=laptop)
-        ssh_ready = self.ssh.can_handle(kind)
-        remote_configured = bool(self.modal.pool.profiles) or (self.ssh.enabled and bool(self.ssh.hosts))
-        policy = str(self.config.get("routing_policy", "colab_first_then_modal")).strip().lower()
-        prefer_local_colab = bool(self.config.get("prefer_local_on_colab", True))
-
-        # Policy `modal_heavy_burst`: send heavy eligible kinds (stock, build) directly to Modal
-        # while keeping Colab 100% free and snappy for the 0.11s warm oracle + 1-2s warm native loop.
-        if not laptop and policy == "modal_heavy_burst" and modal_ready:
-            return self.modal
-
-        # Default `colab_first_then_modal`: fill free Colab slots first, spill heavy work to Modal on contention.
-        if not laptop and prefer_local_colab and local_slots_free:
+        # A hint or stale legacy burst policy is not admission.
+        if preferred_backend and preferred_backend.strip().lower() not in ("local", "auto"):
+            raise BackendUnavailableError("direct remote hint is disabled in the ordinary queue")
+        if modal_proxy.is_laptop_host():
+            # No observable occupied Colab reservation exists on a laptop.
+            if not self.local.is_allowed_for_heavy(remote_available=True):
+                raise BackendUnavailableError("laptop heavy compute is disabled; ordinary overflow requires actual local Colab reservations")
             return self.local
-
-        # On laptop (allow_local_laptop=false by default) or Colab spillover -> Modal first.
-        if modal_ready:
-            return self.modal
-        if ssh_ready:
-            return self.ssh
-
-        if self.local.is_allowed_for_heavy(remote_available=remote_configured):
+        if (preferred_backend or "").strip().lower() == "local" or local_slots_free:
             return self.local
+        if self.has_remote_spillover(kind, local_overflow=local_overflow):
+            return self.modal
+        # Queue retains this ready item locally until it actually fits.
+        # Native, pressure-only admission and exhausted/disabled accounts
+        # never become remote fallback.
+        return self.local
 
-        raise BackendUnavailableError(
-            f"laptop heavy compute is disabled (allow_local_laptop=false) and no healthy remote backend is available for {kind}; "
-            "configure Modal profiles in ~/.modal.toml or set allow_local_laptop=true in ~/.config/moddedmc/backends.json"
-        )
-
-    def has_remote_spillover(self, kind: str) -> bool:
-        if self.mode == "local":
+    def has_remote_spillover(self, kind: str, *, local_overflow: bool = False) -> bool:
+        if (self.mode != "auto" or not local_overflow or kind not in ("stock", "build")
+                or not _designated_colab_primary() or modal_proxy.is_laptop_host() or self.modal is None):
             return False
-        laptop = modal_proxy.is_laptop_host()
-        return kind != "light" and (self.modal.can_handle(kind, laptop_host=laptop) or self.ssh.can_handle(kind))
+        # Legacy modal_heavy_burst, local_only and unknown policies cannot
+        # override the current explicit Colab-first overflow rule.
+        if str(self.config.get("routing_policy", "colab_first_then_modal")).strip().lower() != "colab_first_then_modal":
+            return False
+        return self.modal.can_handle(kind, laptop_host=False)
 
     def summary(self) -> dict[str, Any]:
         return {
