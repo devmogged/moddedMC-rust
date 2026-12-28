@@ -318,6 +318,12 @@ impl Run<'_> {
             }
             Action::Expect(regex) => return self.console_receipt(regex),
             Action::ExpectStartup(regex) => return self.startup_receipt(regex),
+            Action::QueuedGoals {
+                command,
+                kind,
+                timeout_ms,
+            } => Some(self.queued_goals_receipt(command, kind, *timeout_ms)?),
+            Action::AwaitConsole(regex) => Some(self.await_console_receipt(regex)?),
             Action::RejectLog(_) => {
                 // Do not claim success from a live partial console or history.
                 // Keep executing through the authored normal disconnect/stop.
@@ -382,6 +388,28 @@ impl Run<'_> {
             ));
         }
         Ok((Status::Pass, Some(json!({"line":found})), None))
+    }
+
+    fn queued_goals_receipt(
+        &mut self,
+        command: &str,
+        kind: &str,
+        timeout_ms: u64,
+    ) -> Result<Value, String> {
+        if self.live.is_some() || !matches!(self.options.subject, ServerProgram::Pumpkin(_)) {
+            return Err("await-console requires a frozen native goals query".into());
+        }
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        let age = server.verify_queued_goals_clock(self.elapsed)?;
+        let fence = server.queue_goals_observation(command, kind, timeout_ms)?;
+        Ok(json!({"command_sent":true,"queued_console_fence":fence,"frozen_game_time":age}))
+    }
+
+    fn await_console_receipt(&mut self, regex: &regex::Regex) -> Result<Value, String> {
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        let line = server.await_goals_observation(regex)?;
+        let age = server.verify_queued_goals_clock(self.elapsed)?;
+        Ok(json!({"line":line,"frozen_game_time":age}))
     }
 
     fn completed_clock(&mut self) -> Result<Value, String> {

@@ -39,11 +39,23 @@ pub enum Action {
     Command(String),
     Tick(u32),
     Join(String),
-    Bot { name: String, input: String },
-    Snapshot { name: String, packets: bool },
+    Bot {
+        name: String,
+        input: String,
+    },
+    Snapshot {
+        name: String,
+        packets: bool,
+    },
     Expect(Regex),
     ExpectStartup(Regex),
     RejectLog(LogRejection),
+    QueuedGoals {
+        command: String,
+        kind: String,
+        timeout_ms: u64,
+    },
+    AwaitConsole(Regex),
     CompletedClock,
     Probe(String),
     Client(ClientAction),
@@ -117,8 +129,8 @@ impl LogRejection {
     }
 }
 
-/// Exact owned, plaintext native console INFO envelope for the literal
-/// registered-block false-positive guard.
+/// Exact owned, plaintext native console INFO envelope shared by the scoped
+/// queued-goals observer and the literal registered-block false-positive guard.
 pub fn stock_info_payload(line: &str) -> Option<&str> {
     let time = line.as_bytes().get(..8)?;
     if time[2] != b':'
@@ -230,7 +242,8 @@ fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
         Action::Snapshot { .. }
         | Action::Probe(_)
         | Action::Expect(_)
-        | Action::ExpectStartup(_) => true,
+        | Action::ExpectStartup(_)
+        | Action::AwaitConsole(_) => true,
         Action::Bot { input, .. } => input.starts_with("expect "),
         Action::Client(action) => action.command.starts_with("assert_"),
         _ => false,
@@ -255,7 +268,14 @@ fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
 fn requires_frozen(verb: &str) -> bool {
     matches!(
         verb,
-        "live" | "tick" | "client-step" | "restart" | "config-update" | "stop" | "completed-clock"
+        "live"
+            | "tick"
+            | "client-step"
+            | "restart"
+            | "config-update"
+            | "stop"
+            | "completed-clock"
+            | "await-console"
     )
 }
 
@@ -311,6 +331,7 @@ impl Parser {
             "reject-log" if self.client_mode && !rest.is_empty() => {
                 Action::RejectLog(LogRejection::parse(rest)?)
             }
+            "await-console" if self.client_mode => self.await_console(rest)?,
             "completed-clock" if self.client_mode && rest.is_empty() => Action::CompletedClock,
             "snapshot" => self.snapshot(rest)?,
             "bot" => self.bot(rest)?,
@@ -346,6 +367,35 @@ impl Parser {
         };
         self.steps.push(Step { line, action });
         Ok(())
+    }
+
+    fn await_console(&mut self, rest: &str) -> Result<Action, String> {
+        let (timeout, pattern) = split(rest);
+        let timeout_ms = timeout
+            .parse::<u64>()
+            .ok()
+            .filter(|n| (1..=30000).contains(n))
+            .ok_or("await-console requires 1 to 30000 milliseconds")?;
+        if pattern.is_empty() {
+            return Err("await-console requires a regex".into());
+        }
+        let regex = Regex::new(pattern).map_err(|error| error.to_string())?;
+        let prior = self
+            .steps
+            .last_mut()
+            .ok_or("await-console requires an adjacent queued goals command")?;
+        let Action::Command(command) = &prior.action else {
+            return Err("await-console requires an adjacent queued goals command".into());
+        };
+        let kind = queued_goals_kind(command)
+            .ok_or("await-console supports only exact read-only moddedmc goals <kind>")?
+            .to_owned();
+        prior.action = Action::QueuedGoals {
+            command: command.clone(),
+            kind,
+            timeout_ms,
+        };
+        Ok(Action::AwaitConsole(regex))
     }
 
     fn snapshot(&mut self, rest: &str) -> Result<Action, String> {
@@ -773,6 +823,29 @@ pub fn parse_area(rest: &str) -> Result<Area, String> {
     Ok(area)
 }
 
+pub fn queued_goals_kind(command: &str) -> Option<&str> {
+    let mut words = command.split_whitespace();
+    if words.next()? != "moddedmc" || words.next()? != "goals" {
+        return None;
+    }
+    let kind = words.next()?;
+    if words.next().is_some() || kind.len() > 256 {
+        return None;
+    }
+    let (namespace, path) = kind.split_once(':')?;
+    let valid = |text: &str, slash: bool| {
+        !text.is_empty()
+            && text.bytes().all(|ch| {
+                ch.is_ascii_lowercase()
+                    || ch.is_ascii_digit()
+                    || b"_.-".contains(&ch)
+                    || (slash && ch == b'/')
+            })
+    };
+    (namespace != "moddedmc_harness" && valid(namespace, false) && valid(path, true))
+        .then_some(kind)
+}
+
 fn command(rest: &str) -> Result<String, String> {
     let text = rest.strip_prefix('/').unwrap_or(rest);
     if text.is_empty() || text.chars().any(char::is_control) {
@@ -944,6 +1017,49 @@ mod one_tunnel_scenario_tests {
                 parse_client(&source.replace(guard, invalid)).is_err(),
                 "{invalid}"
             );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn stock_await_console_requires_adjacent_read_only_frozen_goals_query() -> Result<(), String> {
+        let source = concat!(
+            "area 0 0 0 1 1 1\nstart\ncmd moddedmc goals alexscaves:grottoceratops\n",
+            "await-console 5000 goals alexscaves:grottoceratops id=\\d+\nstop"
+        );
+        let parsed = parse_client(source)?;
+        assert!(matches!(&parsed.steps[1].action,
+            Action::QueuedGoals { command, kind, timeout_ms: 5000 }
+            if command == "moddedmc goals alexscaves:grottoceratops" && kind == "alexscaves:grottoceratops"));
+        assert!(
+            matches!(&parsed.steps[2].action, Action::AwaitConsole(regex)
+            if regex.as_str() == r"goals alexscaves:grottoceratops id=\d+")
+        );
+        assert!(parse(source).is_err());
+        let ordinary = parse_client(&source.replace("await-console 5000", "expect"))?;
+        assert!(matches!(&ordinary.steps[1].action, Action::Command(_)));
+        assert!(matches!(&ordinary.steps[2].action, Action::Expect(_)));
+        for invalid in [
+            source.replace(
+                "moddedmc goals alexscaves:grottoceratops",
+                "moddedmc place alexscaves:stone 1 0 0 0",
+            ),
+            source.replace(
+                "moddedmc goals alexscaves:grottoceratops",
+                "moddedmc goals moddedmc_harness:console_fence_1",
+            ),
+            source.replace(
+                "moddedmc goals alexscaves:grottoceratops",
+                "moddedmc goals alexscaves:grottoceratops extra",
+            ),
+            source.replace("await-console 5000", "await-console 0"),
+            source.replace("await-console 5000", "await-console 30001"),
+            source.replace("await-console 5000", "expect ordinary\nawait-console 5000"),
+            source
+                .replace("start\ncmd", "start\nlive 1000\ncmd")
+                .replace("\nstop", "\nfreeze\nstop"),
+        ] {
+            assert!(parse_client(&invalid).is_err(), "{invalid}");
         }
         Ok(())
     }
