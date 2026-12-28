@@ -1,0 +1,109 @@
+# A real Request Table refills and clears a paid marked ingredient through its registered Barrel.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd forceload add -5 -5 6 6
+tick 40
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd setblock 0 150 0 storagenetwork:request
+cmd setblock 1 150 0 storagenetwork:master
+cmd setblock 2 150 0 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 3 150 0 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 3 150 0 {Items:[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{RefillRelease:57}}},{Slot:8b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CraftDecoy:82}}}]}
+cmd setworldspawn 0 150 -3
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 0.5 150 -2.5 0 21
+client wait_position {"pos":[0.5,150,-2.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.2 with minecraft:oak_log[minecraft:custom_data={RefillRelease:57}]
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,0.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen"}
+client-step 12 screen_click {"dx":44,"dy":8}
+cmd data get block 0 150 0 storagenetworkfullstack
+expect following block data: 0b
+client-step 10 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":28,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/41/count","equals":4}
+client-step 10 slot_click {"slot":41,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:oak_planks",count:4}] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] if data block 3 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:5,components:{"minecraft:custom_data":{RefillRelease:57}}}]
+expect ^Test passed$
+client-step 12 screen_click {"dx":-23,"dy":-16}
+client read_screen
+client assert_result {"pointer":"/slots/28/count","equals":0}
+client assert_result {"pointer":"/slots/41/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] if data block 3 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{RefillRelease:57}}}] if data block 3 150 0 Items[{Slot:8b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CraftDecoy:82}}}]
+expect ^Test passed$
+client close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{id:"minecraft:oak_planks",count:4}] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] if data block 3 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{RefillRelease:57}}}] if data block 3 150 0 Items[{Slot:8b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CraftDecoy:82}}}]
+expect ^Test passed$
+# Pay through the held Crafting Remote, including a refused clear while the only link is cut.
+cmd item replace entity TestClient hotbar.1 with storagenetwork:crafting_remote
+client camera {"pos":[1.5,150,-2.5],"yaw":0,"pitch":22}
+client look_at {"pos":[1.5,150.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 hotbar_select {"slot":1}
+client-step 12 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"
+expect moddedmc:data
+cmd item replace entity TestClient hotbar.2 with minecraft:oak_log[minecraft:custom_data={RefillRelease:57}]
+client-step 12 look_at {"pos":[0.5,156,-3.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen"}
+client assert_result {"pointer":"/title","equals":"Crafting Remote"}
+client-step 12 screen_click {"dx":44,"dy":8}
+client-step 10 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":28,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:oak_planks"}
+client-step 10 slot_click {"slot":41,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:oak_planks",count:8}] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] if data block 3 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:5,components:{"minecraft:custom_data":{RefillRelease:57}}}]
+expect ^Test passed$
+# Disconnect the only linked provider: the refused clear leaves the paid cell.
+cmd setblock 2 150 0 minecraft:air
+tick 30
+client-step 12 screen_click {"dx":-23,"dy":-16}
+client read_screen
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+cmd execute if data block 3 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:5,components:{"minecraft:custom_data":{RefillRelease:57}}}]
+expect ^Test passed$
+cmd setblock 2 150 0 storagenetwork:storage_kabel[east=inventory]
+tick 30
+client-step 12 screen_click {"dx":-23,"dy":-16}
+client read_screen
+client assert_result {"pointer":"/slots/28/count","equals":0}
+client assert_result {"pointer":"/slots/41/count","equals":0}
+cmd execute if data block 3 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{RefillRelease:57}}}] if data block 3 150 0 Items[{Slot:8b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CraftDecoy:82}}}]
+expect ^Test passed$
+client close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{id:"minecraft:oak_planks",count:8}] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] if data block 3 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{RefillRelease:57}}}] if data block 3 150 0 Items[{Slot:8b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CraftDecoy:82}}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

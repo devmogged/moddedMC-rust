@@ -88,6 +88,16 @@ impl ConfiguredFeatures {
         .map(|_| ())
     }
 
+    /// Require the bounded full-collision-cube query for configured features.
+    pub fn require_region_collision(self) -> Result<(), InterfaceUnavailable> {
+        collision_table().map(|_| ())
+    }
+
+    /// Require initialization of fresh template entities and full-width loot seeds.
+    pub fn require_region_block_entities(self) -> Result<(), InterfaceUnavailable> {
+        entity_table().map(|_| ())
+    }
+
     /// Register a codec type in this mod's namespace. The callback may run concurrently.
     pub fn register(
         self,
@@ -105,6 +115,29 @@ impl ConfiguredFeatures {
             (self.0.register)(registry.reg, s(id), radius, tag, place_callback)
         })
     }
+}
+
+fn collision_table()
+-> Result<&'static abi::WorldgenConfiguredFeaturesV1Collision, InterfaceUnavailable> {
+    static COLLISION: OnceLock<&'static abi::WorldgenConfiguredFeaturesV1Collision> =
+        OnceLock::new();
+    if let Some(table) = COLLISION.get() {
+        return Ok(table);
+    }
+    // SAFETY: the named extension is checked for the complete append-only table.
+    let table = unsafe { require_interface(abi::WORLDGEN_CONFIGURED_FEATURES, 1) }?;
+    Ok(COLLISION.get_or_init(|| table))
+}
+
+fn entity_table() -> Result<&'static abi::WorldgenConfiguredFeaturesV1Entities, InterfaceUnavailable>
+{
+    static ENTITIES: OnceLock<&'static abi::WorldgenConfiguredFeaturesV1Entities> = OnceLock::new();
+    if let Some(table) = ENTITIES.get() {
+        return Ok(table);
+    }
+    // SAFETY: the named suffix is size checked before using either appended callback.
+    let table = unsafe { require_interface(abi::WORLDGEN_CONFIGURED_FEATURES, 1) }?;
+    Ok(ENTITIES.get_or_init(|| table))
 }
 
 unsafe extern "C" fn place_callback(
@@ -188,6 +221,18 @@ impl Region<'_> {
         }
     }
 
+    /// Native `isCollisionShapeFullBlock`, distinct from solidity and opacity.
+    /// Returns `None` for an unavailable or out-of-radius generation cell.
+    pub fn collision_full(&self, pos: Pos) -> Option<bool> {
+        let table = collision_table().ok()?;
+        // SAFETY: the region is borrowed for the duration of the read.
+        match unsafe { (table.collision_full)(self.raw, pos) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
     pub fn read(&self, pos: Pos) -> Option<u32> {
         // SAFETY: the placement callback lends this region for the lifetime of self.
         let state = unsafe { (self.table.read)(self.raw, pos) };
@@ -197,6 +242,29 @@ impl Region<'_> {
     pub fn replace(&mut self, pos: Pos, expected: u32, next: u32) -> bool {
         // SAFETY: the mutable borrow grants exclusive access to the live placement region.
         unsafe { (self.table.replace)(self.raw, pos, expected, next) }
+    }
+
+    /// Replace the exact cell and initialize its new entity with an NBT compound.
+    /// The selected state supplies the entity type. Existing entities are not writable.
+    pub fn replace_with_block_entity(
+        &mut self,
+        pos: Pos,
+        expected: u32,
+        next: u32,
+        payload: &[u8],
+    ) -> bool {
+        entity_table().is_ok_and(|table| {
+            // SAFETY: the placement region and payload are borrowed for this call.
+            unsafe {
+                (table.replace_with_block_entity)(
+                    self.raw,
+                    pos,
+                    expected,
+                    next,
+                    abi::Str::new(payload),
+                )
+            }
+        })
     }
 
     pub fn replaceable(&self, pos: Pos) -> bool {
@@ -224,6 +292,14 @@ impl Region<'_> {
         // SAFETY: this borrow owns access to the live stream and the host checks the bound.
         let value = unsafe { (self.table.next_int)(self.raw, exclusive) };
         (value >= 0).then_some(value)
+    }
+
+    /// Consume a full-width seed from this placement's original random stream.
+    pub fn next_i64(&mut self) -> Option<i64> {
+        let table = entity_table().ok()?;
+        let mut value = 0;
+        // SAFETY: only this callback owns the placement and output value during the call.
+        unsafe { (table.next_i64)(self.raw, &raw mut value) }.then_some(value)
     }
 
     pub fn next_float(&mut self) -> f32 {

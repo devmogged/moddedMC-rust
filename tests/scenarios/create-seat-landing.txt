@@ -21,6 +21,6 @@ await-cmd 6 following entity data: 10f$ && data get entity @e[tag=create_seat_cu
 cmd setblock 2456 101 2449 minecraft:stone_slab[type=bottom,waterlogged=false]
 cmd summon minecraft:pig 2456.5 107 2449.5 {PersistenceRequired:1b,Tags:["create_seat_plain_control"]}
 await-cmd 8 following entity data: [3-9](\.0+)?f$ && data get entity @e[tag=create_seat_plain_control,limit=1] Health
-reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+reject-log (?i)\bpanicked\b|\btrapped\b|could not save|\[bot\] error:
 bot quit
 stop

@@ -1,0 +1,132 @@
+# Issue #2088: genuine before/after mixed commit and interrupted retirement for both ticking native kinds.
+# No fuel and a redstone-disabled hopper isolate subsequent ordinary ticking. The live scenario independently proves active timer progression.
+# Each crash arm has one initial attempt and at most one later exact unchanged-preimage attempt 100 real world ticks later. No retry on a changed/unreadable participant, and the named process termination is still mandatory.
+mods target/fixtures/host-ticking-mixed-items/mods/ticking_mixed_probe.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1025 300 1025 if loaded 1030 300 1025
+cmd fill 1024 299 1024 1033 299 1029 minecraft:stone
+cmd fill 1024 300 1024 1033 304 1029 minecraft:air
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if block 1025 299 1025 minecraft:stone if block 1027 300 1025 minecraft:air
+cmd setblock 1025 300 1025 ticking_mixed_probe:ledger
+cmd data merge block 1025 300 1025 {Ore:4,Coal:2,Ingots:0,Diamonds:4}
+cmd setblock 1025 300 1026 ticking_mixed_probe:ledger
+cmd data merge block 1025 300 1026 {Transfers:0}
+cmd setblock 1027 300 1025 minecraft:furnace[facing=east]
+cmd setblock 1030 300 1025 minecraft:chest[facing=north,type=single]
+cmd setblock 1029 301 1025 minecraft:redstone_block
+cmd setblock 1029 300 1025 minecraft:hopper[facing=east,enabled=false]
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if block 1029 300 1025 minecraft:hopper[facing=east,enabled=false]
+await-cmd 10 block data: \[\]$ && data get block 1027 300 1025 Items
+await-cmd 10 block data: \[\]$ && data get block 1029 300 1025 Items
+await-cmd 10 block data: \[\]$ && data get block 1030 300 1025 Items
+await-cmd 10 block data: 4$ && data get block 1025 300 1025 Ore
+await-cmd 10 block data: 4$ && data get block 1025 300 1025 Diamonds
+await-cmd 10 block data: 0$ && data get block 1025 300 1026 Transfers
+
+stop
+start-crash host_before_transfer_commit
+cmd forceload add 1024 1024
+await-cmd 10 block data: 4$ && data get block 1025 300 1025 Ore
+await-cmd 10 block data: 0$ && data get block 1025 300 1026 Transfers
+await-cmd 10 block data: \[\]$ && data get block 1027 300 1025 Items
+
+cmd tick freeze
+await 10 The game is frozen
+cmd tm_crash_ore
+await 10 Ticking mixed transfer queued for real world tick
+cmd tick step 101
+await-crash 45
+expect injected process termination at host_before_transfer_commit
+start-crash host_after_transfer_commit
+cmd forceload add 1024 1024
+await-cmd 10 block data: 4$ && data get block 1025 300 1025 Ore
+await-cmd 10 block data: 0$ && data get block 1025 300 1026 Transfers
+await-cmd 10 block data: \[\]$ && data get block 1027 300 1025 Items
+
+cmd tick freeze
+await 10 The game is frozen
+cmd tm_crash_ore
+await 10 Ticking mixed transfer queued for real world tick
+cmd tick step 101
+await-crash 45
+expect injected process termination at host_after_transfer_commit
+recover-crash host_before_transfer_retirement
+await-crash
+expect injected process termination at host_before_transfer_retirement
+start
+cmd forceload add 1024 1024
+await-cmd 10 block data: 3$ && data get block 1025 300 1025 Ore
+await-cmd 10 block data: 1$ && data get block 1025 300 1026 Transfers
+await-cmd 10 block data: 1$ && data get block 1027 300 1025 Items[{Slot:0b}].count
+await-cmd 10 block data: "minecraft:iron_ore"$ && data get block 1027 300 1025 Items[{Slot:0b}].id
+await-cmd 10 block data: \[\]$ && data get block 1029 300 1025 Items
+
+stop
+start
+cmd forceload add 1024 1024
+await-cmd 10 block data: 3$ && data get block 1025 300 1025 Ore
+await-cmd 10 block data: 1$ && data get block 1025 300 1026 Transfers
+await-cmd 10 block data: 1$ && data get block 1027 300 1025 Items[{Slot:0b}].count
+await-cmd 10 block data: "minecraft:iron_ore"$ && data get block 1027 300 1025 Items[{Slot:0b}].id
+
+stop
+start-crash host_before_transfer_commit
+cmd forceload add 1024 1024
+await-cmd 10 block data: 4$ && data get block 1025 300 1025 Diamonds
+await-cmd 10 block data: 1$ && data get block 1025 300 1026 Transfers
+await-cmd 10 block data: \[\]$ && data get block 1029 300 1025 Items
+await-cmd 10 block data: \[\]$ && data get block 1030 300 1025 Items
+
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if block 1029 300 1025 minecraft:hopper[facing=east,enabled=false]
+cmd tick freeze
+await 10 The game is frozen
+cmd tm_crash_hopper
+await 10 Ticking mixed transfer queued for real world tick
+cmd tick step 101
+await-crash 45
+expect injected process termination at host_before_transfer_commit
+start-crash host_after_transfer_commit
+cmd forceload add 1024 1024
+await-cmd 10 block data: 4$ && data get block 1025 300 1025 Diamonds
+await-cmd 10 block data: 1$ && data get block 1025 300 1026 Transfers
+await-cmd 10 block data: \[\]$ && data get block 1029 300 1025 Items
+
+cmd tick freeze
+await 10 The game is frozen
+cmd tm_crash_hopper
+await 10 Ticking mixed transfer queued for real world tick
+cmd tick step 101
+await-crash 45
+expect injected process termination at host_after_transfer_commit
+recover-crash host_before_transfer_retirement
+await-crash
+expect injected process termination at host_before_transfer_retirement
+start
+cmd forceload add 1024 1024
+await-cmd 10 block data: 3$ && data get block 1025 300 1025 Ore
+await-cmd 10 block data: 3$ && data get block 1025 300 1025 Diamonds
+await-cmd 10 block data: 2$ && data get block 1025 300 1025 Coal
+await-cmd 10 block data: 0$ && data get block 1025 300 1025 Ingots
+await-cmd 10 block data: 2$ && data get block 1025 300 1026 Transfers
+await-cmd 10 block data: 1$ && data get block 1027 300 1025 Items[{Slot:0b}].count
+await-cmd 10 block data: "minecraft:iron_ore"$ && data get block 1027 300 1025 Items[{Slot:0b}].id
+await-cmd 10 block data: 1$ && data get block 1029 300 1025 Items[{Slot:0b}].count
+await-cmd 10 block data: 832$ && data get block 1029 300 1025 Items[{Slot:0b}].components."minecraft:custom_data".Marker
+await-cmd 10 block data: \[\]$ && data get block 1030 300 1025 Items
+
+stop
+start
+cmd forceload add 1024 1024
+await-cmd 10 block data: 3$ && data get block 1025 300 1025 Ore
+await-cmd 10 block data: 3$ && data get block 1025 300 1025 Diamonds
+await-cmd 10 block data: 2$ && data get block 1025 300 1026 Transfers
+await-cmd 10 block data: 1$ && data get block 1027 300 1025 Items[{Slot:0b}].count
+await-cmd 10 block data: "minecraft:iron_ore"$ && data get block 1027 300 1025 Items[{Slot:0b}].id
+await-cmd 10 block data: 1$ && data get block 1029 300 1025 Items[{Slot:0b}].count
+await-cmd 10 block data: 832$ && data get block 1029 300 1025 Items[{Slot:0b}].components."minecraft:custom_data".Marker
+await-cmd 10 block data: \[\]$ && data get block 1030 300 1025 Items
+
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

@@ -1,0 +1,68 @@
+# Simple Storage Network 1.13.2 makes an actual Create 6.0.10 Mixer order.
+# Both the adjacent Basin and the linked Sophisticated Barrel expose registered
+# item handler plans rather than vanilla slots.
+mods target/mods/storagenetwork.mmc target/mods/create.mmc target/mods/sophisticated-storage.mmc
+start
+cmd difficulty peaceful
+cmd forceload add -7 -7 7 7
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setblock -1 150 0 storagenetwork:master
+cmd setblock -2 150 0 storagenetwork:storage_kabel[west=inventory,east=cable]
+cmd setblock -3 150 0 sophisticatedstorage:barrel
+cmd data merge block -3 150 0 {Items:[{Slot:4b,id:"create:wheat_flour",count:3}]}
+cmd setblock 0 150 0 storagenetwork:process_kabel[west=cable,south=inventory]
+cmd setblock 0 150 1 create:basin
+cmd data merge block 0 150 1 {InputTanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000}}}],InputItems:{Size:9,Items:[{Slot:0,id:"minecraft:cobblestone",count:64},{Slot:1,id:"minecraft:cobblestone",count:64},{Slot:2,id:"minecraft:cobblestone",count:64},{Slot:3,id:"minecraft:cobblestone",count:64},{Slot:4,id:"minecraft:cobblestone",count:64},{Slot:5,id:"minecraft:cobblestone",count:64},{Slot:6,id:"minecraft:cobblestone",count:64},{Slot:7,id:"minecraft:cobblestone",count:64},{Slot:8,id:"minecraft:cobblestone",count:64}]},OutputItems:{Size:9,Items:[{Slot:0,id:"minecraft:flint",count:1}]}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 -2.5 0 24
+await 8 Teleported tester
+cmd item replace entity tester hotbar.0 with create:wheat_flour
+cmd item replace entity tester hotbar.1 with create:dough
+bot hotbar 0
+bot use 0 150 0 north
+wait 0.7
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot use 0 150 0 north
+bot expect inventory-within 8 slot 82 create:dough 1
+await 10 expect inventory ok slot 82 create:dough 1
+bot inventory-click 82 left
+bot expect inventory-within 8 cursor create:dough 1
+await 10 expect inventory ok cursor create:dough 1
+bot inventory-click 39 left
+bot expect inventory-within 8 slot 39 create:dough 1
+await 10 expect inventory ok slot 39 create:dough 1
+bot inventory-click 41 left
+bot inventory-close
+wait 3
+await-cmd 8 ^Test passed$ && execute if data block -3 150 0 Items[{id:"create:wheat_flour",count:3}] if data block 0 150 1 InputItems.Items[{id:"minecraft:cobblestone",count:64}] if data block 0 150 0 storagenetwork_filter.process{phase:"exporting",pending:1} unless data block 0 150 0 storagenetwork_filter.process.escrow
+cmd data modify block 0 150 1 InputItems.Items set value []
+# A genuinely paid flour enters the Basin before the unpowered Mixer exists.
+await-cmd 12 ^Test passed$ && execute if data block -3 150 0 Items[{id:"create:wheat_flour",count:2}] if data block 0 150 1 InputItems.Items[{id:"create:wheat_flour",count:1}] if data block 0 150 1 OutputItems.Items[{id:"minecraft:flint",count:1}] if data block 0 150 0 storagenetwork_filter.process{phase:"importing",pending:1}
+bot quit
+stop
+
+start
+cmd forceload add -7 -7 7 7
+await-cmd 30 ^Test passed$ && execute if data block -3 150 0 Items[{id:"create:wheat_flour",count:2}] if data block 0 150 1 InputItems.Items[{id:"create:wheat_flour",count:1}] if data block 0 150 1 OutputItems.Items[{id:"minecraft:flint",count:1}] if data block 0 150 0 storagenetwork_filter.process{phase:"importing",pending:1}
+cmd setblock -2 150 0 minecraft:air
+cmd setblock 0 152 1 create:mechanical_mixer
+cmd setblock 1 151 1 create:creative_motor[facing=up]
+cmd setblock 1 152 1 create:cogwheel[axis=y,waterlogged=false]
+wait 1
+cmd kinetics 1 151 1 64
+await 8 create:creative_motor.*Speed=64
+await-cmd 20 ^Test passed$ && execute if data block 0 150 1 OutputItems.Items[{id:"create:dough",count:1}] if data block 0 150 1 OutputItems.Items[{id:"minecraft:flint",count:1}] unless data block -3 150 0 Items[{id:"create:dough"}] if data block 0 150 0 storagenetwork_filter.process{phase:"importing",pending:1} unless data block 0 150 0 storagenetwork_filter.process.escrow
+wait 3
+await-cmd 8 ^Test passed$ && execute if data block 0 150 1 OutputItems.Items[{id:"create:dough",count:1}] unless data block -3 150 0 Items[{id:"create:dough"}] unless data block 0 150 0 storagenetwork_filter.process.escrow
+cmd setblock -2 150 0 storagenetwork:storage_kabel[west=inventory,east=cable]
+await-cmd 25 ^Test passed$ && execute if data block -3 150 0 Items[{id:"create:wheat_flour",count:2}] if data block -3 150 0 Items[{id:"create:dough",count:1}] unless data block -3 150 0 Items[{id:"minecraft:flint"}] unless data block 0 150 1 InputItems.Items[0] unless data block 0 150 1 OutputItems.Items[{id:"create:dough"}] if data block 0 150 1 OutputItems.Items[{id:"minecraft:flint",count:1}] if data block 0 150 0 storagenetwork_filter.process{pending:0}
+stop
+
+start
+await-cmd 30 ^Test passed$ && execute if data block -3 150 0 Items[{id:"create:wheat_flour",count:2}] if data block -3 150 0 Items[{id:"create:dough",count:1}] if data block 0 150 1 OutputItems.Items[{id:"minecraft:flint",count:1}] if data block 0 150 0 storagenetwork_filter.process{pending:0}
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

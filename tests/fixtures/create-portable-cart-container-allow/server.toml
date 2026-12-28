@@ -1,0 +1,6 @@
+[kinetics]
+# An older flat override must not outrank the released section.
+minecartContraptionInContainers = false
+
+[kinetics.contraptions]
+minecartContraptionInContainers = true

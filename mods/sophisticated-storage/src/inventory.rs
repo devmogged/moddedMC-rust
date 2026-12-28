@@ -18,10 +18,20 @@ pub(crate) fn bank_payload(bytes: &[u8]) -> (&[u8], bool) {
 
 pub(crate) type Compound = HashMap<String, Value>;
 
+#[derive(Clone, Copy)]
+enum AuxiliaryLayout {
+    PlacedBarrel(usize),
+    PlacedIronShulker,
+    CarriedIronShulker,
+}
+
 #[derive(Clone)]
 pub(crate) struct Inventory {
     entity: Compound,
     slots: Vec<Option<Compound>>,
+    // Non-persistent authority belongs to the observed real placed holder,
+    // or the exact physical Iron Shulker being stashed by its own callback.
+    ordinary_auxiliary_slots: Option<AuxiliaryLayout>,
 }
 
 impl Inventory {
@@ -44,7 +54,66 @@ impl Inventory {
 
     fn from_entity(mut entity: Compound, capacity: usize) -> Option<Self> {
         let slots = Self::read_slots(entity.remove("Items"), capacity)?;
-        Some(Self { entity, slots })
+        Some(Self {
+            entity,
+            slots,
+            ordinary_auxiliary_slots: None,
+        })
+    }
+
+    /// The caller must already hold the actual ordinary block image. Read
+    /// the observed slot declaration before Inventory's legacy recovery ever
+    /// expands it; the distinct carried stash path is below.
+    pub(crate) fn admit_ordinary_auxiliary_layout(&mut self, storage: &Storage, observed: &[u8]) {
+        self.ordinary_auxiliary_slots = fastnbt::from_bytes::<Compound>(observed)
+            .ok()
+            .and_then(|data| crate::compression::ordinary_auxiliary_slot_bound(storage, &data))
+            .map(|bound| {
+                if crate::compression::passive_shulker::is_holder(storage) {
+                    AuxiliaryLayout::PlacedIronShulker
+                } else {
+                    AuxiliaryLayout::PlacedBarrel(bound)
+                }
+            });
+    }
+
+    /// Only quick_stash calls this after decoding the actual singleton shell
+    /// and its inline portable body, never from a linked or reconstructed bank.
+    pub(crate) fn admit_carried_iron_shulker_layout(
+        &mut self,
+        storage: &Storage,
+        observed: &Compound,
+    ) -> bool {
+        if crate::compression::passive_shulker::paid_pair(storage, observed)
+            && self.capacity() == crate::compression::passive_shulker::CARGO
+        {
+            self.ordinary_auxiliary_slots = Some(AuxiliaryLayout::CarriedIronShulker);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(crate) fn ordinary_auxiliary_slots(&self) -> Option<usize> {
+        use crate::compression::passive_shulker;
+        match self.ordinary_auxiliary_slots? {
+            AuxiliaryLayout::PlacedBarrel(bound) => {
+                (crate::compression::ordinary_auxiliary_data(&self.entity)
+                    && crate::compression::paid_auxiliary_slots(&self.entity, bound)
+                    && crate::stack_upgrades::read_slots(&self.entity, bound).is_some())
+                .then_some(bound)
+            }
+            AuxiliaryLayout::PlacedIronShulker => (self.capacity() == passive_shulker::CARGO
+                && passive_shulker::valid_data(&self.entity))
+            .then_some(passive_shulker::UPGRADES),
+            AuxiliaryLayout::CarriedIronShulker => (self.capacity() == passive_shulker::CARGO
+                && passive_shulker::paid_pair_data(&self.entity))
+            .then_some(passive_shulker::UPGRADES),
+        }
+    }
+
+    pub(crate) fn ordinary_auxiliary_layout(&self) -> bool {
+        self.ordinary_auxiliary_slots().is_some()
     }
 
     /// A wide bank is two bounded byte-indexed lists, not one physical cell
@@ -172,6 +241,8 @@ impl Inventory {
     }
 
     pub(crate) fn append(&mut self, other: Self) {
+        // Pair formation never inherits ordinary-cell decode authority.
+        self.ordinary_auxiliary_slots = None;
         crate::memory::append(&mut self.entity, &other.entity, self.slots.len());
         crate::memory::append_no_sort(&mut self.entity, &other.entity, self.slots.len());
         self.slots.extend(other.slots);
@@ -275,8 +346,17 @@ impl Inventory {
         bytes: &[u8],
         limit: u32,
     ) -> Option<usize> {
-        let (slot, remaining) = self.insert_in_range(range, bytes, limit, false)?;
+        let (slot, remaining) = self.offer_ordinary_range(range, bytes, limit)?;
         (remaining == 0).then_some(slot).flatten()
+    }
+
+    pub(crate) fn offer_ordinary_range(
+        &mut self,
+        range: Range<usize>,
+        bytes: &[u8],
+        limit: u32,
+    ) -> Option<(Option<usize>, i32)> {
+        self.insert_in_range(range, bytes, limit, false)
     }
 
     fn insert_in_range(
@@ -295,23 +375,9 @@ impl Inventory {
         if !(1..=limit).contains(&remaining) {
             return None;
         }
-        let restricted = if locking::is_locked(&self.entity) {
-            let Value::String(id) = offered.get("id")? else {
-                return None;
-            };
-            if !self.has_item(id) {
-                return None;
-            }
-            locking::reserves_slots(&self.entity).then(|| offered.clone())
-        } else {
-            None
-        };
-        let allowed = |index, offered: &Compound| {
-            crate::memory::allows(&self.entity, index, offered)
-                && restricted
-                    .as_ref()
-                    .is_none_or(|sample| locking::matches_reserved(&self.entity, index, sample))
-        };
+        let restricted = self.offer_restriction(&offered)?;
+        let allowed =
+            |index, offered: &Compound| offer_allows(&self.entity, index, offered, restricted);
         let slots = self.slots.get_mut(range)?;
         let mut last = None;
         for (index, stack) in slots.iter_mut().enumerate() {
@@ -338,23 +404,7 @@ impl Inventory {
                 return Some((last, 0));
             }
         }
-        let Some(index) = crate::memory::configured(&self.entity)
-            .then(|| {
-                slots.iter().enumerate().position(|(index, slot)| {
-                    let index = start + index;
-                    slot.is_none()
-                        && allowed(index, &offered)
-                        && crate::memory::reserved(&self.entity, index)
-                })
-            })
-            .flatten()
-            .or_else(|| {
-                slots
-                    .iter()
-                    .enumerate()
-                    .position(|(index, slot)| slot.is_none() && allowed(start + index, &offered))
-            })
-        else {
+        let Some(index) = offer_empty_slot(&self.entity, slots, start, &offered, restricted) else {
             return Some((last, remaining));
         };
         if void_empty {
@@ -363,6 +413,149 @@ impl Inventory {
         offered.insert("count".into(), Value::Int(remaining));
         slots[index] = Some(offered);
         Some((Some(start + index), 0))
+    }
+
+    fn offer_restriction(&self, offered: &Compound) -> Option<bool> {
+        if !locking::is_locked(&self.entity) {
+            return Some(false);
+        }
+        let id = crate::filters::item_id(offered)?;
+        self.has_item(id)
+            .then(|| locking::reserves_slots(&self.entity))
+    }
+
+    /// Upgrade processing can change the matching slot set during an offer.
+    /// Visit the initial partial slots only once, rechecking each live slot,
+    /// and select the empty destination only after all paid insert callbacks.
+    pub(crate) fn insert_ordered(
+        &mut self,
+        bytes: &[u8],
+        limit: u32,
+        consume: impl Fn(&Self, &Compound, bool) -> bool,
+        after_insert: impl Fn(&mut Self),
+    ) -> Option<(Option<usize>, i32)> {
+        let signed_limit = i32::try_from(limit).ok()?;
+        let mut offered = decode_stack(bytes)?;
+        let Value::Int(mut remaining) = *offered.get("count")? else {
+            return None;
+        };
+        if !(1..=signed_limit).contains(&remaining) {
+            return None;
+        }
+        let restricted = self.offer_restriction(&offered)?;
+        let partial_count = |slot: &Option<Compound>, offered: &Compound| {
+            matching_count(slot.as_ref()?, offered).filter(|&count| count < limit)
+        };
+        let partials: Vec<_> = self
+            .slots
+            .iter()
+            .enumerate()
+            .filter_map(|(index, slot)| partial_count(slot, &offered).map(|_| index))
+            .collect();
+        let mut last = None;
+        for index in partials {
+            let Some(count) = partial_count(&self.slots[index], &offered) else {
+                continue;
+            };
+            if !offer_allows(&self.entity, index, &offered, restricted) {
+                continue;
+            }
+            if consume(self, &offered, false) {
+                return Some((last, 0));
+            }
+            let count = i32::try_from(count).ok()?;
+            let moved = remaining.min(signed_limit - count);
+            self.slots[index]
+                .as_mut()?
+                .insert("count".into(), Value::Int(count + moved));
+            remaining -= moved;
+            last = Some(index);
+            after_insert(self);
+            if remaining == 0 {
+                return Some((last, 0));
+            }
+        }
+        let Some(index) = offer_empty_slot(&self.entity, &self.slots, 0, &offered, restricted)
+        else {
+            return Some((last, remaining));
+        };
+        if consume(self, &offered, true) {
+            return Some((last, 0));
+        }
+        offered.insert("count".into(), Value::Int(remaining));
+        self.slots[index] = Some(offered);
+        after_insert(self);
+        Some((Some(index), 0))
+    }
+
+    /// A finite resource-handler offer, unlike a GUI result slot, may span
+    /// several physical slots. This is only used on a private transaction
+    /// image after the caller excludes inventory-processing upgrades.
+    pub(crate) fn offer_ranked_peer(
+        &mut self,
+        bytes: &[u8],
+        limit: u32,
+        external: bool,
+    ) -> Option<u32> {
+        let mut offered = decode_stack(bytes)?;
+        let Value::Int(total) = *offered.get("count")? else {
+            return None;
+        };
+        if total <= 0 || !(1..=i32::MAX as u32).contains(&limit) {
+            return None;
+        }
+        let id = crate::filters::item_id(&offered)?;
+        // Ordinary Storage locks filter the external handler by actual
+        // item type or Memory. Its own upgrade-processing handler still
+        // accesses the ordinary inventory directly.
+        if external
+            && locking::is_locked(&self.entity)
+            && !self.has_item(id)
+            && !crate::memory::matches_contents(&self.entity, &offered)
+        {
+            return Some(0);
+        }
+        #[derive(Clone, Copy)]
+        enum Rank {
+            Partial,
+            ItemMemory,
+            ExactMemory,
+            Empty,
+        }
+        let mut remaining = total;
+        for rank in [
+            Rank::Partial,
+            Rank::ItemMemory,
+            Rank::ExactMemory,
+            Rank::Empty,
+        ] {
+            for index in 0..self.capacity() {
+                if !offer_allows(&self.entity, index, &offered, false) {
+                    continue;
+                }
+                let eligible = match rank {
+                    Rank::Partial => self.slots[index]
+                        .as_ref()
+                        .and_then(|stack| matching_count(stack, &offered))
+                        .is_some_and(|count| count < limit),
+                    Rank::ItemMemory => crate::memory::route_slot(self, index, &offered, false),
+                    Rank::ExactMemory => crate::memory::route_slot(self, index, &offered, true),
+                    Rank::Empty => {
+                        self.empty_slot(index) && !crate::memory::reserved(&self.entity, index)
+                    }
+                };
+                if !eligible {
+                    continue;
+                }
+                offered.insert("count".into(), Value::Int(remaining));
+                remaining =
+                    self.insert_slot(index, &fastnbt::to_bytes(&offered).ok()?, limit, false)?;
+                if remaining == 0 {
+                    return Some(total.cast_unsigned());
+                }
+            }
+        }
+        Some((total - remaining).cast_unsigned())
     }
 
     pub(crate) fn clear_slot(&mut self, slot: usize) -> bool {
@@ -571,8 +764,20 @@ impl Inventory {
     }
 
     pub(crate) fn contains_full(&self, template: &Compound, limit: u32) -> bool {
-        self.any_stack(|stored| {
-            matching_count(stored, template).is_some_and(|count| count >= limit)
+        self.contains_full_in(template, limit, |_| true)
+    }
+
+    pub(crate) fn contains_full_in(
+        &self,
+        template: &Compound,
+        limit: u32,
+        physical: impl Fn(usize) -> bool,
+    ) -> bool {
+        self.slots.iter().enumerate().any(|(index, slot)| {
+            physical(index)
+                && slot.as_ref().is_some_and(|stored| {
+                    matching_count(stored, template).is_some_and(|count| count >= limit)
+                })
         })
     }
 
@@ -652,7 +857,37 @@ impl Inventory {
     }
 }
 
-fn matching_count(stored: &Compound, template: &Compound) -> Option<u32> {
+fn offer_allows(data: &Compound, index: usize, offered: &Compound, restricted: bool) -> bool {
+    crate::memory::allows(data, index, offered)
+        && (!restricted || locking::matches_reserved(data, index, offered))
+}
+
+fn offer_empty_slot(
+    data: &Compound,
+    slots: &[Option<Compound>],
+    start: usize,
+    offered: &Compound,
+    restricted: bool,
+) -> Option<usize> {
+    let eligible = |index: usize, slot: &Option<Compound>| {
+        slot.is_none() && offer_allows(data, start + index, offered, restricted)
+    };
+    crate::memory::configured(data)
+        .then(|| {
+            slots.iter().enumerate().position(|(index, slot)| {
+                eligible(index, slot) && crate::memory::reserved(data, start + index)
+            })
+        })
+        .flatten()
+        .or_else(|| {
+            slots
+                .iter()
+                .enumerate()
+                .position(|(index, slot)| eligible(index, slot))
+        })
+}
+
+pub(crate) fn matching_count(stored: &Compound, template: &Compound) -> Option<u32> {
     let Value::Int(count) = *stored.get("count")? else {
         return None;
     };
@@ -776,6 +1011,128 @@ mod atomic_pages {
             Value::Int(cap as i32 + 1),
         );
         assert!(Inventory::read_bank(&wire(&data), chest).is_none());
+    }
+
+    #[test]
+    fn ordered_offer_rechecks_partial_slots_after_each_real_insert() -> Result<(), &'static str> {
+        let item = |count| {
+            Compound::from([
+                ("id".into(), Value::String("minecraft:honeycomb".into())),
+                ("count".into(), Value::Int(count)),
+            ])
+        };
+        let template = item(9);
+        let bytes = fastnbt::to_bytes(&template).map_err(|_| "encode offer")?;
+        let mut inventory = Inventory::from_entity(Compound::new(), 3).ok_or("inventory")?;
+        inventory.slots[0] = Some(item(60));
+        inventory.slots[1] = Some(item(63));
+        let observed = std::cell::RefCell::new(Vec::new());
+        let result = inventory.insert_ordered(
+            &bytes,
+            64,
+            |inventory, offered, empty| empty && inventory.count_matching(offered) != 0,
+            |inventory| {
+                let mut observed = observed.borrow_mut();
+                observed.push(inventory.count_matching(&template));
+                if observed.len() == 1 {
+                    // A processing callback may remove the next old partial slot.
+                    inventory.clear_slot(0);
+                    inventory.clear_slot(1);
+                }
+            },
+        );
+        assert_eq!(result, Some((Some(0), 0)));
+        assert_eq!(observed.into_inner(), vec![127, 5]);
+        assert_eq!(inventory.slots, vec![Some(item(5)), None, None]);
+        Ok(())
+    }
+
+    #[test]
+    fn peer_offer_prefers_paid_partials_then_item_and_exact_memory() -> Result<(), &'static str> {
+        let item = |count, mark| -> Compound {
+            Compound::from([
+                ("id".into(), Value::String("minecraft:gold_ingot".into())),
+                ("count".into(), Value::Int(count)),
+                (
+                    "components".into(),
+                    fastnbt::nbt!({"minecraft:custom_data":{"Mark":mark}}),
+                ),
+            ])
+        };
+        let encode = |count, mark| fastnbt::to_bytes(&item(count, mark)).map_err(|_| "offer");
+        let data: Compound = fastnbt::from_bytes(
+            &fastnbt::to_bytes(&fastnbt::nbt!({
+                "sophisticatedstorage:memorySlots":{
+                    "1":{"id":"minecraft:gold_ingot", "count":1,
+                         "components":{"minecraft:custom_data":{"Mark":1}}},
+                    "2":"minecraft:gold_ingot"
+                }
+            }))
+            .map_err(|_| "memory bytes")?,
+        )
+        .map_err(|_| "memory")?;
+        let mut inv = Inventory::from_entity(data, 4).ok_or("inventory")?;
+        inv.slots[0] = Some(item(1, 1));
+        assert_eq!(inv.offer_ranked_peer(&encode(3, 1)?, 2, true), Some(3));
+        assert_eq!(
+            inv.slots,
+            vec![Some(item(2, 1)), None, Some(item(2, 1)), None]
+        );
+        assert_eq!(inv.offer_ranked_peer(&encode(3, 1)?, 2, true), Some(3));
+        assert_eq!(
+            inv.slots,
+            vec![
+                Some(item(2, 1)),
+                Some(item(2, 1)),
+                Some(item(2, 1)),
+                Some(item(1, 1))
+            ]
+        );
+        assert_eq!(inv.offer_ranked_peer(&encode(5, 2)?, 2, true), Some(0));
+        Ok(())
+    }
+
+    #[test]
+    fn peer_offer_respects_real_lock_and_can_span_general_capacity() -> Result<(), &'static str> {
+        let item = |count, mark| -> Compound {
+            Compound::from([
+                ("id".into(), Value::String("minecraft:gold_ingot".into())),
+                ("count".into(), Value::Int(count)),
+                (
+                    "components".into(),
+                    fastnbt::nbt!({"minecraft:custom_data":{"Mark":mark}}),
+                ),
+            ])
+        };
+        let sample = item(1, 7);
+        let data = Compound::from([
+            ("locked".into(), Value::Byte(1)),
+            (
+                "sophisticatedstorage:memorySlots".into(),
+                Value::Compound(Compound::from([("1".into(), Value::Compound(sample))])),
+            ),
+        ]);
+        let encode = |count, mark| fastnbt::to_bytes(&item(count, mark)).map_err(|_| "offer");
+        let mut inv = Inventory::from_entity(data, 3).ok_or("inventory")?;
+        // Without any actual matching item or matching Memory, the external
+        // lock refuses even if free physical slots exist.
+        assert_eq!(inv.offer_ranked_peer(&encode(5, 8)?, 2, true), Some(0));
+        // Matching exact Memory comes first, then the ordinary locked
+        // handler can fill other free slots of this admitted resource.
+        assert_eq!(inv.offer_ranked_peer(&encode(5, 7)?, 2, true), Some(5));
+        assert_eq!(
+            inv.slots,
+            vec![Some(item(2, 7)), Some(item(2, 7)), Some(item(1, 7))]
+        );
+        let mut inner =
+            Inventory::from_entity(Compound::from([("locked".into(), Value::Byte(1))]), 2)
+                .ok_or("inner")?;
+        assert_eq!(inner.offer_ranked_peer(&encode(1, 8)?, 2, true), Some(0));
+        assert_eq!(inner.offer_ranked_peer(&encode(1, 8)?, 2, false), Some(1));
+        let mut ordinary = Inventory::from_entity(Compound::new(), 3).ok_or("ordinary")?;
+        assert_eq!(ordinary.offer_ranked_peer(&encode(7, 7)?, 2, true), Some(6));
+        assert_eq!(ordinary.slots, vec![Some(item(2, 7)); 3]);
+        Ok(())
     }
 
     #[test]

@@ -1,0 +1,54 @@
+# The seed generates all Frostmint, cave terrain and Soda below it.
+# Only the two off-column player footholds are prepared by the fixture.
+seed 12345
+area -2224 -20 -1472 -2129 25 -1377
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add -2224 -1472 -2129 -1377
+cmd execute if biome -2167 10 -1410 alexscaves:candy_cavity if block -2167 9 -1410 minecraft:cave_air if block -2167 10 -1410 alexscaves:frostmint[type=top] if block -2167 13 -1410 alexscaves:frostmint[type=double] if block -2167 -10 -1410 alexscaves:purple_soda
+expect ^Test passed$
+cmd fill -2173 8 -1411 -2169 8 -1408 minecraft:bedrock
+cmd fill -2165 -9 -1411 -2163 -9 -1409 minecraft:bedrock
+cmd fill -2165 -8 -1411 -2163 -6 -1409 minecraft:air
+cmd setworldspawn -2171 9 -1410
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient -2171.1 9 -1409.5 -90 0
+client wait_position {"pos":[-2171.1,9,-1409.5],"tolerance":0.22}
+client wait_chunks
+cmd effect give TestClient minecraft:night_vision 120 0 true
+cmd attribute TestClient minecraft:max_health base set 100
+cmd effect give TestClient minecraft:instant_health 1 6 true
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/frostmint_explosion=false}]
+expect ^Test passed\. Count: 1$
+cmd item replace entity TestClient hotbar.0 with minecraft:bow
+cmd item replace entity TestClient hotbar.1 with minecraft:arrow[minecraft:custom_data={MintCeilingArrow:1}] 2
+client hotbar_select {"slot":0}
+client look_at {"pos":[-2166.98,11.4,-1409.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2167,11,-1410]}
+client screenshot {"name":"natural-frostmint-ceiling-before-shot"}
+tick 3
+live 12000
+client use {"ticks":25}
+client wait_ticks {"ticks":8}
+freeze
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:arrow",count:1,components:{"minecraft:custom_data":{MintCeilingArrow:1}}}] unless block -2167 10 -1410 alexscaves:frostmint
+expect ^Test passed$
+cmd tp TestClient -2163.6 -8 -1409.5 90 12
+client wait_position {"pos":[-2163.6,-8,-1409.5],"tolerance":0.22}
+tick 60
+cmd execute if block -2166 -12 -1410 alexscaves:purple_soda if entity @a[name=TestClient,advancements={alexscaves:alexscaves/frostmint_explosion=true}]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient TicksFrozen
+# Several real slabs can burst independently; a column is not bounded to one blast.
+expect following entity data: (?:[1-9][0-9]|[1-7][0-9]{2}|800)$
+client assert_sound {"id":"minecraft:entity.generic.explode","since_tick":0}
+client assert_particle {"id":"minecraft:snowflake","since_tick":0}
+client screenshot {"name":"natural-frostmint-ceiling-paid-burst"}
+client assert_no_render_errors
+stop

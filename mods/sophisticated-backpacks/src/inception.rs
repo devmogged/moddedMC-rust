@@ -2,27 +2,13 @@
 use super::*;
 use moddedmc_api::player_transactions::InventorySnapshot;
 
+use crate::release_settings::JsonInceptionConfig as Config;
+
 const FIELD: &str = "sophisticatedbackpacks:inventory_order";
 pub(super) const ORDER: u64 = 322;
 pub(super) const TOGGLE: u64 = 326;
 const ENABLED: &str = "sophisticatedcore:enabled";
 
-#[derive(Clone, Copy, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-struct Config {
-    upgrades_use_inventories_of_backpacks_in_backpack: bool,
-    upgrades_in_contained_backpacks_are_functional: bool,
-}
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            upgrades_use_inventories_of_backpacks_in_backpack:
-                crate::release_settings::UPGRADES_USE_INVENTORIES_OF_BACKPACKS_IN_BACKPACK,
-            upgrades_in_contained_backpacks_are_functional:
-                crate::release_settings::UPGRADES_IN_CONTAINED_BACKPACKS_ARE_FUNCTIONAL,
-        }
-    }
-}
 static CONFIG: OnceLock<Config> = OnceLock::new();
 
 pub(super) fn configure() {
@@ -108,7 +94,9 @@ pub(super) fn toggle(event: &Action<'_>, ctx: Context) {
     let Ok(_lock) = STORE_LOCK.lock() else { return };
     let Some(snapshot) = ACTIVE.lock().ok().and_then(|views| {
         let view = views.get(&ctx.bag)?;
-        (view.context == ctx).then(|| view.bag.clone()).flatten()
+        (view.context == ctx && !view.pending_upgrade_redraw)
+            .then(|| view.bag.clone())
+            .flatten()
     }) else {
         return;
     };
@@ -118,7 +106,8 @@ pub(super) fn toggle(event: &Action<'_>, ctx: Context) {
     if !store.live_context(event.world, ctx) {
         return;
     }
-    let Some(bag) = store.bags.get_mut(&ctx.bag) else {
+    let bank = store.canonical(ctx.bag);
+    let Some(bag) = store.bags.get_mut(&bank) else {
         return;
     };
     if bag.upgrades != snapshot.upgrades {
@@ -172,11 +161,16 @@ pub(super) fn toggle(event: &Action<'_>, ctx: Context) {
 // Java's wrapper accessor always enumerates the main backpack before its children.
 // Inventory, fluid and energy handlers instead use the persisted inventory order.
 pub(super) fn members(store: &Store, root: u64) -> Vec<u64> {
+    children(store, root)
+}
+
+fn children(store: &Store, root: u64) -> Vec<u64> {
     let Some(bag) = store.bags.get(&root) else {
         return Vec::new();
     };
     let mut ids = vec![root];
-    if !active(bag) || store.group_view(root, bag.tier).is_some() {
+    let link = store.group_view(root, bag.tier);
+    if !active(bag) || link.is_some() {
         return ids;
     }
     let placed = store.placed.contains_key(&root);
@@ -193,6 +187,7 @@ pub(super) fn members(store: &Store, root: u64) -> Vec<u64> {
                         bag: root,
                         tier: bag.tier,
                         slot,
+                        link,
                     },
                     placed,
                 )
@@ -206,17 +201,108 @@ pub(super) fn members(store: &Store, root: u64) -> Vec<u64> {
     ids
 }
 
+// Released attached handlers resolve the parent and each physically present
+// child independently. An alias can name a bank, but never provides a second
+// route to the same bank. The caller admits the physical child, not its alias.
+fn routed_children(
+    store: &Store,
+    carrier: u64,
+    tier: u8,
+    enabled: bool,
+    placed: bool,
+    available: impl Fn(u64, u64) -> bool,
+) -> Vec<u64> {
+    let root = store.canonical(carrier);
+    let mut routes = vec![root];
+    let Some(bag) = store.bags.get(&root) else {
+        return routes;
+    };
+    if !enabled || !active(bag) {
+        return routes;
+    }
+    let link = store.group_view(carrier, tier);
+    let mut seen = std::collections::BTreeSet::from([root]);
+    for (slot, raw) in bag.items.iter().enumerate() {
+        let Some((child, child_tier)) = raw.as_deref().and_then(single_bag) else {
+            continue;
+        };
+        let bank = store.canonical(child);
+        let parent = Parent {
+            bag: carrier,
+            tier,
+            slot,
+            link,
+        };
+        if !seen.contains(&bank)
+            && store.bags.get(&child).is_some_and(|b| b.tier == child_tier)
+            && store
+                .child_lockout_at(child, child_tier, parent, placed)
+                .is_none()
+            && available(child, bank)
+        {
+            seen.insert(bank);
+            routes.push(bank);
+        }
+    }
+    routes
+}
+
+pub(super) fn placed_routes(
+    store: &Store,
+    carrier: u64,
+    tier: u8,
+    enabled: bool,
+    available: impl Fn(u64, u64) -> bool,
+) -> Vec<u64> {
+    let mut routes = routed_children(store, carrier, tier, enabled, true, available);
+    if routes.len() > 1 && store.bags.get(&routes[0]).is_some_and(children_first) {
+        routes.rotate_left(1);
+    }
+    routes
+}
+
+pub(super) fn placed_passive_members(
+    store: &Store,
+    root: u64,
+    tier: u8,
+    available: impl Fn(u64) -> bool,
+) -> Vec<u64> {
+    debug_assert_eq!(store.canonical(root), root);
+    routed_children(store, root, tier, true, true, |child, _| available(child))
+}
+
 pub(super) fn held_members(store: &Store, root: u64, snapshot: &InventorySnapshot) -> Vec<u64> {
-    members(store, root)
+    held_children(members(store, root), root, snapshot)
+}
+
+// Only callers that already admitted the actual held primary use this.
+pub(super) fn held_passive_members(
+    store: &Store,
+    root: u64,
+    snapshot: &InventorySnapshot,
+    available: impl Fn(u64) -> bool,
+) -> Vec<u64> {
+    let Some(parent) = store.bags.get(&root) else {
+        return Vec::new();
+    };
+    debug_assert_eq!(store.canonical(root), root);
+    routed_children(store, root, parent.tier, true, false, |child, _| {
+        held_child_is_unique(snapshot, child) && available(child)
+    })
+}
+
+fn held_child_is_unique(snapshot: &InventorySnapshot, id: u64) -> bool {
+    !snapshot
+        .slots
+        .iter()
+        .chain(std::iter::once(&snapshot.cursor))
+        .any(|raw| stack_bag(raw).is_some_and(|(other, _)| other == id))
+}
+
+fn held_children(members: Vec<u64>, root: u64, snapshot: &InventorySnapshot) -> Vec<u64> {
+    members
         .into_iter()
-        .filter(|&id| {
-            id == root
-                || (!snapshot
-                    .slots
-                    .iter()
-                    .any(|raw| stack_bag(raw).is_some_and(|(other, _)| other == id))
-                    && !stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id))
-        })
+        .filter(|&id| id == root || held_child_is_unique(snapshot, id))
         .collect()
 }
 
@@ -263,5 +349,30 @@ mod tests {
             tank::field(&raw, FIELD),
             Some(Some(Value::String("incepted_first".into())))
         );
+    }
+
+    #[test]
+    fn generated_inception_config_retains_independent_boolean_admission()
+    -> Result<(), serde_json::Error> {
+        let default: Config = serde_json::from_str("{}")?;
+        assert!(default.upgrades_use_inventories_of_backpacks_in_backpack);
+        assert!(default.upgrades_in_contained_backpacks_are_functional);
+        let selected: Config = serde_json::from_str(
+            r#"{"upgradesUseInventoriesOfBackpacksInBackpack":false,"other":1}"#,
+        )?;
+        assert!(!selected.upgrades_use_inventories_of_backpacks_in_backpack);
+        assert!(selected.upgrades_in_contained_backpacks_are_functional);
+        assert!(
+            serde_json::from_str::<Config>(r#"{"upgradesInContainedBackpacksAreFunctional":0}"#)
+                .is_err()
+        );
+        assert!(
+            serde_json::from_str::<Config>(
+                r#"{"upgradesInContainedBackpacksAreFunctional":true,
+                    "upgradesInContainedBackpacksAreFunctional":false}"#
+            )
+            .is_err()
+        );
+        Ok(())
     }
 }

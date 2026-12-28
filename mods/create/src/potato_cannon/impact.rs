@@ -20,7 +20,7 @@ use super::{
     projectile_type::{BlockHit, BuiltInBlockHit, Effect, EntityHit, ProjectileType},
 };
 
-const DAMAGE_TYPE: &str = "create:potato_cannon";
+const DAMAGE_TYPE: &str = crate::release_damage_keys::POTATO_CANNON;
 
 pub(super) fn pop(event: &Event<'_>, item: &Value, position: [f64; 3]) {
     if let Some(effects) = EFFECTS.get() {

@@ -4,6 +4,7 @@ use moddedmc_api::{
     interaction::BlockItemPlaced,
 };
 
+use crate::release_scalar_components::{FLAT_TOP, read_flat_top, write_flat_top};
 use crate::{
     API,
     blocks::{Family, Storage, storage},
@@ -15,7 +16,6 @@ pub(crate) const TYPES: &[&str] = &[
     "pale_oak", "spruce", "warped",
 ];
 const WOOD: &str = "sophisticatedstorage:wood";
-const FLAT_TOP: &str = "sophisticatedstorage:flat_top";
 pub(crate) const FLAT_RECIPE_PREFIX: &str = "sophisticatedstorage:flat_top_barrel_toggle/";
 const CUSTOM_DATA: &str = "minecraft:custom_data";
 const ITEM_MODEL: &str = "minecraft:item_model";
@@ -173,7 +173,7 @@ fn stored_wood(data: &Compound) -> Option<&str> {
 }
 
 fn is_flat(data: &Compound) -> bool {
-    data.get(FLAT_TOP) == Some(&Value::Byte(1))
+    read_flat_top(data) == Some(Some(true))
 }
 
 fn decorate_item(
@@ -188,7 +188,7 @@ fn decorate_item(
         data.insert(WOOD.into(), Value::String(wood.into()));
     }
     if flat {
-        data.insert(FLAT_TOP.into(), Value::Byte(1));
+        write_flat_top(data, true);
     } else {
         data.remove(FLAT_TOP);
     }
@@ -212,6 +212,51 @@ fn decorate_item(
         }
     }
     fastnbt::to_bytes(&item).ok()
+}
+
+/// Preserve the selected wood and flat top, or restore the original
+/// cauldron fallback (Acacia) when the carried wood component is absent.
+/// Only the actual owned wooden item-model alias is regenerated.
+pub(crate) fn restore_washed_wood(item: &mut Compound, kind: Family) -> Option<()> {
+    let id = crate::filters::item_id(item)?.to_owned();
+    let components = nested(item, "components")?;
+    components.remove("!minecraft:custom_data");
+    let data = nested(components, CUSTOM_DATA)?;
+    let wood = match data.get(WOOD) {
+        None => "acacia".to_owned(),
+        Some(Value::String(wood)) if TYPES.contains(&wood.as_str()) => wood.clone(),
+        _ => return None,
+    };
+    let flat = if kind == Family::Barrel {
+        read_flat_top(data)?.unwrap_or(false)
+    } else {
+        false
+    };
+    data.insert(WOOD.into(), Value::String(wood.clone()));
+    let family = family(kind);
+    let own = match components.get(ITEM_MODEL) {
+        None => true,
+        Some(Value::String(model)) => {
+            model == &id
+                || TYPES.iter().any(|wood| {
+                    model == &format!("sophisticatedstorage:{wood}_{family}")
+                        || (kind == Family::Barrel
+                            && model == &format!("sophisticatedstorage:{wood}_flat_barrel"))
+                })
+        }
+        _ => return None,
+    };
+    if own {
+        let model = if flat {
+            format!("sophisticatedstorage:{wood}_flat_barrel")
+        } else {
+            format!("sophisticatedstorage:{wood}_{family}")
+        };
+        components.remove("!minecraft:item_model");
+        components.insert(ITEM_MODEL.into(), Value::String(model));
+    }
+    // A packed model or unrelated authored override is not paint.
+    Some(())
 }
 
 pub(crate) fn toggle_flat_top(recipe: &Finish<'_>) -> Option<Finished> {

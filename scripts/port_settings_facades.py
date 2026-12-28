@@ -4,6 +4,7 @@ import math
 import re
 import zipfile
 
+from port_classfile import class_members
 from port_factory_receivers import ClassIndex, MAX_RECEIVER_CLASS, OWNER
 
 STRING = "Ljava/lang/String;"
@@ -138,8 +139,7 @@ def candidate(path, raw):
 def resolve(release, owners):
     if not 1 <= len(owners) <= 16:
         return []
-    shadows = {m[1] for kind, path in release.hashes if kind == "class"
-               and (m := re.fullmatch(r"META-INF/versions/[0-9]+/(.+)\.class", path))}
+    shadows = class_members(release.hashes).numeric_shadows
     with zipfile.ZipFile(release.source_path) as archive:
         index = ClassIndex(archive, release.hashes, {"--tables": "<type>", "--settings-facades": "<settings-facade>"})
         index.add(set(owners) - shadows)

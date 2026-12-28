@@ -1,0 +1,333 @@
+# Actual stock Survival selected-component Spout + Mixer recipes and ordinary/wrong controls.
+# Uses the same two authorized typed processing recipe files as the qualified native cohort.
+# The ordinary Depot normal tick is deliberately settled after actual return; frozen interruption is separate and unqualified.
+seed 20261210
+area 0 148 0 15 155 14
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+world-file ../fixtures/create-typed-fluid-workshop/pack.mcmeta datapacks/typed-fluid-workshop/pack.mcmeta
+world-file ../fixtures/create-typed-fluid-workshop/data/typed_workshop/recipe/filling_exact.json datapacks/typed-fluid-workshop/data/typed_workshop/recipe/filling_exact.json
+world-file ../fixtures/create-typed-fluid-workshop/data/typed_workshop/recipe/mixing_selected.json datapacks/typed-fluid-workshop/data/typed_workshop/recipe/mixing_selected.json
+start
+cmd datapack enable "file/typed-fluid-workshop" last
+cmd datapack list enabled
+expect \[file/typed-fluid-workshop\]
+restart
+cmd datapack list enabled
+expect \[file/typed-fluid-workshop\]
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd forceload add 0 0 15 14
+tick 8
+cmd execute if loaded 0 148 0 if loaded 15 154 0 if loaded 0 148 14 if loaded 15 154 14 run say WorkshopStockArenaLoaded
+expect WorkshopStockArenaLoaded$
+cmd fill 0 148 0 15 148 14 minecraft:smooth_stone
+cmd fill 0 149 0 15 155 14 minecraft:air
+cmd setblock 4 149 4 create:depot
+cmd setblock 4 151 4 create:spout
+cmd setblock 4 149 2 minecraft:smooth_stone
+cmd setblock 4 149 10 create:basin
+cmd setblock 8 149 4 create:depot
+cmd setblock 8 151 4 create:spout
+cmd setblock 8 149 2 minecraft:smooth_stone
+cmd setblock 8 149 10 create:basin
+cmd setblock 12 149 4 create:depot
+cmd setblock 12 151 4 create:spout
+cmd setblock 12 149 2 minecraft:smooth_stone
+cmd setblock 12 149 10 create:basin
+tick 12
+client join
+client wait_resource_pack
+client camera {"pos":[8.5,149,8.5],"yaw":0,"pitch":20}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd execute if block 4 148 4 minecraft:smooth_stone if block 4 149 2 minecraft:smooth_stone if block 4 149 4 create:depot if block 4 151 4 create:spout unless data block 4 149 4 HeldItem.Item if block 4 149 10 create:basin[facing=down] unless data block 4 149 10 InputItems.Items[0] unless data block 4 149 10 OutputItems.Items[0] if block 8 148 4 minecraft:smooth_stone if block 8 149 2 minecraft:smooth_stone if block 8 149 4 create:depot if block 8 151 4 create:spout unless data block 8 149 4 HeldItem.Item if block 8 149 10 create:basin[facing=down] unless data block 8 149 10 InputItems.Items[0] unless data block 8 149 10 OutputItems.Items[0] if block 12 148 4 minecraft:smooth_stone if block 12 149 2 minecraft:smooth_stone if block 12 149 4 create:depot if block 12 151 4 create:spout unless data block 12 149 4 HeldItem.Item if block 12 149 10 create:basin[facing=down] unless data block 12 149 10 InputItems.Items[0] unless data block 12 149 10 OutputItems.Items[0] run say WorkshopStockEmptyActualMachines
+expect WorkshopStockEmptyActualMachines$
+cmd item replace entity TestClient hotbar.0 with minecraft:recovery_compass[minecraft:custom_data={WorkshopFilling:811}]
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{WorkshopFilling:811}}}]} run say WorkshopStockSpoutExactHand
+expect WorkshopStockSpoutExactHand$
+client camera {"pos":[4.5,150,2.5],"yaw":0,"pitch":40}
+client look_at {"pos":[4.5,149.78,4.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,4],"face":"up"}}
+client-step 8 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say WorkshopStockSpoutExactHandSpent
+expect WorkshopStockSpoutExactHandSpent$
+tick 2
+cmd execute if data block 4 149 4 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{WorkshopFilling:811}}} unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=14,nbt={Item:{id:"minecraft:recovery_compass",components:{"minecraft:custom_data":{WorkshopFilling:811}}}}] run say WorkshopStockSpoutExactPaid
+expect WorkshopStockSpoutExactPaid$
+cmd item replace entity TestClient hotbar.0 with minecraft:recovery_compass[minecraft:custom_data={WorkshopFilling:812}]
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{WorkshopFilling:812}}}]} run say WorkshopStockSpoutWrongHand
+expect WorkshopStockSpoutWrongHand$
+client camera {"pos":[8.5,150,2.5],"yaw":0,"pitch":40}
+client look_at {"pos":[8.5,149.78,4.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,149,4],"face":"up"}}
+client-step 8 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say WorkshopStockSpoutWrongHandSpent
+expect WorkshopStockSpoutWrongHandSpent$
+tick 2
+cmd execute if data block 8 149 4 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{WorkshopFilling:812}}} unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=14,nbt={Item:{id:"minecraft:recovery_compass",components:{"minecraft:custom_data":{WorkshopFilling:812}}}}] run say WorkshopStockSpoutWrongPaid
+expect WorkshopStockSpoutWrongPaid$
+cmd item replace entity TestClient hotbar.0 with minecraft:dirt[minecraft:custom_data={WorkshopPlainFill:813}]
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{WorkshopPlainFill:813}}}]} run say WorkshopStockSpoutPlainHand
+expect WorkshopStockSpoutPlainHand$
+client camera {"pos":[12.5,150,2.5],"yaw":0,"pitch":40}
+client look_at {"pos":[12.5,149.78,4.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[12,149,4],"face":"up"}}
+client-step 8 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:dirt"}] run say WorkshopStockSpoutPlainHandSpent
+expect WorkshopStockSpoutPlainHandSpent$
+tick 2
+cmd execute if data block 12 149 4 HeldItem.Item{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{WorkshopPlainFill:813}}} unless data entity TestClient Inventory[{id:"minecraft:dirt"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=14,nbt={Item:{id:"minecraft:dirt",components:{"minecraft:custom_data":{WorkshopPlainFill:813}}}}] run say WorkshopStockSpoutPlainPaid
+expect WorkshopStockSpoutPlainPaid$
+# Fill the three Basins through real stock player-inventory Throw gestures, not block NBT writes.
+cmd item replace entity TestClient hotbar.0 with minecraft:echo_shard[minecraft:enchantment_glint_override=true,minecraft:custom_data={WorkshopMixing:911}]
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{WorkshopMixing:911},"minecraft:enchantment_glint_override":1b}}]} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=14,nbt={Item:{id:"minecraft:echo_shard",components:{"minecraft:custom_data":{WorkshopMixing:911},"minecraft:enchantment_glint_override":1b}}}] run say WorkshopStockBasinExactFirstHand
+expect WorkshopStockBasinExactFirstHand$
+cmd tp TestClient 4.5 151 10.5 0 90
+client wait_position {"pos":[4.5,151,10.5],"tolerance":0.2}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:echo_shard"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client close_screen
+cmd tp TestClient 4.5 149 7.5 0 20
+client wait_position {"pos":[4.5,149,7.5],"tolerance":0.2}
+tick 30
+cmd execute if data block 4 149 10 InputItems.Items[{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{WorkshopMixing:911},"minecraft:enchantment_glint_override":1b}}] unless data entity TestClient Inventory[{id:"minecraft:echo_shard"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=14,nbt={Item:{id:"minecraft:echo_shard",components:{"minecraft:custom_data":{WorkshopMixing:911},"minecraft:enchantment_glint_override":1b}}}] run say WorkshopStockBasinExactFirstPaid
+expect WorkshopStockBasinExactFirstPaid$
+cmd item replace entity TestClient hotbar.0 with minecraft:glow_ink_sac[minecraft:custom_data={WorkshopMixerOther:914}]
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:glow_ink_sac",count:1,components:{"minecraft:custom_data":{WorkshopMixerOther:914}}}]} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=14,nbt={Item:{id:"minecraft:glow_ink_sac",components:{"minecraft:custom_data":{WorkshopMixerOther:914}}}}] run say WorkshopStockBasinExactSecondHand
+expect WorkshopStockBasinExactSecondHand$
+cmd tp TestClient 4.5 151 10.5 0 90
+client wait_position {"pos":[4.5,151,10.5],"tolerance":0.2}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:glow_ink_sac"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client close_screen
+cmd tp TestClient 4.5 149 7.5 0 20
+client wait_position {"pos":[4.5,149,7.5],"tolerance":0.2}
+tick 30
+cmd execute if data block 4 149 10 InputItems.Items[{id:"minecraft:glow_ink_sac",count:1,components:{"minecraft:custom_data":{WorkshopMixerOther:914}}}] unless data entity TestClient Inventory[{id:"minecraft:glow_ink_sac"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=14,nbt={Item:{id:"minecraft:glow_ink_sac",components:{"minecraft:custom_data":{WorkshopMixerOther:914}}}}] run say WorkshopStockBasinExactSecondPaid
+expect WorkshopStockBasinExactSecondPaid$
+cmd item replace entity TestClient hotbar.0 with minecraft:echo_shard[minecraft:enchantment_glint_override=true,minecraft:custom_data={WorkshopMixing:912}]
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{WorkshopMixing:912},"minecraft:enchantment_glint_override":1b}}]} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=14,nbt={Item:{id:"minecraft:echo_shard",components:{"minecraft:custom_data":{WorkshopMixing:912},"minecraft:enchantment_glint_override":1b}}}] run say WorkshopStockBasinWrongFirstHand
+expect WorkshopStockBasinWrongFirstHand$
+cmd tp TestClient 8.5 151 10.5 0 90
+client wait_position {"pos":[8.5,151,10.5],"tolerance":0.2}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:echo_shard"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client close_screen
+cmd tp TestClient 8.5 149 7.5 0 20
+client wait_position {"pos":[8.5,149,7.5],"tolerance":0.2}
+tick 30
+cmd execute if data block 8 149 10 InputItems.Items[{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{WorkshopMixing:912},"minecraft:enchantment_glint_override":1b}}] unless data entity TestClient Inventory[{id:"minecraft:echo_shard"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=14,nbt={Item:{id:"minecraft:echo_shard",components:{"minecraft:custom_data":{WorkshopMixing:912},"minecraft:enchantment_glint_override":1b}}}] run say WorkshopStockBasinWrongFirstPaid
+expect WorkshopStockBasinWrongFirstPaid$
+cmd item replace entity TestClient hotbar.0 with minecraft:glow_ink_sac[minecraft:custom_data={WorkshopMixerOther:915}]
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:glow_ink_sac",count:1,components:{"minecraft:custom_data":{WorkshopMixerOther:915}}}]} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=14,nbt={Item:{id:"minecraft:glow_ink_sac",components:{"minecraft:custom_data":{WorkshopMixerOther:915}}}}] run say WorkshopStockBasinWrongSecondHand
+expect WorkshopStockBasinWrongSecondHand$
+cmd tp TestClient 8.5 151 10.5 0 90
+client wait_position {"pos":[8.5,151,10.5],"tolerance":0.2}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:glow_ink_sac"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client close_screen
+cmd tp TestClient 8.5 149 7.5 0 20
+client wait_position {"pos":[8.5,149,7.5],"tolerance":0.2}
+tick 30
+cmd execute if data block 8 149 10 InputItems.Items[{id:"minecraft:glow_ink_sac",count:1,components:{"minecraft:custom_data":{WorkshopMixerOther:915}}}] unless data entity TestClient Inventory[{id:"minecraft:glow_ink_sac"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=14,nbt={Item:{id:"minecraft:glow_ink_sac",components:{"minecraft:custom_data":{WorkshopMixerOther:915}}}}] run say WorkshopStockBasinWrongSecondPaid
+expect WorkshopStockBasinWrongSecondPaid$
+cmd item replace entity TestClient hotbar.0 with minecraft:andesite[minecraft:custom_data={WorkshopPlainMix:916}]
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:andesite",count:1,components:{"minecraft:custom_data":{WorkshopPlainMix:916}}}]} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=14,nbt={Item:{id:"minecraft:andesite",components:{"minecraft:custom_data":{WorkshopPlainMix:916}}}}] run say WorkshopStockBasinPlainFirstHand
+expect WorkshopStockBasinPlainFirstHand$
+cmd tp TestClient 12.5 151 10.5 0 90
+client wait_position {"pos":[12.5,151,10.5],"tolerance":0.2}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:andesite"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client close_screen
+cmd tp TestClient 12.5 149 7.5 0 20
+client wait_position {"pos":[12.5,149,7.5],"tolerance":0.2}
+tick 30
+cmd execute if data block 12 149 10 InputItems.Items[{id:"minecraft:andesite",count:1,components:{"minecraft:custom_data":{WorkshopPlainMix:916}}}] unless data entity TestClient Inventory[{id:"minecraft:andesite"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=14,nbt={Item:{id:"minecraft:andesite",components:{"minecraft:custom_data":{WorkshopPlainMix:916}}}}] run say WorkshopStockBasinPlainFirstPaid
+expect WorkshopStockBasinPlainFirstPaid$
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_nugget[minecraft:custom_data={WorkshopPlainMix:917}]
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{WorkshopPlainMix:917}}}]} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=14,nbt={Item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{WorkshopPlainMix:917}}}}] run say WorkshopStockBasinPlainSecondHand
+expect WorkshopStockBasinPlainSecondHand$
+cmd tp TestClient 12.5 151 10.5 0 90
+client wait_position {"pos":[12.5,151,10.5],"tolerance":0.2}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:iron_nugget"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client close_screen
+cmd tp TestClient 12.5 149 7.5 0 20
+client wait_position {"pos":[12.5,149,7.5],"tolerance":0.2}
+tick 30
+cmd execute if data block 12 149 10 InputItems.Items[{id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{WorkshopPlainMix:917}}}] unless data entity TestClient Inventory[{id:"minecraft:iron_nugget"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=14,nbt={Item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{WorkshopPlainMix:917}}}}] run say WorkshopStockBasinPlainSecondPaid
+expect WorkshopStockBasinPlainSecondPaid$
+cmd execute if data block 4 149 4 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{WorkshopFilling:811}}} if data block 8 149 4 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{WorkshopFilling:812}}} if data block 12 149 4 HeldItem.Item{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{WorkshopPlainFill:813}}} if data block 4 149 10 InputItems.Items[{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{WorkshopMixing:911},"minecraft:enchantment_glint_override":1b}}] if data block 4 149 10 InputItems.Items[{id:"minecraft:glow_ink_sac",count:1,components:{"minecraft:custom_data":{WorkshopMixerOther:914}}}] unless data block 4 149 10 OutputItems.Items[0] if data block 8 149 10 InputItems.Items[{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{WorkshopMixing:912},"minecraft:enchantment_glint_override":1b}}] if data block 8 149 10 InputItems.Items[{id:"minecraft:glow_ink_sac",count:1,components:{"minecraft:custom_data":{WorkshopMixerOther:915}}}] unless data block 8 149 10 OutputItems.Items[0] if data block 12 149 10 InputItems.Items[{id:"minecraft:andesite",count:1,components:{"minecraft:custom_data":{WorkshopPlainMix:916}}}] if data block 12 149 10 InputItems.Items[{id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{WorkshopPlainMix:917}}}] unless data block 12 149 10 OutputItems.Items[0] run say WorkshopStockAllActualPaidPreimage
+expect WorkshopStockAllActualPaidPreimage$
+# Production starts only after all real hand and native bank funding receipts.
+cmd setblock 4 151 10 create:mechanical_mixer
+cmd setblock 3 150 10 create:creative_motor[facing=up]
+cmd setblock 3 151 10 create:cogwheel[axis=y,waterlogged=false]
+tick 4
+cmd kinetics 3 150 10
+expect ^create:creative_motor\[facing=up\] at 3 150 10 Speed=16(?:\.0)?\s
+cmd kinetics 3 150 10 128
+tick 2
+cmd kinetics 3 150 10
+expect ^create:creative_motor\[facing=up\] at 3 150 10 Speed=128(?:\.0)?\s
+cmd kinetics 4 151 10
+expect ^create:mechanical_mixer.*4 151 10 Speed=-?128(?:\.0)?(?:[\s,]|$)
+cmd setblock 8 151 10 create:mechanical_mixer
+cmd setblock 7 150 10 create:creative_motor[facing=up]
+cmd setblock 7 151 10 create:cogwheel[axis=y,waterlogged=false]
+tick 4
+cmd kinetics 7 150 10
+expect ^create:creative_motor\[facing=up\] at 7 150 10 Speed=16(?:\.0)?\s
+cmd kinetics 7 150 10 128
+tick 2
+cmd kinetics 7 150 10
+expect ^create:creative_motor\[facing=up\] at 7 150 10 Speed=128(?:\.0)?\s
+cmd kinetics 8 151 10
+expect ^create:mechanical_mixer.*8 151 10 Speed=-?128(?:\.0)?(?:[\s,]|$)
+cmd setblock 12 151 10 create:mechanical_mixer
+cmd setblock 11 150 10 create:creative_motor[facing=up]
+cmd setblock 11 151 10 create:cogwheel[axis=y,waterlogged=false]
+tick 4
+cmd kinetics 11 150 10
+expect ^create:creative_motor\[facing=up\] at 11 150 10 Speed=16(?:\.0)?\s
+cmd kinetics 11 150 10 128
+tick 2
+cmd kinetics 11 150 10
+expect ^create:creative_motor\[facing=up\] at 11 150 10 Speed=128(?:\.0)?\s
+cmd kinetics 12 151 10
+expect ^create:mechanical_mixer.*12 151 10 Speed=-?128(?:\.0)?(?:[\s,]|$)
+# Establish exactly the three native fluid funding preimages used by the already qualified Native fixture.
+cmd data merge block 4 151 4 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:500}}}]}
+cmd data merge block 8 151 4 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:500}}}]}
+cmd data merge block 12 151 4 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:500}}}]}
+cmd execute if data block 4 149 4 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{WorkshopFilling:811}}} if data block 4 151 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:500} if data block 8 149 4 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{WorkshopFilling:812}}} if data block 8 151 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:500} if data block 12 149 4 HeldItem.Item{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{WorkshopPlainFill:813}}} if data block 12 151 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:500} run say WorkshopStockFluidPreimage
+expect WorkshopStockFluidPreimage$
+tick 120
+cmd execute if data block 4 149 4 HeldItem.Item{id:"minecraft:amethyst_shard",count:1} if data block 4 151 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} run say WorkshopStockWarmExactSpoutPaid
+expect WorkshopStockWarmExactSpoutPaid$
+cmd execute if data block 8 149 4 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{WorkshopFilling:812}}} if data block 8 151 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:500} run say WorkshopStockWarmWrongSpoutUntouched
+expect WorkshopStockWarmWrongSpoutUntouched$
+cmd execute if data block 12 149 4 HeldItem.Item{id:"minecraft:grass_block",count:1} unless data block 12 151 4 Tanks[0].TankContent.Fluid run say WorkshopStockWarmPlainSpoutPaid
+expect WorkshopStockWarmPlainSpoutPaid$
+cmd execute if data block 4 149 10 OutputItems.Items[{id:"minecraft:prismarine_shard",count:1}] unless data block 4 149 10 InputItems.Items[0] unless data block 4 149 10 OutputItems.Items[1] run say WorkshopStockWarmSelectedMixerPaid
+expect WorkshopStockWarmSelectedMixerPaid$
+cmd execute if data block 8 149 10 InputItems.Items[{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{WorkshopMixing:912},"minecraft:enchantment_glint_override":1b}}] if data block 8 149 10 InputItems.Items[{id:"minecraft:glow_ink_sac",count:1,components:{"minecraft:custom_data":{WorkshopMixerOther:915}}}] unless data block 8 149 10 OutputItems.Items[0] run say WorkshopStockWarmWrongMixerUntouched
+expect WorkshopStockWarmWrongMixerUntouched$
+cmd execute if data block 12 149 10 OutputItems.Items[{id:"create:andesite_alloy",count:1}] unless data block 12 149 10 InputItems.Items[0] unless data block 12 149 10 OutputItems.Items[1] run say WorkshopStockWarmPlainMixerPaid
+expect WorkshopStockWarmPlainMixerPaid$
+# Real cold boot preserves actual outputs, water amounts, wrong marked inputs and ordinary controls.
+client disconnect
+restart
+cmd forceload add 0 0 15 14
+client reconnect
+client wait_resource_pack
+client camera {"pos":[8.5,149,8.5],"yaw":0,"pitch":20}
+client wait_chunks
+cmd execute if loaded 0 148 0 if loaded 15 154 0 if loaded 0 148 14 if loaded 15 154 14 run say WorkshopStockCold1ArenaLoaded
+expect WorkshopStockCold1ArenaLoaded$
+cmd execute if data block 4 149 4 HeldItem.Item{id:"minecraft:amethyst_shard",count:1} if data block 4 151 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} if data block 8 149 4 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{WorkshopFilling:812}}} if data block 8 151 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:500} if data block 12 149 4 HeldItem.Item{id:"minecraft:grass_block",count:1} unless data block 12 151 4 Tanks[0].TankContent.Fluid run say WorkshopStockColdSpoutCustody
+expect WorkshopStockColdSpoutCustody$
+cmd execute if data block 4 149 10 OutputItems.Items[{id:"minecraft:prismarine_shard",count:1}] unless data block 4 149 10 InputItems.Items[0] unless data block 4 149 10 OutputItems.Items[1] if data block 8 149 10 InputItems.Items[{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{WorkshopMixing:912},"minecraft:enchantment_glint_override":1b}}] if data block 8 149 10 InputItems.Items[{id:"minecraft:glow_ink_sac",count:1,components:{"minecraft:custom_data":{WorkshopMixerOther:915}}}] unless data block 8 149 10 OutputItems.Items[0] if data block 12 149 10 OutputItems.Items[{id:"create:andesite_alloy",count:1}] unless data block 12 149 10 InputItems.Items[0] unless data block 12 149 10 OutputItems.Items[1] run say WorkshopStockColdMixerCustody
+expect WorkshopStockColdMixerCustody$
+# Physically collect the two selected typed products with the original payer, not an output grant.
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:amethyst_shard"}] unless data entity TestClient Inventory[{id:"minecraft:prismarine_shard"}] run say WorkshopStockSpoutEmptyHand
+expect WorkshopStockSpoutEmptyHand$
+client camera {"pos":[4.5,150,2.5],"yaw":0,"pitch":40}
+client look_at {"pos":[4.5,149.78,4.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,4],"face":"up"}}
+client-step 8 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:amethyst_shard",count:1}] run say WorkshopStockActualSpoutPickup
+expect WorkshopStockActualSpoutPickup$
+# This is the normal-tick path; the separately reproduced frozen/no-next-tick stale Depot save is not qualified by this stock test.
+tick 2
+cmd execute if data entity TestClient Inventory[{id:"minecraft:amethyst_shard",count:1}] unless data block 4 149 4 HeldItem.Item if data block 4 151 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=14,nbt={Item:{id:"minecraft:amethyst_shard"}}] run say WorkshopStockSpoutCollected
+expect WorkshopStockSpoutCollected$
+cmd clear TestClient minecraft:amethyst_shard 0
+expect Found 1 matching item
+client hotbar_select {"slot":8}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] run say WorkshopStockBasinEmptyHand
+expect WorkshopStockBasinEmptyHand$
+client camera {"pos":[4.82,149,7.5],"yaw":0,"pitch":20}
+client look_at {"pos":[4.82,149.5,10.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,10]}}
+client-step 8 use {"ticks":1}
+client wait_ticks {"ticks":3}
+tick 2
+cmd execute if data entity TestClient Inventory[{id:"minecraft:prismarine_shard",count:1}] unless data block 4 149 10 InputItems.Items[0] unless data block 4 149 10 OutputItems.Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=14,nbt={Item:{id:"minecraft:prismarine_shard"}}] run say WorkshopStockBasinCollected
+expect WorkshopStockBasinCollected$
+cmd clear TestClient minecraft:prismarine_shard 0
+expect Found 1 matching item
+client disconnect
+restart
+cmd forceload add 0 0 15 14
+client reconnect
+client wait_resource_pack
+client camera {"pos":[8.5,149,8.5],"yaw":0,"pitch":20}
+client wait_chunks
+cmd execute if loaded 0 148 0 if loaded 15 154 0 if loaded 0 148 14 if loaded 15 154 14 run say WorkshopStockCold2ArenaLoaded
+expect WorkshopStockCold2ArenaLoaded$
+cmd execute if data entity TestClient Inventory[{id:"minecraft:amethyst_shard",count:1}] if data entity TestClient Inventory[{id:"minecraft:prismarine_shard",count:1}] unless data block 4 149 4 HeldItem.Item if data block 4 151 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} unless data block 4 149 10 InputItems.Items[0] unless data block 4 149 10 OutputItems.Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=14,nbt={Item:{id:"minecraft:amethyst_shard"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=14,nbt={Item:{id:"minecraft:prismarine_shard"}}] run say WorkshopStockFinalColdPaidCustody
+expect WorkshopStockFinalColdPaidCustody$
+cmd execute if data block 8 149 4 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{WorkshopFilling:812}}} if data block 8 151 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:500} if data block 8 149 10 InputItems.Items[{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{WorkshopMixing:912},"minecraft:enchantment_glint_override":1b}}] if data block 8 149 10 InputItems.Items[{id:"minecraft:glow_ink_sac",count:1,components:{"minecraft:custom_data":{WorkshopMixerOther:915}}}] unless data block 8 149 10 OutputItems.Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=14,nbt={Item:{id:"minecraft:recovery_compass",components:{"minecraft:custom_data":{WorkshopFilling:812}}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=14,nbt={Item:{id:"minecraft:echo_shard",components:{"minecraft:custom_data":{WorkshopMixing:912},"minecraft:enchantment_glint_override":1b}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=14,nbt={Item:{id:"minecraft:glow_ink_sac",components:{"minecraft:custom_data":{WorkshopMixerOther:915}}}}] run say WorkshopStockFinalColdWrongCustody
+expect WorkshopStockFinalColdWrongCustody$
+cmd execute if data block 12 149 4 HeldItem.Item{id:"minecraft:grass_block",count:1} unless data block 12 151 4 Tanks[0].TankContent.Fluid if data block 12 149 10 OutputItems.Items[{id:"create:andesite_alloy",count:1}] unless data block 12 149 10 InputItems.Items[0] unless data block 12 149 10 OutputItems.Items[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=14,nbt={Item:{id:"minecraft:grass_block"}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=14,nbt={Item:{id:"create:andesite_alloy"}}] run say WorkshopStockFinalColdPlainCustody
+expect WorkshopStockFinalColdPlainCustody$
+cmd clear TestClient minecraft:amethyst_shard 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:prismarine_shard 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:recovery_compass 0
+expect No items were found
+cmd clear TestClient minecraft:echo_shard 0
+expect No items were found
+cmd clear TestClient minecraft:glow_ink_sac 0
+expect No items were found
+client assert_no_render_errors
+client disconnect
+stop

@@ -181,9 +181,9 @@ final class PonderActors {
             return Mth.lerp(age-tick,before,before*.5f);
         }
         static int color(float glow) {
-            return (int)(200*Mth.clamp(1-2*(glow-.75f)*(glow-.75f),-1,1));
+            return (int)(200*Math.clamp(1-2*(glow-.75f)*(glow-.75f),-1,1));
         }
-        int sprite(float time) { return Mth.clamp((int)age(time)*15/16,0,15); }
+        int sprite(float time) { return Math.clamp((int)age(time)*15/16,0,15); }
         Vector3f bulbOffset() {
             boolean wall=face.equals("wall");
             Vector3f offset=new Vector3f(wall?11/16f:5/16f,6/16f,wall?5/16f:11/16f).sub(.5f,.5f,.5f);
@@ -228,10 +228,10 @@ final class PonderActors {
             float dy=ceiling?-diff.y:diff.y;
             if(ceiling) base=180-base;
             float a=14/16f,b=15/16f;
-            float length=Mth.clamp((float)Math.hypot(dy,horizontal),1/8f,a+b);
-            float lower=(float)Math.toDegrees(Math.acos(Mth.clamp((a*a-b*b+length*length)/(2*a*length),-1,1))
+            float length=Math.max(1/8f, Math.min((float)Math.hypot(dy,horizontal), a+b));
+            float lower=(float)Math.toDegrees(Math.acos(Math.clamp((a*a-b*b+length*length)/(2*a*length),-1,1))
                     +Math.atan2(dy,horizontal));
-            float upper=(float)Math.toDegrees(Math.acos(Mth.clamp((a*a+b*b-length*length)/(2*a*b),-1,1)));
+            float upper=(float)Math.toDegrees(Math.acos(Math.clamp((a*a+b*b-length*length)/(2*a*b),-1,1)));
             var transform=new Joint(origin,new Quaternionf().rotateX(ceiling?Mth.PI:0))
                     .turnY(base).turnX(lower).move(0,0,-a).turnX(upper-180).move(0,0,-b);
             var headDiff=new Vector3f(point.position()).sub(transform.pos());
@@ -322,7 +322,7 @@ final class PonderActors {
         Deployer(Cell cell,Direction facing,boolean first,String held,boolean custom) {
             this.cell=cell;this.facing=facing;this.first=first;this.held=held;this.custom=custom;
         }
-        float at(float time) { return Mth.lerp(Mth.clamp((time-start)/ticks,0,1),from,to); }
+        float at(float time) { return Mth.lerp(Math.clamp((time-start)/ticks,0,1),from,to); }
         void move(int tick,float distance,int duration) { from=at(tick);to=from+distance;start=tick;ticks=duration; }
         void draw(List<Draw> out,float time) {
             float extension=at(time);
@@ -358,11 +358,11 @@ final class PonderActors {
         String held,inserted;
         Packager(Cell c,Direction d) {cell=c;facing=d;}
         static float tray(float remaining,boolean inward) {
-            float p=Mth.clamp((remaining-(inward?0:5))/15*2-1,-1,1);
+            float p=Math.clamp((remaining-(inward?0:5))/15*2-1,-1,1);
             return (1-p*p)*(1-p*p);
         }
         void draw(List<Draw> out,float time) {
-            float remaining=Mth.clamp(20-(time-start),0,20);
+            float remaining=Math.clamp(20-(time-start),0,20);
             boolean open=remaining>(inward?1:5)&&remaining<20-(inward?5:1);
             float distance=tray(remaining,inward);
             float hatchYaw=facing.getAxis()==Direction.Axis.X?-yaw(facing):yaw(facing);
@@ -400,14 +400,14 @@ final class PonderActors {
             void tick(float rpm) {
                 previousRemaining=remaining;
                 if(rpm==0) return;
-                remaining-=Mth.clamp(Math.abs(rpm)/24,1,128);
+                remaining-=Math.clamp(Math.abs(rpm)/24,1,128);
                 if(!applied && remaining<5) {
                     applied=true;remaining=previousRemaining=20;
                 } else if(applied && remaining<=0) exported=true;
             }
             float offset(float partial,float rpm) {
                 if(rpm==0) return .5f;
-                float fraction=Mth.clamp(Mth.lerp(partial,previousRemaining,remaining)/(applied?20:duration),.125f,1);
+                float fraction=Math.clamp(Mth.lerp(partial,previousRemaining,remaining)/(applied?20:duration),.125f,1);
                 return 1-(fraction+(applied?0:1))/2;
             }
         }
@@ -420,7 +420,7 @@ final class PonderActors {
             List<Product> products=new ArrayList<>();
             for(var e:j.getAsJsonArray("outputs")) {
                 var p=e.getAsJsonObject();
-                products.add(new Product(str(p,"item"),Mth.clamp(PonderScene.integer(p,"count",1),1,64)));
+                products.add(new Product(str(p,"item"),Math.clamp(PonderScene.integer(p,"count",1),1,64)));
             }
             if(products.isEmpty()||products.size()>8) throw new IllegalArgumentException("Invalid saw outputs");
             saw=new Saw(index,duration,products);
@@ -461,7 +461,7 @@ final class PonderActors {
                 }
                 return;
             }
-            float p=Mth.clamp(Mth.lerp(partial,previous,progress),0,path.size()-1);
+            float p=Math.max(0, Math.min(Mth.lerp(partial,previous,progress), path.size()-1));
             int i=(int)p;
             Vector3f pos=path.get(i).center().lerp(path.get(Math.min(i+1,path.size()-1)).center(),p-i);
             pos.y+=box?.6875f:.34375f;

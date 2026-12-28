@@ -1,0 +1,59 @@
+# No mounted packet, injected target or granted charge. A real Survival
+# strike wakes an otherwise peaceful adult. Its charge warms a nearby Siren,
+# not the 257-block control; the warning persists through the real beam.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 0 -16 31 159
+cmd forceload add 272 -1 287 15
+await-cmd 40 ^Test passed$ && execute if loaded 15 150 0 if loaded 273 150 2
+cmd fill 8 149 -5 25 149 80 minecraft:bedrock
+cmd fill 8 150 -5 25 168 80 minecraft:air
+cmd fill 13 156 29 18 156 65 minecraft:smooth_stone
+cmd fill 272 149 -1 276 149 4 minecraft:stone
+cmd setblock 20 150 0 alexscaves:nuclear_siren
+cmd setblock 20 150 1 minecraft:comparator[facing=north]
+cmd setblock 20 150 2 minecraft:redstone_wire
+cmd setblock 273 150 0 alexscaves:nuclear_siren
+cmd setblock 273 150 1 minecraft:comparator[facing=north]
+cmd setblock 273 150 2 minecraft:redstone_wire
+botstart keeper
+await 25 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode survival keeper
+cmd attribute keeper minecraft:max_health base set 400
+cmd effect give keeper minecraft:instant_health 1 7 true
+await-cmd 6 entity data: 400(?:\.0)?f$ && data get entity keeper Health
+cmd tp keeper 12.5 150 0.5 -90 0
+await 10 \[bot\] teleported to .*12\.5.*150\.0.*0\.5
+cmd summon alexscaves:tremorzilla 15.5 150 0.5 {PersistenceRequired:1b,Tags:["autonomous_tremor"]}
+# Keep the logical footprint stable, without disabling its native selectors.
+cmd attribute @e[tag=autonomous_tremor,limit=1] minecraft:movement_speed base set 0
+cmd item replace entity keeper weapon.mainhand with minecraft:diamond_sword
+bot expect entity-within 12 minecraft:ravager near 15.5 150 0.5 within 0.3 count 1
+await 14 \[bot\] did: expect entity-within 12 minecraft:ravager
+cmd tick rate 100
+await-cmd 35 entity data: 1000$ && data get entity @e[tag=autonomous_tremor,limit=1] data."alexscaves:tremorzilla_beam".Charge
+await-cmd 6 ^Test passed$ && execute if block 20 150 2 minecraft:redstone_wire[power=0] if block 273 150 2 minecraft:redstone_wire[power=0]
+await-cmd 6 entity data: 0b$ && data get entity @e[tag=autonomous_tremor,limit=1] data."alexscaves:tremorzilla_beam".ServerBeamTrigger
+bot attack minecraft:ravager 15.5 150 0.5
+await-cmd 6 entity data: 4[0-9][0-9](?:\.\d+)?f$ && data get entity @e[tag=autonomous_tremor,limit=1] Health
+cmd tp keeper 15.5 157 35.5 180 0
+await 10 \[bot\] teleported to .*15\.5.*157\.0.*35\.5
+cmd summon minecraft:iron_golem 15.5 157.5 33.5 {NoAI:1b,NoGravity:1b,Tags:["retaliation_line_witness"]}
+await-cmd 35 entity data: 1b$ && data get entity @e[tag=autonomous_tremor,limit=1] data."alexscaves:tremorzilla_beam".ServerBeamTrigger
+cmd tick rate 20
+await-cmd 9 ^Test passed$ && execute if block 20 150 2 minecraft:redstone_wire[power=15] if block 273 150 2 minecraft:redstone_wire[power=0]
+await 22 \[bot\] entity sound: alexscaves:tremorzilla_beam_start
+wait 2
+await-cmd 4 ^Test passed$ && execute if block 20 150 2 minecraft:redstone_wire[power=15] if block 273 150 2 minecraft:redstone_wire[power=0]
+await-cmd 12 entity data: (?:380|3[0-7][0-9]|[1-2][0-9]{2}|[1-9]?[0-9])(?:\.\d+)?f$ && data get entity keeper Health
+await-cmd 6 entity data: (?:[1-7][0-9]|80)(?:\.0)?f$ && data get entity @e[tag=retaliation_line_witness,limit=1] Health
+await-cmd 6 entity data: 2b?$ && data get entity keeper active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 6 entity data: 2b?$ && data get entity @e[tag=retaliation_line_witness,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 19 ^Test passed$ && execute if block 20 150 2 minecraft:redstone_wire[power=0]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @a[name=keeper,advancements={alexscaves:alexscaves/tremorzilla_kill_beam=false}]
+reject-log (?i)panicked|\[bot\] error
+stop

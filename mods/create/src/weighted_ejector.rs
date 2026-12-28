@@ -1,8 +1,9 @@
-//! Item custody transitions for the Create 6.0.10 Weighted Ejector.
+//! Item flights and the native landing cycle for Create's Weighted Ejector.
 //!
 //! Each operation prepares a replacement. The caller must compare the *original*
 //! block entity and publish it, or return the unchanged original on rejection.
 pub(crate) mod custody;
+pub(crate) mod living;
 pub(crate) mod stack_setting;
 pub(crate) mod targeting;
 mod trajectory;
@@ -37,7 +38,7 @@ impl Target {
     fn new(horizontal: i32, vertical: i32, facing: u8, reach: i32) -> Option<Self> {
         if reach < 1
             || !(2..=5).contains(&facing)
-            || horizontal < 1
+            || horizontal < 0
             || horizontal > reach
             || !(-reach..=reach).contains(&vertical)
         {
@@ -54,7 +55,7 @@ impl Target {
         Trajectory::new(
             self.horizontal,
             self.vertical,
-            self.horizontal.max(self.vertical.checked_abs()?),
+            self.horizontal.max(self.vertical.checked_abs()?).max(1),
         )
     }
 }
@@ -654,6 +655,23 @@ fn deliver_arrival(
             .is_ok_and(|output| output.compare(world, cells, &[remainder], position, velocity))
 }
 
+fn can_launch_held(
+    world: moddedmc_api::content::World<'_>,
+    pos: moddedmc_api::Pos,
+    states: &crate::StateIds,
+    kinetics: &crate::kinetics::Kinetics,
+    saved: &Saved,
+) -> bool {
+    saved.held_item.as_ref().is_some_and(|held| {
+        saved.target.block_pos(pos).is_some_and(|to| {
+            loaded_air(world, to)
+                || world.entity_snapshot(to).is_some_and(|target| {
+                    prepare_arrival(kinetics, states, to, &target, &held.item).is_some()
+                })
+        })
+    })
+}
+
 pub(crate) fn tick(
     world: moddedmc_api::content::World<'_>,
     states: &crate::StateIds,
@@ -662,6 +680,7 @@ pub(crate) fn tick(
     use crate::kinetics::{Kind, KindBucket};
     use moddedmc_api::multi_entity_cas::{self, Participant};
 
+    let contacts = living::take_landings(world);
     let positions = kinetics.take_positions_of(KindBucket::WeightedEjector);
     for &pos in &positions {
         let Some(be) = kinetics.get(pos) else {
@@ -681,7 +700,13 @@ pub(crate) fn tick(
             continue;
         };
         let powered = world.has_neighbor_signal(pos);
-        if next.powered == powered
+        let landed = !powered
+            && next.state == Lid::Charged
+            && contacts
+                .get(&pos)
+                .is_some_and(|land| land.ready(world, pos, before.incarnation, next.target));
+        if !landed
+            && next.powered == powered
             && next.state == Lid::Charged
             && next.held_item.is_none()
             && next.launched_items.is_empty()
@@ -698,6 +723,28 @@ pub(crate) fn tick(
         if let Some(item) = &mut next.held_item {
             item.prev_pos = item.pos;
             item.pos = (item.pos + 0.125).min(0.5);
+        }
+        // A land-triggered cycle can launch the occupant and a ready depot
+        // stack together. Its source phase is committed before native motion.
+        if landed && next.state == Lid::Charged {
+            let occupants = living::occupants(world, pos);
+            if !occupants.is_empty() {
+                let mut launched = next.clone();
+                launched.launch_centered(can_launch_held(world, pos, states, kinetics, &next));
+                launched.state = Lid::Launching;
+                if encode(fields.clone(), &launched)
+                    .is_some_and(|bytes| world.compare_entity(pos, &before, &bytes))
+                {
+                    launch_cue(world, pos);
+                    living::launch(world, pos, next.target, occupants);
+                    kinetics
+                        .weighted_ejector_views
+                        .entry(pos)
+                        .or_default()
+                        .render(world, pos, &launched);
+                    continue;
+                }
+            }
         }
         let mut steps = next
             .launched_items
@@ -802,15 +849,7 @@ pub(crate) fn tick(
         }
 
         // A target probe describes acceptance; it never mutates the recipient.
-        let destination_ready = next.held_item.as_ref().is_some_and(|held| {
-            next.target.block_pos(pos).is_some_and(|to| {
-                loaded_air(world, to)
-                    || world.entity_snapshot(to).is_some_and(|target| {
-                        prepare_arrival(kinetics, states, to, &target, &held.item).is_some()
-                    })
-            })
-        });
-        next.launch_centered(destination_ready);
+        let launched = next.launch_centered(can_launch_held(world, pos, states, kinetics, &next));
         let compatible = fastnbt::to_bytes(&next)
             .ok()
             .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
@@ -818,6 +857,9 @@ pub(crate) fn tick(
         if compatible
             || encode(fields, &next).is_some_and(|bytes| world.compare_entity(pos, &before, &bytes))
         {
+            if launched {
+                launch_cue(world, pos);
+            }
             kinetics
                 .weighted_ejector_views
                 .entry(pos)
@@ -826,6 +868,26 @@ pub(crate) fn tick(
         }
     }
     kinetics.recycle_positions(positions);
+}
+
+fn launch_cue(world: moddedmc_api::content::World<'_>, pos: moddedmc_api::Pos) {
+    let Some(effects) = crate::EFFECTS.get() else {
+        return;
+    };
+    let at = [pos.x, pos.y, pos.z].map(|axis| f64::from(axis) + 0.5);
+    for (sound, volume, pitch) in [
+        ("minecraft:block.wooden_trapdoor.close", 0.35, 1.0),
+        ("minecraft:block.chest.open", 0.1, 1.4),
+    ] {
+        effects.play_sound(
+            world,
+            at,
+            sound,
+            moddedmc_api::effects::SOUND_BLOCKS,
+            volume,
+            pitch,
+        );
+    }
 }
 
 /// Item Names reads the release Depot handler's 0.25 centered window,

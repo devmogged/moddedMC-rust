@@ -1,0 +1,59 @@
+# Exact Candy Cavity parents: Rock Candy, actual Soda, caught Green Fish and cooked Gelatin.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1029 109 1030
+cmd fill 1025 107 1025 1037 113 1036 minecraft:stone hollow
+cmd setblock 1027 107 1033 alexscaves:rock_candy_yellow
+cmd fill 1028 108 1030 1029 109 1031 minecraft:water
+cmd fill 1034 108 1026 1034 109 1035 minecraft:stone
+cmd fill 1032 108 1030 1033 109 1031 alexscaves:purple_soda
+botstart confectioner
+await 28 \[bot\] joined as confectioner
+bot physics manual
+cmd gamemode survival confectioner
+cmd tp confectioner 1027.5 108 1033.5
+await-cmd 16 ^Test passed\. Count: 1$ && execute if entity @a[name=confectioner,advancements={alexscaves:alexscaves/walk_on_rock_candy=true,alexscaves:alexscaves/enter_purple_soda=false}]
+cmd tp confectioner 1028.5 108 1030.5
+await-cmd 16 ^Test passed\. Count: 1$ && execute if block 1028 108 1030 minecraft:water if entity @a[name=confectioner,x=1028,y=108,z=1030,dx=1,dy=1,dz=1,advancements={alexscaves:alexscaves/enter_purple_soda=false}]
+cmd tp confectioner 1032.5 108 1030.5
+await-cmd 16 ^Test passed\. Count: 1$ && execute if block 1032 108 1030 alexscaves:purple_soda if entity @a[name=confectioner,x=1032,y=108,z=1030,dx=1,dy=1,dz=1,advancements={alexscaves:alexscaves/enter_purple_soda=true}]
+# A vanilla fish bucket is a negative example, not a qualifying Sweetish bucket.
+cmd give confectioner minecraft:cod_bucket
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=confectioner,advancements={alexscaves:alexscaves/sweetish_fish_bucket=false,alexscaves:alexscaves/gelatin=false}]
+cmd tp confectioner 1035.5 109 1027.5
+await 15 \[bot\] teleported to .*1035\.5.*1027\.5
+cmd setblock 1035 108 1030 minecraft:dispenser[facing=north]
+cmd item replace block 1035 108 1030 container.0 with alexscaves:sweetish_fish_green_bucket
+cmd setblock 1035 109 1030 minecraft:redstone_block
+await-cmd 12 ^Test passed && execute if block 1035 108 1029 alexscaves:purple_soda if entity @e[type=minecraft:cod,x=1035,y=108,z=1029,dx=0,dy=0,dz=0,nbt={FromBucket:1b,data:{"alexscaves:gummy_color":{Variant:1}}}]
+wait 0.8
+cmd item replace entity confectioner hotbar.0 with alexscaves:purple_soda_bucket
+bot hotbar 0
+bot use-entity cod 1035.5 108 1029.5 main
+await-cmd 12 ^Test passed\. Count: 1$ && execute if data entity confectioner Inventory[{Slot:0b,id:"alexscaves:sweetish_fish_green_bucket",count:1}] unless entity @e[type=minecraft:cod,nbt={data:{"alexscaves:gummy_color":{Variant:1}}}] if entity @a[name=confectioner,advancements={alexscaves:alexscaves/sweetish_fish_bucket=true,alexscaves:alexscaves/gelatin=false}]
+# A native furnace actually cooks the released raw fish and the player takes its output.
+cmd setblock 1035 108 1034 minecraft:furnace[facing=north]
+cmd item replace block 1035 108 1034 container.0 with alexscaves:sweetish_fish_green
+cmd item replace block 1035 108 1034 container.1 with minecraft:coal
+await-cmd 20 ^Test passed$ && execute if data block 1035 108 1034 Items[{Slot:2b,id:"alexscaves:gelatin_green",count:1}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=confectioner,advancements={alexscaves:alexscaves/gelatin=false}]
+cmd tp confectioner 1035.5 108 1032.5
+await 15 \[bot\] teleported to .*1035\.5.*1032\.5
+bot look-at 1035.5 108.5 1034.1
+bot use 1035 108 1034 north
+wait 1
+bot expect slot 2 alexscaves:gelatin_green 1
+bot inventory-click 2 shift-left
+await-cmd 10 ^Test passed\. Count: 1$ && execute if data entity confectioner Inventory[{id:"alexscaves:gelatin_green",count:1}] unless data block 1035 108 1034 Items[{Slot:2b}] if entity @a[name=confectioner,advancements={alexscaves:alexscaves/gelatin=true,alexscaves:alexscaves/feed_gummy_bear=false,alexscaves:alexscaves/jelly_bean=false}]
+bot quit
+stop
+start
+botstart confectioner
+await 24 \[bot\] joined as confectioner
+await-cmd 14 ^Test passed\. Count: 1$ && execute if entity @a[name=confectioner,advancements={alexscaves:alexscaves/walk_on_rock_candy=true,alexscaves:alexscaves/enter_purple_soda=true,alexscaves:alexscaves/sweetish_fish_bucket=true,alexscaves:alexscaves/gelatin=true,alexscaves:alexscaves/feed_gummy_bear=false,alexscaves:alexscaves/jelly_bean=false}]
+reject-log (?i)panicked|failed to register|dependencies missing
+bot quit
+stop

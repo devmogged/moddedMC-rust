@@ -1,0 +1,100 @@
+# Real Survival seat ownership, tracked Cat/Wolf positions, cold presentation and rider head turns.
+seed 20261221
+area -8 149 -7 14 159 8
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+bot join Builder
+cmd difficulty peaceful
+cmd weather clear
+cmd tp Builder 4.5 151 4.5
+bot Builder await-teleport
+cmd execute if loaded -8 150 -7 if loaded 14 150 -7 if loaded -8 150 8 if loaded 14 150 8 run say seat_pose_area_loaded
+expect seat_pose_area_loaded$
+cmd fill -8 151 -7 14 159 8 minecraft:air
+cmd fill -8 150 -7 14 150 8 minecraft:smooth_stone
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with create:red_seat 4
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[0.5,150.999,1.5]}
+client-step 5 use {"ticks":1}
+client camera {"pos":[4.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[4.5,150.999,1.5]}
+client-step 5 use {"ticks":1}
+client camera {"pos":[8.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[8.5,150.999,1.5]}
+client-step 5 use {"ticks":1}
+cmd execute if block 0 151 1 create:red_seat if block 4 151 1 create:red_seat if block 8 151 1 create:red_seat if data entity TestClient Inventory[{Slot:0b,id:"create:red_seat",count:1}]
+expect ^Test passed$
+# An online owner suppresses the ordinary absent-owner sitting goal after dismount.
+cmd data get entity TestClient UUID
+expect following entity data: \[I; -1461471029, -141479830, -1916076228, -1353281887\]$
+cmd summon minecraft:wolf 0.5 154 1.5 {Owner:[I;-1461471029,-141479830,-1916076228,-1353281887],Sitting:0b,PersistenceRequired:1b,UUID:[I;0,0,0,3411],Tags:["seat_wolf"]}
+cmd summon minecraft:cat 4.5 154 1.5 {Owner:[I;-1461471029,-141479830,-1916076228,-1353281887],Sitting:0b,PersistenceRequired:1b,UUID:[I;0,0,0,3412],Tags:["seat_cat"]}
+cmd summon minecraft:wolf 6.5 151 1.5 {Owner:[I;-1461471029,-141479830,-1916076228,-1353281887],Sitting:0b,NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,3413],Tags:["seat_wolf_control"]}
+client-step 46 wait_ticks {"ticks":40}
+cmd execute as @e[tag=seat_wolf,nbt={Sitting:0b,Owner:[I;-1461471029,-141479830,-1916076228,-1353281887]},limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}]
+expect ^Test passed\. Count: 1$
+cmd execute as @e[tag=seat_cat,nbt={Sitting:0b,Owner:[I;-1461471029,-141479830,-1916076228,-1353281887]},limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}]
+expect ^Test passed\. Count: 1$
+client camera {"pos":[2.5,151,5.5],"yaw":180,"pitch":9}
+client look_at {"pos":[2.5,151.6,1.5]}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d53","expected":{"visible":true,"tamable_sitting":true}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d54","expected":{"visible":true,"tamable_sitting":true}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d55","expected":{"visible":true,"tamable_sitting":false}}
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000d53","expected":{"pos":[0.5,151.125,1.5]}}
+cmd data get entity @e[tag=seat_cat,limit=1] Pos[1]
+expect following entity data: 151\.14583333581686d$
+# A second actor really boards the third paid Seat. The observing client sees
+# two opposite live turns without forcing the player out of the Seat.
+cmd tp Builder 8.5 151 3.5 180 35
+bot Builder await-teleport
+bot Builder use 8 151 1 south
+tick 8
+cmd execute as Builder on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}]
+expect ^Test passed\. Count: 1$
+bot Builder look -82 0
+tick 8
+client camera {"pos":[8.5,151,4.5],"yaw":180,"pitch":12}
+client entity_bounds {"entity":"a1b1b4de-45be-3659-b2e1-5c9a1693e63b","ranges":{"head_yaw":[-86,-78]}}
+bot Builder look 94 0
+tick 8
+client entity_bounds {"entity":"a1b1b4de-45be-3659-b2e1-5c9a1693e63b","ranges":{"head_yaw":[90,98]}}
+bot Builder input sneak
+tick 9
+bot Builder input none
+cmd execute if block 8 151 1 create:red_seat unless entity @e[type=minecraft:item_display,x=8.5,y=151.0625,z=1.5,distance=..0.25,nbt={data:{"create:seat":{}}}]
+expect ^Test passed$
+# Reconnect the observing owner near its two pets, independently of the
+# second rider's look/dismount camera across the room.
+client camera {"pos":[2.5,151,5.5],"yaw":180,"pitch":9}
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[2.5,151,5.5],"yaw":180,"pitch":9}
+client look_at {"pos":[2.5,151.6,1.5]}
+cmd execute as @e[tag=seat_wolf,limit=1] on vehicle if entity @s[type=minecraft:item_display,x=0.5,y=151.125,z=1.5,distance=..0.005,nbt={data:{"create:seat":{}}}]
+expect ^Test passed\. Count: 1$
+cmd execute as @e[tag=seat_cat,limit=1] on vehicle if entity @s[type=minecraft:item_display,x=4.5,y=151.14583333581686,z=1.5,distance=..0.005,nbt={data:{"create:seat":{}}}]
+expect ^Test passed\. Count: 1$
+# No simulation step between the actual cold relation and the render probe:
+# the initial Java metadata must already preserve both tamable bits.
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d53","expected":{"visible":true,"tamable_sitting":true}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d54","expected":{"visible":true,"tamable_sitting":true}}
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000d53","expected":{"pos":[0.5,151.125,1.5]}}
+cmd data get entity @e[tag=seat_cat,limit=1] Pos[1]
+expect following entity data: 151\.14583333581686d$
+cmd execute if block 8 151 1 create:red_seat if data entity TestClient Inventory[{Slot:0b,id:"create:red_seat",count:1}] unless entity @e[type=minecraft:item_display,x=8.5,y=151.0625,z=1.5,distance=..0.25,nbt={data:{"create:seat":{}}}]
+expect ^Test passed$
+client assert_no_render_errors
+stop

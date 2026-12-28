@@ -592,5 +592,7 @@
   "cuckoo_clock/left_door": "create:block/cuckoo_clock/left_door",
   "cuckoo_clock/right_door": "create:block/cuckoo_clock/right_door",
   "cuckoo_clock/pig": "create:block/cuckoo_clock/pig_display",
-  "cuckoo_clock/creeper": "create:block/cuckoo_clock/creeper_display"
+  "cuckoo_clock/creeper": "create:block/cuckoo_clock/creeper_display",
+  "schematicannon/connector": "create:block/schematicannon/connector",
+  "schematicannon/pipe": "create:block/schematicannon/pipe"
 }

@@ -34,6 +34,7 @@ pub static CONTAINER_LOOT: abi::ContainerLootV1 = abi::ContainerLootV1 {
     register_result_transform: result_transform::register,
     roll_with_luck,
     register_entity_pools,
+    generate_ambient,
 };
 
 pub static ENTITY_LOOT: abi::EntityLootV1 = abi::EntityLootV1 {
@@ -704,7 +705,7 @@ unsafe extern "C" fn pool(ctx: *mut std::ffi::c_void, item: Str, count: u32, cha
 
 fn roll_container(
     raw: WorldRef,
-    player: PlayerRef,
+    player: Option<PlayerRef>,
     key: Str,
     seed: i64,
     pos: Pos,
@@ -718,14 +719,18 @@ fn roll_container(
         return None;
     }
     // SAFETY: the caller borrows both handles and the loot identifier.
-    let (Some(world), Some(player)) = (unsafe { crate::content::world(raw) }, unsafe {
-        crate::native::player(player)
-    }) else {
-        return None;
+    let world = unsafe { crate::content::world(raw) }?;
+    let player = match player {
+        Some(player) => {
+            // SAFETY: the player is borrowed for this roll and validated against the world.
+            let player = unsafe { crate::native::player(player) }?;
+            if !std::ptr::eq(world, player.world().as_ref()) {
+                return None;
+            }
+            Some(player)
+        }
+        None => None,
     };
-    if !std::ptr::eq(world, player.world().as_ref()) {
-        return None;
-    }
     // SAFETY: the caller borrows the loot identifier for this call.
     let key = unsafe { key.str() };
     let Some(table) = world.get_loot_table(key) else {
@@ -738,8 +743,10 @@ fn roll_container(
             f64::from(pos.y) + 0.5,
             f64::from(pos.z) + 0.5,
         )),
-        this_entity: Some(player as &dyn EntityBase),
-        luck: player.living_entity.get_attribute_value(&Attributes::LUCK) as f32,
+        this_entity: player.map(|player| player as &dyn EntityBase),
+        luck: player.map_or(0.0, |player| {
+            player.living_entity.get_attribute_value(&Attributes::LUCK) as f32
+        }),
         ..Default::default()
     };
     Some(generate_loot_from_handle(&table, seed, &params))
@@ -753,7 +760,7 @@ unsafe extern "C" fn first_stack(
     pos: Pos,
     sink: Sink,
 ) -> bool {
-    let Some(loot) = roll_container(raw, player, key, seed, pos) else {
+    let Some(loot) = roll_container(raw, Some(player), key, seed, pos) else {
         return false;
     };
     loot.first()
@@ -768,6 +775,29 @@ unsafe extern "C" fn generate(
     pos: Pos,
     size: usize,
     sink: Sink,
+) -> bool {
+    generate_inventory(raw, Some(player), key, seed, pos, size, &sink)
+}
+
+unsafe extern "C" fn generate_ambient(
+    raw: WorldRef,
+    key: Str,
+    seed: i64,
+    pos: Pos,
+    size: usize,
+    sink: Sink,
+) -> bool {
+    generate_inventory(raw, None, key, seed, pos, size, &sink)
+}
+
+fn generate_inventory(
+    raw: WorldRef,
+    player: Option<PlayerRef>,
+    key: Str,
+    seed: i64,
+    pos: Pos,
+    size: usize,
+    sink: &Sink,
 ) -> bool {
     if !(1..=54).contains(&size) {
         return false;

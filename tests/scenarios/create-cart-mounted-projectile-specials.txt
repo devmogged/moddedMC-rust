@@ -1,0 +1,41 @@
+# A real curved minecart pays a marked Splash Potion to the native projectile,
+# after refusing the full trackside Containers. The Dispenser isn't globally powered.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+botstart tester
+await 20 \[bot\] joined as tester
+steps create-cart-native-output-road
+cmd item replace block 2700 103 2714 container.4 with minecraft:splash_potion[minecraft:potion_contents={potion:"minecraft:swiftness"},minecraft:custom_data={MountedSplash:63}]
+await-cmd 8 \bmounted_splash_input_ready$ && execute if data block 2700 103 2714 Items[{Slot:4b,id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{MountedSplash:63}}}] if data block 2707 103 2717 Items[{Slot:4b,id:"minecraft:iron_ingot",count:64}] run say mounted_splash_input_ready
+cmd tick rate 5
+cmd summon minecraft:minecart 2698.5 101.0625 2714.5 {Tags:["mounted_potion_cart"],Motion:[0.4d,0d,0d]}
+await-cmd 14 \bmounted_splash_body_turned$ && execute if block 2700 103 2714 minecraft:air if entity @e[type=minecraft:minecart,tag=mounted_potion_cart,x=2705.5,y=101,z=2714.75,dx=1.5,dy=1,dz=6] run say mounted_splash_body_turned
+await-cmd 8 \bmounted_splash_exact_native_payload$ && execute if entity @e[type=minecraft:splash_potion,x=2706.6,y=101,z=2704,dx=23,dy=8,dz=12,nbt={Item:{id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{MountedSplash:63},"minecraft:potion_contents":{potion:"minecraft:swiftness"}}}}] if data block 2704 103 2713 Items[{Slot:4b,id:"minecraft:iron_ingot",count:64}] unless data block 2704 103 2713 Items[{id:"minecraft:splash_potion"}] run say mounted_splash_exact_native_payload
+cmd tick rate 20
+await-cmd 8 \bmounted_splash_no_loose_duplicate$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:splash_potion",components:{"minecraft:custom_data":{MountedSplash:63}}}}] run say mounted_splash_no_loose_duplicate
+# Clear the spent test carrier before sending a different potion along the road.
+cmd kill @e[type=minecraft:minecart,tag=mounted_potion_cart,limit=1]
+cmd setblock 2700 102 2714 minecraft:slime_block
+cmd setblock 2700 103 2714 minecraft:dispenser[facing=north,triggered=false]
+cmd item replace block 2700 103 2714 container.4 with minecraft:lingering_potion[minecraft:potion_contents={potion:"minecraft:long_swiftness"},minecraft:custom_data={MountedLingering:74}]
+cmd tick rate 5
+cmd summon minecraft:minecart 2698.5 101.0625 2714.5 {Tags:["mounted_lingering_cart"],Motion:[0.4d,0d,0d]}
+await-cmd 16 \bmounted_lingering_exact_native_payload$ && execute if entity @e[type=minecraft:lingering_potion,x=2706.6,y=101,z=2704,dx=23,dy=8,dz=12,nbt={Item:{id:"minecraft:lingering_potion",count:1,components:{"minecraft:custom_data":{MountedLingering:74},"minecraft:potion_contents":{potion:"minecraft:long_swiftness"}}}}] run say mounted_lingering_exact_native_payload
+cmd tick freeze
+await 8 The game is frozen
+bot quit
+stop
+
+start frozen
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 15 \bmounted_lingering_keeps_paid_contents_cold$ && execute if entity @e[type=minecraft:lingering_potion,x=2706.6,y=101,z=2704,dx=23,dy=8,dz=12,nbt={Item:{id:"minecraft:lingering_potion",count:1,components:{"minecraft:custom_data":{MountedLingering:74},"minecraft:potion_contents":{potion:"minecraft:long_swiftness"}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lingering_potion",components:{"minecraft:custom_data":{MountedLingering:74}}}}] run say mounted_lingering_keeps_paid_contents_cold
+cmd tick rate 20
+cmd tick unfreeze
+await-cmd 13 \bmounted_lingering_makes_cloud$ && execute if entity @e[type=minecraft:area_effect_cloud,x=2706.6,y=98,z=2704,dx=25,dy=9,dz=12] run say mounted_lingering_makes_cloud
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

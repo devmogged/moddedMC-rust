@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Synthetic native brewing revision regression",
+    "min_format": [
+      97,
+      1
+    ],
+    "max_format": [
+      97,
+      1
+    ]
+  }
+}

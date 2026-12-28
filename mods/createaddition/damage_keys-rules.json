@@ -1,0 +1,8 @@
+{
+  "namespace": "createaddition",
+  "owner": "com/mrh0/createaddition/index/CADamageTypes",
+  "bindings": {
+    "BARBED_WIRE": "BARBED_WIRE_KEY",
+    "TESLA_COIL": "TESLA_COIL_KEY"
+  }
+}

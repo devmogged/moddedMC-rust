@@ -1,0 +1,82 @@
+# Ordinary paid block-place reaches vanilla sensors; calibration, wool and thaw remain authoritative.
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 18 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2450.5 101 2449.5 90 49
+await 8 \[bot\] teleported to .*2450\.5.*2449\.5
+await-cmd 18 ^Test passed$ && execute if loaded 2444 100 2445 if loaded 2460 103 2454
+cmd fill 2444 101 2445 2460 106 2454 minecraft:air
+cmd fill 2444 100 2445 2460 100 2454 minecraft:smooth_stone
+cmd setblock 2452 101 2449 minecraft:sculk_sensor[sculk_sensor_phase=inactive,power=0,waterlogged=false]
+cmd setblock 2453 101 2449 minecraft:comparator[facing=west,mode=compare]
+cmd setblock 2454 101 2449 minecraft:redstone_wire
+cmd setblock 2452 102 2449 minecraft:amethyst_block
+cmd setblock 2460 102 2449 minecraft:sculk_sensor
+cmd setblock 2457 101 2451 minecraft:calibrated_sculk_sensor[facing=east,sculk_sensor_phase=inactive,power=0,waterlogged=false]
+cmd setblock 2456 101 2449 minecraft:redstone_wire
+cmd setblock 2456 101 2450 minecraft:redstone_wire
+cmd setblock 2456 101 2451 minecraft:redstone_wire
+cmd setblock 2456 101 2448 minecraft:redstone_block
+cmd setblock 2455 101 2447 minecraft:calibrated_sculk_sensor[facing=east,sculk_sensor_phase=inactive,power=0,waterlogged=false]
+cmd setblock 2454 101 2447 minecraft:redstone_block
+cmd setblock 2452 101 2453 minecraft:sculk_sensor[sculk_sensor_phase=inactive,power=0,waterlogged=false]
+cmd fill 2444 101 2452 2460 105 2452 minecraft:white_wool
+await-cmd 6 ^Test passed$ && execute if block 2456 101 2451 minecraft:redstone_wire[power=13] if block 2454 101 2447 minecraft:redstone_block
+cmd item replace entity tester hotbar.0 with minecraft:cobblestone 2
+cmd tick freeze
+await 10 The game is frozen
+bot use 2448 100 2449 up
+await-cmd 8 ^Test passed$ && execute if block 2448 101 2449 minecraft:cobblestone if data entity tester Inventory[{Slot:0b,id:"minecraft:cobblestone",count:1}]
+await-cmd 6 following block data: 0$ && data get block 2452 101 2449 last_vibration_frequency
+await-cmd 6 following block data: "minecraft:block_place"$ && data get block 2452 101 2449 listener.selector.event.game_event
+cmd tick step 2
+await-cmd 6 following block data: 0$ && data get block 2452 101 2449 last_vibration_frequency
+# The sensor sampled 13 at event selection, so changing the back input to 15 in flight must not erase it.
+cmd setblock 2456 101 2451 minecraft:redstone_block
+cmd tick step 9
+await-cmd 6 ^Test passed$ && execute if block 2452 101 2449 minecraft:sculk_sensor[sculk_sensor_phase=active,power=8] if block 2457 101 2451 minecraft:calibrated_sculk_sensor[sculk_sensor_phase=active,power=7] if block 2455 101 2447 minecraft:calibrated_sculk_sensor[sculk_sensor_phase=inactive,power=0] if block 2452 101 2453 minecraft:sculk_sensor[sculk_sensor_phase=inactive,power=0]
+await-cmd 8 following block data: 13$ && data get block 2452 101 2449 last_vibration_frequency
+await-cmd 6 ^Test passed$ && execute if block 2454 101 2449 minecraft:redstone_wire[power=13]
+await-cmd 8 following block data: 13$ && data get block 2457 101 2451 last_vibration_frequency
+# The second regular sensor is out of the paid placement's range. A genuine adjacent Amethyst relay can reach it.
+cmd tick step 10
+await-cmd 8 following block data: 13$ && data get block 2460 102 2449 last_vibration_frequency
+cmd tick step 50
+await-cmd 6 ^Test passed$ && execute if block 2452 101 2449 minecraft:sculk_sensor[sculk_sensor_phase=inactive,power=0] if block 2457 101 2451 minecraft:calibrated_sculk_sensor[sculk_sensor_phase=inactive,power=0]
+# Pay another placement, stop with the new wave still travelling, restore it without replaying the placement.
+cmd tick step stop
+await 6 Interrupted the current tick step|No tick step in progress
+cmd setblock 2448 101 2449 minecraft:air
+cmd setblock 2452 101 2449 minecraft:air
+cmd setblock 2452 101 2449 minecraft:sculk_sensor
+await-cmd 6 following block data: 0$ && data get block 2452 101 2449 last_vibration_frequency
+bot use 2448 100 2449 up
+await-cmd 6 ^Test passed$ && execute if block 2448 101 2449 minecraft:cobblestone unless data entity tester Inventory[{id:"minecraft:cobblestone"}]
+await-cmd 6 following block data: "minecraft:block_place"$ && data get block 2452 101 2449 listener.selector.event.game_event
+cmd tick step 3
+await-cmd 6 following block data: "minecraft:block_place"$ && data get block 2452 101 2449 listener.event.game_event
+await-cmd 6 following block data: 0$ && data get block 2452 101 2449 last_vibration_frequency
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2450.5 101 2449.5 90 49
+await-cmd 18 following block data: 13$ && data get block 2452 101 2449 last_vibration_frequency
+await-cmd 7 ^Test passed$ && execute if block 2448 101 2449 minecraft:cobblestone unless data entity tester Inventory[{id:"minecraft:cobblestone"}] if block 2452 101 2453 minecraft:sculk_sensor[sculk_sensor_phase=inactive,power=0]
+# A real paid direct Wool placement consumes the stack without admitting a wave.
+cmd tick freeze
+await 10 The game is frozen
+cmd setblock 2452 101 2449 minecraft:air
+cmd setblock 2452 101 2449 minecraft:sculk_sensor
+cmd item replace entity tester hotbar.0 with minecraft:white_wool
+bot use 2448 100 2448 up
+await-cmd 8 ^Test passed$ && execute if block 2448 101 2448 minecraft:white_wool unless data entity tester Inventory[{id:"minecraft:white_wool"}]
+cmd tick step 9
+await-cmd 6 following block data: 0$ && data get block 2452 101 2449 last_vibration_frequency
+reject-log (?i)panicked|\btrapped\b|failed to save|\[bot\] error:
+bot quit
+stop

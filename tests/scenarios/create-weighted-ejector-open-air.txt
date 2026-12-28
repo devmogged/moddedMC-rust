@@ -24,6 +24,8 @@ bot use 2520 101 2520 up
 await-cmd 8 block data: 32$ && data get block 2520 101 2520 WeightedEjector.HeldItem.Item.components."minecraft:custom_data".ejector_proof
 await-cmd 5 No items were found && clear tester minecraft:iron_ingot 0
 cmd setblock 2519 101 2520 minecraft:air
+await 5 \[bot\] sound: block.wooden_trapdoor.close
+await 5 \[bot\] sound: block.chest.open
 await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item,x=2526,y=100,z=2519,dx=2,dy=8,dz=2,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ejector_proof:32}}}}]
 await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{ejector_proof:32}}}}]
 await-cmd 5 ^Test passed && execute unless data block 2520 101 2520 WeightedEjector.HeldItem

@@ -1,0 +1,369 @@
+# Genuine stock Java: same local paid Wireless Transmitter redstone controls and bound remote range/fees/cold.
+# Mode controls, actual menu title, physical item and bank receipts only; no rendered face or cross-dimensional parity claim.
+seed 46
+area 1018 94 1018 1036 108 1036
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../../fixtures/refinedstorage/range.toml refinedstorage/refinedstorage.toml
+start
+cmd time set noon
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1034 1034
+tick 30
+cmd execute if loaded 1020 99 1020 if loaded 1034 99 1020 if loaded 1020 99 1034 if loaded 1034 99 1034 run say RF_WT_MODE_ARENA
+expect RF_WT_MODE_ARENA$
+cmd fill 1020 99 1020 1034 99 1034 minecraft:stone
+cmd fill 1020 100 1020 1034 105 1034 minecraft:air
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1024 100 1025 refinedstorage:1k_storage_block if block 1025 100 1026 minecraft:air if block 1026 100 1026 minecraft:air unless data block 1024 100 1025 refinedstorage_storage_block.items[0] run say RF_WT_MODE_NETWORK
+expect RF_WT_MODE_NETWORK$
+cmd setworldspawn 1025 100 1028
+tick 30
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[1025.5,100,1028.5],"yaw":180,"pitch":25}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd item replace entity TestClient hotbar.5 with refinedstorage:wireless_transmitter
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":5}
+client look_at {"pos":[1025.5,100.5,1025.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1025]}
+client-step 12 use {"ticks":1}
+cmd execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity TestClient Inventory[{id:"refinedstorage:wireless_transmitter"}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[0] if block 1026 100 1026 minecraft:air run say RF_WT_MODE_PLACED
+expect RF_WT_MODE_PLACED$
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={TransmitterStock:1720}] 7
+client-step 10 wait_ticks {"ticks":10}
+client camera {"pos":[1022.5,100,1025.5],"yaw":270,"pitch":25}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":2}
+client look_at {"pos":[1024.05,100.5,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,100,1025]}
+client-step 12 use {"ticks":1}
+cmd execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity TestClient Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:7L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] run say RF_WT_MODE_STOCK_PAID
+expect RF_WT_MODE_STOCK_PAID$
+cmd item replace entity TestClient hotbar.0 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":65L,TransmitterRemote:1711}]
+client-step 10 wait_ticks {"ticks":10}
+client camera {"pos":[1025.5,100,1023.5],"yaw":0,"pitch":25}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"pos":[1025.5,100.5,1025.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1025]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":null}
+cmd execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity TestClient Inventory[{id:"refinedstorage:wireless_transmitter"}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[0] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:7L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":65L,TransmitterRemote:1711}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_MODE_BOUND
+expect RF_WT_MODE_BOUND$
+# The identical physical viewing position lies beyond the actual configured base range of six blocks.
+client camera {"pos":[1032.5,100,1026.5],"yaw":90,"pitch":25}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"yaw":90,"pitch":-60}
+client assert_pick {"expected":null}
+client-step 12 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/count","equals":0}
+client-step 12 close_screen
+cmd execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity TestClient Inventory[{id:"refinedstorage:wireless_transmitter"}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[0] unless data block 1025 100 1026 {refinedstorage_wireless:{redstone:1b}} unless data block 1025 100 1026 {refinedstorage_wireless:{redstone:2b}} if block 1026 100 1026 minecraft:air if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:7L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":60L,TransmitterRemote:1711}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_MODE_BASE_OUTSIDE
+expect RF_WT_MODE_BASE_OUTSIDE$
+# Pay one actual marked Range Upgrade into the physically placed transmitter, with no extra remote fee.
+client camera {"pos":[1025.5,100,1028.5],"yaw":180,"pitch":25}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd item replace entity TestClient hotbar.1 with refinedstorage:range_upgrade[minecraft:custom_data={TransmitterRange:1712}]
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":1}
+client look_at {"pos":[1025.5,100.5,1026.3125]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1026]}
+client-step 12 use {"ticks":1}
+cmd execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity TestClient Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity TestClient Inventory[{id:"refinedstorage:range_upgrade"}] if data block 1025 100 1026 {refinedstorage_wireless:{redstone:0b}} if block 1026 100 1026 minecraft:air if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:7L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":60L,TransmitterRemote:1711}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_MODE_UPGRADE_PAID
+expect RF_WT_MODE_UPGRADE_PAID$
+# Released mode cycles Ignore → High → Low → Ignore; all clicks use the actual paid transmitter menu.
+client hotbar_select {"slot":8}
+client look_at {"pos":[1025.5,100.5,1026.3125]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1026]}
+client-step 12 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:repeater"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lever"}
+client assert_result {"pointer":"/title","equals":"Wireless Transmitter - 9 blocks"}
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:redstone_torch"}
+client assert_result {"pointer":"/title","equals":"Wireless Transmitter - Inactive"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:repeater"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 close_screen
+cmd execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity TestClient Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity TestClient Inventory[{id:"refinedstorage:range_upgrade"}] if data block 1025 100 1026 {refinedstorage_wireless:{redstone:1b}} if block 1026 100 1026 minecraft:air if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:7L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":60L,TransmitterRemote:1711}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_MODE_HIGH_SAVED
+expect RF_WT_MODE_HIGH_SAVED$
+# A High antenna without signal cannot expose or withdraw the marked bank, even with a powered root and paid range upgrade.
+client camera {"pos":[1032.5,100,1026.5],"yaw":90,"pitch":25}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"yaw":90,"pitch":-60}
+client assert_pick {"expected":null}
+client-step 12 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/count","equals":0}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 12 close_screen
+cmd execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity TestClient Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity TestClient Inventory[{id:"refinedstorage:range_upgrade"}] if data block 1025 100 1026 {refinedstorage_wireless:{redstone:1b}} if block 1026 100 1026 minecraft:air if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:7L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":55L,TransmitterRemote:1711}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_MODE_HIGH_OFF_REFUSED
+expect RF_WT_MODE_HIGH_OFF_REFUSED$
+# Actual adjacent redstone signal enables that very same antenna and permits normal charged withdrawal.
+cmd setblock 1026 100 1026 minecraft:redstone_block
+cmd execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity TestClient Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity TestClient Inventory[{id:"refinedstorage:range_upgrade"}] if data block 1025 100 1026 {refinedstorage_wireless:{redstone:1b}} if block 1026 100 1026 minecraft:redstone_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:7L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":55L,TransmitterRemote:1711}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_MODE_HIGH_SIGNAL
+expect RF_WT_MODE_HIGH_SIGNAL$
+client camera {"pos":[1032.5,100,1026.5],"yaw":90,"pitch":25}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"yaw":90,"pitch":-60}
+client assert_pick {"expected":null}
+client-step 12 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+cmd execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity TestClient Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity TestClient Inventory[{id:"refinedstorage:range_upgrade"}] if data block 1025 100 1026 {refinedstorage_wireless:{redstone:1b}} if block 1026 100 1026 minecraft:redstone_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:7L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":50L,TransmitterRemote:1711}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_MODE_HIGH_OPEN
+expect RF_WT_MODE_HIGH_OPEN$
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/count","equals":3}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:diamond"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 close_screen
+cmd execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity TestClient Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity TestClient Inventory[{id:"refinedstorage:range_upgrade"}] if data block 1025 100 1026 {refinedstorage_wireless:{redstone:1b}} if block 1026 100 1026 minecraft:redstone_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:4L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{TransmitterStock:1720}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":45L,TransmitterRemote:1711}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_MODE_HIGH_PAID
+expect RF_WT_MODE_HIGH_PAID$
+# Low mode inverts the actual signal, preserving the paid marked upgrade and all current storage.
+client camera {"pos":[1025.5,100,1028.5],"yaw":180,"pitch":25}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":8}
+client look_at {"pos":[1025.5,100.5,1026.3125]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1026]}
+client-step 12 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:repeater"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:redstone_torch"}
+client assert_result {"pointer":"/title","equals":"Wireless Transmitter - 9 blocks"}
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/title","equals":"Wireless Transmitter - Inactive"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:repeater"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 close_screen
+cmd execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity TestClient Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity TestClient Inventory[{id:"refinedstorage:range_upgrade"}] if data block 1025 100 1026 {refinedstorage_wireless:{redstone:2b}} if block 1026 100 1026 minecraft:redstone_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:4L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{TransmitterStock:1720}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":45L,TransmitterRemote:1711}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_MODE_LOW_SAVED
+expect RF_WT_MODE_LOW_SAVED$
+client camera {"pos":[1032.5,100,1026.5],"yaw":90,"pitch":25}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"yaw":90,"pitch":-60}
+client assert_pick {"expected":null}
+client-step 12 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/count","equals":0}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 12 close_screen
+cmd execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity TestClient Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity TestClient Inventory[{id:"refinedstorage:range_upgrade"}] if data block 1025 100 1026 {refinedstorage_wireless:{redstone:2b}} if block 1026 100 1026 minecraft:redstone_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:4L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{TransmitterStock:1720}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":40L,TransmitterRemote:1711}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_MODE_LOW_ON_REFUSED
+expect RF_WT_MODE_LOW_ON_REFUSED$
+cmd setblock 1026 100 1026 minecraft:air
+cmd execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity TestClient Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity TestClient Inventory[{id:"refinedstorage:range_upgrade"}] if data block 1025 100 1026 {refinedstorage_wireless:{redstone:2b}} if block 1026 100 1026 minecraft:air if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:4L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{TransmitterStock:1720}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":40L,TransmitterRemote:1711}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_MODE_LOW_SIGNAL_OFF
+expect RF_WT_MODE_LOW_SIGNAL_OFF$
+client camera {"pos":[1032.5,100,1026.5],"yaw":90,"pitch":25}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"yaw":90,"pitch":-60}
+client assert_pick {"expected":null}
+client-step 12 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+cmd execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity TestClient Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity TestClient Inventory[{id:"refinedstorage:range_upgrade"}] if data block 1025 100 1026 {refinedstorage_wireless:{redstone:2b}} if block 1026 100 1026 minecraft:air if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:4L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{TransmitterStock:1720}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":35L,TransmitterRemote:1711}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_MODE_LOW_OPEN
+expect RF_WT_MODE_LOW_OPEN$
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/count","equals":5}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:diamond"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 close_screen
+cmd execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity TestClient Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity TestClient Inventory[{id:"refinedstorage:range_upgrade"}] if data block 1025 100 1026 {refinedstorage_wireless:{redstone:2b}} if block 1026 100 1026 minecraft:air if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{TransmitterStock:1720}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":30L,TransmitterRemote:1711}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_MODE_LOW_PAID
+expect RF_WT_MODE_LOW_PAID$
+# Cold Low mode retains the same marked upgrade, bound remote, charges, paid physical items and bank.
+client disconnect
+restart
+cmd forceload add 1020 1020 1034 1034
+tick 30
+cmd execute if loaded 1020 99 1020 if loaded 1034 99 1020 if loaded 1020 99 1034 if loaded 1034 99 1034 run say RF_WT_MODE_COLD_ARENA
+expect RF_WT_MODE_COLD_ARENA$
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[1025.5,100,1028.5],"yaw":180,"pitch":25}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity TestClient Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity TestClient Inventory[{id:"refinedstorage:range_upgrade"}] if data block 1025 100 1026 {refinedstorage_wireless:{redstone:2b}} if block 1026 100 1026 minecraft:air if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{TransmitterStock:1720}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":30L,TransmitterRemote:1711}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_MODE_COLD_LOW
+expect RF_WT_MODE_COLD_LOW$
+client hotbar_select {"slot":8}
+client look_at {"pos":[1025.5,100.5,1026.3125]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1026]}
+client-step 12 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:repeater"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/title","equals":"Wireless Transmitter - 9 blocks"}
+client-step 12 close_screen
+client camera {"pos":[1032.5,100,1026.5],"yaw":90,"pitch":25}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"yaw":90,"pitch":-60}
+client assert_pick {"expected":null}
+client-step 12 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client-step 12 close_screen
+cmd execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity TestClient Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity TestClient Inventory[{id:"refinedstorage:range_upgrade"}] if data block 1025 100 1026 {refinedstorage_wireless:{redstone:2b}} if block 1026 100 1026 minecraft:air if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{TransmitterStock:1720}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":25L,TransmitterRemote:1711}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_MODE_COLD_LOW_OFF_OPEN
+expect RF_WT_MODE_COLD_LOW_OFF_OPEN$
+# A new real signal after restart disables Low until the actual paid physical transmitter returns to Ignore.
+cmd setblock 1026 100 1026 minecraft:redstone_block
+cmd execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity TestClient Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity TestClient Inventory[{id:"refinedstorage:range_upgrade"}] if data block 1025 100 1026 {refinedstorage_wireless:{redstone:2b}} if block 1026 100 1026 minecraft:redstone_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{TransmitterStock:1720}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":25L,TransmitterRemote:1711}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_MODE_COLD_SIGNAL_ON
+expect RF_WT_MODE_COLD_SIGNAL_ON$
+client camera {"pos":[1032.5,100,1026.5],"yaw":90,"pitch":25}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"yaw":90,"pitch":-60}
+client assert_pick {"expected":null}
+client-step 12 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/count","equals":0}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 12 close_screen
+cmd execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity TestClient Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity TestClient Inventory[{id:"refinedstorage:range_upgrade"}] if data block 1025 100 1026 {refinedstorage_wireless:{redstone:2b}} if block 1026 100 1026 minecraft:redstone_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{TransmitterStock:1720}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":20L,TransmitterRemote:1711}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_MODE_COLD_LOW_ON_REFUSED
+expect RF_WT_MODE_COLD_LOW_ON_REFUSED$
+client camera {"pos":[1025.5,100,1028.5],"yaw":180,"pitch":25}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":8}
+client look_at {"pos":[1025.5,100.5,1026.3125]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1026]}
+client-step 12 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:repeater"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/title","equals":"Wireless Transmitter - Inactive"}
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lever"}
+client assert_result {"pointer":"/title","equals":"Wireless Transmitter - 9 blocks"}
+client screenshot {"name":"wireless-transmitter-mode-cold-ignore"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:repeater"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 close_screen
+cmd execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity TestClient Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity TestClient Inventory[{id:"refinedstorage:range_upgrade"}] if data block 1025 100 1026 {refinedstorage_wireless:{redstone:0b}} if block 1026 100 1026 minecraft:redstone_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{TransmitterStock:1720}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":20L,TransmitterRemote:1711}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_MODE_IGNORE_RESTORED
+expect RF_WT_MODE_IGNORE_RESTORED$
+client camera {"pos":[1032.5,100,1026.5],"yaw":90,"pitch":25}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"yaw":90,"pitch":-60}
+client assert_pick {"expected":null}
+client-step 12 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+cmd execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity TestClient Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity TestClient Inventory[{id:"refinedstorage:range_upgrade"}] if data block 1025 100 1026 {refinedstorage_wireless:{redstone:0b}} if block 1026 100 1026 minecraft:redstone_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TransmitterStock:1720}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{TransmitterStock:1720}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":15L,TransmitterRemote:1711}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say RF_WT_MODE_IGNORE_OPEN
+expect RF_WT_MODE_IGNORE_OPEN$
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/count","equals":7}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:diamond"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 close_screen
+cmd execute if block 1025 100 1026 refinedstorage:wireless_transmitter[facing=north] unless data entity TestClient Inventory[{id:"refinedstorage:wireless_transmitter"}] if data block 1025 100 1026 refinedstorage_wireless.upgrades[{id:"refinedstorage:range_upgrade",count:1,components:{"minecraft:custom_data":{TransmitterRange:1712}}}] unless data block 1025 100 1026 refinedstorage_wireless.upgrades[1] unless data entity TestClient Inventory[{id:"refinedstorage:range_upgrade"}] if data block 1025 100 1026 {refinedstorage_wireless:{redstone:0b}} if block 1026 100 1026 minecraft:redstone_block unless data block 1024 100 1025 refinedstorage_storage_block.items[0] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{TransmitterStock:1720}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":10L,TransmitterRemote:1711}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:range_upgrade"}}] run say RF_WT_MODE_FINAL_PAID
+expect RF_WT_MODE_FINAL_PAID$
+cmd clear TestClient minecraft:diamond 0
+expect Found 7 matching item
+cmd clear TestClient refinedstorage:wireless_grid 0
+expect Found 1 matching item
+client assert_no_render_errors
+client disconnect
+stop

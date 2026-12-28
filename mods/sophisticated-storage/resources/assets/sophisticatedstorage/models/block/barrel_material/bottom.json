@@ -1,0 +1,1 @@
+{"ambientocclusion":false,"textures":{"particle":"#surface"},"elements":[{"from":[2,2,-0.01],"to":[14,14,-0.01],"faces":{"north":{"texture":"#surface"}}}]}

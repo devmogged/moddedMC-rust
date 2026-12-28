@@ -23,7 +23,7 @@ use crate::{
 const ID: &str = "create:rope_pulley";
 const ROPE: &str = "create:rope";
 const MAGNET: &str = "create:pulley_magnet";
-const MAX_ROPE_LENGTH: i32 = 384;
+const MAXED_ROPE_DEPTH: f32 = 200.0;
 const DOWN: u8 = 0;
 const UP: u8 = 1;
 
@@ -151,10 +151,18 @@ fn rope_state(id: &str, wet: bool) -> Option<u32> {
 }
 
 fn extension_range(world: World<'_>, pos: Pos) -> i32 {
-    // The loaded controller and the rope column are in the same chunk.
-    let (mut low, mut high) = (0, MAX_ROPE_LENGTH);
+    let limit = crate::server_settings::contraption_limits().rope_length;
+    if let Some(bottom) = world.min_y() {
+        return limit.min(pos.y.saturating_sub(bottom).saturating_sub(1).max(0));
+    }
+    // Compatibility with older hosts that only expose loaded cells.
+    let (mut low, mut high) = (
+        0,
+        limit.min(pos.y.saturating_sub(i32::MIN).saturating_sub(1)),
+    );
     while low < high {
-        let middle = (low + high + 1) / 2;
+        let span = high - low;
+        let middle = low + span / 2 + span % 2;
         if state_at(world, below(pos, middle + 1)) == UNLOADED_STATE {
             high = middle - 1;
         } else {
@@ -412,6 +420,7 @@ impl RopePulley {
         {
             return false;
         }
+        data.blocks.detach_seats(world, anchor);
         data.blocks.detach_glue(world);
         crate::contraption::detach_moved_inventories(world, &remove, kinetics);
         if let Some(motion) = &mut data.elevator {
@@ -948,6 +957,9 @@ impl RopePulley {
         } else {
             self.data.offset = next;
         }
+        if before < MAXED_ROPE_DEPTH && self.data.offset >= MAXED_ROPE_DEPTH {
+            crate::advancements::award_kinetic_placer(kinetics, world, pos, "create:pulley_maxed");
+        }
         collider::collide_entities(
             world,
             &mut self.data.blocks,
@@ -969,11 +981,14 @@ impl RopePulley {
 
 pub fn use_item_on(kinetics: &mut Kinetics, context: &UseBlock<'_>) -> BlockUseResult {
     let is_elevator = matches!(kinetics.kind(context.position), Some(Kind::Elevator(_)));
-    if is_elevator && (context.sneaking || !context.player.is_some_and(|player| player.may_build()))
-    {
-        return BlockUseResult::Fail;
+    if context.sneaking || !context.player.is_some_and(|player| player.may_build()) {
+        return if is_elevator {
+            BlockUseResult::Fail
+        } else {
+            BlockUseResult::TryEmptyHand
+        };
     }
-    if context.sneaking || context.stack.read().is_some() {
+    if context.stack.read().is_some() {
         return BlockUseResult::TryEmptyHand;
     }
     let mut target = context.position;

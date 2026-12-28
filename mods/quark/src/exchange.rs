@@ -5,7 +5,7 @@ use moddedmc_api::{
     content::World,
     entities::{self, EntitiesExtension, Entity},
     fluid_world,
-    interaction::UseBlock,
+    interaction::{PreUseRay, UseBlock},
     mobs::{self, MobsExtension},
     multi_entity_cas, native_item_use,
     player_transactions::SlotEdit,
@@ -120,18 +120,61 @@ pub(crate) fn settle(
     result: Option<&str>,
 ) -> Option<bool> {
     let player = event.player?;
+    let held = if event.with_item && event.stack.count() > 0 {
+        Some(event.stack.read()?)
+    } else {
+        None
+    };
+    settle_hand(
+        event.world,
+        player,
+        true,
+        held.as_deref(),
+        cells,
+        spend,
+        result,
+    )
+}
+
+pub(crate) fn settle_ray(
+    ray: &PreUseRay<'_>,
+    cells: &[CellEdit<'_>],
+    spend: bool,
+    result: Option<&str>,
+) -> Option<bool> {
+    settle_hand(
+        ray.world,
+        ray.player,
+        ray.main_hand,
+        Some(ray.stack_nbt),
+        cells,
+        spend,
+        result,
+    )
+}
+
+fn settle_hand(
+    world: World<'_>,
+    player: Entity<'_>,
+    main_hand: bool,
+    held: Option<&[u8]>,
+    cells: &[CellEdit<'_>],
+    spend: bool,
+    result: Option<&str>,
+) -> Option<bool> {
     let selected = usize::try_from(player.player_selected_slot()?)
         .ok()
         .filter(|slot| *slot < 9)?;
+    let hand = if main_hand { selected } else { 40 };
     let mut before: Vec<_> = (0..41)
         .map(|slot| player.player_inventory_stack(slot).unwrap_or_default())
         .collect();
-    if event.with_item && event.stack.count() > 0 {
-        before[selected] = event.stack.read()?;
+    if let Some(held) = held {
+        before[hand] = held.to_vec();
     }
     let mut after = before.clone();
     if spend {
-        after[selected] = change_count(&before[selected], -1)?;
+        after[hand] = change_count(&before[hand], -1)?;
     }
     let mut overflow = None;
     if let Some(id) = result {
@@ -150,7 +193,7 @@ pub(crate) fn settle(
         .iter()
         .zip(&after)
         .enumerate()
-        .filter(|(i, (left, right))| *i == selected || left != right)
+        .filter(|(i, (left, right))| *i == hand || left != right)
         .map(|(i, (expected, replacement))| SlotEdit {
             slot: i as u32,
             expected,
@@ -158,7 +201,7 @@ pub(crate) fn settle(
         })
         .collect();
     Some(multi_entity_cas::require_player_cells().ok()?.compare(
-        event.world,
+        world,
         player,
         &edits,
         cells,

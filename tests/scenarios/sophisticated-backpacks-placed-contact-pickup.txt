@@ -1,0 +1,149 @@
+# A placed Backpack runs installed block contact Pickup without activating on a linked secondary.
+mods target/mods/sophisticated-backpacks.mmc
+start
+await 24 sophisticated_backpacks ready
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 24 ^Test passed$ && execute if loaded 1025 100 1026
+cmd difficulty peaceful
+cmd fill 1024 99 1024 1031 99 1031 minecraft:smooth_stone
+cmd fill 1024 100 1024 1031 104 1031 minecraft:air
+botstart camper
+await 25 \[bot\] joined as camper
+cmd gamemode survival camper
+cmd tp camper 1025.5 100 1028.5 180 35
+await 12 \[bot\] teleported to .*1025\.5.*1028\.5
+cmd item replace entity camper hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={CampContact:81}]
+cmd item replace entity camper hotbar.1 with sophisticatedbackpacks:advanced_pickup_upgrade[minecraft:custom_data={CampContact:82}]
+cmd item replace entity camper hotbar.2 with sophisticatedbackpacks:advanced_void_upgrade[minecraft:custom_data={CampContact:90}]
+cmd item replace entity camper hotbar.3 with minecraft:diamond
+cmd item replace entity camper hotbar.4 with minecraft:diamond[minecraft:custom_data={CampContact:87}]
+bot hotbar 0
+bot look 180 -45
+bot use-item main
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+await 12 expect inventory ok slot 49 smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+await 12 expect inventory ok slot 45 arrow 1
+bot inventory-click 82 shift-left
+await-cmd 12 ^Test passed$ && execute unless data entity camper Inventory[{Slot:1b}]
+bot expect inventory-within 10 slot 20 minecraft:comparator 1
+await 12 expect inventory ok slot 20 comparator 1
+bot inventory-click 20 left
+bot expect inventory-within 10 slot 47 minecraft:red_wool 1
+await 12 expect inventory ok slot 47 red_wool 1
+bot inventory-click 47 left
+bot expect inventory-within 10 slot 47 minecraft:green_wool 1
+await 12 expect inventory ok slot 47 green_wool 1
+bot inventory-click 84 left
+bot expect inventory-within 10 cursor minecraft:diamond 1
+await 12 expect inventory ok cursor diamond 1
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:diamond 1
+await 12 expect inventory ok slot 0 diamond 1
+bot inventory-click 84 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 20 minecraft:comparator 1
+await 12 expect inventory ok slot 20 comparator 1
+bot inventory-click 83 shift-left
+await-cmd 12 ^Test passed$ && execute unless data entity camper Inventory[{Slot:2b}]
+bot expect inventory-within 10 slot 21 minecraft:comparator 1
+await 12 expect inventory ok slot 21 comparator 1
+bot inventory-click 21 left
+bot expect inventory-within 10 slot 48 minecraft:lava_bucket 1
+await 12 expect inventory ok slot 48 lava_bucket 1
+bot inventory-click 51 left
+bot expect inventory-within 10 slot 51 minecraft:enchanted_book 1
+await 12 expect inventory ok slot 51 enchanted_book 1
+bot inventory-click 85 left
+bot expect inventory-within 10 cursor minecraft:diamond 1
+await 12 expect inventory ok cursor diamond 1
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:diamond 1
+await 12 expect inventory ok slot 0 diamond 1
+bot inventory-click 85 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+bot inventory-close
+await 12 did: inventory-close
+bot look 180 35
+await 12 did: look 180 35
+bot input sneak
+await 12 did: input sneak
+bot place 1025 99 1026 up
+await-cmd 12 ^Test passed$ && execute if block 1025 100 1026 sophisticatedbackpacks:netherite_backpack_block unless data entity camper Inventory[{Slot:0b}]
+bot input none
+cmd summon minecraft:item 1025.5 100.48 1026.5 {NoGravity:1b,PickupDelay:32767s,Tags:["camp_contact_eligible","PreventRemoteMovement"],Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CampContact:83}}}}
+cmd summon minecraft:item 1025.78 100.5 1026.5 {NoGravity:1b,PickupDelay:32767s,Tags:["camp_contact_rejected","PreventRemoteMovement"],Item:{id:"minecraft:emerald",count:5}}
+cmd summon minecraft:item 1027.2 100.48 1026.5 {NoGravity:1b,PickupDelay:32767s,Tags:["camp_near_not_contact","PreventRemoteMovement"],Item:{id:"minecraft:diamond",count:7}}
+await-cmd 15 \bCAMP_PHYSICAL_PICKUP$ && execute unless entity @e[type=minecraft:item,tag=camp_contact_eligible] if entity @e[type=minecraft:item,tag=camp_contact_rejected,nbt={Item:{count:5}}] if entity @e[type=minecraft:item,tag=camp_near_not_contact,nbt={Item:{count:7}}] run say CAMP_PHYSICAL_PICKUP
+bot hotbar 8
+bot use 1025 100 1026 south
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 12 expect inventory ok slot 0 diamond 3
+bot inventory-close
+await 12 did: inventory-close
+
+# Real linked shell enrolls as secondary and cannot collect from the ground at its position.
+cmd item replace entity camper hotbar.1 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={CampContact:84}]
+cmd item replace entity camper hotbar.2 with sophisticatedcore:ender_linker
+bot hotbar 1
+bot input sneak
+await 12 did: input sneak
+bot place 1026 99 1026 up
+await-cmd 12 ^Test passed$ && execute if block 1026 100 1026 sophisticatedbackpacks:netherite_backpack_block unless data entity camper Inventory[{Slot:1b}]
+bot input none
+bot hotbar 2
+bot use 1025 100 1026 south
+await-cmd 12 ^Test passed$ && execute if data entity camper Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+bot use 1026 100 1026 south
+await-cmd 12 ^Test passed$ && execute unless data entity camper Inventory[{id:"sophisticatedcore:ender_linker"}]
+cmd summon minecraft:item 1026.5 100.48 1026.5 {NoGravity:1b,PickupDelay:32767s,Tags:["camp_secondary_contact","PreventRemoteMovement"],Item:{id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{CampContact:85}}}}
+cmd summon minecraft:item 1025.5 100.48 1026.5 {NoGravity:1b,PickupDelay:32767s,Tags:["camp_primary_contact","PreventRemoteMovement"],Item:{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CampContact:86}}}}
+cmd summon minecraft:item 1025.6 100.55 1026.5 {NoGravity:1b,PickupDelay:32767s,Tags:["camp_contact_void","PreventRemoteMovement"],Item:{id:"minecraft:diamond",count:6,components:{"minecraft:custom_data":{CampContact:87}}}}
+await-cmd 15 \bCAMP_LINKED_PRIMARY_ONLY$ && execute unless entity @e[type=minecraft:item,tag=camp_primary_contact] unless entity @e[type=minecraft:item,tag=camp_contact_void] if entity @e[type=minecraft:item,tag=camp_secondary_contact,nbt={Item:{count:4}}] run say CAMP_LINKED_PRIMARY_ONLY
+bot quit
+stop
+
+start
+await 24 sophisticated_backpacks ready
+await-cmd 24 ^Test passed$ && execute if loaded 1025 100 1026
+botstart camper
+await 25 \[bot\] joined as camper
+cmd tp camper 1025.5 100 1028.5 180 35
+await 12 \[bot\] teleported to .*1025\.5.*1028\.5
+bot hotbar 8
+bot use 1026 100 1026 south
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 12 expect inventory ok slot 0 diamond 3
+bot expect inventory-within 10 slot 1 minecraft:diamond 2
+await 12 expect inventory ok slot 1 diamond 2
+bot inventory-click 0 shift-left
+bot inventory-click 1 shift-left
+await-cmd 12 \bCAMP_CONTACT_COLD$ && execute if data entity camper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CampContact:83}}}] if data entity camper Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CampContact:86}}}] if data entity camper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CampContact:87}}}] if entity @e[type=minecraft:item,tag=camp_secondary_contact,nbt={Item:{count:4}}] if entity @e[type=minecraft:item,tag=camp_contact_rejected,nbt={Item:{count:5}}] run say CAMP_CONTACT_COLD
+await-cmd 12 ^Found 7 matching item && clear camper minecraft:diamond 0
+
+# The same real bank also has the periodic handler once a separate Magnet is paid.
+bot inventory-close
+await 12 did: inventory-close
+cmd item replace entity camper hotbar.5 with sophisticatedbackpacks:advanced_magnet_upgrade[minecraft:custom_data={CampContact:91}]
+bot use 1025 100 1026 south
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+await 12 expect inventory ok slot 49 smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+await 12 expect inventory ok slot 45 arrow 1
+bot inventory-click 86 shift-left
+await-cmd 12 ^Test passed$ && execute unless data entity camper Inventory[{Slot:5b}]
+bot inventory-close
+await 12 did: inventory-close
+cmd summon minecraft:item 1028.5 100.48 1026.5 {NoGravity:1b,PickupDelay:2000s,Tags:["camp_finite_void"],Item:{id:"minecraft:diamond",count:8,components:{"minecraft:custom_data":{CampContact:87}}}}
+cmd summon minecraft:item 1029.5 100.48 1026.5 {NoGravity:1b,PickupDelay:2000s,Tags:["camp_protected_scan","PreventRemoteMovement"],Item:{id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CampContact:87}}}}
+await-cmd 20 \bCAMP_MAGNET_PAID$ && execute unless entity @e[type=minecraft:item,tag=camp_finite_void] if entity @e[type=minecraft:item,tag=camp_protected_scan,nbt={Item:{count:9}}] run say CAMP_MAGNET_PAID
+await-cmd 12 ^Found 7 matching item && clear camper minecraft:diamond 0
+reject-log (?i)panicked|\[bot\] error:
+bot quit
+stop

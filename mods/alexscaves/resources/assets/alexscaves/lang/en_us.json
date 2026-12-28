@@ -7,5 +7,6 @@
   "item.minecraft.lingering_potion.effect.alexscaves.magnetizing": "Lingering Potion of Magnetizing",
   "item.minecraft.lingering_potion.effect.alexscaves.long_magnetizing": "Lingering Potion of Magnetizing",
   "item.minecraft.tipped_arrow.effect.alexscaves.magnetizing": "Arrow of Magnetizing",
-  "item.minecraft.tipped_arrow.effect.alexscaves.long_magnetizing": "Arrow of Magnetizing"
+  "item.minecraft.tipped_arrow.effect.alexscaves.long_magnetizing": "Arrow of Magnetizing",
+  "key.special_ability": "Alex's Caves Special Ability"
 }

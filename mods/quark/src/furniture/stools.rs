@@ -84,12 +84,13 @@ pub(super) fn register(
 ) -> Result<(), RegistrationError> {
     let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
     host.ticks.register::<Stool>(reg, id)?;
-    let rebound = f64::from(0.66_f32);
-    physics.set_landing_bounce(reg, id, rebound, rebound * 0.8)?;
+    let (living, nonliving) = crate::release_block_landings::REBOUND;
+    physics.set_landing_bounce(reg, id, living, nonliving)?;
     let landing =
         block_physics::require_state_landing().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let (distance, damage) = crate::release_block_landings::FALL;
     for props in selectors {
-        landing.set(reg, &format!("{id}[{props}]"), 0.5, 1.0)?;
+        landing.set(reg, &format!("{id}[{props}]"), distance, damage)?;
     }
     Ok(())
 }

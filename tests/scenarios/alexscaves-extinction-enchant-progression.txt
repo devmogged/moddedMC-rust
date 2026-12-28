@@ -1,0 +1,57 @@
+# Released Extinction Spear enchantments: a six-spirit ring, one seven-damage
+# bite, and a stronger actual hit-target ferry on the same marked spear.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 0 31 31
+await-cmd 35 Test passed && execute if loaded 6 150 6
+cmd fill 1 149 1 30 149 19 minecraft:smooth_stone
+cmd fill 1 150 1 30 157 19 minecraft:air
+botstart bearer
+await 25 \[bot\] joined as bearer
+bot physics on
+cmd gamemode survival bearer
+cmd tp bearer 6.5 150 6.5 -90 0
+await 10 \[bot\] teleported to .*6\.5.*150\.0.*6\.5
+cmd item replace entity bearer hotbar.0 with alexscaves:extinction_spear[minecraft:damage=19,minecraft:custom_data={ExtinctionEnchants:66}]
+cmd item replace entity bearer hotbar.1 with minecraft:stick
+bot hotbar 0
+cmd enchant bearer alexscaves:herd_phalanx 3
+cmd enchant bearer alexscaves:chomping_spirit 2
+cmd enchant bearer alexscaves:plummeting_flight 3
+await-cmd 7 ^Test passed$ && execute if data entity bearer Inventory[{Slot:0b,id:"alexscaves:extinction_spear",components:{"minecraft:enchantments":{"alexscaves:herd_phalanx":3,"alexscaves:chomping_spirit":2,"alexscaves:plummeting_flight":3}}}]
+bot look -90 0
+bot use-item main
+await-cmd 8 ^Test passed\. Count: 6$ && execute at bearer if entity @e[type=alexscaves:dinosaur_spirit,distance=1.6..3]
+bot hotbar 1
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=alexscaves:dinosaur_spirit] unless entity @e[type=alexscaves:extinction_spear]
+cmd summon minecraft:cow 8.8 150 6.5 {NoAI:1b,PersistenceRequired:1b,Tags:["enchanted_bite"]}
+cmd summon minecraft:cow 8.8 150 8.5 {NoAI:1b,PersistenceRequired:1b,Tags:["enchanted_bystander"]}
+cmd attribute @e[tag=enchanted_bite,limit=1] minecraft:max_health base set 60
+cmd data merge entity @e[tag=enchanted_bite,limit=1] {Health:60f}
+bot hotbar 0
+bot look -90 0
+wait 1.1
+bot attack minecraft:cow 8.8 150 6.5
+await 8 \[bot\] did: attack minecraft:cow
+await-cmd 8 real-chomping-ii-only-damages-target$ && execute if entity @e[tag=enchanted_bite,nbt={Health:44f}] if entity @e[tag=enchanted_bystander,nbt={Health:10f}] if data entity bearer Inventory[{Slot:0b,id:"alexscaves:extinction_spear",components:{"minecraft:damage":20}}] run say real-chomping-ii-only-damages-target
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=alexscaves:dinosaur_spirit]
+cmd summon minecraft:cow 10.5 150 12.5 {NoAI:1b,PersistenceRequired:1b,Tags:["enchanted_ferry"]}
+# The lodged spear's separate three-block Tephra blast must not hit this control.
+cmd summon minecraft:cow 10.5 150 16.3 {NoAI:1b,PersistenceRequired:1b,Tags:["enchanted_ferry_control"]}
+cmd attribute @e[tag=enchanted_ferry,limit=1] minecraft:max_health base set 60
+cmd data merge entity @e[tag=enchanted_ferry,limit=1] {Health:60f}
+cmd tp bearer 6.5 150 12.5 -90 0
+await 8 \[bot\] teleported to .*6\.5.*12\.5
+bot look -90 1.2
+bot use-item main
+wait 1.25
+bot release-item
+await-cmd 7 real-projectile-hit$ && execute if entity @e[tag=enchanted_ferry,nbt=!{Health:60f}] unless data entity bearer Inventory[{id:"alexscaves:extinction_spear"}] run say real-projectile-hit
+await-cmd 9 high-ferry-does-not-catch-neighbor$ && execute if entity @e[tag=enchanted_ferry,x=8,y=181,z=11,dx=5,dy=65,dz=4] if entity @e[tag=enchanted_ferry_control,x=8,y=149,z=15,dx=5,dy=2,dz=3,nbt={Health:10f}] run say high-ferry-does-not-catch-neighbor
+await-cmd 12 owner-collects-same-enchanted-spear$ && execute if data entity bearer Inventory[{id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":20,"minecraft:custom_data":{ExtinctionEnchants:66},"minecraft:enchantments":{"alexscaves:herd_phalanx":3,"alexscaves:chomping_spirit":2,"alexscaves:plummeting_flight":3}}}] run say owner-collects-same-enchanted-spear
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

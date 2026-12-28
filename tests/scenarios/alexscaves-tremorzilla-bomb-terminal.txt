@@ -1,0 +1,11 @@
+# Separate the released beam-triggered terminal fuse from its sweep geometry
+# and ordinary ignition. The charged mounted input causes the local burst.
+mods target/mods/alexscaves.mmc
+datapack tests/fixtures/alexscaves-tremorzilla-terrain/tag beam-tag
+start
+steps alexscaves-tremorzilla-terrain
+cmd effect give keeper minecraft:resistance 60 4 true
+cmd gamerule minecraft:mob_griefing true
+await-cmd 4 ^Test passed\. Count: 1$ && execute if block 17 157 9 minecraft:air unless entity @e[type=alexscaves:nuclear_bomb] if entity @e[type=alexscaves:nuclear_explosion,x=17.5,y=157,z=9.5,distance=..2]
+reject-log (?i)panicked|\[bot\] error|\[bot\] sound: entity\.tnt\.primed
+stop

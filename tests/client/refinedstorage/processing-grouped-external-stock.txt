@@ -1,0 +1,361 @@
+# Exact 3.2.1 Processing requests can reserve a registered Tank column once and refund safely.
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../../fixtures/sophisticated-storage-tank-config/tanks.json sophisticated-storage/tanks.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd forceload add -7 -7 7 7
+tick 35
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setworldspawn 0 150 4
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 1 refinedstorage:pattern_grid
+cmd setblock 1 150 0 refinedstorage:cable
+cmd setblock 0 150 -2 refinedstorage:autocrafter[facing=east]
+cmd setblock 1 150 -2 minecraft:stone
+cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"railways:paint",components:{Color:"blue"},amount:625L}]}}
+cmd setblock 0 150 -1 refinedstorage:1k_storage_block
+cmd setblock -1 150 -1 refinedstorage:autocrafting_monitor
+cmd setblock -1 150 1 refinedstorage:grid[facing=south]
+cmd setblock 1 150 -1 refinedstorage:importer[facing=east]
+cmd setblock 2 150 -1 minecraft:barrel
+cmd data merge block 0 150 1 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{resource:{type:"refinedstorage:fluid",fluid:"railways:paint",components:{Color:"red"}},amount:303750L},{},{},{},{},{},{},{},{}],outputs:[{id:"minecraft:emerald",count:1},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:tank 2
+client hotbar_select {"slot":0}
+client camera {"pos":[2.5,150,2.5],"yaw":180,"pitch":55}
+client look_at {"pos":[2.5,149.999,0.5]}
+client-step 16 use {"ticks":1}
+cmd execute if block 2 150 0 sophisticatedstorage:tank
+expect ^Test passed$
+client look_at {"pos":[2.5,150.874,0.5]}
+client-step 16 use {"ticks":1}
+cmd execute if block 2 150 0 sophisticatedstorage:tank[form=bottom] if block 2 151 0 sophisticatedstorage:tank[form=top] unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}]
+expect ^Test passed$
+
+cmd item replace entity TestClient hotbar.1 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:30,GroupOrder:774}]
+client hotbar_select {"slot":8}
+client camera {"pos":[-0.5,150,3.5],"yaw":180,"pitch":20}
+client look_at {"pos":[-0.5,150.5,1.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,1]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{GroupOrder:774}}}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:3750L}]
+expect ^Test passed$
+client close_screen
+
+cmd setblock 1 151 0 refinedstorage:exporter[facing=east]
+cmd data merge block 1 151 0 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+tick 85
+cmd execute if data block 2 150 0 tankFluid{amount:3000,components:{Color:"red"}} if data block 2 151 0 tankFluid{amount:750,components:{Color:"red"}} unless data block -1 150 0 refinedstorage_storage_block.fluids[{components:{Color:"red"}}]
+expect ^Test passed$
+cmd setblock 1 151 0 refinedstorage:external_storage[facing=east]
+cmd data merge block 1 151 0 {refinedstorage_external:{priority:50,allow:1b,insert:0b,extract:0b,signal:0b,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+cmd setblock 1 150 0 refinedstorage:external_storage[facing=east]
+# Real extraction access, not the nonmatching new-input filter, refuses the first request.
+cmd data merge block 1 150 0 {refinedstorage_external:{priority:100,allow:1b,insert:0b,extract:0b,signal:0b,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"blue"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":20}
+client look_at {"pos":[0.5,150.5,1.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 14 use {"ticks":1}
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":18}
+client look_at {"pos":[0.5,150.5,-1.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,-2]}
+client-step 14 use {"ticks":1}
+cmd execute if data block 0 150 -2 refinedstorage_autocrafting.patterns[0] unless data entity TestClient Inventory[{id:"refinedstorage:pattern"}]
+expect ^Test passed$
+client-step 14 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"minecraft:emerald"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+tick 20
+cmd execute unless data block 0 150 -2 refinedstorage_autocrafting.tasks[0] if data block 2 150 0 tankFluid{amount:3000} if data block 2 151 0 tankFluid{amount:750}
+expect ^Test passed$
+# Only the lower contact can extract, despite its Blue input filter.
+cmd data modify block 1 150 0 refinedstorage_external.extract set value 1b
+client-step 14 slot_click {"slot":0,"button":0,"mode":"pickup"}
+tick 35
+client-step 14 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client close_screen
+tick 35
+cmd execute if data block 0 150 -2 refinedstorage_autocrafting.tasks[0].internal[{amount:3750L,item:{fluid:"railways:paint",components:{Color:"red"}}}] unless data block 0 150 -2 refinedstorage_autocrafting.tasks[1] unless data block 2 150 0 tankFluid.amount unless data block 2 151 0 tankFluid.amount if data block -1 150 0 refinedstorage_storage_block.fluids[{components:{Color:"blue"},amount:625L}]
+expect ^Test passed$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd execute if data block 0 150 -2 refinedstorage_autocrafting.tasks[0].internal[{amount:3750L,item:{fluid:"railways:paint",components:{Color:"red"}}}] unless data block 2 150 0 tankFluid.amount unless data block 2 151 0 tankFluid.amount
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client camera {"pos":[-0.5,150,-3.5],"yaw":0,"pitch":20}
+client look_at {"pos":[-0.5,150.5,-0.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,-1]}
+client-step 14 use {"ticks":1}
+client-step 14 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client close_screen
+tick 50
+cmd execute if data block -1 150 0 refinedstorage_storage_block.fluids[{components:{Color:"red"},amount:3750L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{components:{Color:"blue"},amount:625L}] unless data block 0 150 -2 refinedstorage_autocrafting.tasks[0] unless data block 2 150 0 tankFluid.amount unless data block 2 151 0 tankFluid.amount
+expect ^Test passed$
+# Reorder from the actually returned digital stock, then allow the ordinary
+# physical Tank contact before paying the second real Monitor Cancel.
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":18}
+client look_at {"pos":[0.5,150.5,-1.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,-2]}
+client-step 14 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"minecraft:emerald"}
+client-step 14 slot_click {"slot":0,"button":0,"mode":"pickup"}
+tick 25
+client-step 14 slot_click {"slot":0,"button":0,"mode":"pickup"}
+tick 15
+client close_screen
+tick 50
+cmd execute if data block 0 150 -2 refinedstorage_autocrafting.tasks[0].internal[{amount:3750L,item:{fluid:"railways:paint",components:{Color:"red"}}}] unless data block -1 150 0 refinedstorage_storage_block.fluids[{components:{Color:"red"}}] unless data block 2 150 0 tankFluid.amount unless data block 2 151 0 tankFluid.amount
+expect ^Test passed$
+cmd data modify block 1 151 0 refinedstorage_external.insert set value 1b
+client camera {"pos":[-0.5,150,-3.5],"yaw":0,"pitch":20}
+client look_at {"pos":[-0.5,150.5,-0.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,-1]}
+client-step 14 use {"ticks":1}
+client-step 14 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client close_screen
+tick 50
+cmd execute unless data block 0 150 -2 refinedstorage_autocrafting.tasks[0] unless data block -1 150 0 refinedstorage_storage_block.fluids[{components:{Color:"red"}}] if data block -1 150 0 refinedstorage_storage_block.fluids[{components:{Color:"blue"},amount:625L}] if data block 2 150 0 tankFluid{amount:3000,components:{Color:"red"}} if data block 2 151 0 tankFluid{amount:750,components:{Color:"red"}} run data get block 2 151 0 tankFluid.amount
+expect following block data: 750$
+client camera {"pos":[2.5,150,2.5],"yaw":180,"pitch":20}
+client look_at {"pos":[2.5,150.5,0.93]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,0]}
+client-step 18 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Tank"}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"3750 / 6000 mB railways:paint"}
+client close_screen
+
+
+# Plain grouped Tank as the actual machine-side receiver. Retained V7 is
+# required for Empty lock: the old single-cell planner refuses this real
+# upper contact, and an ordinary accepted/Void amount is not proof of stock.
+cmd setblock 1 150 1 refinedstorage:cable
+cmd setblock 2 150 1 refinedstorage:cable
+cmd setblock 3 150 1 refinedstorage:cable
+cmd setblock 3 151 1 refinedstorage:autocrafter[facing=east]
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"railways:paint",components:{Color:"blue"},amount:625L},{id:"minecraft:water",amount:8000L}]}}
+cmd data merge block 0 150 1 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:324000L},{},{},{},{},{},{},{},{}],outputs:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{EmptyGroup:881}}},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:tank 2
+client hotbar_select {"slot":0}
+client camera {"pos":[4.5,150,3.5],"yaw":180,"pitch":55}
+client wait_chunks
+client look_at {"pos":[4.5,149.999,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,1]}
+client-step 14 use {"ticks":1}
+cmd execute if block 4 150 1 sophisticatedstorage:tank run say RF_EMPTY_GROUP_BOTTOM
+expect RF_EMPTY_GROUP_BOTTOM$
+client look_at {"pos":[4.5,150.874,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,1]}
+client-step 14 use {"ticks":1}
+cmd execute if block 4 150 1 sophisticatedstorage:tank[form=bottom] if block 4 151 1 sophisticatedstorage:tank[form=top] unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}] unless data block 4 150 1 tankFluid.amount unless data block 4 151 1 tankFluid.amount run say RF_EMPTY_GROUP_PLACED
+expect RF_EMPTY_GROUP_PLACED$
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":24}
+client wait_chunks
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+client hotbar_select {"slot":0}
+client-step 14 use {"ticks":1}
+client camera {"pos":[3.5,150,3.5],"yaw":180,"pitch":6}
+client wait_chunks
+client look_at {"pos":[3.5,151.5,1.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,151,1]}
+client-step 14 use {"ticks":1}
+cmd execute if data block 3 151 1 refinedstorage_autocrafting.patterns[0] unless data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern"}]
+expect ^Test passed$
+client-step 14 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+tick 10
+cmd execute if data block 3 151 1 refinedstorage_autocrafting{lm:2,locked:0b} run say RF_EMPTY_GROUP_MODE
+expect RF_EMPTY_GROUP_MODE$
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client close_screen
+tick 10
+tick 65
+cmd execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:4000L}] if data block 3 151 1 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{EmptyGroup:881}}}}] run say RF_EMPTY_GROUP_RESERVED
+expect RF_EMPTY_GROUP_RESERVED$
+cmd execute if data block 4 150 1 tankFluid{id:"minecraft:water",amount:3000} if data block 4 151 1 tankFluid{id:"minecraft:water",amount:1000} unless data block 3 151 1 refinedstorage_autocrafting.tasks[0].internal[0] if data block 3 151 1 refinedstorage_autocrafting{lm:2,locked:1b} if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:4000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:625L}] if data block 2 150 0 tankFluid{amount:3000,components:{Color:"red"}} if data block 2 151 0 tankFluid{amount:750,components:{Color:"red"}} run say RF_EMPTY_GROUP_FULL_RETAINED
+expect RF_EMPTY_GROUP_FULL_RETAINED$
+client camera {"pos":[4.5,150,-0.5],"yaw":90,"pitch":24}
+client wait_chunks
+client look_at {"pos":[2.99,150.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,-1]}
+cmd item replace entity TestClient hotbar.0 with minecraft:emerald[minecraft:custom_data={EmptyGroup:881}]
+client hotbar_select {"slot":0}
+client-step 14 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:emerald"}
+client-step 12 slot_click {"slot":54,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client close_screen
+tick 10
+tick 70
+cmd execute unless data block 3 151 1 refinedstorage_autocrafting.tasks[0] if data block 3 151 1 refinedstorage_autocrafting{lm:2,locked:1b} if data block 0 150 -1 refinedstorage_storage_block.items[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{EmptyGroup:881}}}}] if data block 4 150 1 tankFluid{amount:3000} if data block 4 151 1 tankFluid{amount:1000} run say RF_EMPTY_GROUP_FIRST_OUTPUT_LOCKED
+expect RF_EMPTY_GROUP_FIRST_OUTPUT_LOCKED$
+client camera {"pos":[3.5,150,3.5],"yaw":180,"pitch":6}
+client wait_chunks
+client look_at {"pos":[3.5,151.5,1.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,151,1]}
+client-step 14 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client close_screen
+tick 10
+tick 50
+cmd execute if data block 3 151 1 refinedstorage_autocrafting{lm:2,locked:1b} if data block 3 151 1 refinedstorage_autocrafting.tasks[0].internal[{amount:4000L,item:{fluid:"minecraft:water"}}] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 4 150 1 tankFluid{amount:3000} if data block 4 151 1 tankFluid{amount:1000} run say RF_EMPTY_GROUP_SECOND_WAITING
+expect RF_EMPTY_GROUP_SECOND_WAITING$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client wait_chunks
+tick 20
+cmd execute if loaded 4 151 1 if data block 3 151 1 refinedstorage_autocrafting{lm:2,locked:1b} if data block 3 151 1 refinedstorage_autocrafting.tasks[0].internal[{amount:4000L,item:{fluid:"minecraft:water"}}] if data block 4 150 1 tankFluid{amount:3000} if data block 4 151 1 tankFluid{amount:1000} run say RF_EMPTY_GROUP_COLD_WAITING
+expect RF_EMPTY_GROUP_COLD_WAITING$
+cmd item replace entity TestClient hotbar.1 with minecraft:bucket
+cmd item replace entity TestClient hotbar.2 with minecraft:bucket
+cmd item replace entity TestClient hotbar.3 with minecraft:bucket
+cmd item replace entity TestClient hotbar.4 with minecraft:bucket
+cmd clear TestClient minecraft:bucket 0
+expect ^Found 4 matching item
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:water_bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] run say RF_EMPTY_GROUP_BUCKETS_REAL
+expect RF_EMPTY_GROUP_BUCKETS_REAL$
+client hotbar_select {"slot":8}
+client camera {"pos":[4.5,150,3.5],"yaw":180,"pitch":6}
+client wait_chunks
+client look_at {"pos":[4.5,151.5,1.93]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,1]}
+client-step 14 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Tank"}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:water_bucket"}
+client screenshot {"name":"plain-grouped-empty-lock-waiting-cold"}
+client read_screen
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+client-step 12 slot_click {"slot":46,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":16,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":46,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 12 slot_click {"slot":47,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":16,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":47,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":16,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+tick 12
+cmd execute if data block 3 151 1 refinedstorage_autocrafting{lm:2,locked:1b} if data block 3 151 1 refinedstorage_autocrafting.tasks[0].internal[{amount:4000L,item:{fluid:"minecraft:water"}}] if data block 4 150 1 tankFluid{id:"minecraft:water",amount:1000} unless data block 4 151 1 tankFluid.amount run say RF_EMPTY_GROUP_ONE_BUCKET_BLOCKS
+expect RF_EMPTY_GROUP_ONE_BUCKET_BLOCKS$
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":16,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+# The final real paid cursor can be returned to any free player slot when
+# the immediately redispatched column invalidates the old Tank image.
+client close_screen
+tick 10
+tick 60
+cmd clear TestClient minecraft:water_bucket 0
+expect ^Found 4 matching item
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] if data block 4 150 1 tankFluid{id:"minecraft:water",amount:3000} if data block 4 151 1 tankFluid{id:"minecraft:water",amount:1000} if data block 3 151 1 refinedstorage_autocrafting{lm:2,locked:1b} unless data block 3 151 1 refinedstorage_autocrafting.tasks[0].internal[0] run say RF_EMPTY_GROUP_RESTARTED_ITERATION
+expect RF_EMPTY_GROUP_RESTARTED_ITERATION$
+client camera {"pos":[4.5,150,-0.5],"yaw":90,"pitch":24}
+client wait_chunks
+client look_at {"pos":[2.99,150.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,-1]}
+# Keep the actual returned bucket even when it occupies formerly free hotbar.0.
+cmd execute unless data entity TestClient Inventory[{Slot:5b}] run say RF_EMPTY_GROUP_OUTPUT_PAYER_FREE
+expect RF_EMPTY_GROUP_OUTPUT_PAYER_FREE$
+cmd item replace entity TestClient hotbar.5 with minecraft:emerald[minecraft:custom_data={EmptyGroup:881}]
+client hotbar_select {"slot":5}
+client-step 14 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/59/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/59/count","equals":1}
+client-step 12 slot_click {"slot":59,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client close_screen
+tick 10
+tick 70
+cmd execute unless data block 3 151 1 refinedstorage_autocrafting.tasks[0] if data block 3 151 1 refinedstorage_autocrafting{lm:2,locked:1b} if data block 0 150 -1 refinedstorage_storage_block.items[{amount:2L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{EmptyGroup:881}}}}] if data block 4 150 1 tankFluid{amount:3000} if data block 4 151 1 tankFluid{amount:1000} if data block 2 150 0 tankFluid{amount:3000,components:{Color:"red"}} if data block 2 151 0 tankFluid{amount:750,components:{Color:"red"}} run say RF_EMPTY_GROUP_SECOND_OUTPUT
+expect RF_EMPTY_GROUP_SECOND_OUTPUT$
+cmd clear TestClient minecraft:water_bucket 0
+expect ^Found 4 matching item
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] unless data entity TestClient Inventory[{Slot:5b,id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] run say RF_EMPTY_GROUP_ALL_RETURNED
+expect RF_EMPTY_GROUP_ALL_RETURNED$
+
+client assert_no_render_errors
+client disconnect
+stop

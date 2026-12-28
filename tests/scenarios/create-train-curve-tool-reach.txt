@@ -1,0 +1,83 @@
+# All three released Curve Track Targeting items use configured reach. -Seed 20261210
+mods target/mods/create.mmc
+config-file ../fixtures/create-train-construction-limits/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2444.5 101 2438.5 90 35
+await-cmd 20 ^Test passed$ && execute if loaded 2432 99 2434 if loaded 2460 100 2453
+cmd fill 2432 100 2434 2460 107 2453 minecraft:air
+cmd fill 2432 99 2434 2460 99 2453 minecraft:stone
+cmd fill 2444 100 2440 2457 100 2440 create:track[shape=xo,turn=false,waterlogged=false]
+cmd fill 2436 100 2448 2436 100 2453 create:track[shape=zo,turn=false,waterlogged=false]
+await-cmd 10 Create railway: Graphs=2 && railway 2444 100 2440
+cmd item replace entity tester weapon.mainhand with create:track 32
+await 6 Replaced a slot on tester with .*Train Track
+bot use 2444 100 2440 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2436.5 101 2446.5 0 35
+await 8 \[bot\] teleported to .*2436\.5.*2446\.5
+bot use 2436 100 2448 up
+await-cmd 10 Create railway: Graphs=1 .* Curves=1$ && railway 2444 100 2440
+cmd gamemode survival tester
+# With a configured track bound of 16, curved tools add 16, not the
+# hardcoded default of 32. The exact boundary is outside; one nearer pays.
+cmd tp tester 2476.5 101 2438.5 0 35
+await-cmd 15 ^Test passed$ && execute if loaded 2474 99 2438 if loaded 2479 100 2445
+cmd fill 2474 100 2438 2479 104 2445 minecraft:air
+cmd fill 2474 99 2438 2479 99 2445 minecraft:stone
+cmd item replace entity tester weapon.mainhand with create:track_station
+cmd tp tester 2438.8 101 2442.8 0 90
+await 8 \[bot\] teleported to .*2438\.8.*2442\.8
+wait 0.45
+bot use-item main
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2476.5 101 2438.5 0 35
+await 8 \[bot\] teleported to .*2476\.5.*2438\.5
+bot use 2476 99 2440 up
+wait 0.7
+await-cmd 8 ^Test passed$ && execute if block 2476 100 2440 minecraft:air if data entity tester Inventory[{Slot:0b,id:"create:track_station",count:1}].components."minecraft:custom_data"."moddedmc:data"
+bot use 2475 99 2440 up
+await-cmd 8 ^Track Station targets 2444 100 2440 Connected at .* && station 2475 100 2440
+await-cmd 8 No items were found && clear tester create:track_station 0
+cmd item replace entity tester weapon.mainhand with create:track_signal
+cmd tp tester 2443.05 101 2440.28 45 75
+await 8 \[bot\] teleported to .*2443\.05.*2440\.28
+wait 0.45
+bot use-item main
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2476.5 101 2439.5 0 35
+await 8 \[bot\] teleported to .*2476\.5.*2439\.5
+bot use 2476 99 2441 up
+wait 0.7
+await-cmd 8 ^Test passed$ && execute if block 2476 100 2441 minecraft:air if data entity tester Inventory[{Slot:0b,id:"create:track_signal",count:1}].components."minecraft:custom_data"."moddedmc:data"
+bot use 2475 99 2441 up
+await-cmd 8 ^Train Signal targets 2444 100 2440 Entry Green Powered=false$ && trainsignal 2475 100 2441
+await-cmd 8 No items were found && clear tester create:track_signal 0
+cmd item replace entity tester weapon.mainhand with create:track_observer
+cmd tp tester 2437.14 101 2445.15 0 90
+await 8 \[bot\] teleported to .*2437\.14.*2445\.15
+wait 0.45
+bot use-item main
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2476.5 101 2440.5 0 35
+await 8 \[bot\] teleported to .*2476\.5.*2440\.5
+bot use 2476 99 2442 up
+wait 0.7
+await-cmd 8 ^Test passed$ && execute if block 2476 100 2442 minecraft:air if data entity tester Inventory[{Slot:0b,id:"create:track_observer",count:1}].components."minecraft:custom_data"."moddedmc:data"
+bot use 2475 99 2442 up
+await-cmd 8 following block data: [0-9]+$ && data get block 2475 100 2442 Bezier.Segment
+await-cmd 8 No items were found && clear tester create:track_observer 0
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 15 ^Track Station targets 2444 100 2440 Connected at .* && station 2475 100 2440
+await-cmd 10 ^Train Signal targets 2444 100 2440 Entry Green Powered=false$ && trainsignal 2475 100 2441
+await-cmd 10 following block data: [0-9]+$ && data get block 2475 100 2442 Bezier.Segment
+await-cmd 10 ^Test passed$ && execute if block 2476 100 2440 minecraft:air if block 2476 100 2441 minecraft:air if block 2476 100 2442 minecraft:air
+reject-log (?i)panicked|trapped|could not save|\[bot\] error
+stop

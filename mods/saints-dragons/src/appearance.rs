@@ -16,7 +16,10 @@ const DATA: &str = "saintsdragons:appearance";
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Appearance {
-    female: bool,
+    pub(crate) female: bool,
+    // Runtime cache only. Regrowth has its own persisted timers.
+    #[serde(skip)]
+    pub(crate) grown: Option<(bool, bool)>,
     variant: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     custom_variant: Option<String>,
@@ -24,12 +27,13 @@ pub struct Appearance {
 
 fn variants(species: &str) -> Option<&'static [&'static str]> {
     Some(match species {
+        "sylvestria" => &["default"],
         "cindervane" => &["default", "albino", "piebald"],
-        "ignivorus" => &["default", "crimson"],
+        "ignivorus" => &["default", "crimson", "zero", "ivory"],
         "raevyx" => &["default", "night_gold"],
         "varasuchus" => &["default", "void_kissed"],
         "volitans" => &["default", "bloodshot"],
-        "atroxiia" | "nulljaw" | "stegonaut" => &["default"],
+        "atroxiia" | "hakuguma" | "nulljaw" | "stegonaut" => &["default"],
         _ => return None,
     })
 }
@@ -118,6 +122,11 @@ pub fn spawned_from_template(mob: Entity<'_>, nbt: &[u8]) {
 
 impl Appearance {
     fn set_variant_id(&mut self, species: &str, id: &str) {
+        let id = if crate::dragon_variants::protected(species, id) {
+            "saintsdragons:default"
+        } else {
+            id
+        };
         let legacy = id.strip_prefix("saintsdragons:").and_then(|name| {
             variants(species)?
                 .iter()
@@ -126,19 +135,67 @@ impl Appearance {
         self.variant = legacy.unwrap_or_default() as u8;
         self.custom_variant = legacy.is_none().then(|| id.to_owned());
     }
+
+    fn variant_id(&self, species: &str) -> String {
+        self.custom_variant.clone().unwrap_or_else(|| {
+            let legacy = variants(species)
+                .and_then(|entries| entries.get(usize::from(self.variant)))
+                .copied()
+                .unwrap_or("default");
+            format!("saintsdragons:{legacy}")
+        })
+    }
+
+    pub(crate) fn can_breed(mob: Entity<'_>, species: &str) -> bool {
+        let appearance = match mob.data(DATA) {
+            Some(bytes) => {
+                let Ok(saved) = fastnbt::from_bytes::<Self>(&bytes) else {
+                    return false;
+                };
+                saved
+            }
+            None => Self::default(),
+        };
+        crate::dragon_variants::breedable(species, &appearance.variant_id(species))
+    }
+
     pub fn gender(mob: Entity<'_>) -> Option<bool> {
         let appearance: Self = fastnbt::from_bytes(&mob.data(DATA)?).ok()?;
         Some(appearance.female)
     }
 
     pub fn load(mob: Entity<'_>) -> Self {
-        mob.data(DATA)
+        let kind = MOBS.get().and_then(|m| m.kind(mob));
+        if kind == Some(crate::barbed_pagif::KIND) {
+            return Self {
+                custom_variant: Some(crate::barbed_pagif::texture(mob).to_owned()),
+                ..Self::default()
+            };
+        }
+        let mut appearance: Self = mob
+            .data(DATA)
             .and_then(|nbt| fastnbt::from_bytes(&nbt).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        if kind == Some(crate::taming::sylvestria::KIND) {
+            appearance.grown = crate::taming::sylvestria::grown(mob);
+        }
+        appearance
     }
 
     fn save(self, mob: Entity<'_>) -> bool {
-        fastnbt::to_bytes(&self).is_ok_and(|nbt| mob.set_data(DATA, &nbt))
+        let Ok(nbt) = fastnbt::to_bytes(&self) else {
+            return false;
+        };
+        if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:sylvestria") {
+            let scale = crate::eggs::sylvestria_scale(self.female, crate::eggs::is_juvenile(mob));
+            let Some(health) = crate::MOB_HEALTH.get() else {
+                return false;
+            };
+            if !health.set_attribute(mob, "minecraft:scale", scale) {
+                return false;
+            }
+        }
+        mob.set_data(DATA, &nbt)
     }
 
     pub fn is_female(mob: Entity<'_>) -> bool {
@@ -203,6 +260,10 @@ impl Appearance {
     pub fn texture(&self, species: &str) -> Option<String> {
         // DragonGeoModel selects juvenile textures by gender alone.
         if let Some(adult) = species.strip_prefix("baby_") {
+            // HakugumaModel.getBabyTexture always returns the same baby skin.
+            if adult == "hakuguma" {
+                return None;
+            }
             variants(adult)?;
             return self.female.then(|| "default_female".to_owned());
         }
@@ -216,6 +277,38 @@ impl Appearance {
             (name, false) => Some(name.to_owned()),
             (name, true) => Some(format!("{name}_female")),
         }
+    }
+}
+
+#[cfg(test)]
+mod breeding_tests {
+    use super::*;
+
+    #[test]
+    fn zero_survives_nbt_and_juvenile_textures_hide_adult_skin() {
+        let appearance = Appearance::baby_appearance("ignivorus", true, "saintsdragons:zero");
+        let saved = fastnbt::to_bytes(&appearance).unwrap();
+        let restored: Appearance = fastnbt::from_bytes(&saved).unwrap();
+        assert_eq!(restored.variant_id("ignivorus"), "saintsdragons:zero");
+        assert_eq!(
+            restored.texture("baby_ignivorus").as_deref(),
+            Some("default_female")
+        );
+        assert_eq!(
+            restored.texture("ignivorus").as_deref(),
+            Some("zero_female")
+        );
+    }
+
+    #[test]
+    fn new_unauthorized_ivory_assignment_falls_back_to_default() {
+        let appearance = Appearance::baby_appearance("ignivorus", false, "saintsdragons:ivory");
+        assert_eq!(appearance.variant_id("ignivorus"), "saintsdragons:default");
+        let existing = Appearance {
+            variant: 3,
+            ..Appearance::default()
+        };
+        assert_eq!(existing.variant_id("ignivorus"), "saintsdragons:ivory");
     }
 }
 
@@ -250,13 +343,7 @@ pub fn use_tool(click: &UseMob<'_>, item: &str) -> UseResult {
         }
         .to_owned()
     } else {
-        let current = appearance.custom_variant.clone().unwrap_or_else(|| {
-            let legacy = variants(species)
-                .and_then(|entries| entries.get(usize::from(appearance.variant)))
-                .copied()
-                .unwrap_or("default");
-            format!("saintsdragons:{legacy}")
-        });
+        let current = appearance.variant_id(species);
         let Some(next) = crate::dragon_variants::next_variant(species, &current) else {
             return UseResult::Fail;
         };
@@ -294,4 +381,39 @@ pub(crate) fn change_variant(mob: Entity<'_>, species: &str, id: &str) -> bool {
         visuals::invalidate_appearance(mob.id());
     }
     saved
+}
+
+#[cfg(test)]
+mod hakuguma_tests {
+    use super::*;
+    #[test]
+    fn saved_adult_variants_stay_hidden_on_both_babies() {
+        for female in [false, true] {
+            for (id, key) in [
+                (
+                    "default",
+                    if female { Some("default_female") } else { None },
+                ),
+                (
+                    "hakuguma_kintsugi",
+                    Some(if female {
+                        "hakuguma_kintsugi_female"
+                    } else {
+                        "hakuguma_kintsugi"
+                    }),
+                ),
+            ] {
+                let a =
+                    Appearance::baby_appearance("hakuguma", female, &format!("saintsdragons:{id}"));
+                let a: Appearance = fastnbt::from_bytes(&fastnbt::to_bytes(&a).unwrap()).unwrap();
+                assert_eq!(a.texture("baby_hakuguma"), None);
+                assert_eq!(a.texture("hakuguma").as_deref(), key);
+            }
+        }
+        let a = Appearance::baby_appearance("atroxiia", true, "saintsdragons:default");
+        assert_eq!(
+            a.texture("baby_atroxiia").as_deref(),
+            Some("default_female")
+        );
+    }
 }

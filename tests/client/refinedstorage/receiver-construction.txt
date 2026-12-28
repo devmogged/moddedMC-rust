@@ -1,0 +1,132 @@
+# Real Survival binds the far Receiver and pays for native water/lava sources.
+seed 46
+area -8 95 -8 8 109 8
+properties gamemode=survival
+properties save-player-data=true
+config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add -5 -5 6 6
+cmd execute in minecraft:the_nether run forceload add -5 -5 6 6
+tick 45
+cmd fill -4 99 -4 6 99 6 minecraft:stone
+cmd fill -4 100 -4 6 105 6 minecraft:air
+cmd execute in minecraft:the_nether run fill -4 99 -4 6 99 6 minecraft:stone
+cmd execute in minecraft:the_nether run fill -4 100 -4 6 105 6 minecraft:air
+cmd setblock 0 100 0 refinedstorage:controller
+cmd data merge block 0 100 0 {stored:90000L}
+cmd setblock 0 100 -1 refinedstorage:64b_fluid_storage_block
+cmd data merge block 0 100 -1 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:500L},{id:"minecraft:lava",amount:500L}]}}
+cmd setblock 0 100 1 refinedstorage:64b_fluid_storage_block
+cmd data merge block 0 100 1 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:500L},{id:"minecraft:lava",amount:500L}]}}
+cmd setblock 1 100 0 refinedstorage:network_transmitter
+cmd setblock 1 100 -2 minecraft:water_cauldron[level=1]
+cmd setblock 4 100 -2 minecraft:water_cauldron[level=2]
+cmd execute in minecraft:the_nether run setblock 0 100 0 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run fill 1 100 0 4 100 0 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 2 100 1 refinedstorage:grid[facing=south]
+cmd execute in minecraft:the_nether run fill 0 100 -3 5 100 -3 minecraft:stone
+cmd execute in minecraft:the_nether run fill 0 100 -4 5 100 -4 minecraft:stone
+cmd execute in minecraft:the_nether run setblock 0 100 -2 minecraft:stone
+cmd execute in minecraft:the_nether run fill 2 100 -2 3 100 -2 minecraft:stone
+cmd execute in minecraft:the_nether run setblock 5 100 -2 minecraft:stone
+cmd execute in minecraft:the_nether run setblock 1 100 -2 minecraft:stone
+cmd execute in minecraft:the_nether run setblock 4 100 -2 minecraft:stone
+cmd setworldspawn 1 100 3
+live 120000
+client join {"timeout_ms":120000}
+freeze
+cmd data merge block 0 100 0 {stored:90000L}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute in minecraft:the_nether run tp TestClient 0.5 100 2.5 180 22
+client wait_position {"pos":[0.5,100,2.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:network_card
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,100.5,0.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,0]}
+client-step 12 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_network_location.dimension
+expect following entity data: "minecraft:the_nether"
+cmd execute in minecraft:overworld run tp TestClient 1.5 100 2.5 180 22
+client wait_position {"pos":[1.5,100,2.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1.5,100.5,0.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,100,0]}
+client-step 12 use {"ticks":1}
+cmd execute if data block 1 100 0 refinedstorage_network_transmitter.card unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] in minecraft:the_nether if block 2 100 1 refinedstorage:grid[active=true]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 1 100 -1 refinedstorage:constructor[facing=north]
+cmd execute in minecraft:the_nether run data merge block 1 100 -1 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:0b,schedule:0b,index:0,filters:[],fluid_filters:[{id:"minecraft:water",amount:1000L},{},{},{},{},{},{},{},{}],fluid_edit:1b,upgrades:[]}}
+cmd execute in minecraft:the_nether run setblock 4 100 -1 refinedstorage:constructor[facing=north]
+cmd execute in minecraft:the_nether run data merge block 4 100 -1 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:0b,schedule:0b,index:0,filters:[],fluid_filters:[{id:"minecraft:lava",amount:1000L},{},{},{},{},{},{},{},{}],fluid_edit:1b,upgrades:[]}}
+cmd execute in minecraft:the_nether run setblock 1 101 -1 minecraft:redstone_block
+cmd execute in minecraft:the_nether run setblock 4 101 -1 minecraft:redstone_block
+cmd execute in minecraft:the_nether run tp TestClient 1.5 100 2.5 180 22
+client wait_position {"pos":[1.5,100,2.5],"tolerance":0.35}
+client wait_chunks
+tick 45
+cmd execute if data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 0 100 1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] in minecraft:the_nether if block 2 100 1 refinedstorage:grid[active=true] if block 1 100 -2 minecraft:stone
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 1 100 0 minecraft:air
+cmd execute in minecraft:the_nether run setblock 1 100 -2 minecraft:air
+tick 45
+cmd execute if data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 0 100 1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] in minecraft:the_nether if block 1 100 -2 minecraft:air
+expect ^Test passed$
+cmd data merge block 0 100 1 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:499L},{id:"minecraft:lava",amount:500L}]}}
+cmd execute in minecraft:the_nether run setblock 1 100 0 refinedstorage:cable
+tick 45
+cmd execute if data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 0 100 1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:499L}] in minecraft:the_nether if block 2 100 1 refinedstorage:grid[active=true] if block 1 100 -2 minecraft:air
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 1 100 -2 minecraft:water[level=0]
+cmd data merge block 0 100 1 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:500L},{id:"minecraft:lava",amount:500L}]}}
+tick 45
+cmd execute if data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 0 100 1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] in minecraft:the_nether if block 1 100 -2 minecraft:water[level=0]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 1 100 -2 minecraft:air
+tick 45
+cmd execute unless data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 0 100 1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:500L}] if data block 0 100 1 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:500L}] if block 1 100 -2 minecraft:water_cauldron[level=1] in minecraft:the_nether if block 2 100 1 refinedstorage:grid[active=true] if block 1 100 -2 minecraft:water[level=0]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 4 100 -2 minecraft:air
+tick 45
+cmd execute unless data block 0 100 -1 refinedstorage_storage_block.fluids[0] unless data block 0 100 1 refinedstorage_storage_block.fluids[0] if block 4 100 -2 minecraft:water_cauldron[level=2] in minecraft:the_nether if block 4 100 -2 minecraft:lava[level=0]
+expect ^Test passed$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute in minecraft:the_nether run tp TestClient 1.5 101 -3.5 0 35
+client wait_position {"pos":[1.5,101,-3.5],"tolerance":0.35}
+client wait_chunks
+cmd execute unless data block 0 100 -1 refinedstorage_storage_block.fluids[0] unless data block 0 100 1 refinedstorage_storage_block.fluids[0] in minecraft:the_nether if block 1 100 -2 minecraft:water[level=0] if block 4 100 -2 minecraft:lava[level=0]
+expect ^Test passed$
+# Open a real bucket ray only after proving both constructed sources survived cold.
+# The intact machinery behind each source otherwise intercepts normal Java use.
+cmd execute in minecraft:the_nether run setblock 1 98 -3 minecraft:stone
+cmd execute in minecraft:the_nether run fill 1 99 -3 1 100 -3 minecraft:air
+cmd execute in minecraft:the_nether run fill 1 100 -1 1 100 2 minecraft:air
+cmd execute in minecraft:the_nether run setblock 4 98 -3 minecraft:stone
+cmd execute in minecraft:the_nether run fill 4 99 -3 4 100 -3 minecraft:air
+cmd execute in minecraft:the_nether run fill 4 100 -1 4 100 2 minecraft:air
+cmd execute in minecraft:the_nether run tp TestClient 1.5 99 -2.5 0 0
+client wait_position {"pos":[1.5,99,-2.5],"tolerance":0.35}
+cmd item replace entity TestClient hotbar.0 with minecraft:bucket
+cmd item replace entity TestClient hotbar.1 with minecraft:bucket
+client hotbar_select {"slot":0}
+client look_at {"pos":[1.5,100.7,-1.5]}
+client-step 12 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] in minecraft:the_nether unless block 1 100 -2 minecraft:water[level=0] if block 4 100 -2 minecraft:lava[level=0]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run tp TestClient 4.5 99 -2.5 0 0
+client wait_position {"pos":[4.5,99,-2.5],"tolerance":0.35}
+client hotbar_select {"slot":1}
+client look_at {"pos":[4.5,100.7,-1.5]}
+client-step 12 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if block 1 100 -2 minecraft:water_cauldron[level=1] if block 4 100 -2 minecraft:water_cauldron[level=2] in minecraft:the_nether unless block 4 100 -2 minecraft:lava[level=0]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

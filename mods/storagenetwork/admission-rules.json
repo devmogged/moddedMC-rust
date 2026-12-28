@@ -1,0 +1,14 @@
+{
+  "offers": {
+    "link_delivery": {
+      "owner": "com/lothrazar/storagenetwork/api/capabilities/CapabilityImportExportDefault",
+      "method": "insertStack",
+      "form": "remainder"
+    },
+    "process_sample": {
+      "owner": "com/lothrazar/storagenetwork/block/cable/processing/CapabilityProcessingDefault",
+      "method": "runExport",
+      "form": "whole_before_debit"
+    }
+  }
+}

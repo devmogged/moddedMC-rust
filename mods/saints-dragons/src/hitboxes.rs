@@ -13,12 +13,15 @@ const SIZES: &[(&str, f32, f32, bool, bool)] = &[
     ("volitans", 5.0, 4.0, true, false),
     ("nulljaw", 1.2, 1.15, true, false),
     ("atroxiia", 3.2, 4.75, true, false),
+    ("hakuguma", 2.5, 2.75, true, false),
     ("latcher", 1.75, 1.75, false, true),
     ("winged", 1.5, 1.5, false, true),
     ("whettled", 1.5, 1.5, false, true),
     ("moop", 0.7, 0.35, false, false),
+    ("barbed_pagif", 0.85, 0.45, false, false),
     ("mossback", 0.75, 0.55, false, false),
     ("ivy_oleander", 0.6, 1.95, false, false),
+    ("sylvestria", 3.0, 3.5, true, false),
 ];
 
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {

@@ -120,7 +120,7 @@ try {
     $env:CARGO_TARGET_DIR = Join-Path $repo '.wt\targets\server'
     Remove-Item Env:CARGO_INCREMENTAL -ErrorAction SilentlyContinue
     # The engine's build script needs the vanilla server jar (ignored cache/ in the shared clone).
-    $jar = Join-Path $repo 'cache\mc-26.3\server.jar'
+    $jar = Join-Path $repo 'cache\mc-26.4.1\server.jar'
     if (Test-Path $jar) { $env:PUMPKIN_MINECRAFT_SERVER_JAR = $jar }
     $engine = @('powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $wt 'scripts\engine.ps1'), 'build', '-Profile', $buildProfile)
     # Cargo writes progress to stderr; with Stop, a caller's redirection turns that into a throw.

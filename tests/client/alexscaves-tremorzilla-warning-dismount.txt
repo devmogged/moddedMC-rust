@@ -1,0 +1,62 @@
+# The real Survival key charges and fires; the real sneak key leaves an
+# already-firing mount while its world-space warning and sound continue.
+seed 12345
+area 8 145 -5 25 171 80
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd forceload add 0 -16 31 143
+cmd fill 8 149 -5 25 149 80 minecraft:smooth_stone
+cmd fill 8 150 -5 25 170 80 minecraft:air
+cmd setblock 20 150 0 alexscaves:nuclear_siren
+cmd setblock 20 150 1 minecraft:comparator[facing=north]
+cmd setblock 20 150 2 minecraft:redstone_wire
+cmd setworldspawn 12 150 0
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd summon alexscaves:tremorzilla 15.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_warning_mount"],"moddedmc:PetSitting":1b}
+cmd data modify entity @e[tag=stock_warning_mount,limit=1] "moddedmc:PetOwner" set from entity TestClient UUID
+cmd summon minecraft:iron_golem 15.5 157.5 21.5 {NoAI:1b,NoGravity:1b,Tags:["stock_warning_golem"]}
+cmd tp TestClient 12.5 150 0.5 -90 0
+client wait_position {"pos":[12.5,150,0.5],"tolerance":0.3}
+client wait_chunks
+client look_at {"pos":[15.5,151.5,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[type=alexscaves:tremorzilla,tag=stock_warning_mount]
+expect ^Test passed\. Count: 1$
+client look_at {"yaw":0,"pitch":0}
+# The graphical harness waits wall-clock ticks; allow headroom for a busy
+# machine, then require the actual released cap before pressing the key.
+tick 1120
+cmd data get entity @e[tag=stock_warning_mount,limit=1] data."alexscaves:tremorzilla_beam".Charge
+expect entity data: 1000$
+cmd execute if block 20 150 2 minecraft:redstone_wire[power=0]
+expect ^Test passed$
+client-step 8 key_press {"mapping":"key.special_ability","ticks":2}
+tick 75
+client assert_sound {"id":"alexscaves:tremorzilla_charge_normal","since_tick":0}
+cmd execute if block 20 150 2 minecraft:redstone_wire[power=15]
+expect ^Test passed$
+tick 147
+client assert_sound {"id":"alexscaves:tremorzilla_charge_complete","since_tick":0}
+client assert_sound {"id":"alexscaves:tremorzilla_beam_start","since_tick":0}
+cmd data get entity @e[tag=stock_warning_golem,limit=1] Health
+expect entity data: (?:[1-7][0-9]|80)(?:\.0)?f$
+client-step 8 sneak {"ticks":1}
+tick 3
+cmd data get entity @e[tag=stock_warning_mount,limit=1] data."alexscaves:tremorzilla_beam".Charge
+expect entity data: 1000$
+cmd execute if block 20 150 2 minecraft:redstone_wire[power=15]
+expect ^Test passed$
+tick 110
+client assert_sound {"id":"alexscaves:tremorzilla_beam_end","since_tick":0}
+cmd execute if block 20 150 2 minecraft:redstone_wire[power=0]
+expect ^Test passed$
+client assert_no_render_errors
+stop

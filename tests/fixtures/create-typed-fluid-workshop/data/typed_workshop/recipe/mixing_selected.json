@@ -1,0 +1,24 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "type": "neoforge:components",
+      "items": "minecraft:echo_shard",
+      "components": {
+        "minecraft:custom_data": {
+          "WorkshopMixing": 911
+        }
+      },
+      "strict": false
+    },
+    {
+      "item": "minecraft:glow_ink_sac"
+    }
+  ],
+  "results": [
+    {
+      "id": "minecraft:prismarine_shard",
+      "count": 1
+    }
+  ]
+}

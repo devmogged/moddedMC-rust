@@ -37,14 +37,14 @@ use crate::{
 };
 
 pub const ID: &str = "create:crushing_wheel";
-const CONTROLLER: &str = "create:crushing_wheel_controller";
+const CONTROLLER: &str = crate::release_machine_owners::CRUSHING_WHEEL_CONTROLLER[0];
 const DOWN: u8 = 0;
 const UP: u8 = 1;
 const SLOTS: usize = 32;
 const NO_RECIPE_TIME: f32 = 100.0;
 /// CKinetics `crushingDamage` default.
 const CRUSHING_DAMAGE: f32 = 4.0;
-const CRUSH: &str = "create:crush";
+const CRUSH: &str = crate::release_damage_keys::CRUSH;
 const CREATIVE: i32 = 1;
 
 static MOBS: OnceLock<Mobs> = OnceLock::new();

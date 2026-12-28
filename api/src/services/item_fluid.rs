@@ -93,7 +93,8 @@ unsafe extern "C" fn collect_tank(
     });
 }
 
-pub(super) fn inspect_tanks(query: impl FnOnce(*mut c_void, Visit) -> bool) -> Option<Vec<Tank>> {
+/// Collect one bounded, synchronous typed inspection, rejecting malformed rows.
+pub fn inspect_tanks(query: impl FnOnce(*mut c_void, Visit) -> bool) -> Option<Vec<Tank>> {
     let mut out = Inspection::default();
     let ok = query((&raw mut out).cast(), collect_tank);
     (ok && !out.invalid && !out.tanks.is_empty()).then_some(out.tanks)
@@ -150,6 +151,16 @@ fn first_extractable<T>(
 }
 
 impl ItemFluid {
+    /// Wrap an already resolved owner table without another SDK registry lookup.
+    ///
+    /// # Safety
+    ///
+    /// The table must be registered for the item's owner and implement the
+    /// immutable, synchronous v1 item-fluid adapter contract.
+    pub unsafe fn from_registered_table(table: &'static Table) -> Self {
+        Self(table)
+    }
+
     pub fn tanks(self, stack: &[u8]) -> Option<Vec<Tank>> {
         if stack.is_empty() || stack.len() > abi::MAX_STACK_BYTES {
             return None;

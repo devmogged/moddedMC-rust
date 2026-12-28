@@ -1,0 +1,6 @@
+{
+  "bindings": {
+    "clipboard": "com/simibubi/create/content/equipment/clipboard/ClipboardBlock",
+    "placard": "com/simibubi/create/content/decoration/placard/PlacardBlock"
+  }
+}

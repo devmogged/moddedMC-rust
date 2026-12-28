@@ -1,9 +1,21 @@
 //! RequestRecipeTransferHandler and RecipeMessage for both crafting views.
 use super::{
-    API, Api, CraftState, GRIDS, Grid, MAIN, OPERATIONS, Player, RUNTIME, Runtime, Stack, World,
-    clear, commit_archive, comparator, images, inventory, live, managed_recipe_transfer::Recipe,
-    parse_cells, player_inventory, read, redraw, same_stack, slot_edits, still_valid, uuid_key,
+    API, Api, CraftAction, CraftState, GRIDS, Grid, MAIN, OPERATIONS, Player, RUNTIME, Runtime,
+    Stack, World, clear, commit_archive, comparator, images, inventory, live,
+    managed_recipe_transfer::Recipe, parse_cells, player_inventory, queue_action, read, same_stack,
+    slot_edits, still_valid, uuid_key,
 };
+
+use moddedmc_api::player_transactions::InventorySnapshot;
+
+type Inventory = (InventorySnapshot, Vec<Option<Stack>>);
+
+#[derive(Clone)]
+pub(super) struct QueuedRecipe {
+    id: String,
+    cells: [Vec<String>; 9],
+    tick: u64,
+}
 
 pub(super) fn submit(world: World<'_>, player: &Player<'_>, id: u64, recipe: Recipe<'_>) {
     let (Some(api), Some(grid_api), Ok(_guard)) = (
@@ -13,7 +25,7 @@ pub(super) fn submit(world: World<'_>, player: &Player<'_>, id: u64, recipe: Rec
     ) else {
         return;
     };
-    let Some(mut grid) = GRIDS.lock().ok().and_then(|grids| grids.get(&id).cloned()) else {
+    let Some(grid) = GRIDS.lock().ok().and_then(|grids| grids.get(&id).cloned()) else {
         return;
     };
     if grid.pending_craft.is_some()
@@ -29,7 +41,35 @@ pub(super) fn submit(world: World<'_>, player: &Player<'_>, id: u64, recipe: Rec
     {
         return;
     }
-    let Some((_, archive)) = read(grid_api, world) else {
+    // The host already resolved the recipe. Keep only the released per-cell
+    // alternative cap; the ingredient strings are borrowed by this callback.
+    let cap = crate::settings::active().recipe_max_alternatives;
+    queue_action(
+        id,
+        CraftAction::Recipe(QueuedRecipe {
+            id: recipe.id.to_owned(),
+            cells: recipe
+                .cells
+                .map(|cell| cell.into_iter().take(cap).map(str::to_owned).collect()),
+            tick: moddedmc_api::tick_count(),
+        }),
+    );
+}
+
+/// Recipe selection, Clear and refill use the same provider-owned serial
+/// tick. The player and their exact live menu are checked by the tick caller.
+pub(super) fn settle(
+    api: Runtime,
+    grid_api: Api,
+    source: World<'_>,
+    player: &Player<'_>,
+    grid: &mut Grid,
+    recipe: QueuedRecipe,
+) {
+    if moddedmc_api::tick_count().saturating_sub(recipe.tick) > 4 {
+        return;
+    }
+    let Some((_, archive)) = read(grid_api, source) else {
         return;
     };
     if archive
@@ -38,12 +78,18 @@ pub(super) fn submit(world: World<'_>, player: &Player<'_>, id: u64, recipe: Rec
         .zip(&grid.shown)
         .all(|(saved, shown)| same_stack(saved.as_deref(), shown.as_deref()))
     {
+        // The host checked the cursor before dispatch. It can change before
+        // this source tick, so recheck it before returning any existing cell.
+        let Some(inventory) =
+            player_inventory(grid_api, player).filter(|(snapshot, _)| snapshot.cursor.is_empty())
+        else {
+            return;
+        };
         // Partial inserts stay in their cells. A transfer never overwrites them.
-        clear(api, grid_api, world, &grid, None);
-        grid.selected_recipe = Some(recipe.id.to_owned());
-        fill(api, grid_api, world, player, &grid, recipe);
+        clear(api, grid_api, source, grid, None);
+        grid.selected_recipe = Some(recipe.id);
+        fill(api, grid_api, source, player, grid, recipe.cells, inventory);
     }
-    redraw(world, id, grid);
 }
 
 fn fill(
@@ -52,7 +98,8 @@ fn fill(
     world: World<'_>,
     player: &Player<'_>,
     grid: &Grid,
-    recipe: Recipe<'_>,
+    cells: [Vec<String>; 9],
+    (snapshot, mut slots): Inventory,
 ) -> Option<()> {
     let net = grid.network(api, world)?;
     let (bytes, archive) = read(grid_api, world)?;
@@ -62,21 +109,15 @@ fn fill(
         bytes,
         owner: uuid_key(grid.uuid),
     };
-    let (snapshot, mut slots) = player_inventory(grid_api, player)?;
-    if !snapshot.cursor.is_empty() {
-        return None;
-    }
-    let mut entries = inventory::linked_list(&live(api, world), &net)?;
+    let mut entries = inventory::terminal_list(&live(api, world), &net)?;
     let mut paid_by_player = Vec::new();
     let mut extracted = false;
-    // RequestRecipeTransferHandler caps each ordered ingredient independently.
-    let max_alternatives = crate::settings::active().recipe_max_alternatives;
-    for (cell, alternatives) in recipe.cells.into_iter().enumerate() {
+    for (cell, alternatives) in cells.into_iter().enumerate() {
         if state.matrix[cell].is_some() {
             continue;
         }
-        for id in alternatives.into_iter().take(max_alternatives) {
-            let sample = Stack::parse(&crate::indicator(id)?)?;
+        for id in alternatives {
+            let sample = Stack::parse(&crate::indicator(&id)?)?;
             if let Some(slot) = slots[..MAIN]
                 .iter_mut()
                 .find(|slot| slot.as_ref().is_some_and(|stack| stack.same_item(&sample)))

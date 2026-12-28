@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "AB",
+    "BA"
+  ],
+  "key": {
+    "A": "#moddedmc:ordered_dyes",
+    "B": "#moddedmc:ordered_dyes_copy"
+  },
+  "result": {
+    "id": "minecraft:calcite"
+  }
+}

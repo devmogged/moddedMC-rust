@@ -1,0 +1,119 @@
+mods target/mods/saints-dragons.mmc
+config-file ../fixtures/saints-dragons-sylvestria/sylvestria.json saints-dragons/server/dragon_attributes/sylvestria.json
+start
+await 30 moddedmc: loaded saints-dragons
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd time set day
+cmd forceload add 1024 1024 1047 1047
+await-cmd 45 ^Test passed && execute if loaded 1032 200 1032
+cmd fill 1024 199 1024 1047 199 1047 minecraft:stone
+cmd fill 1024 200 1024 1047 210 1047 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1032.5 200 1035.5 180 0
+await 10 Teleported tester
+cmd item replace entity tester hotbar.0 with minecraft:beef 3
+bot hotbar 0
+bot input sneak
+cmd saintsdragons spawn sylvestria 1032 200 1032
+await 20 saintsdragons:sylvestria: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:sylvestria"}}},limit=1] add syl
+await 10 Added tag
+cmd data merge entity @e[tag=syl,limit=1] {PersistenceRequired:1b,Rotation:[0f,0f]}
+cmd tp @e[tag=syl,limit=1] 1032.5 200 1032.5 0 0
+bot expect entity-within 15 minecraft:ravager near 1032.5 200 1032.5 within 2 count 1
+await 20 \[bot\] expect entity ok minecraft:ravager
+
+# Initial interaction cannot bypass the calm observation window.
+bot use-entity ravager 1032.5 200 1032.5 main
+wait 0.5
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:beef",count:3}]
+
+# Allow recognition and twenty five-tick calm observations.
+wait 8
+bot use-entity ravager 1032.5 200 1032.5 main
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:beef",count:2}]
+await-cmd 10 ^Test passed && execute if data entity @e[tag=syl,limit=1] data."saintsdragons:sylvestria_trust".SylvestriaTrustPlayer
+
+# Immediate retry must not consume another meal.
+bot use-entity ravager 1032.5 200 1032.5 main
+wait 0.4
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:beef",count:2}]
+
+# Guaranteed success on the last hearty meal, through the offhand.
+cmd item replace entity tester weapon.offhand with saintsdragons:hearty_dragon_meal
+wait 2.5
+bot use-entity ravager 1032.5 200 1032.5 off
+await-cmd 10 following entity data: \[B; 1b, 0b && data get entity @e[tag=syl,limit=1] data.moddedmc.state
+await-cmd 10 ^Test passed && execute unless data entity tester Inventory[{Slot:-106b,id:"saintsdragons:hearty_dragon_meal"}]
+await-cmd 10 ^Test passed && execute unless data entity @e[tag=syl,limit=1] data."saintsdragons:sylvestria_trust"
+bot input none
+
+# Freeze the AI without disabling the lifecycle clock.
+cmd data merge entity @e[tag=syl,limit=1] {NoAI:1b}
+await-cmd 10 ^Test passed && execute if entity @e[tag=syl,nbt={NoAI:1b}]
+cmd tp @e[tag=syl,limit=1] 1032.5 200 1032.5 0 0
+cmd tp tester 1032.5 200 1035.5 180 0
+cmd setgender @e[tag=syl,limit=1] female
+await 10 Updated Sylvestria
+cmd item replace entity tester hotbar.0 with minecraft:iron_axe[minecraft:damage=4,minecraft:custom_data={Marker:3783}]
+cmd item replace entity tester weapon.offhand with minecraft:shears[minecraft:damage=8]
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_axe"}]
+bot use-entity ravager 1032.5 200 1032.5 main
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"saintsdragons:sylvestria_horn",count:2}}]
+await-cmd 10 following entity data: 5$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 10 following entity data: 3783$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+bot use-entity ravager 1032.5 200 1032.5 main
+wait 0.4
+await-cmd 10 following entity data: 5$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"saintsdragons:sylvestria_horn"}}]
+
+# The moss timer is independent of the horn timer.
+bot use-entity ravager 1032.5 200 1032.5 off
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"saintsdragons:sylvestria_moss",count:10}}]
+await-cmd 10 following entity data: 9$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
+bot use-entity ravager 1032.5 200 1032.5 off
+wait 0.4
+await-cmd 10 following entity data: 9$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
+cmd tick freeze
+await 10 The game is frozen
+await-cmd 10 following entity data: [1-9][0-9]{3}$ && data get entity @e[tag=syl,limit=1] data."saintsdragons:sylvestria_parts".SylvestriaHornRegrowthTicks
+await-cmd 10 following entity data: [1-9][0-9]{3}$ && data get entity @e[tag=syl,limit=1] data."saintsdragons:sylvestria_parts".SylvestriaMossRegrowthTicks
+cmd save-all flush
+await 90 Saved the game
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded saints-dragons
+await-cmd 45 ^Test passed && execute if loaded 1032 200 1032
+cmd tick freeze
+await 10 The game is frozen
+await-cmd 10 ^Test passed && execute if entity @e[tag=syl,nbt={NoAI:1b}]
+await-cmd 10 following entity data: [1-9][0-9]{3}$ && data get entity @e[tag=syl,limit=1] data."saintsdragons:sylvestria_parts".SylvestriaHornRegrowthTicks
+await-cmd 10 following entity data: [1-9][0-9]{3}$ && data get entity @e[tag=syl,limit=1] data."saintsdragons:sylvestria_parts".SylvestriaMossRegrowthTicks
+# Read the persisted timers directly. Sprint completion is not echoed to this console.
+cmd tick sprint 6001t
+await 10 The game is sprinting
+await-cmd 180 following entity data: 0$ && data get entity @e[tag=syl,limit=1] data."saintsdragons:sylvestria_parts".SylvestriaHornRegrowthTicks
+await-cmd 10 following entity data: 0$ && data get entity @e[tag=syl,limit=1] data."saintsdragons:sylvestria_parts".SylvestriaMossRegrowthTicks
+
+# Reharvesting after recovery uses the current gender and Creative exemption.
+cmd tick unfreeze
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1032.5 200 1035.5 180 0
+cmd setgender @e[tag=syl,limit=1] male
+await 10 Updated Sylvestria
+cmd item replace entity tester weapon.offhand with minecraft:shears[minecraft:damage=8]
+bot expect entity-within 15 minecraft:ravager near 1032.5 200 1032.5 within 2 count 1
+await 20 \[bot\] expect entity ok minecraft:ravager
+bot use-entity ravager 1032.5 200 1032.5 off
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"saintsdragons:sylvestria_moss",count:6}}]
+await-cmd 10 following entity data: 8$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

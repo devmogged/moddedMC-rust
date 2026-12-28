@@ -1,17 +1,28 @@
 //! Loaded fluid cells and scheduled ticks for drop-in mods.
 
 pub mod archive_bucket;
+mod linked_cauldron;
+pub mod live_provider;
+pub mod stock_view;
+pub use linked_cauldron::{
+    LINKED_FLUID_TRANSFER, LINKED_FLUID_TRANSFER_V3, LINKED_FLUID_TRANSFER_V4,
+    LINKED_FLUID_TRANSFER_V5, LINKED_FLUID_TRANSFER_V6,
+};
+pub use live_provider::TABLE as LIVE_PROVIDER_TRANSFER;
 
 use moddedmc_api::abi::{self, Pos, Sink, Str, WorldRef};
 use moddedmc_api::services::fluid_handlers::{
     PLAN_VERSION, PlanTable, ResourceTable, Table, TankVisit,
 };
+use pumpkin_core::block::entities::campfire::CampfireBlockEntity;
 use pumpkin_core::item::items::bucket::{
     BucketWaterlogging, bucket_can_replace, bucket_waterlogging,
 };
 use pumpkin_data::{
     Block, BlockDirection, BlockState, BlockStateId, HorizontalFacingExt,
-    block_properties::{WaterCauldronLikeProperties, blocks_movement},
+    block_properties::{
+        DoubleBlockHalf, TallSeagrassLikeProperties, WaterCauldronLikeProperties, blocks_movement,
+    },
     content::{fluid_at_state, fluid_family},
     fluid::Fluid,
 };
@@ -83,8 +94,11 @@ const fn source_placement(size: usize) -> abi::MixedFluidTransferV4 {
 }
 
 fn machine_waterlogging(before: BlockStateId) -> Option<BucketWaterlogging> {
-    // A block with its own live entity cannot be rewritten as a plain cell.
-    if before.to_state().has_block_entity() || pumpkin_core::world::is_protected_cell(before) {
+    // Campfires use a native checkpoint which preserves their live cooking
+    // state. Other block entities are not valid destinations for this plan.
+    if (before.to_state().has_block_entity() && !CampfireBlockEntity::is_campfire(before))
+        || pumpkin_core::world::is_protected_cell(before)
+    {
         return None;
     }
     bucket_waterlogging(before).filter(|fill| {
@@ -113,6 +127,18 @@ pub fn admitted_machine_source(before: BlockStateId, after: BlockStateId) -> boo
         || machine_displacement(before, after)
 }
 
+/// The plain-cell subset of the original machine placement rules.
+fn linked_plain_machine_source(before: BlockStateId, fluid: &str) -> Option<BlockStateId> {
+    let source = match fluid {
+        WATER => Block::WATER.default_state.id,
+        LAVA => Block::LAVA.default_state.id,
+        _ => return None,
+    };
+    (!contains_source(before)
+        && (plain_source(before, source) || replaceable_machine_flow(before, source)))
+    .then_some(source)
+}
+
 /// Fabric 3.2.1 checks the existing fluid for a source, not for a family
 /// match. A real flowing liquid is replaced without running solid block loot;
 /// never confuse a waterlogged or always-submerged block with a liquid block.
@@ -124,14 +150,50 @@ fn replaceable_machine_flow(before: BlockStateId, source: BlockStateId) -> bool 
         && bucket_can_replace(before)
 }
 
+/// Only the ordinary native two-half flowers with the known counterpart rule.
+/// The half is read from the actual state, never from a caller's replacement.
+pub fn paired_flower_half(state: BlockStateId) -> Option<DoubleBlockHalf> {
+    use pumpkin_data::BlockId;
+    (state.is_vanilla()
+        && matches!(
+            state.to_block().id,
+            BlockId::SUNFLOWER | BlockId::LILAC | BlockId::PEONY | BlockId::ROSE_BUSH
+        ))
+    .then(|| TallSeagrassLikeProperties::from_state_id(state).half)
+}
+
+fn paired_flower_position(position: BlockPos, before: BlockStateId) -> Option<BlockPos> {
+    let y = match paired_flower_half(before)? {
+        DoubleBlockHalf::Lower => position.0.y.checked_add(1)?,
+        DoubleBlockHalf::Upper => position.0.y.checked_sub(1)?,
+    };
+    Some(BlockPos::new(position.0.x, y, position.0.z))
+}
+
+/// The same exact compound admission is used for the live destination and
+/// the saved journal shape. Neither half can name another plant or cell.
+pub fn paired_flower_matches(
+    position: BlockPos,
+    before: BlockStateId,
+    source: BlockStateId,
+    other_position: BlockPos,
+    other: BlockStateId,
+) -> bool {
+    paired_flower_position(position, before) == Some(other_position)
+        && paired_flower_position(other_position, other) == Some(position)
+        && before.to_block().id == other.to_block().id
+        && machine_displacement(before, source)
+        && machine_displacement(other, source)
+}
+
 /// Do not invoke a custom break hook twice or remove a native inventory. A
 /// liquid container wins over destruction when the released machine offers water.
 fn machine_displacement(before: BlockStateId, source: BlockStateId) -> bool {
     let state = before.to_state();
     let id = before.to_block().id;
-    // This paid plan changes exactly one block. A tag override must not
-    // turn a two-cell plant or another attached structure into a one-cell
-    // loot transaction. Use the baked single-cell families here.
+    // A tag override must not turn an arbitrary attached structure into a
+    // paid one-cell harvest. Only the known paired flowers also have an
+    // exact counterpart plan below.
     let single_plant = pumpkin_data::tag::Block::MINECRAFT_SMALL_FLOWERS
         .1
         .contains(&id.as_u16())
@@ -142,7 +204,7 @@ fn machine_displacement(before: BlockStateId, source: BlockStateId) -> bool {
                 | pumpkin_data::BlockId::DEAD_BUSH
         );
     before.is_vanilla()
-        && single_plant
+        && (single_plant || paired_flower_half(before).is_some())
         && (source == Block::WATER.default_state.id || source == Block::LAVA.default_state.id)
         && !state.is_air()
         && !state.is_liquid()
@@ -151,6 +213,75 @@ fn machine_displacement(before: BlockStateId, source: BlockStateId) -> bool {
         && !pumpkin_core::world::has_non_player_break_hook(before)
         && (source != Block::WATER.default_state.id || machine_waterlogging(before).is_none())
         && bucket_can_replace(before)
+}
+
+fn plain_displaced_cell(world: &pumpkin_core::world::World, pos: BlockPos) -> bool {
+    world.get_block_entity(&pos).is_none()
+        && crate::read_block_id(world, &pos).is_none()
+        && world
+            .custom_block_entity_data
+            .get(&pos)
+            .is_none_or(|data| data.is_empty())
+}
+
+fn paired_flower_plan(
+    world: &pumpkin_core::world::World,
+    position: BlockPos,
+    before: BlockStateId,
+    source: BlockStateId,
+) -> Option<pumpkin_core::block::registry::JournaledPlacementCell> {
+    let other_position = paired_flower_position(position, before)?;
+    if !world.is_in_build_limit(other_position) || !plain_displaced_cell(world, other_position) {
+        return None;
+    }
+    let other = world.get_block_state_id_if_loaded(&other_position)?;
+    paired_flower_matches(position, before, source, other_position, other).then_some(
+        pumpkin_core::block::registry::JournaledPlacementCell {
+            position: other_position,
+            before: other,
+            after: Block::AIR.default_state.id,
+            entity: None,
+        },
+    )
+}
+
+/// Quote the struck half exactly once. The counterpart is a bounded
+/// native neighbor update; no provider or arbitrary break callback is replayed.
+fn paid_displacement_plan(
+    world: &pumpkin_core::world::World,
+    raw: WorldRef,
+    position: BlockPos,
+    before: BlockStateId,
+    source: BlockStateId,
+    cells: &[crate::menu_checkpoint::transfer::block::ContentEntitySettlement],
+) -> Option<(
+    Option<pumpkin_core::block::registry::JournaledPlacementCell>,
+    Vec<crate::menu_checkpoint::DropPlan>,
+)> {
+    let paired = if paired_flower_half(before).is_some() {
+        // The existing ABI authorizes sources, not foreign replacements.
+        // Leave room for both native cells under the same participant cap.
+        if cells.len() + 2 > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+            || cells
+                .iter()
+                .any(|cell| !crate::content::owns_block_in_tick(raw, cell.expected.state))
+        {
+            return None;
+        }
+        Some(paired_flower_plan(world, position, before, source)?)
+    } else {
+        None
+    };
+    let drops = displaced_block_drops(world, position, before)?;
+    if let Some(other) = &paired
+        && (!plain_displaced_cell(world, position)
+            || !plain_displaced_cell(world, other.position)
+            || world.get_block_state_id_if_loaded(&position) != Some(before)
+            || world.get_block_state_id_if_loaded(&other.position) != Some(other.before))
+    {
+        return None;
+    }
+    Some((paired, drops))
 }
 
 /// Run the native no-tool break event and real block loot roll once, before
@@ -168,13 +299,7 @@ fn displaced_block_drops(
     // Older ports may attach a tagged stand-in to a vanilla state. Its real
     // break handler can pay a different item immediately; never simulate that
     // callback, even if the static palette says the block has no entity.
-    if world.get_block_entity(&pos).is_some()
-        || crate::read_block_id(world, &pos).is_some()
-        || world
-            .custom_block_entity_data
-            .get(&pos)
-            .is_some_and(|data| !data.is_empty())
-    {
+    if !plain_displaced_cell(world, pos) {
         return None;
     }
     let shared = crate::content::shared(world)?;
@@ -287,15 +412,15 @@ unsafe extern "C" fn place_source<const MACHINE: bool>(
     {
         return false;
     }
-    let drops = if displace {
-        let Some(drops) = displaced_block_drops(world, pos, before) else {
+    let (paired, drops) = if displace {
+        let Some(plan) = paid_displacement_plan(world, raw, pos, before, source, &cells) else {
             return false;
         };
-        drops
+        plan
     } else {
-        Vec::new()
+        (None, Vec::new())
     };
-    let Ok(changes) = settle_fluid_source(world, &cells, pos, before, after, &drops) else {
+    let Ok(changes) = settle_fluid_source(world, &cells, pos, before, after, paired, &drops) else {
         return false;
     };
     world
@@ -903,22 +1028,25 @@ fn commit_vanilla(
     }
 }
 
-pub static FLUID_WORLD: abi::FluidWorldV1Placement = abi::FluidWorldV1Placement {
-    base: abi::FluidWorldV1BucketVaporize {
-        base: abi::FluidWorldV1Contact {
-            base: abi::FluidWorldV1Native {
-                base: FLUID_WORLD_GEOMETRY,
-                register: crate::content::register_native_fluid,
-                definition: crate::content::native_fluid_definition,
+pub static FLUID_WORLD: abi::FluidWorldV1RetainedSources = abi::FluidWorldV1RetainedSources {
+    base: abi::FluidWorldV1Placement {
+        base: abi::FluidWorldV1BucketVaporize {
+            base: abi::FluidWorldV1Contact {
+                base: abi::FluidWorldV1Native {
+                    base: FLUID_WORLD_GEOMETRY,
+                    register: crate::content::register_native_fluid,
+                    definition: crate::content::native_fluid_definition,
+                },
+                source_outline: crate::content::source_outline,
+                volume,
             },
-            source_outline: crate::content::source_outline,
-            volume,
+            set_bucket_vaporize: crate::content::set_fluid_bucket_vaporize,
         },
-        set_bucket_vaporize: crate::content::set_fluid_bucket_vaporize,
+        register_v2: crate::content::register_native_fluid_v2,
+        definition_v2: crate::content::native_fluid_definition_v2,
+        place: place_native_fluid,
     },
-    register_v2: crate::content::register_native_fluid_v2,
-    definition_v2: crate::content::native_fluid_definition_v2,
-    place: place_native_fluid,
+    register_retained_source: crate::content::register_retained_source,
 };
 
 const FLUID_WORLD_GEOMETRY: abi::FluidWorldV1Geometry = abi::FluidWorldV1Geometry {
@@ -927,7 +1055,7 @@ const FLUID_WORLD_GEOMETRY: abi::FluidWorldV1Geometry = abi::FluidWorldV1Geometr
             base: abi::FluidWorldV1Flow {
                 base: abi::FluidWorldV1TickControl {
                     base: abi::FluidWorldV1 {
-                        size: size_of::<abi::FluidWorldV1Placement>(),
+                        size: size_of::<abi::FluidWorldV1RetainedSources>(),
                         inspect,
                         schedule_tick,
                         would_regenerate_source,
@@ -1019,13 +1147,10 @@ fn loaded_heights(world: &pumpkin_core::world::World, pos: Pos) -> Option<abi::F
     }
     let above = pos.up();
     // Match get_fluid_height without fetching unloaded terrain.
-    let same_above = if world.is_in_height_limit(above.0.y) {
-        fluid.matches_type(Fluid::of_block_state(
+    let same_above = world.is_in_height_limit(above.0.y)
+        && fluid.matches_type(Fluid::of_block_state(
             world.get_block_state_id_if_loaded(&above)?,
-        ))
-    } else {
-        false
-    };
+        ));
     Some(abi::FluidHeights {
         own: state.height,
         height: if same_above { 1.0 } else { state.height },
@@ -1482,4 +1607,43 @@ unsafe extern "C" fn water_evaporates(raw: WorldRef, pos: Pos) -> bool {
                 .get_block_state_id_if_loaded(&block_pos(pos))
                 .is_some()
     })
+}
+
+#[cfg(test)]
+mod paired_flower_tests {
+    use super::*;
+
+    #[test]
+    fn admits_only_an_exact_opposite_half_of_the_same_flower() {
+        let position = BlockPos::new(8, 72, 9);
+        let other = BlockPos::new(8, 73, 9);
+        let mut properties =
+            TallSeagrassLikeProperties::from_state_id(Block::SUNFLOWER.default_state.id);
+        properties.half = DoubleBlockHalf::Lower;
+        let lower = properties.to_state_id(&Block::SUNFLOWER);
+        properties.half = DoubleBlockHalf::Upper;
+        let upper = properties.to_state_id(&Block::SUNFLOWER);
+        let different = properties.to_state_id(&Block::LILAC);
+        let source = Block::WATER.default_state.id;
+        assert!(paired_flower_matches(position, lower, source, other, upper));
+        assert!(paired_flower_matches(other, upper, source, position, lower));
+        assert!(!paired_flower_matches(
+            position, lower, source, other, lower
+        ));
+        assert!(!paired_flower_matches(
+            position, lower, source, other, different
+        ));
+        assert!(!paired_flower_matches(
+            position, lower, source, position, upper
+        ));
+        assert!(!paired_flower_matches(
+            position,
+            lower,
+            Block::STONE.default_state.id,
+            other,
+            upper
+        ));
+        assert!(paired_flower_half(Block::DANDELION.default_state.id).is_none());
+        assert!(paired_flower_position(BlockPos::new(8, i32::MAX, 9), lower).is_none());
+    }
 }

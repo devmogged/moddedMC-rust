@@ -11,6 +11,7 @@ use moddedmc_api::{
 
 use crate::{BlockSpec, register_solid};
 
+pub(crate) mod backpack;
 pub(crate) mod pipe_routing;
 pub(crate) mod tiny_potato;
 pub(crate) mod totem;
@@ -134,17 +135,29 @@ fn hide_enabled(
         && flag(backpack, "enableRavagerHide", true)
 }
 
-pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+pub(crate) fn backpack_armor_stand_enabled() -> bool {
+    let Ok(resources) = resources::require() else {
+        return false;
+    };
+    let addon = resources.packaged_mod_present("quarkoddities") == Some(true);
+    let oddities = config("oddities.json");
+    let options = config("backpack.json");
+    backpack::enabled(addon, oddities.as_ref(), options.as_ref())
+        && flag(options.as_ref(), "allowArmorStandUnloading", true)
+}
+
+pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     let resources = resources::require()?;
     resources.require_packaged_mod_presence()?;
     resources.require_pack_item_filter()?;
     resources.require_pack_resource_filter()?;
     let addon = resources.packaged_mod_present("quarkoddities") == Some(true);
-    if hide_enabled(
-        addon,
-        config("oddities.json").as_ref(),
-        config("backpack.json").as_ref(),
-    ) {
+    let oddities = config("oddities.json");
+    let backpack = config("backpack.json");
+    if backpack::enabled(addon, oddities.as_ref(), backpack.as_ref()) {
+        backpack::require(content, backpack.as_ref())?;
+    }
+    if hide_enabled(addon, oddities.as_ref(), backpack.as_ref()) {
         container_loot::require()?.require_entity_pools()?;
     }
     Ok(())
@@ -160,7 +173,11 @@ pub(crate) fn register(
     let addon = resources.packaged_mod_present("quarkoddities") == Some(true);
     let oddities = config("oddities.json");
     let backpack = config("backpack.json");
-    if !hide_enabled(addon, oddities.as_ref(), backpack.as_ref()) {
+    // A disabled Hide does not disable ordinary no-Hide Backpack crafting.
+    let active = backpack::enabled(addon, oddities.as_ref(), backpack.as_ref());
+    let hide = hide_enabled(addon, oddities.as_ref(), backpack.as_ref());
+    backpack::register(reg, resources, active, hide, backpack.as_ref())?;
+    if !hide {
         for id in [HIDE, BONDED] {
             resources.disable_pack_item(reg, id)?;
         }

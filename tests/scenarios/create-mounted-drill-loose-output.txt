@@ -1,0 +1,26 @@
+# Disable automatic cargo intake without suppressing any drop from the actual moving drill.
+mods target/mods/create.mmc
+config-file ../fixtures/create-mounted-output/server.toml create/server.toml
+start
+steps create-mounted-output-drill-setup
+await-cmd 25 ^Test passed$ && execute if block 2583 105 2580 minecraft:air if block 2583 104 2580 minecraft:red_sand if block 2583 106 2580 minecraft:sandstone
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 8 ^Test passed$ && execute if data block 2580 101 2580 Piston.Contraption.Blocks.BlockList[{Data:{Items:[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{Marker:29}}}]}}] unless data block 2580 101 2580 Piston.Contraption.Blocks.BlockList[{Data:{Items:[{id:"minecraft:yellow_concrete_powder"}]}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2580,y=100,z=2578,dx=7,dy=8,dz=6,nbt={Item:{id:"minecraft:yellow_concrete_powder",count:1}}]
+bot quit
+stop
+start
+cmd tick freeze
+await 8 The game is frozen
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2580,y=100,z=2578,dx=7,dy=8,dz=6,nbt={Item:{id:"minecraft:yellow_concrete_powder",count:1}}]
+cmd tick rate 20
+cmd tick unfreeze
+await-cmd 30 ^Test passed$ && execute if block 2580 101 2580 create:sticky_mechanical_piston[state=extended] if block 2583 102 2580 minecraft:air if block 2583 103 2580 minecraft:air if block 2583 104 2580 minecraft:air if block 2583 105 2580 minecraft:air if block 2583 106 2580 minecraft:sandstone
+await-cmd 8 ^Test passed$ && execute if data block 2584 101 2579 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{Marker:29}}}] unless data block 2584 101 2579 Items[{id:"minecraft:oak_planks"}] unless data block 2584 101 2579 Items[{id:"minecraft:yellow_concrete_powder"}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2580,y=98,z=2578,dx=7,dy=10,dz=6,nbt={Item:{id:"minecraft:oak_planks",count:1}}]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

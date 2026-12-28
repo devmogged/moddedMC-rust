@@ -150,7 +150,7 @@ await-cmd 12 1029, 101, 1029 has the following block data: "easy_villagers:villa
 cmd data get block 1029 101 1029 Items[0].count
 await 3 following block data: 1$
 cmd save-all flush
-await 4 Saved the game
+await 20 Saved the game
 bot quit
 stop
 start

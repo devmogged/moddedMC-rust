@@ -1,0 +1,45 @@
+# Release ambient flight, not combat movement or natural-spawn placement.
+# Actors cannot see each other. The observer cannot be attack-targeted.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1296 1296 1407 1343
+await-cmd 30 ^Test passed$ && execute if loaded 1327 150 1320 if loaded 1390 150 1320
+cmd fill 1303 149 1303 1349 149 1339 minecraft:stone
+cmd fill 1303 150 1303 1349 167 1339 minecraft:air
+cmd fill 1303 168 1303 1349 168 1339 minecraft:stone
+cmd fill 1303 150 1303 1303 167 1339 minecraft:stone
+cmd fill 1349 150 1303 1349 167 1339 minecraft:stone
+cmd fill 1303 150 1303 1349 167 1303 minecraft:stone
+cmd fill 1303 150 1339 1349 167 1339 minecraft:stone
+cmd fill 1370 149 1303 1406 149 1339 minecraft:stone
+cmd fill 1370 150 1303 1406 160 1339 minecraft:air
+cmd fill 1370 161 1303 1406 161 1339 minecraft:stone
+botstart witness
+await 25 \[bot\] joined as witness
+bot physics manual
+cmd gamemode spectator witness
+cmd tp witness 1350.5 158 1320.5 90 0
+await 10 \[bot\] teleported to .*1350\.5.*1320\.5
+cmd summon alexscaves:vesper 1327.5 150 1320.5 {PersistenceRequired:1b,Tags:["ambient_vesper"]}
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 1327.5 150 1320.5 if entity @e[tag=ambient_vesper,distance=..1]
+cmd tick rate 60
+await-cmd 20 wild-night-flight-leaves-ground$ && execute if entity @e[tag=ambient_vesper,x=1304,y=154,z=1304,dx=44,dy=13,dz=34] run say wild-night-flight-leaves-ground
+await-cmd 26 ^Test passed$ && execute at @e[tag=ambient_vesper,limit=1] if block ~ ~1.8 ~ minecraft:stone if data entity @e[tag=ambient_vesper,limit=1] data."alexscaves:vesper_birth_ceiling"
+cmd tick rate 20
+wait 2
+await-cmd 7 ^Test passed$ && execute at @e[tag=ambient_vesper,limit=1] if block ~ ~1.8 ~ minecraft:stone if data entity @e[tag=ambient_vesper,limit=1] data."alexscaves:vesper_birth_ceiling"
+cmd execute at @e[tag=ambient_vesper,limit=1] run setblock ~ ~1.8 ~ minecraft:air
+await-cmd 8 Found no elements matching && data get entity @e[tag=ambient_vesper,limit=1] data."alexscaves:vesper_birth_ceiling"
+await-cmd 7 ^Test passed\. Count: 1$ && execute if entity @e[tag=ambient_vesper]
+cmd kill @e[tag=ambient_vesper,limit=1]
+cmd tp witness 1390.5 156 1320.5 90 0
+await 10 \[bot\] teleported to .*1390\.5.*1320\.5
+cmd summon alexscaves:gloomoth 1386.5 150 1320.5 {PersistenceRequired:1b,Tags:["ambient_moth"]}
+cmd tick sprint 300t
+await-all 30 commands.tick.sprint.report && \[bot\] (?:entity )?sound: alexscaves:gloomoth_flap
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

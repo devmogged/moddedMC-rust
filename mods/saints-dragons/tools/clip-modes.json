@@ -1,0 +1,23 @@
+{
+  "sylvestria_display": {
+    "animation.sylvestria.warning": "hold_on_last_frame",
+    "animation.sylvestria.die": "hold_on_last_frame"
+  },
+  "baby_sylvestria_display": {
+    "animation.sylvestria.die": "hold_on_last_frame"
+  },
+  "barbed_pagif_display": {
+    "barbed_pagif.animation.bite": "play_once",
+    "barbed_pagif.animation.wrangle": "play_once",
+    "barbed_pagif.animation.hurt": "play_once"
+  },
+  "hakuguma_display": {
+    "animation.hakuguma.die": "hold_on_last_frame",
+    "animation.hakuguma.claw_right_start": "hold_on_last_frame",
+    "animation.hakuguma.claw_right_to_claw_left": "hold_on_last_frame",
+    "animation.hakuguma.claw_left_to_claw_right": "hold_on_last_frame"
+  },
+  "baby_hakuguma_display": {
+    "animation.hakuguma.die": "hold_on_last_frame"
+  }
+}

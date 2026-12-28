@@ -39,3 +39,37 @@ impl RemoteView {
         unsafe { (self.0.end)(pilot.raw(), target.raw()) }
     }
 }
+
+/// Present the native Java camera without changing the real Survival player's body or game mode.
+#[derive(Clone, Copy)]
+pub struct BorrowedCamera(&'static abi::BorrowedCameraV1);
+
+/// Get the optional bounded server-directed camera API.
+pub fn require_borrowed_camera() -> Result<BorrowedCamera, InterfaceUnavailable> {
+    // SAFETY: the ID and version uniquely identify the camera table.
+    unsafe { require_interface(abi::BORROWED_CAMERA, 1) }.map(BorrowedCamera)
+}
+
+impl BorrowedCamera {
+    /// Acquire an idle view for these exact live actors.
+    pub fn begin(self, player: Entity<'_>, subject: Entity<'_>) -> bool {
+        // SAFETY: the actors are borrowed for this call.
+        unsafe { (self.0.begin)(player.raw(), subject.raw()) }
+    }
+
+    /// Renew the live view and report whether any of the ordinary movement keys are held.
+    pub fn movement_keys(self, player: Entity<'_>, subject: Entity<'_>) -> Option<bool> {
+        // SAFETY: the actors are borrowed for this call.
+        match unsafe { (self.0.movement_keys)(player.raw(), subject.raw()) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Return this exact active view to the player's own camera.
+    pub fn end(self, player: Entity<'_>, subject: Entity<'_>) -> bool {
+        // SAFETY: the actors are borrowed for this call.
+        unsafe { (self.0.end)(player.raw(), subject.raw()) }
+    }
+}

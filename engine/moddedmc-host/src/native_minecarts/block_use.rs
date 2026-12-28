@@ -152,7 +152,9 @@ impl EventRwHandler<PlayerInteractEntityEvent> for UseCart {
             let Some(cart) = event.target.cast_any().downcast_ref::<AbstractMinecart>() else {
                 return;
             };
-            if super::portable::pickup(&event.player, cart, event.hand) {
+            if super::cargo::on_click(&event.player, cart, event.hand)
+                || super::portable::pickup(&event.player, cart, event.hand)
+            {
                 event.set_cancelled(true);
                 return;
             }
@@ -205,9 +207,7 @@ fn open_workbench(server: &Server, player: &Arc<Player>, target: &Arc<dyn Entity
         world.emit_game_event_with_context(
             GameEvent::ContainerOpen.name(),
             pos,
-            &GameEventContext {
-                source_entity: Some(player.as_ref()),
-            },
+            &GameEventContext::new(Some(player.as_ref()), None),
         );
     }
 }
@@ -337,7 +337,11 @@ fn saved_disc(cart: &AbstractMinecart) -> Option<ItemStack> {
 }
 
 fn update_record_display(cart: &AbstractMinecart, has_record: bool) {
-    let display = JukeboxLikeProperties { has_record }.to_state_id(&Block::JUKEBOX);
+    let display = JukeboxLikeProperties {
+        has_record,
+        playlist_mode: false,
+    }
+    .to_state_id(&Block::JUKEBOX);
     let mut nbt = NbtCompound::new();
     cart.write_custom_nbt(&mut nbt);
     nbt.put_compound("DisplayState", BlockStateCodec::state_to_nbt(display));

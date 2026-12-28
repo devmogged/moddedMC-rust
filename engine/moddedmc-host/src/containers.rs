@@ -44,14 +44,18 @@ use crate::{
 
 pub mod actor_hopper;
 mod archive_insert;
+pub mod campfire;
 mod ground_insert;
+mod item_plans;
 pub mod jukebox;
 pub mod mixed;
 pub use archive_insert::JOURNALED_TRANSFER;
 pub use archive_insert::{ARCHIVE_INSERT, ARCHIVE_STACKED_INSERT};
 pub use archive_insert::{ARCHIVE_SLOT_TRANSFER, ARCHIVE_SLOT_TRANSFER_V3};
-pub use archive_insert::{extract_to, insert_from};
+pub use archive_insert::{dispense_from, extract_to, insert_from};
 pub use ground_insert::GROUND_INSERT;
+pub use item_plans::{ITEM_CAPACITY, ITEM_PLANS, ITEM_SNAPSHOTS, item_capacity_probe};
+use item_plans::{quote_item_extract, snapshot_rows};
 pub use mixed::replace_dispenser_slot;
 pub use mixed::{
     CONTENT_INVENTORY_TRANSFER, LINKED_INVENTORY_TRANSFER, MenuTarget, NATIVE_CONTAINER_DEPOSIT,
@@ -1638,158 +1642,3 @@ pub static JOURNALED_EXTRACT: abi::JournaledContainerExtractV1 = abi::JournaledC
     register: crate::content::add_item_extract_plan,
     extract: extract_journaled,
 };
-
-pub static ITEM_PLANS: abi::ContainerItemPlansV1 = abi::ContainerItemPlansV1 {
-    size: size_of::<abi::ContainerItemPlansV1>(),
-    insert: plan_item_insert,
-    extract: plan_item_extract,
-};
-
-fn item_plan_handler(
-    raw: WorldRef,
-    pos: Pos,
-    face: u8,
-    state: u32,
-    expected: Str,
-) -> Option<ContentHandler> {
-    if expected.len == 0 || expected.len > abi::MAX_BLOCK_ENTITY_BYTES || expected.ptr.is_null() {
-        return None;
-    }
-    let handler = content_handler(raw, pos, face)?;
-    (handler.state.as_u32() == state).then_some(handler)
-}
-
-unsafe extern "C" fn plan_item_insert(
-    raw: WorldRef,
-    pos: Pos,
-    face: u8,
-    state: u32,
-    expected: Str,
-    stack: Str,
-    out: Sink,
-) -> bool {
-    let Some(handler) = item_plan_handler(raw, pos, face, state, expected) else {
-        return false;
-    };
-    if !handler.input || stack.ptr.is_null() || stack.len > abi::MAX_STACK_BYTES {
-        return false;
-    }
-    let Some(offered) = read_stack(stack)
-        .filter(|stack| !stack.is_empty() && stack.item_count <= stack.get_max_stack_size())
-    else {
-        return false;
-    };
-    let Some(one) = offered.copy_with_count(1).to_nbt() else {
-        return false;
-    };
-    let one = Nbt::from(one).write_canonical();
-    let Some(callback) = crate::content::item_insert_plan(Block::from_state_id(handler.state))
-    else {
-        return false;
-    };
-    // SAFETY: the input was checked by item_plan_handler and is borrowed.
-    let mut bytes = unsafe { expected.bytes() }.to_vec();
-    for _ in 0..offered.item_count {
-        let mut plan = PlannedEntity::default();
-        let sink = Sink {
-            ctx: (&raw mut plan).cast(),
-            put: collect_plan,
-        };
-        // SAFETY: the bounded inputs and synchronous sink are borrowed.
-        let accepted = dispatch_content(|| unsafe {
-            callback(
-                state,
-                handler.face.to_index(),
-                Str::new(&bytes),
-                Str::new(&one),
-                sink,
-            )
-        });
-        let Some(next) = plan
-            .bytes
-            .filter(|bytes| accepted && !plan.invalid && crate::content::read_nbt(bytes).is_some())
-        else {
-            return false;
-        };
-        bytes = next;
-    }
-    // SAFETY: the result bytes remain live through the synchronous sink.
-    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
-    true
-}
-
-unsafe extern "C" fn plan_item_extract(
-    raw: WorldRef,
-    pos: Pos,
-    face: u8,
-    state: u32,
-    slot: u32,
-    amount: u8,
-    expected: Str,
-    out: Sink,
-) -> bool {
-    let Some(handler) = item_plan_handler(raw, pos, face, state, expected) else {
-        return false;
-    };
-    if slot >= handler.outputs || amount == 0 {
-        return false;
-    }
-    let Some(callback) = crate::content::item_extract_plan(Block::from_state_id(handler.state))
-    else {
-        return false;
-    };
-    // SAFETY: the checked input is borrowed for this call.
-    let mut entity = unsafe { expected.bytes() }.to_vec();
-    let mut total: Option<ItemStack> = None;
-    for _ in 0..amount {
-        let mut plan = PlannedExtraction::default();
-        let sink = Sink {
-            ctx: (&raw mut plan).cast(),
-            put: collect_extract_plan,
-        };
-        // SAFETY: the bounded input and synchronous sink are borrowed.
-        let accepted = dispatch_content(|| unsafe {
-            callback(
-                state,
-                handler.face.to_index(),
-                slot,
-                Str::new(&entity),
-                sink,
-            )
-        });
-        if !accepted {
-            break;
-        }
-        let (Some(next), Some(stack)) = (plan.entity.bytes, plan.stack) else {
-            return false;
-        };
-        let Some(stack) =
-            read_stack(Str::new(&stack)).filter(|stack| !stack.is_empty() && stack.item_count == 1)
-        else {
-            return false;
-        };
-        if plan.entity.invalid || crate::content::read_nbt(&next).is_none() {
-            return false;
-        }
-        if let Some(total) = &mut total {
-            if !total.are_items_and_components_equal(&stack)
-                || total.item_count >= total.get_max_stack_size()
-            {
-                break;
-            }
-            total.increment(1);
-        } else {
-            total = Some(stack);
-        }
-        entity = next;
-    }
-    let Some(stack) = total.and_then(|stack| stack.to_nbt()) else {
-        return false;
-    };
-    let stack = Nbt::from(stack).write_canonical();
-    // SAFETY: the entity buffer remains live through the synchronous sink.
-    unsafe { (out.put)(out.ctx, 0, Str::new(&entity)) };
-    // SAFETY: the stack buffer remains live through the synchronous sink.
-    unsafe { (out.put)(out.ctx, 1, Str::new(&stack)) };
-    true
-}

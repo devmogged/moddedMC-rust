@@ -70,19 +70,22 @@ tick 180
 client-step 20 wait_ticks {"ticks":20}
 cmd execute if data block 1 149 2 OutputItems.Items[{id:"minecraft:quartz",count:1}] unless data block 1 149 2 OutputItems.Items[1] unless data block 1 149 2 InputItems.Items[0]
 expect ^Test passed$
-cmd tp TestClient 1.5 149 0.5
-client look_at {"pos":[1.5,149.6,2.5]}
+cmd tp TestClient 1.82 149 -0.5
+client look_at {"pos":[1.82,149.5,2.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[1,149,2]}
 client assert_item_displays {"pos":[1,149,2],"model":"minecraft:quartz","count":1}
 client screenshot {"name":"basin-admitted-quartz","hide_hud":true}
+client hotbar_select {"slot":8}
+cmd execute unless data entity TestClient Inventory[{Slot:8b}]
+expect ^Test passed$
 client-step 5 use
 client-step 20 wait_ticks {"ticks":20}
 cmd clear TestClient minecraft:quartz 0
 expect Found 1 matching item
 cmd execute if data block 7 149 2 OutputItems.Items[{id:"minecraft:emerald",count:1}] unless data block 7 149 2 OutputItems.Items[1] unless data block 7 149 2 InputItems.Items[0]
 expect ^Test passed$
-cmd tp TestClient 7.5 149 0.5
-client look_at {"pos":[7.5,149.6,2.5]}
+cmd tp TestClient 7.82 149 -0.5
+client look_at {"pos":[7.82,149.5,2.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[7,149,2]}
 client assert_item_displays {"pos":[7,149,2],"model":"minecraft:emerald","count":1}
 client screenshot {"name":"basin-admitted-emerald","hide_hud":true}

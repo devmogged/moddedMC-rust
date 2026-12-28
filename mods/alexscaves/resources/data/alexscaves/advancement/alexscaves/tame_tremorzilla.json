@@ -1,0 +1,21 @@
+{
+  "display": {
+    "icon": {"id": "alexscaves:waste_drum"},
+    "title": {
+      "translate": "advancements.alexscaves.tame_tremorzilla.title",
+      "fallback": "King of Monsters"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.tame_tremorzilla.desc",
+      "fallback": "Tame a Tremorzilla by feeding it massive amounts of Nuclear Waste"
+    },
+    "frame": "goal"
+  },
+  "parent": "alexscaves:alexscaves/hatch_tremorzilla_egg",
+  "criteria": {
+    "killed": {
+      "trigger": "minecraft:tame_animal",
+      "conditions": {"entity": {"type": "alexscaves:tremorzilla"}}
+    }
+  }
+}

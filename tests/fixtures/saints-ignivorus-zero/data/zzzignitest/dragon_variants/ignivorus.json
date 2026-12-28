@@ -1,0 +1,30 @@
+{
+  "dragon": "saintsdragons:ignivorus",
+  "variants": [
+    {
+      "id": "saintsdragons:default",
+      "name": "default",
+      "weight": 0,
+      "breedable": true
+    },
+    {
+      "id": "saintsdragons:crimson",
+      "name": "crimson",
+      "weight": 0
+    },
+    {
+      "id": "saintsdragons:zero",
+      "name": "zero",
+      "weight": 0,
+      "breeding_chance": 1.0,
+      "breedable": true
+    },
+    {
+      "id": "zzzignitest:locked",
+      "name": "locked",
+      "weight": 100,
+      "breeding_chance": 0.0,
+      "breedable": false
+    }
+  ]
+}

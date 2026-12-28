@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Exact paid cooking recipe criteria",
+    "min_format": [
+      97,
+      1
+    ],
+    "max_format": [
+      97,
+      1
+    ]
+  }
+}

@@ -1,0 +1,101 @@
+# Quark 4.1-489: a real Survival use pays for the distant scaffold endpoint.
+mods target/mods/quark.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1055
+await-cmd 30 ^Test passed$ && execute if loaded 1031 200 1027
+cmd fill 1029 199 1024 1055 199 1041 minecraft:stone
+cmd fill 1029 200 1024 1055 205 1041 minecraft:air
+cmd fill 1031 200 1027 1031 200 1031 minecraft:scaffolding
+botstart scaffold_builder
+await 20 \[bot\] joined as scaffold_builder
+bot physics manual
+cmd gamemode survival scaffold_builder
+cmd tp scaffold_builder 1031.14 200 1025.3 0 22
+await 18 \[bot\] teleported to .*1031\.14.*1025\.3
+await-cmd 8 ^Test passed$ && execute if block 1031 200 1027 minecraft:scaffolding if block 1031 200 1031 minecraft:scaffolding
+cmd item replace entity scaffold_builder hotbar.0 with minecraft:stone[minecraft:custom_data={ScaffoldPay:1}] 2
+bot hotbar 0
+bot use 1031 200 1027 north main 0.14 0.93 0
+await-cmd 10 ^Test passed$ && execute if block 1031 200 1027 minecraft:scaffolding if block 1031 200 1030 minecraft:scaffolding if block 1031 200 1031 minecraft:stone if data entity scaffold_builder Inventory[{Slot:0b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{ScaffoldPay:1}}}] if data entity scaffold_builder Inventory[{id:"minecraft:scaffolding",count:1}]
+# One perpendicular bend uses the farther branch and keeps scaffolding stacked above it.
+cmd fill 1036 200 1027 1036 200 1031 minecraft:scaffolding
+cmd fill 1037 200 1031 1039 200 1031 minecraft:scaffolding
+cmd setblock 1039 201 1031 minecraft:scaffolding
+cmd tp scaffold_builder 1036.14 200 1025.3 0 22
+await 18 \[bot\] teleported to .*1036\.14.*1025\.3
+cmd item replace entity scaffold_builder hotbar.0 with minecraft:air
+cmd item replace entity scaffold_builder weapon.offhand with minecraft:oak_planks[minecraft:custom_data={ScaffoldPay:2}] 2
+bot use 1036 200 1027 north off 0.14 0.93 0
+await-cmd 10 ^Test passed$ && execute if block 1036 200 1031 minecraft:scaffolding if block 1038 200 1031 minecraft:scaffolding if block 1039 200 1031 minecraft:oak_planks if block 1039 201 1031 minecraft:scaffolding if data entity scaffold_builder Inventory[{id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{ScaffoldPay:2}}}] if data entity scaffold_builder Inventory[{id:"minecraft:scaffolding",count:2}]
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1039 201 1031 if block 1031 200 1031 minecraft:stone if block 1039 200 1031 minecraft:oak_planks if block 1039 201 1031 minecraft:scaffolding
+botstart scaffold_builder
+await 20 \[bot\] joined as scaffold_builder
+await-cmd 8 ^Test passed$ && execute if data entity scaffold_builder Inventory[{id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{ScaffoldPay:2}}}] if data entity scaffold_builder Inventory[{id:"minecraft:scaffolding",count:2}]
+# The clicked scaffold can be inside the world border while its endpoint is not.
+cmd fill 1049 200 1027 1049 200 1031 minecraft:scaffolding
+cmd tp scaffold_builder 1049.14 200 1025.3 0 22
+await 15 \[bot\] teleported to .*1049\.14.*1025\.3
+cmd worldborder center 1049 1026
+cmd worldborder set 8
+cmd item replace entity scaffold_builder hotbar.0 with minecraft:bricks
+bot hotbar 0
+bot use 1049 200 1027 north main 0.14 0.93 0
+await 8 \[bot\] did: use 1049 200 1027 north main
+await-cmd 6 ^Test passed$ && execute if block 1049 200 1031 minecraft:scaffolding if data entity scaffold_builder Inventory[{id:"minecraft:scaffolding",count:2}]
+cmd worldborder set 59999968
+cmd worldborder center 0 0
+# A full inventory receives exactly one displaced item as a native drop.
+cmd clear scaffold_builder
+cmd item replace entity scaffold_builder hotbar.0 with minecraft:dirt 64
+cmd item replace entity scaffold_builder hotbar.1 with minecraft:dirt 64
+cmd item replace entity scaffold_builder hotbar.2 with minecraft:dirt 64
+cmd item replace entity scaffold_builder hotbar.3 with minecraft:dirt 64
+cmd item replace entity scaffold_builder hotbar.4 with minecraft:dirt 64
+cmd item replace entity scaffold_builder hotbar.5 with minecraft:dirt 64
+cmd item replace entity scaffold_builder hotbar.6 with minecraft:dirt 64
+cmd item replace entity scaffold_builder hotbar.7 with minecraft:dirt 64
+cmd item replace entity scaffold_builder hotbar.8 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.0 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.1 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.2 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.3 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.4 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.5 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.6 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.7 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.8 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.9 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.10 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.11 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.12 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.13 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.14 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.15 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.16 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.17 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.18 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.19 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.20 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.21 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.22 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.23 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.24 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.25 with minecraft:dirt 64
+cmd item replace entity scaffold_builder inventory.26 with minecraft:dirt 64
+cmd fill 1052 200 1027 1052 200 1031 minecraft:scaffolding
+cmd tp scaffold_builder 1052.14 200 1025.3 0 22
+await 15 \[bot\] teleported to .*1052\.14.*1025\.3
+cmd item replace entity scaffold_builder hotbar.0 with minecraft:stone[minecraft:custom_data={ScaffoldPay:3}] 2
+bot hotbar 0
+bot use 1052 200 1027 north main 0.14 0.93 0
+await-cmd 8 ^Test passed(?:\. Count: 1)?$ && execute if block 1052 200 1031 minecraft:stone if data entity scaffold_builder Inventory[{Slot:0b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{ScaffoldPay:3}}}] unless data entity scaffold_builder Inventory[{id:"minecraft:scaffolding"}] positioned 1052.5 200 1025.3 if entity @e[type=minecraft:item,distance=..8,nbt={Item:{id:"minecraft:scaffolding",count:1}}]
+bot quit
+reject-log (?i)panicked|failed to register|failed to commit|\[bot\] error
+stop

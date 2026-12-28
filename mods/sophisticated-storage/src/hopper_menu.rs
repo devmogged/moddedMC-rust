@@ -250,29 +250,24 @@ pub(crate) fn change(
             return None;
         }
         let (bottom, top) = direction.bottom_top();
-        let (key, default, face) = if (PULL_SIDE..PULL_SIDE + 6).contains(&slot) {
-            (PULL_FACES, top, slot - PULL_SIDE)
+        let mut pull = hopper_upgrades::faces(settings, PULL_FACES, top);
+        let mut push = hopper_upgrades::faces(settings, PUSH_FACES, bottom);
+        let (faces, face) = if (PULL_SIDE..PULL_SIDE + 6).contains(&slot) {
+            (&mut pull, slot - PULL_SIDE)
         } else if (PUSH_SIDE..PUSH_SIDE + 6).contains(&slot) {
-            (PUSH_FACES, bottom, slot - PUSH_SIDE)
+            (&mut push, slot - PUSH_SIDE)
         } else {
             return None;
         };
-        let mut faces = hopper_upgrades::faces(settings, key, default);
         let face = face as u8;
         if let Some(index) = faces.iter().position(|found| *found == face) {
             faces.remove(index);
         } else {
             faces.push(face);
         }
-        settings.insert(
-            key.into(),
-            Value::List(
-                faces
-                    .into_iter()
-                    .map(|face| Value::Byte(face as i8))
-                    .collect(),
-            ),
-        );
+        // One released Side IO edit persists both direction sets.
+        hopper_upgrades::write_faces(settings, PULL_FACES, pull);
+        hopper_upgrades::write_faces(settings, PUSH_FACES, push);
         return Some(());
     }
     let key = if slot < ROW {

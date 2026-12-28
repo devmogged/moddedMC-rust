@@ -1,0 +1,41 @@
+# A full-health Lux needs a genuine native route to reach a real Survival
+# target. The isolated footing forces the released leap, not teleportation.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 2432 2432 2511 2463
+await-cmd 35 ^Test passed$ && execute if loaded 2436 200 2435 if loaded 2508 200 2462 if loaded 2436 200 2462 if loaded 2508 200 2435
+cmd fill 2436 201 2435 2508 212 2462 minecraft:air
+cmd fill 2436 213 2435 2508 219 2462 minecraft:air
+cmd fill 2436 200 2435 2456 200 2462 minecraft:bedrock
+cmd fill 2457 200 2435 2475 200 2462 minecraft:air
+cmd fill 2476 200 2435 2508 200 2462 minecraft:bedrock
+await-cmd 8 ^Test passed$ && execute if block 2450 200 2448 minecraft:bedrock if block 2465 200 2448 minecraft:air if block 2485 200 2448 minecraft:bedrock
+cmd tick freeze
+cmd summon alexscaves:luxtructosaurus 2450.5 201 2448.5 {PersistenceRequired:1b,Tags:["blocked_lux"]}
+botstart walker
+await 25 \[bot\] joined as walker
+bot physics manual
+cmd gamemode spectator walker
+cmd tp walker 2485.5 201 2448.5 90 0
+await 14 \[bot\] teleported to .*2485\.5.*2448\.5
+cmd gamemode survival walker
+cmd attribute walker minecraft:max_health base set 300
+cmd effect give walker minecraft:instant_health 1 8 true
+cmd tick unfreeze
+await 35 \[bot\] entity sound: alexscaves:luxtructosaurus_jump
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[tag=blocked_lux,x=2456,y=203,z=2445,dx=35,dy=22,dz=8]
+# The released impact check suppresses natural fall damage, not gravity.
+# A vanilla Ravager carrier dropped from the same height remains a real control.
+cmd gamemode spectator walker
+cmd kill @e[tag=blocked_lux,limit=1]
+cmd summon alexscaves:luxtructosaurus 2448.5 232 2448.5 {PersistenceRequired:1b,Tags:["lux_fall"]}
+cmd summon minecraft:ravager 2485.5 232 2448.5 {PersistenceRequired:1b,Tags:["ordinary_fall"]}
+cmd attribute @e[tag=lux_fall,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=ordinary_fall,limit=1] minecraft:movement_speed base set 0
+await-cmd 20 \[Server\] two-real-landings$ && execute if entity @e[tag=lux_fall,nbt={OnGround:1b,Health:600f}] if entity @e[tag=ordinary_fall,nbt={OnGround:1b}] unless entity @e[tag=ordinary_fall,nbt={Health:100f}] run say two-real-landings
+bot quit
+stop

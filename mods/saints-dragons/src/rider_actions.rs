@@ -267,6 +267,19 @@ fn rider_action(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
             crate::combat_ignivorus::rider_action(world, dragon, player, action, phase);
             return;
         }
+        if mobs.kind(dragon) == Some(crate::rider_flight::sylvestria::KIND)
+            && mobs.passengers(dragon).first() == Some(&player.id())
+            && crate::taming::is_owner(dragon, player)
+            && !crate::eggs::is_juvenile(dragon)
+            && crate::taming::visual_equipment(dragon) & 1 != 0
+            && remember_flight_movement(dragon, player, action, phase)
+        {
+            return;
+        }
+        if mobs.kind(dragon) == Some(crate::taming::sylvestria::KIND) {
+            crate::combat_sylvestria::rider_action(world, dragon, player, action, phase);
+            return;
+        }
         if mobs.kind(dragon) == Some(crate::CINDERVANE) {
             if mobs.passengers(dragon).first() == Some(&player.id())
                 && crate::taming::is_owner(dragon, player)

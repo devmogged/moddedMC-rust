@@ -18,6 +18,7 @@ mod encounters;
 mod endersent;
 mod entity_catalog;
 mod equipment;
+mod flame_drifter;
 mod flameborn_guard;
 mod flameborn_warrior;
 mod flavor;
@@ -215,6 +216,7 @@ impl Mod for LegendaryMonsters {
         equipment::start()?;
         let content = moddedmc_api::content::require()?;
         content.require_block_material()?;
+        content.require_state_map_color()?;
         content.require_block_entityless()?;
         content.require_state_shapes()?;
         content.require_extension(moddedmc_api::content::WorldExtension::Dimension)?;
@@ -274,6 +276,7 @@ impl Mod for LegendaryMonsters {
         sand_cannon::require()?;
         companions::require()?;
         skeletosaurus_egg::start()?;
+        flame_drifter::require()?;
         ancient_guardian::require()?;
         endersent::require()?;
         lava_eater::require()?;

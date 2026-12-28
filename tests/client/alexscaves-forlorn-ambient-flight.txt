@@ -1,0 +1,81 @@
+# Watch an unprovoked ordinary Vesper settle under real stone, then remove its
+# actual attachment using a Survival pick. Hear the other cave flier nearby.
+seed 12345
+area 1302 147 1298 1391 173 1339
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1296 1296 1391 1343
+cmd fill 1303 149 1303 1349 149 1339 minecraft:stone
+cmd fill 1303 150 1303 1349 167 1339 minecraft:air
+cmd fill 1303 168 1303 1349 168 1339 minecraft:stone
+cmd fill 1303 150 1303 1303 167 1339 minecraft:stone
+cmd fill 1349 150 1303 1349 167 1339 minecraft:stone
+cmd fill 1303 150 1339 1349 167 1339 minecraft:stone
+cmd fill 1303 150 1303 1349 167 1303 minecraft:stone
+cmd fill 1303 169 1303 1349 173 1339 minecraft:air
+cmd fill 1368 149 1304 1388 149 1324 minecraft:stone
+cmd fill 1368 150 1304 1388 160 1324 minecraft:air
+cmd fill 1368 161 1304 1388 161 1324 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+# A spectator isolates ambient flight from the monster's real target goals.
+cmd gamemode spectator TestClient
+cmd tp TestClient 1350.5 158 1320.5 90 0
+client wait_position {"pos":[1350.5,158,1320.5],"tolerance":0.3}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:netherite_pickaxe[minecraft:enchantments={"minecraft:efficiency":5}]
+client hotbar_select {"slot":0}
+cmd summon alexscaves:vesper 1327.5 150 1320.5 {PersistenceRequired:1b,Tags:["stock_ambient_vesper"]}
+client look_at {"pos":[1327.5,157.0,1320.5]}
+live 120000
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+freeze
+client assert_sound {"id":"alexscaves:vesper_flap","since_tick":0}
+cmd data get entity @e[tag=stock_ambient_vesper,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd execute at @e[tag=stock_ambient_vesper,limit=1] if block ~ ~1.8 ~ minecraft:stone if data entity @e[tag=stock_ambient_vesper,limit=1] data."alexscaves:vesper_birth_ceiling"
+expect ^Test passed$
+cmd data get entity TestClient Health
+expect following entity data: 20f$
+cmd execute as @e[tag=stock_ambient_vesper,limit=1] at @s run summon minecraft:marker ~ ~1.8 ~ {Tags:["stock_actual_vesper_ceiling"]}
+cmd execute at @e[tag=stock_actual_vesper_ceiling,limit=1] if block ~ ~ ~ minecraft:stone
+expect ^Test passed$
+cmd execute at @e[tag=stock_actual_vesper_ceiling,limit=1] run tp TestClient ~ 169 ~ 0 90
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+client wait_chunks
+client-step 18 attack {"ticks":14}
+cmd execute at @e[tag=stock_actual_vesper_ceiling,limit=1] if block ~ ~ ~ minecraft:air
+expect ^Test passed$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect following entity data: [1-9][0-9]*$
+tick 28
+cmd execute if entity @e[tag=stock_ambient_vesper] unless data entity @e[tag=stock_ambient_vesper,limit=1] data."alexscaves:vesper_birth_ceiling"
+expect ^Test passed$
+# The isolated second actor is not a Vesper or a loud carrier sound.
+cmd tp TestClient 1379.5 150 1314.5 90 0
+client wait_position {"pos":[1379.5,150,1314.5],"tolerance":0.3}
+client wait_chunks
+cmd summon alexscaves:gloomoth 1373.5 150 1314.5 {PersistenceRequired:1b,Tags:["stock_ambient_moth"]}
+live 30000
+client wait_ticks {"ticks":130}
+freeze
+client assert_sound {"id":"alexscaves:gloomoth_flap","since_tick":0}
+cmd execute if entity @e[tag=stock_ambient_moth]
+expect ^Test passed\. Count: 1$
+client assert_no_render_errors
+stop

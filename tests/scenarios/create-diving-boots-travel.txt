@@ -1,0 +1,22 @@
+# Two identical creatures enter the same deep water; actual
+# Copper Diving Boots, not air or effects, make one reach lower first.
+mods target/mods/create.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 28 ^Test passed$ && execute if loaded 1031 205 1031
+cmd fill 1027 199 1027 1035 207 1035 minecraft:glass hollow
+cmd fill 1028 200 1028 1034 206 1034 minecraft:water
+cmd tick freeze
+await 8 The game is frozen
+cmd summon minecraft:iron_golem 1030.5 204 1030.5 {Tags:["heavy_boots"],PersistenceRequired:1b}
+cmd summon minecraft:iron_golem 1032.5 204 1032.5 {Tags:["ordinary_boots"],PersistenceRequired:1b}
+cmd item replace entity @e[tag=heavy_boots,limit=1] armor.feet with create:copper_diving_boots
+cmd item replace entity @e[tag=ordinary_boots,limit=1] armor.feet with minecraft:leather_boots
+cmd tick step 12
+wait 0.9
+cmd data get entity @e[tag=heavy_boots,limit=1] Pos[1]
+await-cmd 8 following entity data: 20[3-4](?:\.\d+)?d$ && data get entity @e[tag=ordinary_boots,limit=1] Pos[1]
+await-cmd 8 following entity data: 20[0-2](?:\.\d+)?d$ && data get entity @e[tag=heavy_boots,limit=1] Pos[1]
+stop

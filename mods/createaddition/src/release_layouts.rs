@@ -2,6 +2,7 @@
 use moddedmc_api::services::create_value_settings::ScrollBoard;
 use moddedmc_api::services::create_value_settings::{ValueBoxFaces, ValueBoxTarget};
 use moddedmc_processing_results::MachineOutput;
+use moddedmc_processing_results::banks::SavedItemBank;
 pub(crate) const ELECTRIC_MOTOR_TARGET: ValueBoxTarget =
     ValueBoxTarget::new(ValueBoxFaces::Opposite, 7.5, 0.0, 0.25);
 pub(crate) const ELECTRIC_PUMP_TARGET: ValueBoxTarget =
@@ -12,5 +13,7 @@ pub(crate) const ELECTRIC_PUMP_SCROLL: ScrollBoard =
     ScrollBoard::new("Settings", 32, false, false, None);
 pub(crate) const ROLLING_OUTPUT: MachineOutput =
     MachineOutput(ROLLING_INPUT_SLOTS..ROLLING_INPUT_SLOTS + ROLLING_OUTPUT_SLOTS);
+pub(crate) const ROLLING_SAVED_INPUT: SavedItemBank = SavedItemBank::handler("InputInventory");
+pub(crate) const ROLLING_SAVED_OUTPUT: SavedItemBank = SavedItemBank::handler("OutputInventory");
 pub(crate) const ROLLING_INPUT_SLOTS: usize = 1;
 pub(crate) const ROLLING_OUTPUT_SLOTS: usize = 9;

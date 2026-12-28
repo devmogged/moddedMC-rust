@@ -1,0 +1,57 @@
+# A timed egg has three distinct identities. No adult is present for AI adoption.
+# OwnerUUID encodes the sixteen consecutive bytes 1 through 16, big-endian.
+mods target/mods/saints-dragons.mmc
+start frozen
+botstart eggparent
+await 90 \[bot\] joined as eggparent
+cmd gamemode creative eggparent
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1031 1031
+await-cmd 90 ^Test passed && execute if loaded 1031 200 1031
+cmd fill 1025 199 1025 1038 199 1038 minecraft:stone
+await 20 Successfully filled|No blocks
+cmd fill 1025 200 1025 1038 210 1038 minecraft:air
+await 20 Successfully filled|No blocks
+cmd tp eggparent 1031.5 200 1027.5
+await 15 Teleported eggparent
+cmd setblock 1031 200 1031 saintsdragons:stegonaut_egg[hatch=1]
+await-cmd 15 ^Test passed && execute if block 1031 200 1031 saintsdragons:stegonaut_egg[hatch=1]
+cmd data merge block 1031 200 1031 {HatchProgress:0.66664d,MotherUUID:[I;-1,2,-3,4],OwnerUUID:[I;16909060,84281096,151653132,219025168],HatchAdvancementOwnerUUID:[I;5,-6,7,-8]}
+await 10 Modified block data
+# Verify the fixture before allowing the egg to advance.
+await-cmd 10 following block data: 0\.66664d$ && data get block 1031 200 1031 HatchProgress
+cmd tick step 1
+await-cmd 10 following block data: 0\.66667[0-9]+d$ && data get block 1031 200 1031 HatchProgress
+# Crossing the crack threshold forces the mod to deserialize and rewrite the egg.
+await-cmd 15 ^Test passed && execute if block 1031 200 1031 saintsdragons:stegonaut_egg[hatch=2]
+await-cmd 10 \[I; -1, 2, -3, 4\]$ && data get block 1031 200 1031 MotherUUID
+bot quit
+stop
+
+start frozen
+botstart eggparent
+await 90 \[bot\] joined as eggparent
+cmd tp eggparent 1031.5 200 1027.5
+await 15 Teleported eggparent
+await-cmd 90 ^Test passed && execute if loaded 1031 200 1031 if block 1031 200 1031 saintsdragons:stegonaut_egg[hatch=2] unless entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=1031,y=200,z=1031,distance=..12]
+await-cmd 10 \[I; -1, 2, -3, 4\]$ && data get block 1031 200 1031 MotherUUID
+await-cmd 10 \[I; 16909060, 84281096, 151653132, 219025168\]$ && data get block 1031 200 1031 OwnerUUID
+await-cmd 10 \[I; 5, -6, 7, -8\]$ && data get block 1031 200 1031 HatchAdvancementOwnerUUID
+# The crack tick's saved progress must survive restart.
+await-cmd 10 following block data: 0\.66667[0-9]+d$ && data get block 1031 200 1031 HatchProgress
+# Accelerate only incubation. The real egg tick must initialize the juvenile.
+cmd data merge block 1031 200 1031 {HatchProgress:0.99999d}
+await 10 Modified block data
+# Verify the fixture before allowing the egg to advance.
+await-cmd 10 following block data: 0\.99999d$ && data get block 1031 200 1031 HatchProgress
+cmd tick step 1
+await-cmd 30 ^Test passed && execute if block 1031 200 1031 minecraft:air if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=1031,y=200,z=1031,distance=..8]
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=1031,y=200,z=1031,distance=..8,sort=nearest,limit=1] add egg_child
+await 10 Added tag
+await-cmd 10 ^Test passed && execute if data entity @e[tag=egg_child,limit=1] data."saintsdragons:growth".remaining
+await-cmd 10 following entity data: \[I; -1, 2, -3, 4\]$ && data get entity @e[tag=egg_child,limit=1] data."saintsdragons:parent".uuid
+# Tamed::encode stores the owner's UUID at byte offsets 3 through 18.
+await-cmd 10 following entity data: \[B; (?:-?\d+b, ){3}1b, 2b, 3b, 4b, 5b, 6b, 7b, 8b, 9b, 10b, 11b, 12b, 13b, 14b, 15b, 16b, && data get entity @e[tag=egg_child,limit=1] data.moddedmc.state
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

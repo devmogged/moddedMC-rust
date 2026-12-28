@@ -326,8 +326,8 @@ fn blocked_damage(
     } else if in_tag("minecraft:is_fire") && fire_resistance >= 100.0 {
         Some(BlockedDamage::Fire)
     } else if in_tag("minecraft:is_explosion") && blast_resistance >= 100.0 {
-        // The release extinguishes after either resistance blocks damage if
-        // the incoming source is also fire (tags can overlap in datapacks).
+        // Either resistance can veto a source bearing both tags; the release
+        // clears fire on a blocked fire-tagged source independently.
         Some(if in_tag("minecraft:is_fire") {
             BlockedDamage::Fire
         } else {

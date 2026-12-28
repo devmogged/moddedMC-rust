@@ -1,4 +1,4 @@
-# Worn models from Saint's Dragons 0.9.88; item sprites remain the inventory models.
+# Worn models from Saint's Dragons 1.0.0c; item sprites remain the inventory models.
 function Add-ArmorRigs($copies, $files, $assets) {
     $sets = [ordered]@{}
     foreach ($name in @('dragonlord', 'blood_tempest', 'draconian')) {

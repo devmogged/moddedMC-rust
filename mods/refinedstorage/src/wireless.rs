@@ -3,8 +3,10 @@
 //! controller graph.
 
 use crate::{
+    release_item_stack_limits::native_stack_limit,
     settings::{self, Settings},
     stack::Stack,
+    storage_policy::Redstone,
     upgrade,
 };
 use fastnbt::Value;
@@ -17,15 +19,17 @@ const MAX_UPGRADES: usize = 4;
 pub const RANGE: &str = "refinedstorage:range_upgrade";
 pub const CREATIVE_RANGE: &str = "refinedstorage:creative_range_upgrade";
 
-/// Both ordinary and creative wireless items use stacksTo(1) in v3.2.1.
-pub fn item_defaults(carrier: &str) -> Option<Vec<u8>> {
+/// Only the reviewed ordinary and creative Wireless Grid registrations use
+/// the released operand here. Other existing special defaults stay unchanged.
+pub fn item_defaults(id: &str, carrier: &str) -> Option<Vec<u8>> {
+    let stack_limit = native_stack_limit(id).unwrap_or(1);
     fastnbt::to_bytes(&Compound::from([
         ("id".into(), Value::String(carrier.into())),
         (
             "components".into(),
             Value::Compound(Compound::from([(
                 "minecraft:max_stack_size".into(),
-                Value::Int(1),
+                Value::Int(stack_limit),
             )])),
         ),
     ]))
@@ -98,8 +102,18 @@ pub fn load_config() {
 #[derive(Clone, Debug, Default)]
 pub struct Transmitter {
     pub upgrades: Vec<Stack>,
+    pub redstone: Redstone,
 }
 impl Transmitter {
+    pub fn enabled(&self, world: World<'_>, site: Pos) -> bool {
+        self.redstone.active(world.has_neighbor_signal(site))
+    }
+
+    /// A connected antenna still has to be active to validate this player.
+    pub fn allows_player(&self, world: World<'_>, site: Pos, player: [f64; 3]) -> bool {
+        self.enabled(world, site) && in_range(player, site, self.range())
+    }
+
     /// `getRange`: the base range, then `RANGE_UPGRADE_RANGE` per range upgrade.
     pub fn range(&self) -> u32 {
         self.configured_range(*CONFIG.get().unwrap_or(&DEFAULT))
@@ -135,7 +149,14 @@ impl Settings for Transmitter {
         let Value::Compound(data) = value else {
             return None;
         };
-        let mut state = Self::default();
+        let mut state = Self {
+            redstone: match data.get("redstone") {
+                None => Redstone::Ignore,
+                Some(Value::Byte(mode)) => Redstone::from_id(*mode)?,
+                _ => return None,
+            },
+            ..Self::default()
+        };
         match (data.get("upgrades"), data.get("rangeUpgrades")) {
             (Some(Value::List(items)), None) => {
                 if items.len() > MAX_UPGRADES {
@@ -166,15 +187,18 @@ impl Settings for Transmitter {
         }
         root.insert(
             KEY.into(),
-            Value::Compound(Compound::from([(
-                "upgrades".into(),
-                Value::List(
-                    self.upgrades
-                        .iter()
-                        .map(upgrade::encode_installed)
-                        .collect(),
+            Value::Compound(Compound::from([
+                ("redstone".into(), Value::Byte(self.redstone.id())),
+                (
+                    "upgrades".into(),
+                    Value::List(
+                        self.upgrades
+                            .iter()
+                            .map(upgrade::encode_installed)
+                            .collect(),
+                    ),
                 ),
-            )])),
+            ])),
         );
         Some(())
     }
@@ -240,4 +264,40 @@ pub fn in_range(player: [f64; 3], at: Pos, range: u32) -> bool {
         + (player[1] - f64::from(at.y)).powi(2)
         + (player[2] - f64::from(at.z)).powi(2);
     square.is_finite() && square <= f64::from(range).powi(2)
+}
+
+#[cfg(test)]
+mod stack_limit_tests {
+    use super::*;
+
+    #[test]
+    fn released_wireless_stack_limits_match() -> Result<(), Box<dyn std::error::Error>> {
+        for (id, carrier, reviewed) in [
+            ("refinedstorage:wireless_grid", "minecraft:compass", true),
+            (
+                "refinedstorage:creative_wireless_grid",
+                "minecraft:compass",
+                true,
+            ),
+            (
+                "refinedstorage:wireless_autocrafting_monitor",
+                "minecraft:compass",
+                false,
+            ),
+            ("refinedstorage:network_card", "minecraft:map", false),
+        ] {
+            assert_eq!(native_stack_limit(id), reviewed.then_some(1));
+            let bytes = item_defaults(id, carrier).ok_or("missing item defaults")?;
+            let stack: Compound = fastnbt::from_bytes(&bytes)?;
+            let Some(Value::Compound(components)) = stack.get("components") else {
+                return Err("missing item components".into());
+            };
+            assert_eq!(
+                components.get("minecraft:max_stack_size"),
+                Some(&Value::Int(1))
+            );
+            assert_eq!(stack.get("id"), Some(&Value::String(carrier.into())));
+        }
+        Ok(())
+    }
 }

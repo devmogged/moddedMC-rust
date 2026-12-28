@@ -18,6 +18,10 @@
           "alexscaves:caramel_cube": {
             "charge": 0.9,
             "energy_budget": 0.15
+          },
+          "alexscaves:gum_worm": {
+            "charge": 1.2,
+            "energy_budget": 0.2
           }
         },
         "spawns_by_category": {
@@ -94,6 +98,7 @@
       "minecraft:patch_sugar_cane"
     ],
     [
+      "alexscaves:ceiling_frostmint",
       "minecraft:freeze_top_layer"
     ]
   ],

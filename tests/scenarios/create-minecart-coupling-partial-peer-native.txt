@@ -1,0 +1,131 @@
+# Regression: a real paid Rideable source remains destructible with one loaded native Chest peer and a genuinely missing second peer.
+# A non-Rideable source follows its existing native destruction path; no unsupported-edge output is minted.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd forceload add 2565 2568 2588 2574
+await-cmd 30 CouplingPartialArenaLoaded$ && execute if loaded 2565 100 2568 if loaded 2588 100 2568 if loaded 2565 100 2574 if loaded 2588 100 2574 run say CouplingPartialArenaLoaded
+cmd fill 2565 100 2568 2588 100 2574 minecraft:stone
+cmd fill 2565 101 2568 2588 105 2574 minecraft:air
+cmd fill 2566 101 2570 2587 101 2570 minecraft:rail[shape=east_west]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:minecart_coupling[minecraft:custom_data={CouplingPartialPayer:71}] 3
+cmd item replace entity tester hotbar.1 with minecraft:netherite_sword[minecraft:custom_data={CouplingPartialBreakTool:72}]
+cmd item replace entity tester hotbar.2 with create:wrench[minecraft:custom_data={CouplingPartialRecoveryTool:73}]
+cmd summon minecraft:chest_minecart 2567.5 101.0625 2570.5 {Tags:["coupling_partial_left"],Items:[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{CouplingPeerCargo:74}}}]}
+cmd summon minecraft:minecart 2569.5 101.0625 2570.5 {Tags:["coupling_partial_middle"]}
+cmd summon minecraft:chest_minecart 2571.5 101.0625 2570.5 {Tags:["coupling_partial_right"]}
+cmd tp tester 2568.5 101 2568.5 0 20
+await 8 \[bot\] teleported to .*2568\.5.*2568\.5
+await-cmd 15 CouplingPartialPhysicalReady$ && execute if block 2567 100 2570 minecraft:stone if block 2569 100 2570 minecraft:stone if block 2571 100 2570 minecraft:stone if block 2567 101 2570 minecraft:rail[shape=east_west] if block 2569 101 2570 minecraft:rail[shape=east_west] if block 2571 101 2570 minecraft:rail[shape=east_west] if entity @e[type=minecraft:chest_minecart,tag=coupling_partial_left,x=2567.5,y=101.0625,z=2570.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_partial_middle,x=2569.5,y=101.0625,z=2570.5,distance=..0.4] if entity @e[type=minecraft:chest_minecart,tag=coupling_partial_right,x=2571.5,y=101.0625,z=2570.5,distance=..0.4] if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:3,components:{"minecraft:custom_data":{CouplingPartialPayer:71}}}] if data entity @e[type=minecraft:chest_minecart,tag=coupling_partial_left,x=2567.5,y=101.0625,z=2570.5,distance=..0.4,limit=1] Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{CouplingPeerCargo:74}}}] run say CouplingPartialPhysicalReady
+bot expect entity-within 10 minecraft:chest_minecart near 2567.5 101.0625 2570.5 within 0.4 count 1
+await 15 ^\[bot\] expect entity ok minecraft:chest_minecart
+bot expect entity-within 10 minecraft:minecart near 2569.5 101.0625 2570.5 within 0.4 count 1
+await 15 ^\[bot\] expect entity ok minecraft:minecart
+bot expect entity-within 10 minecraft:chest_minecart near 2571.5 101.0625 2570.5 within 0.4 count 1
+await 15 ^\[bot\] expect entity ok minecraft:chest_minecart
+cmd tick freeze
+await 8 The game is frozen
+bot hotbar 0
+await-cmd 8 CouplingPartialPayerSelected$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"create:minecart_coupling",count:3,components:{"minecraft:custom_data":{CouplingPartialPayer:71}}}]} run say CouplingPartialPayerSelected
+bot look-at 2567.5 101.35 2570.5
+await 8 ^\[bot\] did: look-at
+bot use-entity minecraft:chest_minecart 2567.5 101.0625 2570.5 main
+await 8 ^\[bot\] did: use-entity minecraft:chest_minecart
+await-cmd 8 CouplingPartialFirstSelectionUnspent$ && execute if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:3,components:{"minecraft:custom_data":{CouplingPartialPayer:71}}}] run say CouplingPartialFirstSelectionUnspent
+bot look-at 2569.5 101.35 2570.5
+await 8 ^\[bot\] did: look-at
+bot use-entity minecraft:minecart 2569.5 101.0625 2570.5 main
+await 8 ^\[bot\] did: use-entity minecraft:minecart
+await-cmd 8 CouplingPartialFirstLinkPaid$ && execute if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:2,components:{"minecraft:custom_data":{CouplingPartialPayer:71}}}] run say CouplingPartialFirstLinkPaid
+cmd tp tester 2570.5 101 2568.5 0 20
+await 8 \[bot\] teleported to .*2570\.5.*2568\.5
+bot look-at 2569.5 101.35 2570.5
+await 8 ^\[bot\] did: look-at
+bot use-entity minecraft:minecart 2569.5 101.0625 2570.5 main
+await 8 ^\[bot\] did: use-entity minecraft:minecart
+await-cmd 8 CouplingPartialSecondSelectionUnspent$ && execute if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:2,components:{"minecraft:custom_data":{CouplingPartialPayer:71}}}] run say CouplingPartialSecondSelectionUnspent
+bot look-at 2571.5 101.35 2570.5
+await 8 ^\[bot\] did: look-at
+bot use-entity minecraft:chest_minecart 2571.5 101.0625 2570.5 main
+await 8 ^\[bot\] did: use-entity minecraft:chest_minecart
+await-cmd 8 CouplingPartialTwoLinksPaid$ && execute if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingPartialPayer:71}}}] if entity @e[type=minecraft:chest_minecart,tag=coupling_partial_left] if entity @e[type=minecraft:minecart,tag=coupling_partial_middle] if entity @e[type=minecraft:chest_minecart,tag=coupling_partial_right] if data entity @e[type=minecraft:chest_minecart,tag=coupling_partial_left,x=2567.5,y=101.0625,z=2570.5,distance=..0.4,limit=1] Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{CouplingPeerCargo:74}}}] run say CouplingPartialTwoLinksPaid
+await-cmd 8 Found 1 matching item && clear tester create:minecart_coupling 0
+bot quit
+stop
+# Cold materializes the exact real funded graph, marked chest cargo and original payer before any actual damage.
+start frozen
+cmd forceload add 2565 2568 2588 2574
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2571.5 101 2568.5 0 20
+await 8 \[bot\] teleported to .*2571\.5.*2568\.5
+await-cmd 30 CouplingPartialColdPaidReady$ && execute if loaded 2565 100 2568 if loaded 2588 100 2568 if loaded 2565 100 2574 if loaded 2588 100 2574 if entity @e[type=minecraft:chest_minecart,tag=coupling_partial_left,x=2567.5,y=101.0625,z=2570.5,distance=..0.4,limit=1] if entity @e[type=minecraft:minecart,tag=coupling_partial_middle,x=2569.5,y=101.0625,z=2570.5,distance=..0.4] if entity @e[type=minecraft:chest_minecart,tag=coupling_partial_right,x=2571.5,y=101.0625,z=2570.5,distance=..0.4] if data entity @e[type=minecraft:chest_minecart,tag=coupling_partial_left,x=2567.5,y=101.0625,z=2570.5,distance=..0.4,limit=1] Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{CouplingPeerCargo:74}}}] if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingPartialPayer:71}}}] unless entity @e[type=minecraft:item,x=2569.5,y=101,z=2570.5,distance=..5,nbt={Item:{id:"create:minecart_coupling"}}] run say CouplingPartialColdPaidReady
+bot hotbar 1
+await-cmd 8 CouplingPartialSwordSelected$ && execute if data entity tester {SelectedItemSlot:1,Inventory:[{Slot:1b,id:"minecraft:netherite_sword",components:{"minecraft:custom_data":{CouplingPartialBreakTool:72}}}]} run say CouplingPartialSwordSelected
+cmd tick step 20
+await 8 Stepping 20 tick\(s\)
+wait 1.4
+bot expect entity-within 10 minecraft:chest_minecart near 2571.5 101.0625 2570.5 within 0.4 count 1
+await 15 ^\[bot\] expect entity ok minecraft:chest_minecart
+await-cmd 8 CouplingPartialRightTarget$ && execute if entity @e[type=minecraft:chest_minecart,tag=coupling_partial_right,x=2571.5,y=101.0625,z=2570.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_partial_middle,x=2569.5,y=101.0625,z=2570.5,distance=..0.4] if entity @e[type=minecraft:chest_minecart,tag=coupling_partial_left,x=2567.5,y=101.0625,z=2570.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:chest_minecart,tag=coupling_partial_left,x=2567.5,y=101.0625,z=2570.5,distance=..0.4,limit=1] Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{CouplingPeerCargo:74}}}] if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingPartialPayer:71}}}] run say CouplingPartialRightTarget
+bot look-at 2571.5 101.35 2570.5
+await 8 ^\[bot\] did: look-at
+bot attack minecraft:chest_minecart 2571.5 101.0625 2570.5
+await 8 ^\[bot\] did: attack minecraft:chest_minecart
+# Existing native Chest destruction does not dispatch the Rideable pre-destroy hook.
+await-cmd 12 CouplingPartialUnsupportedSourceBroken$ && execute unless entity @e[type=minecraft:chest_minecart,tag=coupling_partial_right] if entity @e[type=minecraft:minecart,tag=coupling_partial_middle,x=2569.5,y=101.0625,z=2570.5,distance=..0.4] if entity @e[type=minecraft:chest_minecart,tag=coupling_partial_left,x=2567.5,y=101.0625,z=2570.5,distance=..0.4,limit=1] if entity @e[type=minecraft:item,x=2571.5,y=101,z=2570.5,distance=..1.2,nbt={Item:{id:"minecraft:chest_minecart",count:1}}] if data entity @e[type=minecraft:chest_minecart,tag=coupling_partial_left,x=2567.5,y=101.0625,z=2570.5,distance=..0.4,limit=1] Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{CouplingPeerCargo:74}}}] if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingPartialPayer:71}}}] unless entity @e[type=minecraft:item,x=2569.5,y=101,z=2570.5,distance=..5,nbt={Item:{id:"create:minecart_coupling"}}] run say CouplingPartialUnsupportedSourceBroken
+await-cmd 8 Found 1 matching item && clear tester create:minecart_coupling 0
+bot quit
+stop
+# This physically missing paid peer and the live loaded Chest peer persist; no fake link records.
+start frozen
+cmd forceload add 2565 2568 2588 2574
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2569.5 101 2568.5 0 20
+await 8 \[bot\] teleported to .*2569\.5.*2568\.5
+await-cmd 30 CouplingPartialColdMissingPeer$ && execute if loaded 2565 100 2568 if loaded 2588 100 2568 if loaded 2565 100 2574 if loaded 2588 100 2574 unless entity @e[type=minecraft:chest_minecart,tag=coupling_partial_right] if entity @e[type=minecraft:minecart,tag=coupling_partial_middle,x=2569.5,y=101.0625,z=2570.5,distance=..0.4] if entity @e[type=minecraft:chest_minecart,tag=coupling_partial_left,x=2567.5,y=101.0625,z=2570.5,distance=..0.4,limit=1] if data entity @e[type=minecraft:chest_minecart,tag=coupling_partial_left,x=2567.5,y=101.0625,z=2570.5,distance=..0.4,limit=1] Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{CouplingPeerCargo:74}}}] if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingPartialPayer:71}}}] unless entity @e[type=minecraft:item,x=2569.5,y=101,z=2570.5,distance=..5,nbt={Item:{id:"create:minecart_coupling"}}] run say CouplingPartialColdMissingPeer
+bot hotbar 1
+await-cmd 8 CouplingPartialMiddleSword$ && execute if data entity tester {SelectedItemSlot:1,Inventory:[{Slot:1b,id:"minecraft:netherite_sword",components:{"minecraft:custom_data":{CouplingPartialBreakTool:72}}}]} run say CouplingPartialMiddleSword
+cmd tick step 20
+await 8 Stepping 20 tick\(s\)
+wait 1.4
+bot expect entity-within 10 minecraft:minecart near 2569.5 101.0625 2570.5 within 0.4 count 1
+await 15 ^\[bot\] expect entity ok minecraft:minecart
+await-cmd 8 CouplingPartialMiddleTarget$ && execute if entity @e[type=minecraft:minecart,tag=coupling_partial_middle,x=2569.5,y=101.0625,z=2570.5,distance=..0.4] if entity @e[type=minecraft:chest_minecart,tag=coupling_partial_left,x=2567.5,y=101.0625,z=2570.5,distance=..0.4,limit=1] unless entity @e[type=minecraft:chest_minecart,tag=coupling_partial_right] if data entity @e[type=minecraft:chest_minecart,tag=coupling_partial_left,x=2567.5,y=101.0625,z=2570.5,distance=..0.4,limit=1] Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{CouplingPeerCargo:74}}}] if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingPartialPayer:71}}}] unless entity @e[type=minecraft:item,x=2569.5,y=101,z=2570.5,distance=..5,nbt={Item:{id:"create:minecart_coupling"}}] run say CouplingPartialMiddleTarget
+bot look-at 2569.5 101.35 2570.5
+await 8 ^\[bot\] did: look-at
+bot attack minecraft:minecart 2569.5 101.0625 2570.5
+await 8 ^\[bot\] did: attack minecraft:minecart
+await-cmd 12 CouplingPartialMiddleDestroyed$ && execute unless entity @e[type=minecraft:minecart,tag=coupling_partial_middle] unless entity @e[type=minecraft:chest_minecart,tag=coupling_partial_right] if entity @e[type=minecraft:chest_minecart,tag=coupling_partial_left,x=2567.5,y=101.0625,z=2570.5,distance=..0.4,limit=1] if entity @e[type=minecraft:item,x=2569.5,y=101,z=2570.5,distance=..1.2,nbt={Item:{id:"minecraft:minecart",count:1}}] if data entity @e[type=minecraft:chest_minecart,tag=coupling_partial_left,x=2567.5,y=101.0625,z=2570.5,distance=..0.4,limit=1] Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{CouplingPeerCargo:74}}}] if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingPartialPayer:71}}}] run say CouplingPartialMiddleDestroyed
+# Exactly the still-live peer's proven midpoint receives a refund, never the missing peer's.
+await-cmd 12 CouplingPartialOneEligibleRefund$ && execute if entity @e[type=minecraft:item,x=2568.5,y=101.0625,z=2570.5,distance=..0.5,nbt={Item:{id:"create:minecart_coupling",count:1}}] unless entity @e[type=minecraft:item,x=2570.5,y=101.0625,z=2570.5,distance=..0.5,nbt={Item:{id:"create:minecart_coupling"}}] if data entity @e[type=minecraft:chest_minecart,tag=coupling_partial_left,x=2567.5,y=101.0625,z=2570.5,distance=..0.4,limit=1] Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{CouplingPeerCargo:74}}}] if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingPartialPayer:71}}}] run say CouplingPartialOneEligibleRefund
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2569.5,y=101,z=2570.5,distance=..5,nbt={Item:{id:"create:minecart_coupling"}}]
+await-cmd 8 Found 1 matching item && clear tester create:minecart_coupling 0
+bot quit
+stop
+# Real cold graph retirement must not resurrect the eligible edge or mutate ordinary Chest cargo.
+start frozen
+cmd forceload add 2565 2568 2588 2574
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2568.5 101 2568.5 0 20
+await 8 \[bot\] teleported to .*2568\.5.*2568\.5
+await-cmd 30 CouplingPartialColdOneEligibleRefund$ && execute if loaded 2565 100 2568 if loaded 2588 100 2568 if loaded 2565 100 2574 if loaded 2588 100 2574 unless entity @e[type=minecraft:minecart,tag=coupling_partial_middle] unless entity @e[type=minecraft:chest_minecart,tag=coupling_partial_right] if entity @e[type=minecraft:chest_minecart,tag=coupling_partial_left,x=2567.5,y=101.0625,z=2570.5,distance=..0.4,limit=1] if entity @e[type=minecraft:item,x=2568.5,y=101.0625,z=2570.5,distance=..0.5,nbt={Item:{id:"create:minecart_coupling",count:1}}] unless entity @e[type=minecraft:item,x=2570.5,y=101.0625,z=2570.5,distance=..0.5,nbt={Item:{id:"create:minecart_coupling"}}] if data entity @e[type=minecraft:chest_minecart,tag=coupling_partial_left,x=2567.5,y=101.0625,z=2570.5,distance=..0.4,limit=1] Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{CouplingPeerCargo:74}}}] if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingPartialPayer:71}}}] run say CouplingPartialColdOneEligibleRefund
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2569.5,y=101,z=2570.5,distance=..5,nbt={Item:{id:"create:minecart_coupling"}}]
+bot hotbar 2
+await-cmd 8 CouplingPartialWrenchSelected$ && execute if data entity tester {SelectedItemSlot:2,Inventory:[{Slot:2b,id:"create:wrench",components:{"minecraft:custom_data":{CouplingPartialRecoveryTool:73}}}]} run say CouplingPartialWrenchSelected
+bot look-at 2567.5 101.35 2570.5
+await 8 ^\[bot\] did: look-at
+bot use-entity minecraft:chest_minecart 2567.5 101.0625 2570.5 main
+await 8 ^\[bot\] did: use-entity minecraft:chest_minecart
+# Unlike a paid stale edge, the admitted surviving endpoint has no second refund.
+await-cmd 8 Found 1 matching item && clear tester create:minecart_coupling 0
+await-cmd 8 CouplingPartialNoDuplicateCold$ && execute if entity @e[type=minecraft:item,x=2568.5,y=101.0625,z=2570.5,distance=..0.5,nbt={Item:{id:"create:minecart_coupling",count:1}}] unless entity @e[type=minecraft:item,x=2570.5,y=101.0625,z=2570.5,distance=..0.5,nbt={Item:{id:"create:minecart_coupling"}}] if data entity @e[type=minecraft:chest_minecart,tag=coupling_partial_left,x=2567.5,y=101.0625,z=2570.5,distance=..0.4,limit=1] Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{CouplingPeerCargo:74}}}] if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingPartialPayer:71}}}] unless entity @e[type=minecraft:minecart,tag=coupling_partial_middle] unless entity @e[type=minecraft:chest_minecart,tag=coupling_partial_right] run say CouplingPartialNoDuplicateCold
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2569.5,y=101,z=2570.5,distance=..5,nbt={Item:{id:"create:minecart_coupling"}}]
+reject-log (?i)panicked|trapped|could not save|failed to register|\[bot\] error
+bot quit
+stop

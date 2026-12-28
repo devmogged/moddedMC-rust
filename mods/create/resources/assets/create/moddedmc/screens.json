@@ -256,7 +256,7 @@
     "tabs": [],
     "lists": [
       {
-        "source": "rows", "x": 12, "y": 38, "width": 196, "count": 1, "spacing": 20,
+        "source": "rows", "x": 12, "y": 38, "width": 196, "count": 2, "spacing": 15,
         "field": "label", "actionField": "action", "inputActionField": "typed", "closeField": "close"
       }
     ],
@@ -267,6 +267,29 @@
     "layers": [],
     "controls": [],
     "input": {"x": 12, "y": 18, "width": 196, "height": 16, "maxLength": 64}
+  },
+  "schematic_table_files": {
+    "version": 2,
+    "title": "Choose a Schematic",
+    "width": 220,
+    "height": 82,
+    "texture": "textures/gui/frogport_and_mailbox.png",
+    "textureWidth": 256,
+    "textureHeight": 256,
+    "backgroundV": 47,
+    "backgroundHeight": 82,
+    "color": -12566464,
+    "atlases": {},
+    "tabs": [],
+    "lists": [
+      {
+        "source": "rows", "x": 12, "y": 23, "width": 196, "count": 3, "spacing": 17,
+        "field": "label", "actionField": "action"
+      }
+    ],
+    "labels": [{"field": "status", "x": 12, "y": 7, "width": 196, "lines": 1}],
+    "layers": [],
+    "controls": []
   },
   "clipboard_editor": {
     "version": 2,

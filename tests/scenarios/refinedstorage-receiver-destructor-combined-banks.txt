@@ -1,0 +1,85 @@
+# A real Receiver side Destructor can use both worlds for one whole capacity quote.
+config-file ../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+mods target/mods/refinedstorage.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1032 1032
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1032 1032
+await-cmd 40 rs-linked-drain-loaded$ && execute if loaded 1025 100 1025 in minecraft:the_nether if loaded 1029 100 1024 run say rs-linked-drain-loaded
+cmd fill 1021 99 1021 1031 99 1031 minecraft:stone
+cmd fill 1021 100 1021 1031 105 1031 minecraft:air
+cmd execute in minecraft:the_nether run fill 1020 99 1020 1032 106 1032 minecraft:stone hollow
+cmd execute in minecraft:the_nether run fill 1021 100 1021 1031 105 1031 minecraft:air
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd setblock 1025 100 1024 refinedstorage:64b_fluid_storage_block
+cmd data merge block 1025 100 1024 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:63500L}]}}
+cmd setblock 1025 100 1026 refinedstorage:64b_fluid_storage_block
+cmd data merge block 1025 100 1026 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:63501L}]}}
+cmd setblock 1026 100 1025 refinedstorage:network_transmitter
+cmd setblock 1029 100 1024 minecraft:water_cauldron[level=2]
+cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run fill 1026 100 1025 1028 100 1025 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 1027 100 1026 refinedstorage:grid[facing=south]
+cmd execute in minecraft:the_nether run setblock 1029 100 1025 minecraft:stone
+cmd execute in minecraft:the_nether run setblock 1030 100 1024 minecraft:stone
+cmd execute in minecraft:the_nether run setblock 1029 100 1023 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd execute in minecraft:the_nether run tp tester 1025.5 100 1022.5
+await 15 Teleported tester
+cmd item replace entity tester hotbar.0 with refinedstorage:network_card
+bot hotbar 0
+bot use 1025 100 1025 north
+await 8 Network Card bound to 1025, 100, 1025
+cmd execute in minecraft:overworld run tp tester 1026.5 100 1023.5
+await 10 Teleported tester
+wait 0.5
+bot use 1026 100 1025 north
+await 8 Network Card installed
+await-cmd 8 rs-linked-drain-paid$ && execute if data block 1026 100 1025 refinedstorage_network_transmitter.card unless data entity tester Inventory[{id:"refinedstorage:network_card"}] in minecraft:the_nether if block 1027 100 1026 refinedstorage:grid[active=true] run say rs-linked-drain-paid
+cmd execute in minecraft:the_nether run setblock 1028 100 1024 refinedstorage:destructor[facing=east]
+cmd execute in minecraft:the_nether run data merge block 1028 100 1024 {refinedstorage_destructor:{allow:1b,signal:1b,pickup:0b,filters:[{},{},{},{},{},{},{},{},{}],fluid_filters:[{id:"minecraft:lava",amount:1000L},{},{},{},{},{},{},{},{}],fluid_edit:1b,upgrades:[]}}
+cmd execute in minecraft:the_nether run setblock 1029 100 1024 minecraft:lava[level=0]
+cmd execute in minecraft:the_nether run setblock 1028 101 1024 minecraft:redstone_block
+wait 3
+await-cmd 8 rs-linked-drain-short$ && execute unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] unless data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] in minecraft:the_nether if block 1029 100 1024 minecraft:lava[level=0] if block 1027 100 1026 refinedstorage:grid[active=true] run say rs-linked-drain-short
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 minecraft:air
+cmd data merge block 1025 100 1026 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:63500L}]}}
+wait 3
+await-cmd 8 rs-linked-drain-cut$ && execute unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] unless data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] in minecraft:the_nether if block 1029 100 1024 minecraft:lava[level=0] run say rs-linked-drain-cut
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+await-cmd 12 rs-linked-drain-exact$ && execute if block 1029 100 1024 minecraft:water_cauldron[level=2] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:500L}] if data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:500L}] if data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:63500L}] in minecraft:the_nether if block 1029 100 1024 minecraft:air if block 1027 100 1026 refinedstorage:grid[active=true] run say rs-linked-drain-exact
+# The first source used only the two far banks. Give that same Destructor
+# exactly 650 far capacity and add the absent 350 through the real Receiver.
+cmd execute in minecraft:the_nether run setblock 1028 101 1024 minecraft:air
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].amount set value 62850L
+cmd execute in minecraft:the_nether run setblock 1029 100 1024 minecraft:lava[level=0]
+cmd execute in minecraft:the_nether run setblock 1028 101 1024 minecraft:redstone_block
+wait 1.6
+await-cmd 10 RF_DESTRUCTOR_BOTH_FAR_SHORT$ && execute if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:500L}] if data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:500L}] in minecraft:the_nether if block 1029 100 1024 minecraft:lava[level=0] run say RF_DESTRUCTOR_BOTH_FAR_SHORT
+cmd execute in minecraft:the_nether run tp tester 1028.5 100 1027.5
+await 10 Teleported tester
+wait 0.7
+cmd item replace entity tester hotbar.4 with refinedstorage:64b_fluid_storage_block
+bot hotbar 4
+bot use 1028 99 1026 up
+await-cmd 12 RF_DESTRUCTOR_BOTH_PLACED$ && execute unless data entity tester Inventory[{Slot:4b,id:"refinedstorage:64b_fluid_storage_block"}] in minecraft:the_nether if block 1028 100 1026 refinedstorage:64b_fluid_storage_block if block 1027 100 1026 refinedstorage:grid[active=true] run say RF_DESTRUCTOR_BOTH_PLACED
+cmd execute in minecraft:the_nether run data merge block 1028 100 1026 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:63651L}]}}
+wait 1.6
+await-cmd 10 RF_DESTRUCTOR_BOTH_SHORT$ && execute if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:500L}] in minecraft:the_nether if block 1029 100 1024 minecraft:lava[level=0] if data block 1028 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:63651L}] unless data block 1028 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] run say RF_DESTRUCTOR_BOTH_SHORT
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 minecraft:air
+cmd execute in minecraft:the_nether run data modify block 1028 100 1026 refinedstorage_storage_block.fluids[0].amount set value 63650L
+wait 1.6
+await-cmd 10 RF_DESTRUCTOR_BOTH_CUT$ && execute if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:500L}] in minecraft:the_nether if block 1029 100 1024 minecraft:lava[level=0] if data block 1028 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:63650L}] unless data block 1028 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] run say RF_DESTRUCTOR_BOTH_CUT
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+await-cmd 12 RF_DESTRUCTOR_BOTH_PAID$ && execute if block 1029 100 1024 minecraft:water_cauldron[level=2] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1150L}] if data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:500L}] in minecraft:the_nether if block 1029 100 1024 minecraft:air if data block 1028 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:350L}] if data block 1028 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:63650L}] run say RF_DESTRUCTOR_BOTH_PAID
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1032 1032
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1032 1032
+await-cmd 40 RF_DESTRUCTOR_BOTH_COLD$ && execute if data block 1026 100 1025 refinedstorage_network_transmitter.card if block 1029 100 1024 minecraft:water_cauldron[level=2] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1150L}] if data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:500L}] in minecraft:the_nether if block 1029 100 1024 minecraft:air if data block 1028 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:350L}] if data block 1028 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:63650L}] run say RF_DESTRUCTOR_BOTH_COLD
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

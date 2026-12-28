@@ -3,6 +3,8 @@
 use fastnbt::Value;
 use std::collections::HashMap;
 
+pub mod stack_images;
+
 type Compound = HashMap<String, Value>;
 
 pub struct Projection<'a> {

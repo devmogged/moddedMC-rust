@@ -1,0 +1,47 @@
+# A turned native cart chooses the released ordinary fallback or the actual Spawn Egg actor.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+botstart tester
+await 20 \[bot\] joined as tester
+steps create-cart-native-output-road
+cmd item replace block 2700 103 2714 container.4 with minecraft:cobblestone[minecraft:custom_data={MountedOrdinary:103}] 2
+await-cmd 8 \bmounted_ordinary_input_paid$ && execute if data block 2700 103 2714 Items[{Slot:4b,id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{MountedOrdinary:103}}}] run say mounted_ordinary_input_paid
+cmd tick rate 5
+cmd summon minecraft:minecart 2698.5 101.0625 2714.5 {Tags:["mounted_default_cart"],Motion:[0.4d,0d,0d]}
+await-cmd 14 \bmounted_ordinary_owned_cart_turned$ && execute if block 2700 103 2714 minecraft:air if entity @e[type=minecraft:minecart,tag=mounted_default_cart,x=2705.5,y=101,z=2714.75,dx=1.5,dy=1,dz=6] run say mounted_ordinary_owned_cart_turned
+await-cmd 12 \bmounted_default_exact_loose_item$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cobblestone",count:1,components:{"minecraft:custom_data":{MountedOrdinary:103}}}}] if data block 2704 103 2713 Items[{Slot:4b,id:"minecraft:iron_ingot",count:64}] run say mounted_default_exact_loose_item
+cmd tick rate 20
+cmd kill @e[type=minecraft:minecart,tag=mounted_default_cart,limit=1]
+cmd setblock 2700 102 2714 minecraft:slime_block
+cmd setblock 2700 103 2714 minecraft:dispenser[facing=north,triggered=false]
+# First prove the needle stays an egg in a real accepting Barrel. Its single
+# remaining exemplar cannot produce another creature later on the same turn.
+cmd setblock 2702 103 2713 minecraft:barrel[facing=up,open=false]
+cmd item replace block 2700 103 2714 container.4 with minecraft:pig_spawn_egg[minecraft:entity_data={id:"minecraft:pig",Tags:["mounted_receiver_pig"]},minecraft:custom_data={MountedEgg:111}] 2
+cmd summon minecraft:minecart 2698.5 101.0625 2714.5 {Tags:["mounted_egg_receiver_cart"],Motion:[0.4d,0d,0d]}
+await-cmd 14 \bmounted_egg_pays_native_receiver_without_creature$ && execute if data block 2702 103 2713 Items[{id:"minecraft:pig_spawn_egg",count:1,components:{"minecraft:custom_data":{MountedEgg:111}}}] unless entity @e[type=minecraft:pig,tag=mounted_receiver_pig] run say mounted_egg_pays_native_receiver_without_creature
+cmd kill @e[type=minecraft:minecart,tag=mounted_egg_receiver_cart,limit=1]
+cmd setblock 2700 102 2714 minecraft:slime_block
+cmd setblock 2700 103 2714 minecraft:dispenser[facing=north,triggered=false]
+cmd clone 2700 103 2713 2700 103 2713 2702 103 2713
+cmd item replace block 2700 103 2714 container.4 with minecraft:pig_spawn_egg[minecraft:entity_data={id:"minecraft:pig",Tags:["mounted_port_pig"]},minecraft:custom_data={MountedEgg:112}] 2
+cmd tick rate 5
+cmd summon minecraft:minecart 2698.5 101.0625 2714.5 {Tags:["mounted_egg_cart"],Motion:[0.4d,0d,0d]}
+await-cmd 16 \bmounted_paid_egg_native_pig$ && execute if entity @e[type=minecraft:pig,tag=mounted_port_pig,x=2706.75,y=100,z=2709,dx=7,dy=6,dz=8] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:pig_spawn_egg",components:{"minecraft:custom_data":{MountedEgg:112}}}}] run say mounted_paid_egg_native_pig
+# Cold reload the paid entity; neither an extra egg nor a second tagged Pig is admitted.
+cmd tick freeze
+await 8 The game is frozen
+bot quit
+stop
+
+start frozen
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:pig,tag=mounted_port_pig]
+await-cmd 15 \bmounted_paid_egg_creature_survives_cold$ && execute if entity @e[type=minecraft:pig,tag=mounted_port_pig,x=2706.75,y=100,z=2709,dx=7,dy=6,dz=8] if data block 2702 103 2713 Items[{Slot:4b,id:"minecraft:iron_ingot",count:64}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:pig_spawn_egg",components:{"minecraft:custom_data":{MountedEgg:112}}}}] run say mounted_paid_egg_creature_survives_cold
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

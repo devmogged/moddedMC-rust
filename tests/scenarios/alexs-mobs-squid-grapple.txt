@@ -1,0 +1,10 @@
+# A right-handed Survival player uses the same grapple in either hand.
+# Set MODDEDMC_BOT_MAIN_HAND=right before running the scenario.
+mods target/mods/alexs-mobs.mmc
+start
+steps alexs-mobs-grapple-main-use
+await-cmd 5 ^Test passed && execute if entity @e[type=alexsmobs:squid_grapple,x=1025.24,y=106.37,z=1025.65,distance=..0.06]
+steps alexs-mobs-grapple-off-use
+await-cmd 5 ^Test passed && execute if entity @e[type=alexsmobs:squid_grapple,x=1025.76,y=106.37,z=1025.65,distance=..0.06]
+steps alexs-mobs-grapple-recall
+stop

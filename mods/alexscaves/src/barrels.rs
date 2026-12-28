@@ -1,4 +1,6 @@
 //! Native shared inventories for the abyssal barrels and the one-row Gingerbarrel.
+pub(crate) mod ginger;
+
 use std::collections::BTreeMap;
 
 use fastnbt::Value;
@@ -10,11 +12,18 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::release_layouts::{GINGERBARREL_SLOTS, METAL_BARREL_SLOTS};
+
 type Nbt = BTreeMap<String, Value>;
-const ACCESS: [Access; 27] = [Access {
+const METAL_SLOTS: u8 = METAL_BARREL_SLOTS as u8;
+const GINGER_SLOTS: u8 = GINGERBARREL_SLOTS as u8;
+// The shared access array and route mask must fit both released logical banks.
+const _: () =
+    assert!(GINGERBARREL_SLOTS <= METAL_BARREL_SLOTS && METAL_BARREL_SLOTS < u64::BITS as usize);
+const ACCESS: [Access; METAL_BARREL_SLOTS] = [Access {
     take: true,
     insert: true,
-}; 27];
+}; METAL_BARREL_SLOTS];
 
 #[derive(Clone, Copy)]
 struct Barrel {
@@ -27,9 +36,9 @@ fn barrel(state: u32) -> Option<Barrel> {
     let state = crate::CONTENT.get()?.describe_state(state)?;
     let (id, _) = state.split_once('[')?;
     let (id, title, slots) = match id {
-        "alexscaves:metal_barrel" => ("alexscaves:metal_barrel", "Metal Barrel", 27),
-        "alexscaves:rusty_barrel" => ("alexscaves:rusty_barrel", "Rusty Barrel", 27),
-        "alexscaves:gingerbarrel" => ("alexscaves:gingerbarrel", "Gingerbarrel", 9),
+        "alexscaves:metal_barrel" => ("alexscaves:metal_barrel", "Metal Barrel", METAL_SLOTS),
+        "alexscaves:rusty_barrel" => ("alexscaves:rusty_barrel", "Rusty Barrel", METAL_SLOTS),
+        "alexscaves:gingerbarrel" => ("alexscaves:gingerbarrel", "Gingerbarrel", GINGER_SLOTS),
         _ => return None,
     };
     Some(Barrel { id, title, slots })
@@ -54,7 +63,7 @@ impl View {
 
     fn read(context: &[u8]) -> Option<Self> {
         let view: Self = fastnbt::from_bytes(context).ok()?;
-        matches!(view.slots, 9 | 27).then_some(view)
+        matches!(view.slots, GINGER_SLOTS | METAL_SLOTS).then_some(view)
     }
 
     fn snapshot(&self, world: World<'_>, incarnation: u64) -> Option<EntitySnapshot> {
@@ -125,7 +134,7 @@ fn read_slot(stack: Option<&[u8]>) -> Option<Option<Nbt>> {
 
 fn prepare(
     world: World<'_>,
-    player: &Player<'_>,
+    player: Option<&Player<'_>>,
     at: Pos,
     snapshot: &EntitySnapshot,
     barrel: Barrel,
@@ -146,14 +155,13 @@ fn prepare(
         Some(Value::Long(seed)) => *seed,
         _ => return None,
     };
-    let rolled = container_loot::require().ok()?.generate(
-        world,
-        player,
-        table,
-        seed,
-        at,
-        inventory.slots.len(),
-    )?;
+    let loot = container_loot::require().ok()?;
+    let size = inventory.slots.len();
+    let rolled = if let Some(player) = player {
+        loot.generate(world, player, table, seed, at, size)?
+    } else {
+        loot.generate_ambient(world, table, seed, at, size)?
+    };
     inventory.slots = rolled
         .iter()
         .map(|stack| read_slot(stack.as_deref()))
@@ -177,7 +185,13 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     let opened = (|| {
         let player = event.player?.as_player()?;
         let snapshot = event.world.entity_snapshot(event.position)?;
-        let inventory = prepare(event.world, &player, event.position, &snapshot, barrel)?;
+        let inventory = prepare(
+            event.world,
+            Some(&player),
+            event.position,
+            &snapshot,
+            barrel,
+        )?;
         let menu = *crate::workstations::MENU.get()?;
         let Pos { x, y, z } = event.position;
         let context = fastnbt::to_bytes(&View {

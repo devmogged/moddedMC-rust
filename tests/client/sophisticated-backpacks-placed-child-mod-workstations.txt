@@ -1,0 +1,171 @@
+# A Survival visitor cuts Caves scrap metal and smiths a Farmer's Delight knife in the same placed Inception child.
+seed 2091
+area 1 148 0 12 156 12
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 1 149 0 12 149 12 minecraft:smooth_stone
+cmd fill 1 150 0 12 156 12 minecraft:air
+cmd setworldspawn 5 150 8
+bot join Builder
+cmd tp Builder 6.5 150 8.5 180 30
+bot Builder await-teleport
+cmd gamemode survival Builder
+cmd item replace entity Builder hotbar.0 with sophisticatedbackpacks:iron_backpack
+cmd item replace entity Builder hotbar.1 with sophisticatedbackpacks:inception_upgrade[minecraft:custom_data={CampParent:5}]
+cmd item replace entity Builder hotbar.2 with sophisticatedbackpacks:iron_backpack
+cmd item replace entity Builder hotbar.3 with minecraft:diamond[minecraft:custom_data={CampChild:704}] 3
+bot Builder hotbar 0
+bot Builder use-item main
+tick 20
+bot Builder inventory-click 49 left
+tick 14
+bot Builder inventory-click 82 shift-left
+tick 14
+bot Builder inventory-click 45 left
+tick 14
+bot Builder inventory-click 83 shift-left
+tick 14
+bot Builder inventory-click 47 left
+tick 14
+bot Builder inventory-click 0 left
+tick 14
+bot Builder inventory-click 84 shift-left
+tick 14
+bot Builder expect slot 0 minecraft:diamond 3
+bot Builder inventory-close
+tick 12
+bot Builder input sneak
+bot Builder place 5 149 6 up
+tick 15
+bot Builder input none
+cmd execute if block 5 150 6 sophisticatedbackpacks:iron_backpack_block unless data entity Builder Inventory[{id:"sophisticatedbackpacks:iron_backpack"}]
+expect ^Test passed$
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 5.5 150 8.5 180 25
+client wait_position {"pos":[5.5,150,8.5],"tolerance":0.15}
+cmd item replace entity TestClient inventory.16 with sophisticatedbackpacks:stonecutter_upgrade[minecraft:custom_data={CampStation:701}]
+cmd item replace entity TestClient inventory.17 with sophisticatedbackpacks:smithing_upgrade[minecraft:custom_data={CampStation:702}]
+cmd item replace entity TestClient inventory.18 with alexscaves:scrap_metal[minecraft:custom_data={CampPart:701}] 2
+cmd item replace entity TestClient inventory.19 with minecraft:netherite_upgrade_smithing_template
+cmd item replace entity TestClient inventory.20 with farmersdelight:diamond_knife[minecraft:damage=16,minecraft:custom_name="Camp Carver",minecraft:custom_data={CampPart:702}]
+cmd item replace entity TestClient inventory.21 with minecraft:netherite_ingot
+cmd item replace entity TestClient inventory.22 with minecraft:stick[minecraft:custom_data={CampDecoy:703}]
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.23,6.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,6]}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client-step 18 slot_click {"slot":47,"button":0}
+client-step 18 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client-step 18 slot_click {"slot":49,"button":0}
+client-step 18 slot_click {"slot":70,"button":0,"mode":"quick_move"}
+client-step 18 slot_click {"slot":71,"button":0,"mode":"quick_move"}
+client-step 18 slot_click {"slot":10,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Nested Stonecutter - input | select | take result"}
+client-step 18 slot_click {"slot":72,"button":0}
+client-step 18 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"alexscaves:scrap_metal"}
+client assert_result {"pointer":"/slots/3/count","equals":2}
+client-step 18 slot_click {"slot":3,"button":0}
+client-step 18 slot_click {"slot":2,"button":0}
+client-step 18 slot_click {"slot":72,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 18 slot_click {"slot":45,"button":0}
+client-step 18 slot_click {"slot":11,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Nested Smithing - template | base | addition | result"}
+client-step 18 slot_click {"slot":73,"button":0}
+client-step 18 slot_click {"slot":0,"button":0}
+client-step 18 slot_click {"slot":74,"button":0}
+client-step 18 slot_click {"slot":1,"button":0}
+client-step 18 slot_click {"slot":75,"button":0}
+client-step 18 slot_click {"slot":2,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/4/properties/model","equals":"farmersdelight:netherite_knife"}
+client assert_result {"pointer":"/slots/4/properties/name","equals":"Camp Carver"}
+# An unrelated occupied cursor cannot debit the three valid ingredients.
+client-step 18 slot_click {"slot":76,"button":0}
+client-step 18 slot_click {"slot":4,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:stick"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/4/properties/model","equals":"farmersdelight:netherite_knife"}
+client-step 18 slot_click {"slot":76,"button":0}
+client-step 18 slot_click {"slot":4,"button":0}
+client-step 18 slot_click {"slot":74,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:27b,id:"alexscaves:scrap_metal_plate",count:2}] if data entity TestClient Inventory[{Slot:29b,id:"farmersdelight:netherite_knife",count:1,components:{"minecraft:damage":16,"minecraft:custom_data":{CampPart:702}}}] if data entity TestClient Inventory[{Slot:31b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CampDecoy:703}}}] unless data entity TestClient Inventory[{id:"farmersdelight:diamond_knife"}] unless data entity TestClient Inventory[{id:"minecraft:netherite_ingot"}] unless data entity TestClient Inventory[{id:"minecraft:netherite_upgrade_smithing_template"}] unless data entity Builder Inventory[{id:"farmersdelight:netherite_knife"}]
+expect ^Test passed$
+client-step 10 close_screen
+client disconnect
+restart
+bot join Builder
+cmd tp Builder 6.5 150 8.5 180 25
+bot Builder await-teleport
+cmd gamemode survival Builder
+bot Builder hotbar 8
+bot Builder input sneak
+bot Builder use 5 150 6 south
+tick 20
+cmd execute if block 5 150 6 minecraft:air if data entity Builder Inventory[{Slot:8b,id:"sophisticatedbackpacks:iron_backpack"}]
+expect ^Test passed$
+bot Builder place 7 149 6 up
+tick 15
+bot Builder input none
+cmd execute if block 7 150 6 sophisticatedbackpacks:iron_backpack_block unless data entity Builder Inventory[{id:"sophisticatedbackpacks:iron_backpack"}]
+expect ^Test passed$
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 7.5 150 8.5 180 25
+client wait_position {"pos":[7.5,150,8.5],"tolerance":0.15}
+client hotbar_select {"slot":8}
+client look_at {"pos":[7.5,150.23,6.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,150,6]}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client-step 18 slot_click {"slot":47,"button":0}
+client-step 18 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client-step 18 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 18 slot_click {"slot":49,"button":0}
+client-step 18 slot_click {"slot":10,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/2/properties/model","equals":"alexscaves:scrap_metal_plate"}
+client-step 18 slot_click {"slot":2,"button":0}
+client-step 18 slot_click {"slot":72,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 18 slot_click {"slot":45,"button":0}
+client-step 18 slot_click {"slot":11,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client assert_no_render_errors
+client-step 10 close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CampChild:704}}}] if data entity TestClient Inventory[{Slot:27b,id:"alexscaves:scrap_metal_plate",count:4}] if data entity TestClient Inventory[{Slot:29b,id:"farmersdelight:netherite_knife",count:1,components:{"minecraft:damage":16,"minecraft:custom_data":{CampPart:702}}}] if data entity TestClient Inventory[{Slot:31b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CampDecoy:703}}}]
+expect ^Test passed$
+cmd clear TestClient alexscaves:scrap_metal 0
+expect No items were found
+cmd clear TestClient farmersdelight:netherite_knife 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+client disconnect
+stop

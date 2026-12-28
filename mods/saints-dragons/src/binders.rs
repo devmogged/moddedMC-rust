@@ -554,9 +554,9 @@ pub(crate) fn finish_air_release(dragon: Entity<'_>) {
             .get()
             .and_then(|mobs| mobs.kind(dragon))
             .is_some_and(|kind| BINDERS.iter().any(|b| b.flying && b.dragon == kind))
-        && dragon.set_data(AIR_RELEASE, &[])
+        && flight::ensure_binder_release(dragon)
     {
-        flight::released(dragon);
+        let _ = dragon.set_data(AIR_RELEASE, &[]);
     }
 }
 
@@ -600,7 +600,11 @@ fn release_stacks(
     if custom.get("IsBound") != Some(&Value::Byte(1)) {
         return Ok(None);
     }
-    if count != 1 {
+    if count != 1
+        || BINDERS
+            .iter()
+            .any(|other| other.field != binder.field && custom.contains_key(other.field))
+    {
         return Err(CORRUPT);
     }
     if custom.get("BoundOwnerUUID") != Some(&uuid(owner)) {
@@ -710,6 +714,17 @@ mod tests {
             assert!(release_stacks(&filled, 2, binder, owner, false).is_err());
             assert!(release_stacks(&filled, 1, binder, [5; 16], false).is_err());
             assert!(release_stacks(&filled, 1, other, owner, false).is_err());
+            let mut mixed: Compound = fastnbt::from_bytes(&filled).unwrap();
+            nested(
+                nested(&mut mixed, "components").unwrap(),
+                "minecraft:custom_data",
+            )
+            .unwrap()
+            .insert(other.field.into(), Value::Compound(snapshot(other, owner)));
+            assert!(
+                release_stacks(&fastnbt::to_bytes(&mixed).unwrap(), 1, binder, owner, false)
+                    .is_err()
+            );
             let release = release_stacks(&filled, 1, binder, owner, false)
                 .unwrap()
                 .unwrap();

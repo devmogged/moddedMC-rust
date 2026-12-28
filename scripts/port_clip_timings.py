@@ -1,8 +1,14 @@
-"""Verify explicitly selected one-shot animation lengths. Never extract art or infer trigger behavior.
+"""Verify explicitly selected one-shot animation lengths (declared seconds, 20 Hz).
 
-Example: python scripts/port_clip_timings.py RELEASE.jar tests/fixtures/saints-dragons-hunt-clips.toml
-         --check mods/saints-dragons/src/visuals/hunt_clips.rs
+Use only an explicitly provided, local release with a reviewed SHA-256 pin.
+The TOML profile contains sha256, namespace and [clips] mapping a safe
+Rust key to [relative animation resource, literal clip ID].
+Example profile entry: owl_idle = ["entity/owl", "rest"]
+
+Example: python scripts/port_clip_timings.py LOCAL.jar reviewed-clips.toml --check timings.rs
 Use --rust instead of --check to print the numeric lookup for review.
+No assets are exported and no loader, client, media or animation is executed.
+This verifies declared one-shot lengths, not actual trigger behavior or speed.
 """
 
 import argparse
@@ -62,32 +68,66 @@ def selections(profile):
     return result
 
 
-def read(jar, profile):
-    paths = selections(profile)
-    found = {}
+class _Object(list):
+    """Keep JSON object pairs distinct from arrays until the clip IDs are selected."""
 
-    def visit(kind, name, raw):
-        if name not in paths:
+
+def _selected_document(raw, selected):
+    # A release can have repeated names for animations outside this profile.
+    # Never choose between multiple definitions for a requested clip.
+    pairs = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_Object, parse_float=Decimal,
+                       parse_int=Decimal, parse_constant=invalid_number)
+    if not isinstance(pairs, _Object):
+        raise ValueError("expected an animation document")
+    root = unique(pairs)
+    animations = root.get("animations")
+    if not isinstance(animations, _Object):
+        raise ValueError("expected an animation map")
+
+    def checked(value):
+        if isinstance(value, _Object):
+            return unique((k, checked(v)) for k, v in value)
+        if isinstance(value, list):
+            return [checked(v) for v in value]
+        return value
+
+    root["animations"] = unique((key, checked(value)) for key, value in animations if key in selected)
+    return root
+
+
+class ClipVisitor:
+    def __init__(self, paths):
+        self.paths = paths
+        self.found = {}
+
+    def wants_release_member(self, kind, name):
+        # Current Release can replay only selected members from its exact
+        # verified metadata cache. Cold admission still hashes the release.
+        return name in self.paths
+
+    def __call__(self, kind, name, raw):
+        if not self.wants_release_member(kind, name):
             return
-        data = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique, parse_float=Decimal,
-                          parse_int=Decimal, parse_constant=invalid_number)
+        data = _selected_document(raw, {clip for _, clip in self.paths[name]})
         if (not isinstance(data, dict) or data.get("format_version") != "1.8.0"
                 or not isinstance(data.get("animations"), dict)):
             raise ValueError(f"unsupported animation file {name}")
-        for key, clip in paths[name]:
-            if key in found:
+        for key, clip in self.paths[name]:
+            if key in self.found:
                 raise ValueError(f"ambiguous legacy and geckolib paths for {key}")
             if clip not in data["animations"]:
                 raise ValueError(f"missing {clip} in {name}")
-            found[key] = duration(data["animations"][clip])
+            self.found[key] = duration(data["animations"][clip])
 
+
+def read(jar, profile):
+    visit = ClipVisitor(selections(profile))
     release = Release(jar, visit, normalize=False)
     if release.sha256 != profile["sha256"]:
         raise ValueError("wrong release SHA-256")
-    if missing := sorted(profile["clips"].keys() - found.keys()):
+    if missing := sorted(profile["clips"].keys() - visit.found.keys()):
         raise ValueError("missing animation resources for: " + ", ".join(missing))
-    return dict(sorted(found.items()))
-
+    return dict(sorted(visit.found.items()))
 
 def render(ticks, digest):
     arms = "".join(f'        "{key}" => Some({count}),\n' for key, count in sorted(ticks.items()))

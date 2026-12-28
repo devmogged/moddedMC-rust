@@ -71,6 +71,8 @@ pub(crate) struct Record {
     biome_last_known: bool,
     #[serde(default)]
     brushing: Option<u16>,
+    #[serde(default)]
+    regrowth: Option<[i32; 2]>,
     dimension: String,
     position: [i32; 3],
     bound: bool,
@@ -196,6 +198,11 @@ pub(crate) fn snapshot(
             }),
         biome_last_known: false,
         brushing: taming::brushing_progress(dragon),
+        regrowth: if kind == "sylvestria" && !eggs::is_juvenile(dragon) {
+            taming::sylvestria::regrowth(dragon).map(|(horns, moss)| [horns, moss])
+        } else {
+            None
+        },
         dimension: world.dimension_id()?.to_owned(),
         position: view.position.map(|v| v.floor() as i32),
         bound: bound_name.is_some(),
@@ -496,6 +503,7 @@ fn pack_screen(
             "brushing": record.brushing.map_or_else(String::new, |value| format!("{value}%")),
             "brushing_status": record.brushing.map_or("none", |value| if value >= 100 { "ready" } else { "waiting" }),
             "ecology": ecology_text(&record.species),
+            "regrowth": record.regrowth,
             "ecology_sections": ecology_sections(&record.species),
             "portrait": portrait(record),
             "remove": remove
@@ -579,6 +587,7 @@ fn ecology_sections(species: &str) -> Vec<serde_json::Value> {
         "Varasuchus" => &["varasuchus_scale", "varasuchus_egg"],
         "Cindervane" => &["cindervane_scale", "cindervane_egg"],
         "Stegonaut" => &["stegonaut_scale", "stegonaut_egg"],
+        "Sylvestria" => &["sylvestria_horn", "sylvestria_moss", "sylvestria_egg"],
         "Volitans" => &[
             "volitans_scale",
             "volitans_spine",
@@ -749,11 +758,14 @@ fn detail(world: World<'_>, viewer: Entity<'_>, owner: [u8; 16], dragon: [u8; 16
             Some(false) => "Male",
             None => "Unknown",
         };
+        let regrowth = record.regrowth.map_or_else(String::new, |[horns, moss]| {
+            format!("\nHorns {horns}%\nMoss {moss}%")
+        });
         let brushing = record
             .brushing
             .map_or_else(String::new, |progress| format!("\nBrushing: {progress}%"));
         format!(
-            "{} ({})\nHealth {:.0}/{:.0}\nHunger {}/100\nHappiness {}/100\nGender: {gender}\nVariant: {}\n{} ({x}, {y}, {z})\n{}{brushing}",
+            "{} ({})\nHealth {:.0}/{:.0}\nHunger {}/100\nHappiness {}/100\nGender: {gender}\nVariant: {}\n{} ({x}, {y}, {z})\n{}{brushing}{regrowth}",
             record.name,
             record.species,
             record.health[0],
@@ -967,6 +979,7 @@ mod biome_record_tests {
             biome: Some("minecraft:lush_caves".into()),
             biome_last_known: false,
             brushing: None,
+            regrowth: None,
             dimension: "minecraft:overworld".into(),
             position: [1028, 80, 1028],
             bound: false,

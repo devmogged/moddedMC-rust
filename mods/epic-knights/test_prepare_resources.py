@@ -21,7 +21,10 @@ spec.loader.exec_module(prepare)
 class PrepareResourcesTest(unittest.TestCase):
     def test_equipment_targets_follow_registered_slots(self):
         resources = {}
-        prepare.add_heraldry(resources, {"magistuarmory:iron_heatershield"})
+        prepare.add_heraldry(resources, {
+            "magistuarmory:iron_heatershield", "magistuarmory:stechhelm",
+            "magistuarmory:knight_chestplate", "magistuarmory:knight_leggings",
+        })
         for tag, slots in (
             ("heraldry", {"chest", "body"}),
             ("decoration", {"head", "chest"}),
@@ -31,6 +34,10 @@ class PrepareResourcesTest(unittest.TestCase):
                 values = resources[f"data/magistuarmory/tags/item/native_{tag}_targets.json"]["values"]
                 self.assertEqual({v for v in values if v.startswith("#")},
                                  {f"#moddedmc:equippable/{slot}" for slot in slots})
+        decoration = resources["data/magistuarmory/tags/item/native_decoration_targets.json"]["values"]
+        self.assertIn("magistuarmory:stechhelm", decoration)
+        self.assertIn("magistuarmory:knight_chestplate", decoration)
+        self.assertNotIn("magistuarmory:knight_leggings", decoration)
 
     def test_creative_search_order_and_hidden_items(self):
         known = prepare.registered_ids()

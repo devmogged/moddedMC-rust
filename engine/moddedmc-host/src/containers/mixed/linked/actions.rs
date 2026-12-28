@@ -11,11 +11,23 @@ use moddedmc_api::abi::{self, EntityRef, PlayerRef, Pos, Str, WorldRef};
 use pumpkin_core::entity::EntityBase;
 use pumpkin_data::BlockStateId;
 
-pub static LINKED_ITEM_ACTIONS: abi::LinkedItemActionsV1 = abi::LinkedItemActionsV1 {
-    size: size_of::<abi::LinkedItemActionsV1>(),
-    place,
-    collect,
+mod pickup;
+
+pub static LINKED_ITEM_ACTIONS: abi::LinkedItemActionsV1 =
+    prefix(size_of::<abi::LinkedItemActionsV1>());
+
+pub static LINKED_ITEM_ACTIONS_V2: abi::LinkedItemActionsV2 = abi::LinkedItemActionsV2 {
+    base: prefix(size_of::<abi::LinkedItemActionsV2>()),
+    collect_provider: pickup::collect_provider,
 };
+
+const fn prefix(size: usize) -> abi::LinkedItemActionsV1 {
+    abi::LinkedItemActionsV1 {
+        size,
+        place,
+        collect,
+    }
+}
 
 unsafe extern "C" fn place(
     source: WorldRef,

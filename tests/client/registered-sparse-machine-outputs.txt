@@ -1,0 +1,106 @@
+# Three released, live item providers: Exchange over the dense bound, a real
+# placed Backpack above a paused Hopper, and the Fabric Interface's marked stock.
+seed 46
+area -4 94 -5 36 109 12
+properties gamemode=survival
+properties save-player-data=true
+config-file ../fixtures/storagenetwork-exchange-window/limit.toml storagenetwork/server.toml
+world-file ../fixtures/storagenetwork-exchange-window/pack/pack.mcmeta datapacks/exchange-window/pack.mcmeta
+world-file ../fixtures/storagenetwork-exchange-window/pack/data/ssn_fixture/function/exchange.mcfunction datapacks/exchange-window/data/ssn_fixture/function/exchange.mcfunction
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add -2 -4 34 10
+tick 45
+cmd fill -2 98 -4 12 105 6 minecraft:air
+cmd fill -2 97 -4 12 97 6 minecraft:stone
+cmd fill 16 99 0 34 105 10 minecraft:air
+cmd fill 16 98 0 34 98 10 minecraft:stone
+cmd setworldspawn 0 98 4
+cmd function ssn_fixture:exchange
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+
+# The configured cap excludes slot 258 even when its item would fit.
+cmd setblock 0 98 1 minecraft:air
+tick 32
+cmd execute if block 0 99 1 minecraft:hopper[enabled=true] if data block 0 99 1 Items[{Slot:0b,id:"minecraft:redstone",count:62}] if data block 9 100 -2 Items[{Slot:15b,id:"minecraft:redstone",count:2}]
+expect ^Test passed$
+cmd item replace block 0 99 1 container.0 with minecraft:quartz[minecraft:custom_data={ExchangeVisible:1b}] 63
+tick 48
+cmd execute if data block 0 99 1 Items[{Slot:0b,id:"minecraft:quartz",count:64,components:{"minecraft:custom_data":{ExchangeVisible:1b}}}] if data block 9 100 -2 Items[{Slot:14b,id:"minecraft:quartz",count:1}]
+expect ^Test passed$
+cmd setblock 0 98 1 minecraft:redstone_block
+
+# Physically place the original held bag and put marked cargo in a nonzero cell.
+cmd fill 19 99 3 23 99 8 minecraft:smooth_stone
+cmd setblock 21 98 6 minecraft:chest
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond[minecraft:custom_data={SparseCargo:73}] 3
+client hotbar_select {"slot":0}
+client camera {"pos":[21.5,100,3.7],"yaw":0,"pitch":25}
+client look_at {"pos":[21.5,99.99,6.85]}
+client assert_result {"pointer":"/target/block_pos","equals":[21,99,6]}
+client-step 20 use {"ticks":1,"sneaking":true}
+cmd execute if block 21 100 6 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}]
+expect ^Test passed$
+cmd setblock 22 99 6 minecraft:redstone_block
+cmd setblock 21 99 6 minecraft:hopper[facing=down]
+client look_at {"pos":[21.5,100.24,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[21,100,6]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 8 slot_click {"slot":82,"button":0}
+client-step 8 slot_click {"slot":13,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/13/count","equals":3}
+client close_screen
+cmd setblock 22 99 6 minecraft:air
+tick 48
+cmd execute if data block 21 98 6 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SparseCargo:73}}}] unless data block 21 98 6 Items[{Slot:1b}]
+expect ^Test passed$
+
+# Fabric's actual Interface remains a component-exact physical item provider.
+cmd setblock 31 100 6 refinedstorage:interface
+cmd data merge block 31 100 6 {refinedstorage_interface:{redstone:1b,requested:{"0":{id:"minecraft:iron_ingot",count:3}},fuzzy:1b}}
+cmd setblock 31 101 6 minecraft:hopper[facing=down]
+cmd item replace block 31 101 6 container.0 with minecraft:iron_ingot[minecraft:custom_data={SparseInterface:91}] 3
+tick 48
+cmd data get block 31 100 6 refinedstorage_interface.stock."0".count
+expect block data: 3$
+cmd data get block 31 100 6 refinedstorage_interface.stock."0".components."minecraft:custom_data".SparseInterface
+expect block data: 91$
+cmd setblock 31 101 6 minecraft:air
+cmd setblock 31 99 6 minecraft:hopper[facing=down]
+tick 48
+cmd execute if data block 31 99 6 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{SparseInterface:91}}}] unless data block 31 100 6 refinedstorage_interface.stock."0"
+expect ^Test passed$
+
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+cmd tp TestClient 1.8 98 1.5 90 0
+client wait_position {"pos":[1.8,98,1.5],"tolerance":0.35}
+client wait_chunks
+cmd execute if data block 21 98 6 Items[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SparseCargo:73}}}] if data block 31 99 6 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{SparseInterface:91}}}] if data block 9 100 -2 Items[{Slot:15b,id:"minecraft:redstone",count:2}]
+expect ^Test passed$
+client look_at {"pos":[0.9,99.7,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,99,1]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:quartz"}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client-step 8 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:quartz",count:64,components:{"minecraft:custom_data":{ExchangeVisible:1b}}}] unless data block 0 99 1 Items[{Slot:0b}] if data block 9 100 -2 Items[{Slot:14b,id:"minecraft:quartz",count:1}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

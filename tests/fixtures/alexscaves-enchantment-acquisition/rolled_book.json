@@ -1,0 +1,1 @@
+{"wants":{"id":"minecraft:emerald"},"additional_wants":{"id":"minecraft:book"},"gives":{"id":"minecraft:enchanted_book"},"given_item_modifier":{"type":"minecraft:enchant_randomly"}}

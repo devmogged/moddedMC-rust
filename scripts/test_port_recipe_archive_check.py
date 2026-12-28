@@ -1,13 +1,17 @@
+import contextlib
 import copy
 import hashlib
 import io
 import json
-import os
+import stat
+import sys
 import tempfile
 import unittest
-from zipfile import ZipFile
+from pathlib import Path
+from unittest.mock import patch
+from zipfile import ZipFile, ZipInfo
 
-from port_recipe_archive_check import checked_definitions, compare, definitions
+from port_recipe_archive_check import checked_definitions, compare, definitions, main
 
 
 class RecipeArchiveCheck(unittest.TestCase):
@@ -105,7 +109,7 @@ class RecipeArchiveCheck(unittest.TestCase):
         with ZipFile(z) as f, self.assertRaisesRegex(ValueError, "duplicate recipe"):
             definitions(f, "demo")
         with tempfile.TemporaryDirectory() as folder:
-            name = os.path.join(folder, "source.jar")
+            name = Path(folder).resolve() / "source.jar"
             with open(name, "wb") as f:
                 f.write(z.getvalue())
             with self.assertRaisesRegex(ValueError, "wrong archive"):
@@ -116,6 +120,84 @@ class RecipeArchiveCheck(unittest.TestCase):
                 ),
                 {},
             )
+
+
+    def test_source_coverage_exit_keeps_package_extras_advisory(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            source, package = root / "source.jar", root / "package.mmc"
+            with ZipFile(source, "w") as z:
+                z.writestr("data/demo/recipes/tool.json", json.dumps(self.source))
+            with ZipFile(package, "w") as z:
+                z.writestr("data/demo/recipe/tool.json", json.dumps(self.converted))
+                z.writestr("data/demo/recipe/extra.json", json.dumps(self.converted))
+            args = ["recipes", str(source), str(package), "demo",
+                    "--source-sha256", hashlib.sha256(source.read_bytes()).hexdigest(),
+                    "--package-sha256", hashlib.sha256(package.read_bytes()).hexdigest()]
+            with patch.object(sys, "argv", args), contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertFalse(main())
+            self.assertEqual(json.loads(out.getvalue())["extra_in_package"], ["extra"])
+
+    def test_nontranslated_fields_are_typed_and_precise(self):
+        self.assertEqual(compare({"a": self.source | {"show_notification": True}},
+                                 {"a": self.converted | {"show_notification": 1}})["different"], ["a"])
+        opaque = {"type": "demo:custom", "enabled": True}
+        self.assertEqual(compare({"a": opaque}, {"a": opaque | {"enabled": 1}},
+                                 ["demo:custom"])["different"], ["a"])
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            rows = []
+            for i, number in enumerate(("0.12500000000000001", "0.12500000000000002",
+                                         "0.125000000000000010")):
+                path = root / f"{i}.jar"
+                with ZipFile(path, "w") as z:
+                    z.writestr("data/demo/recipe/a.json",
+                               '{"type":"minecraft:smelting","ingredient":"demo:ore",'
+                               '"result":{"id":"demo:metal"},"experience":' + number + '}')
+                rows.append(checked_definitions(path, hashlib.sha256(path.read_bytes()).hexdigest(), "demo"))
+            self.assertEqual(compare(rows[0], rows[1])["different"], ["a"])
+            self.assertEqual(compare(rows[0], rows[2])["matched"], {"minecraft:smelting": 1})
+
+    def test_pinned_selected_archive_reads_and_refusals(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            path = root / "sample.jar"
+            name = "data/demo/recipe/a.json"
+            raw = json.dumps(self.source)
+            with ZipFile(path, "w") as z:
+                z.writestr(name, raw)
+                z.writestr("assets/demo/irrelevant.txt", "synthetic")
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            opened = []
+            original = ZipFile.open
+
+            def record(archive, member, *args, **kwargs):
+                opened.append(member.filename if isinstance(member, ZipInfo) else member)
+                return original(archive, member, *args, **kwargs)
+
+            with patch.object(ZipFile, "open", record):
+                self.assertEqual(list(checked_definitions(path, digest, "demo")), ["a"])
+            self.assertEqual(opened, [name])
+            with patch("port_recipe_archive_check._release_stamp", side_effect=[(1,), (1,), (2,)]):
+                with self.assertRaisesRegex(ValueError, "changed during analysis"):
+                    checked_definitions(path, digest, "demo")
+            for key, limit in (("MAX_ENTRIES", 1), ("MAX_TOTAL", len(raw.encode())),
+                               ("MAX_RECIPE_JSON_BYTES", len(raw.encode()) - 1)):
+                with self.subTest(key=key), patch("port_recipe_archive_check." + key, limit):
+                    with self.assertRaisesRegex(ValueError, "archive limit|recipe JSON"):
+                        checked_definitions(path, digest, "demo")
+            for value in ('{"type":"a","type":"b"}', '{"type":"demo:x","n":NaN}'):
+                with ZipFile(path, "w") as z:
+                    z.writestr(name, value)
+                with self.assertRaises(ValueError):
+                    checked_definitions(path, hashlib.sha256(path.read_bytes()).hexdigest(), "demo")
+            info = ZipInfo(name)
+            info.create_system = 3
+            info.external_attr = (stat.S_IFLNK | 0o777) << 16
+            with ZipFile(path, "w") as z:
+                z.writestr(info, raw)
+            with self.assertRaisesRegex(ValueError, "nonregular recipe"):
+                checked_definitions(path, hashlib.sha256(path.read_bytes()).hexdigest(), "demo")
 
 
 if __name__ == "__main__":

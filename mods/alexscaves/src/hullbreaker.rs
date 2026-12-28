@@ -1,4 +1,8 @@
-//! Hullbreaker's pinned 2.0.2 light investigation and close combat.
+//! Hullbreaker's pinned 2.0.2 physical encounter, light investigation and close combat.
+
+mod body;
+mod terrain;
+
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry, abi,
     content::{Content, World, WorldExtension},
@@ -16,17 +20,37 @@ const ATTACK_SOUND: &str = "alexscaves:hullbreaker_attack";
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     for extension in [
+        WorldExtension::RandomDistributions,
         WorldExtension::Random,
         WorldExtension::GameTime,
         WorldExtension::ClipColliders,
         WorldExtension::MobWorldQueries,
         WorldExtension::DimensionMinimumY,
         WorldExtension::FluidId,
+        WorldExtension::Dimension,
     ] {
         content.require_extension(extension)?;
     }
-    entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
-    mobs::require()?.require_extension(MobsExtension::EffectProjectiles)?;
+    let entities = entities::require()?;
+    for capability in [
+        EntitiesExtension::WaterContact,
+        EntitiesExtension::CombatRandom,
+        EntitiesExtension::IncomingHitRegion,
+        EntitiesExtension::IncomingDamage,
+    ] {
+        entities.require_extension(capability)?;
+    }
+    let mobs = mobs::require()?;
+    for capability in [
+        MobsExtension::EffectProjectiles,
+        MobsExtension::MultipartRegions,
+        MobsExtension::DeathTicks,
+    ] {
+        mobs.require_extension(capability)?;
+    }
+    mobs::require_health()?;
+    mobs::require_lifecycle()?;
+    mobs::require_loot()?.require_pulsed_death_drops()?;
     mobs::require_behavior()?;
     mob_ai::require()?.require_extension(MobAiExtension::Combat)?;
     mob_ai::require_goals()?;
@@ -34,13 +58,24 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     mob_ai::require_stateful_goals()?;
     effects::require()?.require_effect_flags()?;
     tags::require()?;
-    Ok(())
+    terrain::require(content)
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(registry, ID)?;
+    ai.on_hurt(registry, ID, crate::mob_catalog::before_hurt)?;
+    let mobs = mobs::require().map_err(missing)?;
+    mobs.on_death(registry, ID, start_death)?;
+    mobs.on_death_tick(registry, ID, death_tick)?;
+    mobs::require_lifecycle().map_err(missing)?.configure(
+        registry,
+        ID,
+        0,
+        Some(crate::mob_catalog::tick),
+        None,
+    )?;
     ai.configure_navigator(registry, ID, abi::MobNavigator::Swimming)?;
     mobs::require_behavior()
         .map_err(missing)?
@@ -92,6 +127,44 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             alert_others: false,
         },
     )
+}
+
+pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
+    body::tick(world, mob);
+}
+
+pub(crate) fn before_hurt(mob: Entity<'_>, source: &str, amount: f32) -> bool {
+    if mob.incoming_hit_region().is_some_and(|index| index != 0)
+        && tags::require()
+            .is_ok_and(|tags| tags.contains("damage_type", "minecraft:is_projectile", source))
+    {
+        let _ = mob.set_incoming_damage(amount * 0.35);
+    }
+    true
+}
+
+fn start_death(_: World<'_>, mob: Entity<'_>) {
+    if let (Ok(native), Ok(loot)) = (mobs::require_health(), mobs::require_loot())
+        && native.set_death_animation_ticks(mob, 46)
+    {
+        loot.defer_death_drops(
+            mob,
+            abi::death_drop_flags::GLOWING | abi::death_drop_flags::IMMEDIATE_EXPERIENCE,
+            10,
+            None,
+        );
+    }
+}
+
+fn death_tick(world: World<'_>, mob: Entity<'_>, tick: u8) {
+    body::settle_corpse(world, mob);
+    if (14..=42).contains(&tick)
+        && tick.is_multiple_of(7)
+        && let (Ok(loot), Some((at, velocity))) =
+            (mobs::require_loot(), body::death_mouth(world, mob))
+    {
+        loot.release_deferred_item(mob, at, velocity);
+    }
 }
 
 fn wet(mob: Entity<'_>) -> bool {
@@ -171,6 +244,7 @@ impl Move {
 #[derive(Default)]
 struct Attack {
     swing: Option<(Move, u8)>,
+    break_cooldown: u8,
 }
 
 impl StatefulGoal for Attack {
@@ -182,6 +256,8 @@ impl StatefulGoal for Attack {
     }
 
     fn tick(&mut self, world: World<'_>, mob: Entity<'_>) {
+        let ready_to_break = self.break_cooldown == 0;
+        self.break_cooldown = self.break_cooldown.saturating_sub(1);
         let (Ok(ai), Ok(entities), Some(view), Some(width)) = (
             mob_ai::require(),
             entities::require(),
@@ -238,6 +314,16 @@ impl StatefulGoal for Attack {
             };
             let tick = tick + 1;
             self.swing = (tick < swing.duration()).then_some((swing, tick));
+            if matches!(swing, Move::Bash) && (11..=20).contains(&tick) {
+                if ready_to_break {
+                    if target.as_player().is_some() && terrain::bash(world, mob, view) {
+                        // The same active tick also advances the normal cooldown.
+                        self.break_cooldown = 2;
+                    }
+                } else {
+                    self.break_cooldown = self.break_cooldown.saturating_sub(1);
+                }
+            }
             if !swing.connects(tick) || distance >= widths + 5.0 || !visible {
                 return;
             }

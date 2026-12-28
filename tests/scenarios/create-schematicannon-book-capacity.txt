@@ -1,0 +1,116 @@
+# Real paid Cannon: independently exercise the released internal written-book output limit.
+mods target/mods/create.mmc
+config-file ../fixtures/create-cannon/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 18 \[bot\] joined as tester
+cmd tp tester 375.5 102 376.5 0 35
+await-cmd 20 ^Test passed$ && execute if loaded 368 99 371 if loaded 387 106 390
+cmd fill 368 99 371 387 99 390 minecraft:smooth_stone
+cmd fill 368 100 371 387 106 390 minecraft:air
+cmd setblock 371 100 376 minecraft:oak_planks
+cmd setblock 372 99 376 minecraft:dirt
+cmd setblock 373 99 376 minecraft:dirt
+cmd setblock 372 100 376 minecraft:tall_grass[half=lower] strict
+cmd setblock 372 101 376 minecraft:tall_grass[half=upper] strict
+cmd setblock 373 100 376 minecraft:large_fern[half=lower] strict
+cmd setblock 373 101 376 minecraft:large_fern[half=upper] strict
+cmd setblock 375 101 376 minecraft:stone_bricks
+cmd setblock 375 99 381 minecraft:dirt
+cmd setblock 376 99 381 minecraft:dirt
+cmd setblock 382 100 384 create:schematicannon
+cmd setblock 383 100 384 minecraft:barrel[facing=north,open=false]
+cmd item replace block 383 100 384 container.0 with minecraft:gunpowder 10
+cmd item replace block 383 100 384 container.1 with minecraft:short_grass[minecraft:custom_data={CannonFoliageSupply:11}] 3
+cmd item replace block 383 100 384 container.2 with minecraft:fern[minecraft:custom_data={CannonFoliageSupply:22}] 3
+cmd item replace block 383 100 384 container.3 with minecraft:stone_bricks[minecraft:custom_data={CannonFoliageSupply:33}] 2
+await-cmd 8 ^Test passed$ && execute if block 372 100 376 minecraft:tall_grass[half=lower] if block 372 101 376 minecraft:tall_grass[half=upper] if block 373 100 376 minecraft:large_fern[half=lower] if block 373 101 376 minecraft:large_fern[half=upper]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:schematic_and_quill
+cmd tp tester 371.5 100 373.5 0 20
+await 8 \[bot\] teleported to .*371\.5.*373\.5
+bot look-at 371.5 100.5 376.01
+bot use 371 100 376 north
+await 8 First position set\.
+cmd tp tester 375.5 100 373.5 0 15
+await 8 \[bot\] teleported to .*375\.5.*373\.5
+bot look-at 375.5 101.5 376.01
+bot use 375 101 376 north
+await 8 Second position set\.
+bot use 375 101 376 north
+await 8 Save and Upload Immediately
+bot click-label Save and Upload Immediately
+await 8 Saved as My Schematic
+cmd tp tester 376.5 100 378.5 0 25
+await 8 \[bot\] teleported to .*376\.5.*378\.5
+bot look-at 376.5 99.99 381.5
+bot use 376 99 381 up
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Deployed:1b,Anchor:[374,100,381]}}}}]
+cmd tp tester 382.5 100 381.5 0 20
+await 8 \[bot\] teleported to .*382\.5.*381\.5
+bot look-at 382.5 100.5 384.01
+bot use 382 100 384 north
+await 8 Load Held Schematic -> create:schematicannon/1/load$
+bot click create:schematicannon/1/load
+await 8 Play -> create:schematicannon/2/play$
+cmd tick freeze
+await 8 The game is frozen
+cmd item replace entity tester hotbar.1 with minecraft:book[minecraft:custom_data={CannonCapacityInput:61b}] 64
+bot hotbar 1
+await-cmd 8 capacity_first_64_paid$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:book",count:64,components:{"minecraft:custom_data":{CannonCapacityInput:61b}}}] run say capacity_first_64_paid
+bot use 382 100 384 north
+await 8 Load Held Book or Clipboard -> create:schematicannon/3/paper$
+bot click create:schematicannon/3/paper
+await 8 Play -> create:schematicannon/4/play$
+cmd tick sprint 1400t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 10 actual_64_internal_books$ && execute if data block 382 100 384 Schematicannon{ChecklistOut:{id:"minecraft:written_book",count:64}} unless data block 382 100 384 Schematicannon.ChecklistIn unless data entity tester Inventory[{id:"minecraft:book"}] run say actual_64_internal_books
+cmd item replace entity tester hotbar.1 with minecraft:book[minecraft:custom_data={CannonCapacityInput:62b}] 36
+bot use 382 100 384 north
+await 8 Load Held Book or Clipboard -> create:schematicannon/5/paper$
+bot click create:schematicannon/5/paper
+await 8 Play -> create:schematicannon/6/play$
+cmd tick sprint 900t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 10 actual_full_99_with_paid_remainder$ && execute if data block 382 100 384 Schematicannon{ChecklistOut:{id:"minecraft:written_book",count:99},ChecklistIn:{id:"minecraft:book",count:1,components:{"minecraft:custom_data":{CannonCapacityInput:62b}}},ChecklistDue:0L} unless data entity tester Inventory[{id:"minecraft:book"}] if block 374 100 381 minecraft:air if data block 383 100 384 Items[{Slot:3b,id:"minecraft:stone_bricks",count:2,components:{"minecraft:custom_data":{CannonFoliageSupply:33}}}] run say actual_full_99_with_paid_remainder
+cmd tick unfreeze
+await 8 The game is running normally
+bot quit
+stop
+start
+cmd forceload add 374 381 383 384
+await-cmd 30 actual_full_99_cold$ && execute if loaded 382 100 384 if data block 382 100 384 Schematicannon{ChecklistOut:{id:"minecraft:written_book",count:99},ChecklistIn:{id:"minecraft:book",count:1,components:{"minecraft:custom_data":{CannonCapacityInput:62b}}},ChecklistDue:0L} run say actual_full_99_cold
+botstart tester
+await 18 \[bot\] joined as tester
+cmd tp tester 382.5 100 381.5 0 20
+await 8 \[bot\] teleported to .*382\.5.*381\.5
+bot look-at 382.5 100.5 384.01
+cmd tick freeze
+await 8 The game is frozen
+bot use 382 100 384 north
+await 8 Take Material Checklist -> create:schematicannon/1/take-checklist$
+bot click create:schematicannon/1/take-checklist
+await-cmd 8 actual_legal_prefix_16$ && execute if data entity tester Inventory[{id:"minecraft:written_book",count:16,components:{"minecraft:written_book_content":{author:"Schematicannon"}}}] if data block 382 100 384 Schematicannon{ChecklistOut:{id:"minecraft:written_book",count:83},ChecklistIn:{id:"minecraft:book",count:1}} run say actual_legal_prefix_16
+cmd tick sprint 30t
+await 8 \[bot\].*commands.tick.sprint.report
+await-cmd 10 paid_remainder_resumed_once$ && execute if data block 382 100 384 Schematicannon{ChecklistOut:{id:"minecraft:written_book",count:84},ChecklistDue:0L} unless data block 382 100 384 Schematicannon.ChecklistIn if block 374 100 381 minecraft:air if data block 383 100 384 Items[{Slot:3b,id:"minecraft:stone_bricks",count:2,components:{"minecraft:custom_data":{CannonFoliageSupply:33}}}] run say paid_remainder_resumed_once
+cmd tick unfreeze
+await 8 The game is running normally
+# The actual survival break pays legal physical 16-sized stacks, not one oversized native item.
+cmd item replace entity tester hotbar.2 with minecraft:netherite_pickaxe
+bot hotbar 2
+bot look-at 382.5 100.5 384.01
+wait 0.3
+bot dig start 382 100 384 north
+wait 2.5
+bot dig finish
+await-cmd 15 actual_split_paper_break$ && execute positioned 382 100 384 if block 382 100 384 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:written_book",count:16}},distance=..6] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:written_book",count:4}},distance=..6] if entity @e[type=minecraft:item,nbt={Item:{id:"create:schematic",count:1}},distance=..6] run say actual_split_paper_break
+cmd tp tester 382.5 100 384.5
+await 8 \[bot\] teleported to .*382\.5.*384\.5
+await-cmd 15 Found 100 matching item && clear tester minecraft:written_book 0
+await-cmd 8 actual_all_100_paid_books_once$ && execute positioned 382 100 384 unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:written_book"}},distance=..6] if block 382 100 384 minecraft:air run say actual_all_100_paid_books_once
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error

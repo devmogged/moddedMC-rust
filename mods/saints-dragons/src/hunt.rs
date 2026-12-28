@@ -21,32 +21,39 @@ const START_HUNGER: i32 = 60;
 struct Prey {
     id: i32,
     uuid: [u8; 16],
+    diet: &'static str,
 }
 
 impl Prey {
-    fn selected(world: World<'_>, id: i32) -> Option<Self> {
+    fn selected(world: World<'_>, id: i32, name: &str) -> Option<Self> {
+        let diet = prey_tag(name)?;
         ENTITIES.get()?.with_entity(world, id, |target| {
-            if !passive(target) || target.flags() & ENTITY_ALIVE == 0 {
+            if target.flags() & ENTITY_ALIVE == 0 || !admitted(diet, target) {
                 return None;
             }
             Some(Self {
                 id,
                 uuid: MOBS.get()?.uuid(target)?,
+                diet,
             })
         })?
     }
 
     fn matches(self, target: Entity<'_>) -> bool {
-        target.id() == self.id && MOBS.get().and_then(|m| m.uuid(target)) == Some(self.uuid)
+        target.id() == self.id
+            && MOBS.get().and_then(|m| m.uuid(target)) == Some(self.uuid)
+            && admitted(self.diet, target)
+    }
+
+    fn retaliation(self, mob: Entity<'_>) -> bool {
+        MOB_AI
+            .get()
+            .and_then(|ai| ai.last_hurt_by(mob))
+            .is_some_and(|(id, _)| id == self.id)
     }
 
     fn current(self, mob: Entity<'_>) -> bool {
-        MOB_AI.get().is_some_and(|ai| {
-            ai.target(mob) == Some(self.id)
-                && ai
-                    .last_hurt_by(mob)
-                    .is_none_or(|(attacker, _)| attacker != self.id)
-        })
+        MOB_AI.get().and_then(|ai| ai.target(mob)) == Some(self.id) && !self.retaliation(mob)
     }
 }
 
@@ -120,16 +127,38 @@ pub(crate) fn tagged_prey(name: &str, target: Entity<'_>) -> bool {
     prey_tag(name).is_some_and(|tag| crate::roster::has_entity_tag(target, tag))
 }
 
+fn admitted(diet: &str, target: Entity<'_>) -> bool {
+    crate::roster::has_entity_tag(target, diet)
+        && if diet == "saintsdragons:hunt_prey/raevyx" {
+            MOBS.get().is_some_and(|m| m.kind(target).is_none()) && target.is_animal() == Some(true)
+        } else {
+            passive(target)
+        }
+}
+
+/// An explicit hostile or owner-defense target supersedes hunting, even for the same animal.
+pub(crate) fn clear_raevyx_selection(id: i32) {
+    if let Some(hunt) = HUNTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+        .and_then(|all| all.get_mut(&id))
+    {
+        hunt.prey = None;
+    }
+}
+
 /// DragonTargetingHelper.isBiteOnlyPreyTarget: the hunt target must
 /// still be the same individual and must not have attacked the dragon.
 pub(crate) fn bite_only(world: World<'_>, mob: Entity<'_>, target: i32) -> bool {
     let Some(prey) = marked(mob, target) else {
         return false;
     };
-    ENTITIES
-        .get()
-        .and_then(|e| e.with_entity(world, target, |t| prey.matches(t)))
-        == Some(true)
+    ENTITIES.get().and_then(|e| {
+        e.with_entity(world, target, |t| {
+            t.flags() & ENTITY_ALIVE != 0 && prey.matches(t)
+        })
+    }) == Some(true)
 }
 
 fn marked(mob: Entity<'_>, id: i32) -> Option<Prey> {
@@ -143,7 +172,8 @@ fn marked(mob: Entity<'_>, id: i32) -> Option<Prey> {
 }
 
 pub(crate) fn bite_only_target(mob: Entity<'_>, target: Entity<'_>) -> bool {
-    marked(mob, target.id()).is_some_and(|prey| prey.matches(target))
+    target.flags() & ENTITY_ALIVE != 0
+        && marked(mob, target.id()).is_some_and(|prey| prey.matches(target))
 }
 
 /// The species-specific long-range scanners share the same admission gate
@@ -153,7 +183,9 @@ pub(crate) fn can_acquire(mob: Entity<'_>) -> bool {
 }
 
 pub(crate) fn mark_selected(world: World<'_>, mob: Entity<'_>, id: i32) {
-    if let Some(prey) = Prey::selected(world, id)
+    if let Some(kind) = MOBS.get().and_then(|m| m.kind(mob))
+        && let Some(name) = kind.strip_prefix("saintsdragons:")
+        && let Some(prey) = Prey::selected(world, id, name)
         && prey.current(mob)
     {
         let mut lock = HUNTS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -254,7 +286,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     if let Some(prey) = hunt.prey.take() {
         let status = entities
             .with_entity(world, prey.id, |target| {
-                if !prey.matches(target) {
+                if prey.retaliation(mob) || !prey.matches(target) {
                     return None;
                 }
                 let alive = target.flags() & ENTITY_ALIVE != 0;
@@ -295,6 +327,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     {
         return;
     }
+    let Some(diet) = prey_tag(name) else { return };
     let pos = view.position;
     let nearest = entities
         .entities_in(
@@ -308,7 +341,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             entities
                 .with_entity(world, id, |target| {
                     if target.flags() & ENTITY_ALIVE == 0
-                        || !tagged_prey(name, target)
+                        || !admitted(diet, target)
                         || !crate::abilities::enemy(world, mob, target)
                         || !crate::senses::recognizes(mob, target)
                     {
@@ -322,9 +355,12 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         })
         .min_by(|a, b| a.0.total_cmp(&b.0));
     if let Some((_, id)) = nearest
+        && let Some(prey) = Prey::selected(world, id, name)
+        && !prey.retaliation(mob)
         && crate::senses::set_combat_target(ai, world, mob, Some(id))
+        && prey.current(mob)
     {
-        hunt.prey = Prey::selected(world, id);
+        hunt.prey = Some(prey);
     }
 }
 

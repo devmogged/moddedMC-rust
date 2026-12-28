@@ -175,5 +175,8 @@ fn commit(
             }],
             None,
         )
-        .then_some(new_brush)
+        .then(|| {
+            crate::barrel_visual::refresh(event.world, position);
+            new_brush
+        })
 }

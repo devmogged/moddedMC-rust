@@ -1,8 +1,10 @@
-# Build a local 26.3 companion resource pack from the approved Saint's Dragons release.
+# Build a local 26.4.1 companion resource pack from the approved Saint's Dragons release.
 param(
     [Parameter(Mandatory)] [string] $Jar,
     [string] $OutFile,
-    [switch] $AllDragons
+    [switch] $AllDragons,
+    [string] $ReleaseSource,
+    [string] $LegacyClient
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
@@ -62,13 +64,13 @@ function Write-IgnivorusFramesJava($pack, $source, $textureFrames) {
 }
 
 $source = (Resolve-Path -LiteralPath $Jar).Path
-$releaseHash = '1093be9e314248646162bf8362e30cee63f6c6ed57d1f6590ce784cc69aee532'
+$releaseHash = 'f215b2da83596f94071dec419804c4969c23c3a09853d55a06bed9bf104d5e43'
 if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne $releaseHash) {
-    throw 'Expected the official Saint''s Dragons 0.9.88 Fabric JAR for Minecraft 1.20.1.'
+    throw 'Expected the official Saint''s Dragons 1.0.0c Fabric JAR for Minecraft 1.20.1.'
 }
 if (-not $OutFile) {
     $name = if ($AllDragons) { 'saints-dragons' } else { 'cindervane' }
-    $OutFile = Join-Path (Split-Path $PSScriptRoot -Parent) "target/client-packs/$name-0.9.88.zip"
+    $OutFile = Join-Path (Split-Path $PSScriptRoot -Parent) "target/client-packs/$name-1.0.0c.zip"
 }
 $destination = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutFile)
 if ([IO.Path]::GetExtension($destination) -ne '.zip') { throw 'OutFile must end in .zip.' }
@@ -78,7 +80,7 @@ $assets = 'assets/saintsdragons'
 $copies = [ordered]@{}
 $textureFrames = [ordered]@{}
 $files = [ordered]@{
-    'pack.mcmeta' = '{"pack":{"description":"Saint''s Dragons by Leon Saint","min_format":[97,1],"max_format":[97,1]}}'
+    'pack.mcmeta' = '{"pack":{"description":"Saint''s Dragons by Leon Saint","min_format":[104,0],"max_format":[104,0]}}'
 }
 $species = @('cindervane')
 if ($AllDragons) {
@@ -131,9 +133,23 @@ if ($AllDragons) {
         }
         $files["$assets/moddedmc/rigs/ignivorus_fireball_${stage}_display.json"] = $rig | ConvertTo-Json -Depth 12 -Compress
     }
-    $nucleusSource = Join-Path (Split-Path $source -Parent) 'saints-dragons-src/common/src/main/java/com/leon/saintsdragons/client/model/block/DraconianNucleusAnimations.java'
-    Add-NucleusRig $files $assets $nucleusSource
-    Add-CrucibleRig $files $assets (Join-Path (Split-Path $source -Parent) 'saints-dragons-src/common/src/main')
+    # Java-defined block animations from LilRicefield/saints-dragons at 88e4539d.
+    if (!$ReleaseSource) { $ReleaseSource = Join-Path (Split-Path $source -Parent) 'saints-dragons-src' }
+    $main = Join-Path $ReleaseSource 'common/src/main'
+    $sourceDigests = @{
+        'java/com/leon/saintsdragons/client/model/block/DraconianNucleusAnimations.java' = 'a86e0dc41565e52414dd2a02e8c05a3bc85b60700585c45076ae78074311c565'
+        'java/com/leon/saintsdragons/client/model/block/DraconicCrucibleAnimations.java' = '4c28d066f9fd93b06f7d75296e98408663fe92e65a3bf44879c7fa23bf78eb8b'
+        'resources/assets/saintsdragons/models/block/draconic_crucible.json' = '350eea746b4c4f65cab43e079057f7a96aad5455cfef4ca477f446aed2ae4c77'
+    }
+    foreach ($relative in $sourceDigests.Keys) {
+        $file = (Resolve-Path -LiteralPath (Join-Path $main $relative)).Path
+        $text = [IO.File]::ReadAllText($file).Replace("`r`n","`n")
+        $stream = [IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($text))
+        try { $digest = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash } finally { $stream.Dispose() }
+        if ($digest -ne $sourceDigests[$relative]) { throw "Unexpected Saint's Dragons 1.0.0c source $relative" }
+    }
+    Add-NucleusRig $files $assets (Join-Path $main 'java/com/leon/saintsdragons/client/model/block/DraconianNucleusAnimations.java')
+    Add-CrucibleRig $files $assets $main
     foreach ($effect in @(
         @{ name = 'ignivorus_magma_pillar'; path = 'objects/ignivorus/ignivorus_magma_pillar'; clip = 'animation.ignivorus_magma_pillar.emerge' },
         @{ name = 'amethyst_pillar'; path = 'objects/stegonaut/amethyst_pillar'; clip = 'animation.amethyst_pillar_emerge' },
@@ -241,7 +257,6 @@ if ($AllDragons) {
         @{ path = 'raevyx/beam/lightning_beam_swirl'; frames = 1 },
         @{ path = 'raevyx/beam/lightning_beam_second_swirl'; frames = 1 },
         @{ path = 'raevyx/beam/fast_lines/fast_lines'; frames = 16 },
-        @{ path = 'raevyx/default/lightning_storm_'; frames = 8 },
         @{ path = 'shared/stars/star'; frames = 1 },
         @{ path = 'shared/lightning/lightning_zap/lightning_zap'; frames = 16 },
         @{ path = 'shared/fire/fire/fire'; frames = 17 },
@@ -253,7 +268,6 @@ if ($AllDragons) {
         @{ path = 'shared/ice/ice_burst/ice_burst'; frames = 14 },
         @{ path = 'shared/rings/impact_ring/impact_ring'; frames = 4 },
         @{ path = 'shared/rings/sonic_ring'; frames = 1 },
-        @{ path = 'shared/water/watersplash/watersplash'; frames = 4 },
         @{ path = 'shared/ground/dust_particle/dust_particle'; frames = 8 },
         @{ path = 'shared/lightning/slash_line/slash_line'; frames = 14 },
         @{ path = 'shared/explosions/fire_ground_impact/fire_ground_impact'; frames = 6 },
@@ -262,7 +276,7 @@ if ($AllDragons) {
         @{ path = 'shared/explosions/fire_explosion/fire_explosion'; frames = 7 },
         @{ path = 'shared/explosions/smaller_fire_explosion/smaller_fire_explosion'; frames = 5 },
         @{ path = 'shared/explosions/splatter_orange/splatter_orange'; frames = 10 },
-        @{ path = 'shared/rings/circle_thinning/circle_thinning'; frames = 12 },
+        @{ path = 'shared/rings/circle_thinning/circle_thinning'; frames = 11 },
         @{ path = 'shared/explosions/toon_explosion/toon_explosion'; frames = 8 },
         @{ path = 'shared/explosions/violet_smoke_bomb/violet_smoke_bomb'; frames = 10 },
         @{ path = 'shared/rings/violet_impact/violet_impact'; frames = 10 },
@@ -383,15 +397,13 @@ foreach ($name in $species) {
     }
     $variantStems = switch ($name) {
         'cindervane' { @{ albino = 'cindervane_albino'; piebald = 'cindervane_piebald' } }
-        'ignivorus' { @{ crimson = 'crimson_ignivorus' } }
+        'ignivorus' { @{ crimson = 'crimson_ignivorus'; zero = 'zero_ignivorus'; ivory = 'ivory_ignivorus' } }
         'raevyx' { @{ night_gold = 'raevyx_night_gold' } }
         'varasuchus' { @{ void_kissed = 'varasuchus_void_kissed' } }
         'volitans' { @{ bloodshot = 'volitans_bloodshot' } }
         default { @{} }
     }
     if ($name -notin @('moop', 'mossback')) {
-        $copies["$assets/geo/${entity}_baked.geo.json"] = "$assets/geckolib/models/${entity}_baked.geo.json"
-        $rig.preview_geometry = "saintsdragons:${entity}_baked"
         # Renderer locators use pixels. RiderConfig positions the unscaled rider in blocks.
         $rider = switch ($name) {
             'atroxiia'   { @{ x = 0; y = -0.66875; z = 0.2625; yaw = -180 } }
@@ -434,17 +446,20 @@ foreach ($name in $species) {
             }
         }
     }
+    if ($AllDragons -and $name -in @('cindervane', 'ignivorus', 'raevyx', 'varasuchus', 'volitans')) {
+        $web = "membranes/entity/$name.json"
+        $copies["$assets/$web"] = "$assets/$web"
+        $rig.membrane = "saintsdragons:$web"
+    }
     $files["$assets/moddedmc/rigs/${name}_display.json"] = $rig | ConvertTo-Json -Depth 5 -Compress
     if ($name -notin @('moop', 'mossback')) {
         $baby = "entity/$name/baby_$name"
         $copies["$assets/geo/$baby.geo.json"] = "$assets/geckolib/models/$baby.geo.json"
-        $copies["$assets/geo/${baby}_baked.geo.json"] = "$assets/geckolib/models/${baby}_baked.geo.json"
         $copies["$assets/animations/$baby.animation.json"] = "$assets/geckolib/animations/$baby.animation.json"
         $copies["$assets/textures/$baby.png"] = "$assets/textures/$baby.png"
         $copies["$assets/textures/${baby}_female.png"] = "$assets/textures/${baby}_female.png"
         $babyRig = [ordered]@{
             geometry = "saintsdragons:$baby"
-            preview_geometry = "saintsdragons:${baby}_baked"
             animations = "saintsdragons:$baby"
             texture = "saintsdragons:textures/$baby.png"
             textures = @{ default_female = "saintsdragons:textures/${baby}_female.png" }
@@ -572,6 +587,14 @@ if ($AllDragons) {
         $copies["$assets/$path"] = "$assets/$path"
     }
     $dropTextures = [ordered]@{
+        bucket_of_pagif = 'bucket_of_pagif'
+        cooked_pagif = 'cooked_pagif'
+        raw_pagif = 'raw_pagif'
+        raw_sylvestria_meat = 'sylvestria/sylvestria_meat'
+        cooked_sylvestria_meat = 'sylvestria/cooked_sylvestria_meat'
+        sylvestria_binder = 'sylvestria/sylvestria_binder'
+        sylvestria_moss = 'sylvestria/sylvestria_moss'
+        sylvestria_horn = 'sylvestria/sylvestria_horn'
         hearty_dragon_meal = 'hearty_dragon_meal'
         creative_dragon_gender_wand = 'creative_dragon_gender_wand'
         creative_dragon_variant_brush = 'creative_dragon_variant_brush'
@@ -581,9 +604,9 @@ if ($AllDragons) {
         golden_dragon_brush = 'golden_grooming_brush'
         ignivorus_heart = 'ignivorus/ignivorus_heart'
         ignivorus_tooth = 'ignivorus/ignivorus_tooth'
-        ignivorus_wing_hide = 'ignivorus_wing_hide'
-        raevyx_wing_hide = 'raevyx_wing_hide'
-        raevyx_wingtalon = 'raevyx_wingtalon'
+        ignivorus_wing_hide = 'ignivorus/ignivorus_wing_hide'
+        raevyx_wing_hide = 'raevyx/raevyx_wing_hide'
+        raevyx_wingtalon = 'raevyx/raevyx_wingtalon'
         raw_mossback = 'mossback/raw_mossback'
         cooked_mossback = 'mossback/cooked_mossback'
         bucket_of_moop = 'bucket_of_moop'
@@ -666,6 +689,110 @@ if ($AllDragons) {
     }
     . "$PSScriptRoot/armor-rigs.ps1"
     Add-ArmorRigs $copies $files $assets
+    foreach ($actor in @('sylvestria','baby_sylvestria')) {
+        $body = "entity/sylvestria/$actor"
+        $rig = [ordered]@{
+            geometry = "saintsdragons:$body"
+            animations = "saintsdragons:$body"
+            texture = "saintsdragons:textures/$body.png"
+            textures = @{ default_female = "saintsdragons:textures/${body}_female.png" }
+            clip = 'animation.sylvestria.idle'
+            yaw_offset = 180
+            author = 'Leon Saint'
+            transition_ticks = 5
+            controllers = @(
+                @{ name = 'movement'; transition_ticks = 5 }
+                @{ name = 'flight'; transition_ticks = 1 }
+                @{ name = 'vocal'; transition_ticks = 2 }
+                @{ name = 'interaction'; transition_ticks = 1 }
+            )
+        }
+        if ($actor -eq 'sylvestria') {
+            $rig.mounted_inventory = $true
+            $rig.equipment_layers = @(
+                "saintsdragons:textures/${body}_saddle_layer.png"
+                "saintsdragons:textures/${body}_chest_layer.png"
+            )
+            $rig.rider_seats = @(@{
+                bone = 'passengerBone'; y = -9.6
+                rider_transform = @{ x = 0; y = -0.6; z = 0; yaw = -180 }
+            })
+        }
+        $files["$assets/moddedmc/rigs/${actor}_display.json"] = $rig | ConvertTo-Json -Compress -Depth 6
+    }
+    foreach ($model in @('item/sylvestria_egg','block/sylvestria/sylvestria_egg_stage0',
+                         'block/sylvestria/sylvestria_egg_stage1','block/sylvestria/sylvestria_egg_stage2')) {
+        $copies["$assets/models/$model.json"] = "$assets/models/$model.json"
+    }
+    $fish = 'entity/barbed_pagif/barbed_pagif'
+    # The release spells its temperate texture "temprate".
+    $files["$assets/moddedmc/rigs/barbed_pagif_display.json"] = [ordered]@{
+        geometry = "saintsdragons:$fish"
+        animations = "saintsdragons:$fish"
+        texture = "saintsdragons:textures/${fish}_temprate.png"
+        textures = [ordered]@{
+            temprate = "saintsdragons:textures/${fish}_temprate.png"
+            warm = "saintsdragons:textures/${fish}_warm.png"
+            warm_2 = "saintsdragons:textures/${fish}_warm_2.png"
+        }
+        clip = 'barbed_pagif.animation.idle'
+        yaw_offset = 180
+        author = 'Leon Saint'
+        controllers = @(
+            @{ name = 'movement'; transition_ticks = 2 }
+            @{ name = 'action'; transition_ticks = 1 }
+        )
+    } | ConvertTo-Json -Depth 5 -Compress
+    # HakugumaModel shares one juvenile texture. Adult variant keys are resource paths.
+    foreach ($actor in @('hakuguma','baby_hakuguma')) {
+        $body = "entity/hakuguma/$actor"
+        $rig = [ordered]@{
+            geometry = "saintsdragons:$body"
+            animations = "saintsdragons:$body"
+            texture = "saintsdragons:textures/$body.png"
+            clip = 'animation.hakuguma.idle'
+            yaw_offset = 180
+            author = 'Leon Saint'
+            transition_ticks = 5
+            controllers = @(
+                @{ name = 'movement'; transition_ticks = 5 }
+                @{ name = 'vocal'; transition_ticks = 2 }
+                @{ name = 'interaction'; transition_ticks = 1 }
+            )
+        }
+        if ($actor -eq 'hakuguma') {
+            $tex = 'saintsdragons:textures/entity/hakuguma/hakuguma'
+            $rig.textures = [ordered]@{
+                default_female = "${tex}_female.png"
+                hakuguma_kintsugi = "${tex}_kintsugi.png"
+                hakuguma_kintsugi_female = "${tex}_kintsugi_female.png"
+            }
+            $rig.equipment_layers = @("${tex}_saddle.png", "${tex}_chest.png")
+        }
+        $files["$assets/moddedmc/rigs/${actor}_display.json"] = $rig | ConvertTo-Json -Compress -Depth 5
+    }
+    foreach ($model in @('item/hakuguma_egg','block/hakuguma/hakuguma_egg_stage0',
+                         'block/hakuguma/hakuguma_egg_stage1','block/hakuguma/hakuguma_egg_stage2')) {
+        $copies["$assets/models/$model.json"] = "$assets/models/$model.json"
+    }
+}
+
+if ($AllDragons) {
+    # The released controllers override a few animation-file loop modes.
+    $modeFile = Join-Path $PSScriptRoot '../mods/saints-dragons/tools/clip-modes.json'
+    $clipModes = Get-Content -LiteralPath $modeFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    foreach ($model in $clipModes.PSObject.Properties) {
+        $rigPath = "$assets/moddedmc/rigs/$($model.Name).json"
+        if (!$files.Contains($rigPath)) {
+            throw "Missing Saints playback descriptor: $rigPath"
+        }
+        $descriptor = $files[$rigPath] | ConvertFrom-Json
+        if ($descriptor.PSObject.Properties['clip_modes']) {
+            throw "Duplicate clip_modes source: $rigPath"
+        }
+        $descriptor | Add-Member -NotePropertyName clip_modes -NotePropertyValue $model.Value
+        $files[$rigPath] = $descriptor | ConvertTo-Json -Depth 100 -Compress
+    }
 }
 
 try {
@@ -673,8 +800,8 @@ try {
     try {
         $pack = [IO.Compression.ZipFile]::Open($scratch, [IO.Compression.ZipArchiveMode]::Create)
         try {
-            Add-SaintsAssetNotices $pack (Join-Path (Split-Path $PSScriptRoot -Parent) 'mods/saints-dragons')
             if ($AllDragons) {
+                Add-SaintsAssetNotices $pack (Join-Path (Split-Path $PSScriptRoot -Parent) 'mods/saints-dragons')
                 foreach ($template in @(
                     'draconian_nucleus', 'igni_roost_bottom_left', 'igni_roost_bottom_right',
                     'igni_roost_top_left', 'igni_roost_top_right', 'ivy_house', 'varasuchus_roost'
@@ -683,15 +810,35 @@ try {
                 }
                 foreach ($entry in $inputJar.Entries) {
                     $path = $entry.FullName
-                    # Seven advancement-only items have their own model paths,
-                    # including two irregular plural textures and six animations.
+                    # Keep original textures, metadata and GeckoLib art in this mod's own archive.
+                    if ($path -ceq "$assets/saintsdragons.png" -or
+                        $path -cmatch '^assets/saintsdragons/textures/.+\.png(?:\.mcmeta)?$') {
+                        $copies[$path] = $path
+                    } elseif ($path -cmatch '^assets/saintsdragons/geo/(.+\.geo\.json)$') {
+                        $copies[$path] = "$assets/geckolib/models/$($Matches[1])"
+                    } elseif ($path -cmatch '^assets/saintsdragons/animations/(.+\.animation\.json)$') {
+                        # Keep the empty source alongside the nonempty GeckoLib armor adapter.
+                        if ($path -ceq "$assets/animations/armor/blood_tempest_armor.animation.json") {
+                            $copies[$path] = $path
+                        } else {
+                            $copies[$path] = "$assets/geckolib/animations/$($Matches[1])"
+                        }
+                    }
                     if ($path -cmatch '^assets/saintsdragons/models/item/[a-z0-9_]+_icon\.json$' -or
-                        $path -cmatch '^assets/saintsdragons/textures/item/advancements/[a-z0-9_]+\.png(?:\.mcmeta)?$' -or
                         $path -eq "$assets/sounds.json" -or
                         $path -cmatch '^assets/saintsdragons/sounds/[a-z0-9_./-]+\.ogg$') {
                         $copies[$path] = $path
                     }
+                    # Preserve legacy artwork metadata without replacing the current client adapters.
+                    if (!$copies.Contains($path) -and
+                        $path -cmatch '^assets/saintsdragons/((?:atlases|blockstates|models|particles|shaders)/[a-z0-9_./-]+\.json)$') {
+                        $copies[$path] = "$assets/original/$($Matches[1])"
+                    }
                 }
+            }
+            $written = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+            foreach ($target in (@($copies.Values) + @($files.Keys))) {
+                if (!$written.Add($target)) { throw "Duplicate staged path $target" }
             }
             foreach ($path in $copies.Keys) {
                 $entry = $inputJar.GetEntry($path)
@@ -730,10 +877,7 @@ try {
                             # Remove JSON whitespace outside strings while preserving every token.
                             $text = [IO.StreamReader]::new($reader)
                             try { $json = $text.ReadToEnd() } finally { $text.Dispose() }
-                            $compact = [regex]::Replace($json, '"(?:\\.|[^"\\])*"|[ \t\r\n]+', {
-                                param($match)
-                                if ($match.Value[0] -eq '"') { $match.Value } else { '' }
-                            })
+                            $compact = [regex]::Replace($json, '("(?:\\.|[^"\\])*")|[ \t\r\n]+', '$1')
                             $bytes = [Text.Encoding]::UTF8.GetBytes($compact)
                             if ($bytes.Length -gt 8MB) { throw "Animation exceeds the host's asset limit: $path" }
                             $writer.Write($bytes, 0, $bytes.Length)
@@ -757,6 +901,10 @@ try {
             }
         } finally { $pack.Dispose() }
     } finally { $inputJar.Dispose() }
+    if ($AllDragons -and $LegacyClient) {
+        python -B "$PSScriptRoot/stage-saints-spawn-eggs.py" $source $LegacyClient $scratch
+        if ($LASTEXITCODE) { throw "Saint's Dragons spawn egg staging failed ($LASTEXITCODE)." }
+    }
     if ([IO.File]::Exists($destination)) {
         [IO.File]::Replace($scratch, $destination, [NullString]::Value)
     } else {

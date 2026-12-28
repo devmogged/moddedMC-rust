@@ -1,0 +1,24 @@
+# NoGravity controls falling, not ordinary motion or neighboring item entities.
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1216 1216 1231 1231
+await-cmd 30 ^Test passed$ && execute if loaded 1224 138 1224
+cmd fill 1219 130 1219 1230 130 1230 minecraft:stone
+cmd fill 1219 131 1219 1230 148 1230 minecraft:air
+cmd tick freeze
+cmd summon minecraft:item 1220.5 138 1224.5 {NoGravity:1b,Motion:[0d,0d,0d],Item:{id:"minecraft:stone",count:1},PickupDelay:32767s,Tags:["gravity_opt_out"]}
+cmd summon minecraft:item 1224.5 138 1224.5 {Motion:[0d,0d,0d],Item:{id:"minecraft:dirt",count:1},PickupDelay:32767s,Tags:["gravity_plain"]}
+cmd summon minecraft:item 1228.5 138 1224.5 {NoGravity:1b,Motion:[0d,0.2d,0d],Item:{id:"minecraft:glass",count:1},PickupDelay:32767s,Tags:["gravity_velocity"]}
+await-cmd 8 following entity data: 138(?:\.0)?d$ && data get entity @e[tag=gravity_opt_out,limit=1] Pos[1]
+cmd tick step 50
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[tag=gravity_plain,x=1224.5,y=131,z=1224.5,distance=..0.5]
+await-cmd 4 following entity data: 138(?:\.0)?d$ && data get entity @e[tag=gravity_opt_out,limit=1] Pos[1]
+await-cmd 4 ^Test passed\. Count: 1$ && execute if entity @e[tag=gravity_velocity,x=1228.5,y=138,z=1224.5,distance=2..12]
+cmd tick unfreeze
+stop
+start
+await-cmd 30 following entity data: 1b$ && data get entity @e[tag=gravity_opt_out,limit=1] NoGravity
+wait 1
+await-cmd 4 following entity data: 138(?:\.0)?d$ && data get entity @e[tag=gravity_opt_out,limit=1] Pos[1]
+reject-log (?i)panicked|failed to register
+stop

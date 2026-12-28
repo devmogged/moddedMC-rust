@@ -1,6 +1,8 @@
 package dev.moddedmc.companion.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.moddedmc.companion.ChassisRangePreview;
+import dev.moddedmc.companion.HeldRangeOutlines;
 import dev.moddedmc.companion.PrivateMeshes;
 import dev.moddedmc.companion.WorldMeshes;
 import dev.moddedmc.companion.TimedBlockModels;
@@ -19,5 +21,7 @@ abstract class PrivateMeshRendererMixin {
         PrivateMeshes.submit(pose, collector, state.cameraRenderState);
         WorldMeshes.submit(pose, collector, state.cameraRenderState);
         TimedBlockModels.submit(pose, collector, state.cameraRenderState);
+        ChassisRangePreview.submit(pose, collector, state.cameraRenderState);
+        HeldRangeOutlines.submit(pose, collector, state.cameraRenderState);
     }
 }

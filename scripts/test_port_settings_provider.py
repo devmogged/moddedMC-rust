@@ -152,6 +152,65 @@ class LibrarySettingsTest(JavaFixture):
         proof = provider.capture(lib, report["owners"]["demo/Client"], policy["provider"])
         return report, policy, proof
 
+    def test_fresh_list_constructor_is_empty_without_promoting_the_example(self):
+        owner = "example/InventoryConfig"
+        get = ("LAMBDA", "get", "()" + provider.SUPPLIER)
+        sample = get + ("STATIC", owner, "sample", "()" + provider.STRING)
+        valid = ("LAMBDA", "test", "()" + provider.PREDICATE, "STATIC", owner, "valid",
+                 "(Ljava/lang/Object;)Z")
+        empty = get + ("CONSTRUCTOR", "java/util/ArrayList", "<init>", "()V")
+        methods = {sample[4:]: [("STATIC",), ("STRING", "minecraft:stone"), ("ARETURN",)]}
+        self.assertEqual(provider.supplied_strings(methods, owner, empty, sample, valid), [])
+        with self.assertRaises(ValueError):
+            provider.supplied_strings(methods, owner, empty[:-1] + ("(I)V",), sample, valid)
+
+    def test_direct_configs_generate_ids_and_tags_from_actual_default(self):
+        spec = SPEC.replace("public BooleanValue define(", """
+          public <T> ConfigValue<T> defineList(String key, java.util.List<String> defaults,
+                                              java.util.function.Predicate<Object> validator) {
+              throw new AssertionError();
+          }
+          public <T> ConfigValue<T> defineListAllowEmpty(String key,
+                                              java.util.function.Supplier<java.util.List<? extends String>> defaults,
+                                              java.util.function.Supplier<String> sample,
+                                              java.util.function.Predicate<Object> validator) {
+              throw new AssertionError();
+          }
+          public BooleanValue define(
+        """)
+        source = """
+          import net.neoforged.neoforge.common.ModConfigSpec.*;
+          import java.util.*;
+          class InventoryConfig {
+              final ConfigValue<List<String>> blockedItems;
+              final ConfigValue<List<String>> blockedCrops;
+              InventoryConfig(Builder builder) {
+                  blockedItems = builder.comment("ignored example label").defineListAllowEmpty(
+                      "blockedItems", ArrayList::new, () -> "minecraft:hopper", v -> v instanceof String);
+                  blockedCrops = builder.defineList("farmer.crop_blacklist",
+                      Arrays.asList("minecraft:wheat", "#demo:protected_crop"), Objects::nonNull);
+              }
+          }
+        """
+        self.compile_fixture({"net/neoforged/neoforge/common/ModConfigSpec": spec,
+                              "demo/InventoryConfig": source})
+        with zipfile.ZipFile(self.root / "direct.jar", "w") as jar:
+            for p in self.root.rglob("*.class"):
+                jar.write(p, p.relative_to(self.root).as_posix())
+        policy = {"owner": "demo/InventoryConfig", "startup_id_lists": {
+            "blocked_items": {"field": "blockedItems", "key": "blockedItems", "kind": "id"},
+            "blocked_crops": {"field": "blockedCrops", "key": "farmer.crop_blacklist", "kind": "id_or_tag"},
+        }}
+        chosen = port_settings.select(port_settings.scan(self.root / "direct.jar"), policy)
+        self.assertEqual(chosen["blocked_items"]["defaults"], [[]])
+        self.assertEqual(chosen["blocked_crops"]["defaults"], [["minecraft:wheat", "#demo:protected_crop"]])
+        self.assertIn(b'BLOCKED_CROPS: &[&str] = &["minecraft:wheat", "#demo:protected_crop"];',
+                      port_settings.module(chosen))
+        mismatch = deepcopy(policy)
+        mismatch["startup_id_lists"]["blocked_crops"]["kind"] = "id"
+        with self.assertRaises(ValueError):
+            port_settings.select(port_settings.scan(self.root / "direct.jar"), mismatch)
+
     def test_typed_list_suppliers_preserve_case_and_do_not_import_examples(self):
         report, policy, proof = self.lists()
         selected = port_settings.select(report, policy, proof=proof)
@@ -282,6 +341,8 @@ class LibrarySettingsTest(JavaFixture):
             port_settings.select(report, rules)
         proof = provider.capture(lib, row, rules["provider"])
         selected = port_settings.select(report, rules, proof=proof)
+        self.assertIn("manual", port_settings.drafts(report)["review"]["demo/Client"])
+        self.assertNotIn("manual", port_settings.drafts(report, rules)["review"].get("demo/Client", {}))
         self.assertEqual(selected["manual"]["defaults"], [1.5])
         self.assertEqual(selected["automatic"]["defaults"], [1.5, 6])
         self.assertEqual(selected["automatic"]["parameters"][0]["field"], "factor")
@@ -308,6 +369,102 @@ class LibrarySettingsTest(JavaFixture):
         with self.assertRaisesRegex(ValueError, "policy or generator changed"):
             port_modules.refresh(rows, write=True, explicit=True)
         self.assertEqual(port_modules.read_lock(port), lock)
+
+    def test_retained_json_direct_scalar_preserves_exact_provider_sibling(self):
+        from unittest.mock import patch
+        from test_port_fast_tooling import PackModTests
+
+        def exercise(root):
+            with patch.object(self, "root", root):
+                self._exercise_retained_json_direct_scalar_preserves_exact_provider_sibling()
+
+        PackModTests()._with_isolated_git_fixture(exercise)
+
+    def _exercise_retained_json_direct_scalar_preserves_exact_provider_sibling(self):
+        import subprocess
+        from unittest.mock import patch
+
+        source = CLIENT.replace("    final Base manual;", "    final BooleanValue enabled;\n    final Base manual;").replace(
+            '        manual = Base.create(b, "Manual", "manual");',
+            '        enabled = b.define("enabled", true);\n        manual = Base.create(b, "Manual", "manual");')
+        app, lib, prior, report = self.releases(source)
+        prior["values"] = {"enabled": ["bool"]}
+        proof = provider.capture(lib, report["owners"]["demo/Client"], prior["provider"])
+        chosen = port_settings.select(report, prior, proof=proof)
+        old = port_settings.module_for_policy(chosen, prior)
+        group = dict(name="Direct", mode="value_strict", copy=True, deny_unknown=False,
+                     fields=[dict(key="enabled", source="enabled")])
+        reviewed = dict(prior, json_groups=[group])
+        self.assertEqual(port_settings.select(report, reviewed, proof=proof), chosen)
+        expected = port_settings.module_for_policy(chosen, reviewed)
+        self.assertTrue(expected.startswith(old))
+        self.assertEqual(port_settings.render_locked_json_groups(old, prior, reviewed), expected)
+        with self.assertRaisesRegex(ValueError, "direct scalar"):
+            port_settings.render_locked_json_groups(old, prior, dict(prior, json_groups=[
+                dict(group, fields=[dict(key="cells", source="automatic", parameter="cells")])]))
+
+        root = (self.root / "retained_provider").resolve()
+        root.mkdir()
+        port = root / "mods" / "demo"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname="demo"\n', encoding="utf-8")
+        rule = port / "settings-rules.json"
+        rule.write_text(json.dumps(prior), encoding="utf-8")
+        receipt = port / provider.RECEIPT
+        raw_receipt = provider.encode(proof)
+        receipt.write_bytes(raw_receipt)
+        output = port / port_settings.OUTPUT
+        output.write_bytes(old)
+        entry = {"port": str(port), "jar": str(app)}
+
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+        git("init", "-q")
+        with patch.object(port_modules, "ROOT", root):
+            port_modules.refresh([entry], ["settings"], write=True, explicit=True)
+            lock = port / port_modules.LOCK
+            locked = lock.read_bytes()
+            provider_digest = json.loads(locked)["modules"]["settings"]["rules"][provider.RECEIPT]
+            self.assertEqual(provider_digest, hashlib.sha256(raw_receipt).hexdigest())
+            git("add", "mods")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "protected prior")
+            revision = git("rev-parse", "HEAD")
+            git("update-ref", "refs/remotes/origin/main", revision)
+            rule.write_text(json.dumps(reviewed), encoding="utf-8")
+            git("add", "mods")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "direct binding")
+            manifest = [{"port": str(port)}]
+
+            receipt.write_bytes(raw_receipt + b" ")
+            with self.assertRaisesRegex(ValueError, "raw bytes changed"):
+                port_modules.render_locked_json_settings(manifest, revision, write=True)
+            self.assertEqual(output.read_bytes(), old)
+            self.assertEqual(lock.read_bytes(), locked)
+            receipt.unlink()
+            with self.assertRaisesRegex(ValueError, "policy set changed"):
+                port_modules.render_locked_json_settings(manifest, revision, write=True)
+            receipt.write_bytes(raw_receipt)
+
+            preview = port_modules.render_locked_json_settings(manifest, revision)
+            self.assertFalse(preview[0]["fresh_archive_verified"])
+            self.assertEqual(preview[0]["retained_settings_provider_receipt_sha256"], provider_digest)
+            self.assertEqual(preview[0]["changes"], [port_settings.OUTPUT, port_modules.LOCK])
+            self.assertEqual(output.read_bytes(), old)
+            self.assertEqual(lock.read_bytes(), locked)
+            port_modules.render_locked_json_settings(manifest, revision, write=True)
+            self.assertEqual(output.read_bytes(), expected)
+            actual, previous = json.loads(lock.read_bytes()), json.loads(locked)
+            self.assertEqual(actual["modules"]["settings"]["rules"][provider.RECEIPT], provider_digest)
+            self.assertEqual(receipt.read_bytes(), raw_receipt)
+            self.assertEqual(set(actual["modules"]["settings"]["rules"]), set(previous["modules"]["settings"]["rules"]))
+            del actual["modules"]["settings"]
+            del previous["modules"]["settings"]
+            self.assertEqual(actual, previous)
+            self.assertEqual(port_modules.render_locked_json_settings(manifest, revision)[0]["changes"], [])
+            # The real original and provider class-proof path is still independently required.
+            self.assertEqual(port_modules.refresh([entry])[0]["changes"], [])
+            self.assertEqual(output.read_bytes(), expected)
 
     def test_self_closing_constructor_and_direct_factory(self):
         code = CLIENT.replace('4.0);', '4.0); b.pop();').replace(

@@ -1,0 +1,18 @@
+{
+  "display": {
+    "icon": {"id": "alexscaves:tremorzilla_egg"},
+    "title": {
+      "translate": "advancements.alexscaves.tremorzilla_kill_beam.title",
+      "fallback": "Destroy All Monsters"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.tremorzilla_kill_beam.desc",
+      "fallback": "Kill 20 Monsters with a single beam attack whilst riding a Tremorzilla"
+    },
+    "frame": "challenge"
+  },
+  "parent": "alexscaves:alexscaves/tame_tremorzilla",
+  "criteria": {
+    "tremorzilla_kill_beam": {"trigger": "alexscaves:tremorzilla_kill_beam"}
+  }
+}

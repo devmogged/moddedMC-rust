@@ -1,0 +1,143 @@
+# Two Survival players using the same two barrels resolve their own preference
+# until a physical barrel changes to Container scope.
+mods target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+start
+await 24 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 24 ^Test passed$ && execute if loaded 1025 100 1025
+cmd fill 1024 99 1024 1030 99 1030 minecraft:smooth_stone
+cmd fill 1024 100 1024 1030 104 1030 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:copper_barrel[facing=north]
+cmd setblock 1027 100 1025 sophisticatedstorage:copper_barrel[facing=north]
+cmd data merge block 1025 100 1025 {"sophisticatedstorage:searchPhrase":"Field Gem",Items:[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{RememberNative:121}}}]}
+cmd data merge block 1027 100 1025 {"sophisticatedstorage:searchPhrase":"Camp Iron",Items:[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{RememberNative:122}}}]}
+botstart dora
+await 22 \[bot\] joined as dora
+cmd gamemode survival dora
+cmd tp dora 1026.5 100 1022.5 0 25
+await 12 \[bot\] teleported to .*1026\.5.*1022\.5
+bot hotbar 8
+bot use 1025 100 1025 north
+bot expect inventory-within 10 slot 51 minecraft:redstone 1
+await 12 expect inventory ok slot 51 redstone 1
+bot inventory-click 51 shift-left
+bot expect inventory-within 8 slot 47 minecraft:bookshelf 1
+await 10 expect inventory ok slot 47 bookshelf 1
+bot inventory-click 47 left
+bot expect inventory-within 8 slot 48 minecraft:compass 1
+await 10 expect inventory ok slot 48 compass 1
+bot expect inventory-within 10 slot 51 minecraft:spyglass 1
+await 12 expect inventory ok slot 51 spyglass 1
+bot inventory-click 51 left
+bot expect inventory-within 10 slot 51 minecraft:redstone 1
+await 12 expect inventory ok slot 51 redstone 1
+bot inventory-close
+await 12 did: inventory-close
+bot hotbar 8
+bot use 1027 100 1025 north
+bot expect inventory-within 10 slot 51 minecraft:redstone 1
+await 12 expect inventory ok slot 51 redstone 1
+bot inventory-click 51 shift-left
+bot expect inventory-within 8 slot 47 minecraft:bookshelf 1
+await 10 expect inventory ok slot 47 bookshelf 1
+bot inventory-click 47 left
+bot expect inventory-within 8 slot 48 minecraft:compass 1
+await 10 expect inventory ok slot 48 compass 1
+bot expect inventory-within 10 slot 51 minecraft:redstone 1
+await 12 expect inventory ok slot 51 redstone 1
+bot inventory-close
+await 12 did: inventory-close
+bot quit
+
+botstart martin
+await 22 \[bot\] joined as martin
+cmd gamemode survival martin
+cmd tp martin 1026.5 100 1022.5 0 25
+await 12 \[bot\] teleported to .*1026\.5.*1022\.5
+bot hotbar 8
+bot use 1025 100 1025 north
+bot expect inventory-within 10 slot 51 minecraft:redstone 1
+await 12 expect inventory ok slot 51 redstone 1
+bot inventory-click 51 shift-left
+bot expect inventory-within 8 slot 47 minecraft:bookshelf 1
+await 10 expect inventory ok slot 47 bookshelf 1
+bot inventory-click 47 left
+bot expect inventory-within 8 slot 48 minecraft:compass 1
+await 10 expect inventory ok slot 48 compass 1
+bot expect inventory-within 10 slot 51 minecraft:spyglass 1
+await 12 expect inventory ok slot 51 spyglass 1
+bot inventory-click 48 left
+await-cmd 12 \bHAS_CONTAINER_SCOPE$ && execute if data block 1025 100 1025 {"sophisticatedstorage:mainSettingsContext":"container"} run say HAS_CONTAINER_SCOPE
+bot expect inventory-within 10 slot 51 minecraft:spyglass 1
+await 12 expect inventory ok slot 51 spyglass 1
+bot inventory-click 51 left
+bot expect inventory-within 10 slot 51 minecraft:redstone 1
+await 12 expect inventory ok slot 51 redstone 1
+bot inventory-close
+await 12 did: inventory-close
+await-cmd 12 \bCONTAINER_FORGET$ && execute if data block 1025 100 1025 {"sophisticatedstorage:mainSettingsContext":"container","sophisticatedstorage:forgetSearchInContainer":1b,"sophisticatedstorage:searchPhrase":"Field Gem"} if data block 1027 100 1025 {"sophisticatedstorage:searchPhrase":"Camp Iron"} unless data block 1027 100 1025 "sophisticatedstorage:forgetSearchInContainer" run say CONTAINER_FORGET
+bot hotbar 8
+bot use 1027 100 1025 north
+bot expect inventory-within 10 slot 51 minecraft:redstone 1
+await 12 expect inventory ok slot 51 redstone 1
+bot inventory-click 51 shift-left
+bot expect inventory-within 8 slot 47 minecraft:bookshelf 1
+await 10 expect inventory ok slot 47 bookshelf 1
+bot inventory-click 47 left
+bot expect inventory-within 8 slot 48 minecraft:compass 1
+await 10 expect inventory ok slot 48 compass 1
+bot expect inventory-within 10 slot 51 minecraft:spyglass 1
+await 12 expect inventory ok slot 51 spyglass 1
+bot inventory-close
+await 12 did: inventory-close
+bot quit
+stop
+
+start
+await 24 moddedmc: loaded sophisticated-storage
+await-cmd 24 ^Test passed$ && execute if loaded 1027 100 1025
+botstart dora
+await 22 \[bot\] joined as dora
+cmd tp dora 1026.5 100 1022.5 0 25
+await 12 \[bot\] teleported to .*1026\.5.*1022\.5
+bot hotbar 8
+bot use 1027 100 1025 north
+bot expect inventory-within 10 slot 51 minecraft:redstone 1
+await 12 expect inventory ok slot 51 redstone 1
+bot inventory-click 51 shift-left
+bot expect inventory-within 8 slot 47 minecraft:bookshelf 1
+await 10 expect inventory ok slot 47 bookshelf 1
+bot inventory-click 47 left
+bot expect inventory-within 8 slot 48 minecraft:compass 1
+await 10 expect inventory ok slot 48 compass 1
+bot expect inventory-within 10 slot 51 minecraft:redstone 1
+await 12 expect inventory ok slot 51 redstone 1
+bot inventory-close
+await 12 did: inventory-close
+bot hotbar 8
+bot use 1025 100 1025 north
+bot expect inventory-within 10 slot 51 minecraft:redstone 1
+await 12 expect inventory ok slot 51 redstone 1
+bot inventory-click 51 shift-left
+bot expect inventory-within 8 slot 47 minecraft:bookshelf 1
+await 10 expect inventory ok slot 47 bookshelf 1
+bot inventory-click 47 left
+bot expect inventory-within 8 slot 48 minecraft:compass 1
+await 10 expect inventory ok slot 48 compass 1
+bot expect inventory-within 10 slot 51 minecraft:redstone 1
+await 12 expect inventory ok slot 51 redstone 1
+bot inventory-click 51 left
+bot expect inventory-within 10 slot 51 minecraft:spyglass 1
+await 12 expect inventory ok slot 51 spyglass 1
+bot inventory-close
+await 12 did: inventory-close
+bot hotbar 8
+bot use 1025 100 1025 north
+bot expect inventory-within 10 slot 1 minecraft:emerald 4
+await 12 expect inventory ok slot 1 emerald 4
+bot inventory-click 1 shift-left
+await-cmd 12 \bEXACT_COLD_CARGO$ && execute if data entity dora Inventory[{id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{RememberNative:121}}}] unless data block 1025 100 1025 Items[{Slot:1b}] if data block 1025 100 1025 {"sophisticatedstorage:searchPhrase":"Field Gem"} if data block 1027 100 1025 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{RememberNative:122}}}] run say EXACT_COLD_CARGO
+reject-log (?i)panicked|\[bot\] error:
+bot quit
+stop

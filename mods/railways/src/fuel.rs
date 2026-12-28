@@ -19,7 +19,7 @@ use serde::Deserialize;
 use super::server_config::CONFIG;
 
 pub(super) const TANK: &str = "railways:fuel_tank";
-pub(super) const PORT: &str = "railways:portable_fuel_interface";
+pub(super) const PORT: &str = crate::release_display_parts::portable_fuel_interface::BLOCK;
 const DIRECTORY: &str = "railways_liquid_fuel";
 const FURNACE_TICKS_PER_TRAIN_TICK: u32 = 40;
 const FUEL_MEASURE: u32 = 100;

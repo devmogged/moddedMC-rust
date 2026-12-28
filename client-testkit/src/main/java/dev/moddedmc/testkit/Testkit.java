@@ -7,6 +7,8 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.*;
+import net.minecraft.client.gui.components.inventory.SlotGroup;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.client.gui.components.debug.DebugScreenEntries;
@@ -37,12 +39,15 @@ import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.Slot;
+import dev.moddedmc.testkit.mixin.AdvancementsScreenAccess;
 import dev.moddedmc.testkit.mixin.ContainerScreenAccess;
+import dev.moddedmc.testkit.mixin.GameModeAccess;
 import dev.moddedmc.companion.ManagedRecipeProbe;
 import dev.moddedmc.testkit.mixin.ChatComponentAccess;
 import dev.moddedmc.testkit.mixin.HudOverlayAccess;
 import dev.moddedmc.testkit.mixin.WidgetTooltipAccess;
 import dev.moddedmc.testkit.mixin.TooltipTextAccess;
+import dev.moddedmc.testkit.mixin.MouseInputAccess;
 import dev.moddedmc.testkit.mixin.MousePositionAccess;
 import net.minecraft.world.phys.Vec3;
 import java.io.IOException;
@@ -53,13 +58,13 @@ import java.util.*;
 /** One long-lived Fabric gametest; its own thread drives only Fabric's in-client input. */
 public final class Testkit implements FabricClientGameTest {
     private static final List<String> CAPABILITIES = List.of("hello", "ping", "join",
-        "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move",
+        "disconnect", "reconnect", "wait_ticks", "wait_position", "arm_landing", "landing_trace", "assert_landing", "look_at", "camera", "wait_chunks", "move",
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "bind_key", "set_control_key", "open_screen",
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_screenshot_pixels", "assert_model", "assert_item_tint",
-        "assert_display_cycle", "assert_block_part",
+        "assert_display_cycle", "assert_block_part", "assert_map_waypoint",
         "assert_item_context", "assert_item_mesh", "assert_held_model_animation", "held_item_state", "wait_resource_pack", "reload_resources", "assert_sound", "set_subtitles", "assert_subtitle", "moving_audio", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "assert_entity_effect", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
-        "assert_break_stage", "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_world_mesh", "assert_timed_block_model", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
+        "assert_break_stage", "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_world_mesh", "assert_timed_block_model", "assert_placement_presentation", "assert_hud_text", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
         "assert_world_text", "assert_ponder_wires", "assert_ponder_parts", "assert_chat", "read_action_bar", "read_tag", "predict_interaction", "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
     private Path runDir;
@@ -99,7 +104,7 @@ public final class Testkit implements FabricClientGameTest {
             });
             if (!Observations.safeWindow())
                 throw new IllegalStateException("BLOCKED: native non-activating window could not be verified");
-            try (Transport transport = new Transport(port, token, "26.3", "fabric", CAPABILITIES)) {
+            try (Transport transport = new Transport(port, token, "26.4.1", "fabric", CAPABILITIES)) {
                 transport.start(runDir, ctx.computeOnClient(mc -> mc.getUser().getName()));
                 while (!transport.isClosed()) {
                     if (!Observations.safeWindow())
@@ -121,6 +126,9 @@ public final class Testkit implements FabricClientGameTest {
                 }
             }
             disconnect();
+            // Leaving drops the server pack and reloads. Exiting while workers still compile
+            // Vulkan pipelines crashes inside the graphics driver.
+            for (int i = 0; i < 5 || i < 600 && ctx.computeOnClient(mc -> mc.gui.overlay() != null); i++) tick();
         } catch (IOException e) { throw new IllegalStateException("Testkit transport failed", e); }
     }
 
@@ -155,7 +163,10 @@ public final class Testkit implements FabricClientGameTest {
     private void disconnect() {
         ctx.runOnClient(mc -> {
             ControlKey.clear();
+            Observations.clearLanding();
             MovingAudioObservation.clear();
+            // Clearing the level alone leaves the play connection alive until keepalive timeout.
+            if (mc.level != null) mc.level.disconnect(ClientLevel.DEFAULT_QUIT_MESSAGE);
             if (mc.level != null || mc.getConnection() != null) mc.disconnect(new TitleScreen(), false);
             else mc.gui.setScreen(new TitleScreen());
         });
@@ -331,8 +342,11 @@ public final class Testkit implements FabricClientGameTest {
         if (mc.player == null) return new JsonObject();
         var camera = mc.gameRenderer.mainCamera();
         Vec3 pos = camera.position();
+        Entity view = mc.getCameraEntity();
         return Wire.object("pos", List.of(pos.x, pos.y, pos.z),
-            "yaw", camera.yRot(), "pitch", camera.xRot(), "target", SpatialProbes.target(mc));
+            "yaw", camera.yRot(), "pitch", camera.xRot(), "target", SpatialProbes.target(mc),
+            "camera_entity", view == null ? null : view.getUUID().toString(),
+            "camera_is_player", view == mc.player);
     }
     private JsonObject playerPosition() {
         return ctx.computeOnClient(mc -> {
@@ -423,7 +437,7 @@ public final class Testkit implements FabricClientGameTest {
         while (stable < 3) {
             checkActive(r);
             if (System.nanoTime() >= r.deadline())
-                throw fail("TIMEOUT", "Terrain did not become ready: " + observed);
+                throw fail("TIMEOUT", "Terrain did not become ready: " + observed + ", camera=" + camera());
             observed = ctx.computeOnClient(CaptureState::terrain);
             stable = observed.get("ready").getAsBoolean() ? stable + 1 : 0;
             if (stable < 3) tick();
@@ -447,7 +461,7 @@ public final class Testkit implements FabricClientGameTest {
     private static void namedWidgets(ContainerEventHandler parent, String label, List<AbstractWidget> matches) {
         for (var child : parent.children()) {
             if (child instanceof AbstractWidget widget) {
-                if (!widget.visible) continue;
+                if (!widget.isVisible()) continue;
                 if (widget.getMessage().getString().equals(label)) matches.add(widget);
             }
             if (child instanceof ContainerEventHandler nested) namedWidgets(nested, label, matches);
@@ -549,7 +563,7 @@ public final class Testkit implements FabricClientGameTest {
                     info.add("button", Wire.object("label", widget.getMessage().getString(),
                         "active", widget.active, "clickable", clickableWidget(screen, widget),
                         "text_fits", mc.font.width(widget.getMessage()) <= widget.getWidth() - 4,
-                        "tooltip", tooltip == null ? null : ((TooltipTextAccess) tooltip).testkitMessage().getString()));
+                        "tooltip", tooltip == null ? null : net.minecraft.network.chat.CommonComponents.joinLines(((TooltipTextAccess) tooltip).testkitMessages()).getString()));
                 }
             }
             if (a.has("include_registry_identity") || a.has("expected_menu_identity")) {
@@ -572,6 +586,13 @@ public final class Testkit implements FabricClientGameTest {
                 info.add("experience", Wire.object("level", mc.player.experienceLevel,
                     "progress", mc.player.experienceProgress));
             }
+            if (screen instanceof AdvancementsScreen advancementsScreen) {
+                var tab = ((AdvancementsScreenAccess) advancementsScreen).testkitSelectedTab();
+                String selected = tab == null ? null : tab.getRootAdvancement().id().toString();
+                info.addProperty("advancement_tab", selected);
+                if (a.has("tab") && !Wire.string(a, "tab").equals(selected))
+                    throw fail("ASSERTION", "Expected advancement tab " + a.get("tab") + ", got " + selected);
+            }
             if (screen instanceof AdvancementsScreen && a.has("advancement")) {
                 var advancements = mc.getConnection().getAdvancements();
                 var entry = advancements.get(Identifier.parse(Wire.string(a, "advancement")));
@@ -587,6 +608,7 @@ public final class Testkit implements FabricClientGameTest {
                 JsonArray slots = new JsonArray();
                 int tooltipSlot = integer(a, "tooltip_slot", 0, Math.max(0, menu.slots.size() - 1), -1);
                 int barSlot = integer(a, "bar_slot", 0, Math.max(0, menu.slots.size() - 1), -1);
+                int renderedModelSlot = integer(a, "rendered_model_slot", 0, Math.max(0, menu.slots.size() - 1), -1);
                 boolean properties = a.has("include_item_properties") && a.get("include_item_properties").getAsBoolean();
                 boolean layout = bool(a, "include_layout", false);
                 if (layout && screen instanceof Observations.MenuText rendered) {
@@ -598,6 +620,8 @@ public final class Testkit implements FabricClientGameTest {
                     ItemStack value = slot.getItem();
                     JsonObject item = stack(value);
                     if (properties && !value.isEmpty()) item.add("properties", itemProperties(value));
+                    if (renderedModelSlot == slot.index && !value.isEmpty())
+                        item.add("rendered_model", itemContextGeometry(mc, value, net.minecraft.world.item.ItemDisplayContext.GUI));
                     if (a.has("include_damage") && a.get("include_damage").getAsBoolean())
                         item.addProperty("damage", value.getDamageValue());
                     if (barSlot == slot.index) {
@@ -615,7 +639,10 @@ public final class Testkit implements FabricClientGameTest {
                 }
                 info.addProperty("container_id", menu.containerId);
                 info.add("slots", slots);
-                info.add("cursor", stack(menu.getCarried()));
+                ItemStack carried = menu.getCarried();
+                JsonObject cursor = stack(carried);
+                if (properties && !carried.isEmpty()) cursor.add("properties", itemProperties(carried));
+                info.add("cursor", cursor);
                 if (menu instanceof EnchantmentMenu enchanting) {
                     var registry = mc.player.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
                     var offers = new JsonArray();
@@ -640,9 +667,51 @@ public final class Testkit implements FabricClientGameTest {
         if (index < 0 || index >= screen.getMenu().slots.size())
             throw new IllegalArgumentException("Slot index out of range");
         Slot slot = screen.getMenu().slots.get(index);
-        if (!slot.isActive()) throw blocked("PREREQUISITE", "Slot is not active");
+        if (!slot.isActive()) throw blocked("PREREQUISITE", "Slot is not active: " + Wire.object(
+            "index", index, "container_id", screen.getMenu().containerId, "screen", screen.getClass().getSimpleName(),
+            "slots", screen.getMenu().slots.size(), "stack", stack(slot.getItem())));
         return slot;
     }
+    private static SlotWidget widget(net.minecraft.client.gui.screens.Screen screen, Slot slot) {
+        for (var child : screen.children()) {
+            if (!(child instanceof SlotGroup group)) continue;
+            for (var widget : group.children()) if (widget.slot() == slot) return widget;
+        }
+        throw fail("ASSERTION", "Slot has no widget on this screen");
+    }
+    private static void positionPointer(Minecraft mc, double x, double y) {
+        var window = mc.getWindow();
+        var mouse = (MousePositionAccess) mc.mouseHandler;
+        mouse.testkitXpos(x * window.getScreenWidth() / window.getGuiScaledWidth());
+        mouse.testkitYpos(y * window.getScreenHeight() / window.getGuiScaledHeight());
+    }
+
+    private static boolean clickScreen(Minecraft mc, Screen screen, MouseButtonEvent press, MouseButtonEvent release) {
+        // In 26.4 container slots hit-test the live pointer and input type, even on button events.
+        // Scope both to this gesture in the isolated client. No SDL cursor or focus changes.
+        var mouse = (MousePositionAccess) mc.mouseHandler;
+        var input = (MouseInputAccess) mc;
+        double oldX = mouse.testkitGetXpos(), oldY = mouse.testkitGetYpos();
+        var oldType = mc.getLastInputType();
+        try {
+            input.testkitInputType(InputType.MOUSE);
+            positionPointer(mc, press.x(), press.y());
+            boolean accepted = screen.mouseClicked(press, false);
+            try {
+                if (release != press) {
+                    positionPointer(mc, release.x(), release.y());
+                    accepted = accepted && mc.gui.screen() == screen
+                            && screen.mouseDragged(release, release.x() - press.x(), release.y() - press.y());
+                }
+            } finally { screen.mouseReleased(release); }
+            return accepted;
+        } finally {
+            mouse.testkitXpos(oldX);
+            mouse.testkitYpos(oldY);
+            input.testkitInputType(oldType);
+        }
+    }
+
     private JsonObject slotClick(Wire.Request r) {
         var a = r.args();
         int index = Wire.integer(a, "slot", 0, Integer.MAX_VALUE);
@@ -658,7 +727,7 @@ public final class Testkit implements FabricClientGameTest {
         ctx.runOnClient(mc -> {
             var screen = container(mc);
             Slot slot = slot(screen, index);
-            ((ContainerScreenAccess)screen).testkitClick(slot, index, button, mode);
+            ((ContainerScreenAccess)screen).testkitClick(widget(screen, slot), index, button, mode);
         });
         waitTicks(r, 1);
         return readScreen(a);
@@ -686,7 +755,7 @@ public final class Testkit implements FabricClientGameTest {
             access.testkitClick(null, -999, AbstractContainerMenu.getQuickcraftMask(
                 AbstractContainerMenu.QUICKCRAFT_HEADER_START, type), ContainerInput.QUICK_CRAFT);
             for (Slot target : targets)
-                access.testkitClick(target, target.index, AbstractContainerMenu.getQuickcraftMask(
+                access.testkitClick(widget(screen, target), target.index, AbstractContainerMenu.getQuickcraftMask(
                     AbstractContainerMenu.QUICKCRAFT_HEADER_CONTINUE, type), ContainerInput.QUICK_CRAFT);
             access.testkitClick(null, -999, AbstractContainerMenu.getQuickcraftMask(
                 AbstractContainerMenu.QUICKCRAFT_HEADER_END, type), ContainerInput.QUICK_CRAFT);
@@ -1013,6 +1082,20 @@ public final class Testkit implements FabricClientGameTest {
             if (lights.stream().anyMatch(light -> light < minSky))
                 throw fail("ASSERTION", "Insufficient display skylight: " + lights);
             var result = Wire.object("model", model, "count", count, "sky_lights", lights);
+            if (a.has("min_membrane_surfaces")) {
+                int min = Wire.integer(a, "min_membrane_surfaces", 1, 65536);
+                if (!rig || expected != 1)
+                    throw new IllegalArgumentException("Expected a single animated display for the membrane probe");
+                try {
+                    int countDrawn = RenderProbes.renderedSurfaces(Identifier.parse(model));
+                    if (countDrawn < min)
+                        throw fail("ASSERTION", "Expected at least " + min + " rendered membrane surfaces for "
+                            + model + "; observed " + countDrawn);
+                    result.addProperty("membrane_surfaces", countDrawn);
+                } catch (ReflectiveOperationException error) {
+                    throw blocked("UNSUPPORTED", "Rig membrane draw probe unavailable: " + error);
+                }
+            }
             if (a.has("pose") && a.get("pose").getAsBoolean()) {
                 try {
                     var poses = RenderProbes.displayPoses(mc, pos, radius, model);
@@ -1031,6 +1114,24 @@ public final class Testkit implements FabricClientGameTest {
                     result.add("glint_textures", Wire.GSON.toJsonTree(textures));
                 } catch (ReflectiveOperationException error) {
                     throw blocked("UNSUPPORTED", "Item display glint material probe unavailable: " + error);
+                }
+            }
+            if (a.has("sprites")) {
+                if (!a.get("sprites").isJsonArray() || a.getAsJsonArray("sprites").size() > 64)
+                    throw new IllegalArgumentException("Expected at most 64 display sprites");
+                var expectedSprites = new TreeSet<String>();
+                for (var sprite : a.getAsJsonArray("sprites")) {
+                    if (!sprite.isJsonPrimitive() || !sprite.getAsJsonPrimitive().isString())
+                        throw new IllegalArgumentException("Expected display sprite identifier");
+                    expectedSprites.add(sprite.getAsString());
+                }
+                try {
+                    var actual = RenderProbes.displaySprites(mc, pos, radius, model);
+                    if (!actual.equals(expectedSprites))
+                        throw fail("ASSERTION", "Expected display sprites " + expectedSprites + "; observed " + actual);
+                    result.add("sprites", Wire.GSON.toJsonTree(actual));
+                } catch (ReflectiveOperationException error) {
+                    throw blocked("UNSUPPORTED", "Item display sprite probe unavailable: " + error);
                 }
             }
             return result;
@@ -1836,7 +1937,11 @@ public final class Testkit implements FabricClientGameTest {
             }
             tick();
         }
-        if (observed == null) throw blocked("PREREQUISITE", "Requested entity is not tracked by the client");
+        if (observed == null) {
+            if (pos != null) throw blocked("PREREQUISITE", "No unique tracked " + type + " in requested cell: "
+                + ctx.computeOnClient(mc -> SpatialProbes.cellDiagnostic(mc, pos, type)));
+            throw blocked("PREREQUISITE", "Requested entity is not tracked by the client: " + key);
+        }
         throw fail("ASSERTION", "Entity bounds did not match " + expected + " / " + ranges + "; observed " + observed);
     }
 
@@ -1913,6 +2018,45 @@ public final class Testkit implements FabricClientGameTest {
                 int n = Wire.integer(a, "ticks", 0, 100000); waitTicks(r, n);
                 yield Wire.object("elapsed_ticks", n);
             }
+            case "arm_landing" -> {
+                requireConnected();
+                if (!a.has("pos") || !a.get("pos").isJsonArray() || !a.has("crouching"))
+                    throw new IllegalArgumentException("Expected landing pad and crouching");
+                Vec3 pad = position(a);
+                var landing = new LandingObservation(pad.x, pad.y, pad.z, bool(a, "crouching", false));
+                ctx.runOnClient(mc -> Observations.armLanding(mc, landing));
+                yield Wire.object("armed", true);
+            }
+            case "landing_trace" -> {
+                var trace = Observations.landingSnapshot();
+                if (trace == null) throw new IllegalStateException("No landing observation armed");
+                yield trace.evidence();
+            }
+            case "assert_landing" -> {
+                requireConnected();
+                double min = number(a.get("min_rise")), max = number(a.get("max_rise"));
+                if (min < 0 || max < min || max > 16) throw new IllegalArgumentException("Invalid rebound range");
+                if (Observations.landingSnapshot() == null)
+                    throw new IllegalStateException("No landing observation armed");
+                try {
+                    LandingObservation.Snapshot trace;
+                    while ((trace = Observations.finishedLanding()) == null) {
+                        checkActive(r);
+                        if (System.nanoTime() >= r.deadline())
+                            throw fail("ASSERTION", "Landing observation did not finish");
+                        tick();
+                    }
+                    if (trace.error() != null) throw fail("ASSERTION", trace.error());
+                    double rise = trace.peakRise();
+                    if (rise < min || rise > max)
+                        throw fail("ASSERTION", "Measured rebound " + rise + " outside [" + min + ", " + max + "]");
+                    if (min > 0 && trace.peakUpwardVelocity() <= 0)
+                        throw fail("ASSERTION", "No positive observed vertical velocity during rebound");
+                    yield trace.evidence();
+                } finally {
+                    Observations.clearLanding();
+                }
+            }
             case "wait_position" -> {
                 requireConnected();
                 Vec3 target = position(a);
@@ -1920,7 +2064,8 @@ public final class Testkit implements FabricClientGameTest {
                 if (tolerance < 0) throw new IllegalArgumentException("Invalid tolerance");
                 while (!ctx.computeOnClient(mc -> mc.player != null && mc.player.position().distanceTo(target) <= tolerance)) {
                     checkActive(r);
-                    if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION", "Position did not match");
+                    if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION",
+                        "Position did not match " + target + " within " + tolerance + ", observed " + playerPosition());
                     tick();
                 }
                 yield playerPosition();
@@ -2027,28 +2172,39 @@ public final class Testkit implements FabricClientGameTest {
                 requireConnected();
                 int slot = Wire.integer(a, "slot", 0, 8);
                 hold(r, ctx.computeOnClient(mc -> mc.options.keyHotbarSlots[slot]), 1);
-                int selected = ctx.computeOnClient(mc -> mc.player.getInventory().getSelectedSlot());
-                if (selected != slot) throw fail("ASSERTION", "Hotbar selection did not change");
+                int selected = ctx.computeOnClient(mc -> {
+                    if (mc.player == null || mc.gameMode == null || mc.getConnection() == null) {
+                        throw blocked("NOT_CONNECTED", "No play connection");
+                    }
+                    int actual = mc.player.getInventory().getSelectedSlot();
+                    if (actual != slot) throw fail("ASSERTION", "Hotbar selection did not change");
+                    // The key can be reflected locally before the ordinary carried sync. Flush
+                    // only vanilla's own method, not another game tick or synthetic slot packet.
+                    // This is an outbound, not server, receipt.
+                    ((GameModeAccess) (Object) mc.gameMode).testkitSyncCarriedItem();
+                    return actual;
+                });
                 yield Wire.object("slot", selected);
             }
             case "open_screen" -> {
                 requireConnected();
-                ctx.runOnClient(mc -> mc.gui.setScreen(switch (Wire.string(a, "screen")) {
-                    case "inventory" -> new InventoryScreen(mc.player);
-                    case "chat" -> new ChatScreen("", false);
-                    case "pause" -> new PauseScreen(true);
-                    case "advancements" -> {
-                        var advancements = mc.getConnection().getAdvancements();
-                        if (a.has("tab")) {
-                            var node = advancements.tree().get(Identifier.parse(Wire.string(a, "tab")));
-                            if (node == null || !node.isRoot())
+                ctx.runOnClient(mc -> {
+                    switch (Wire.string(a, "screen")) {
+                        case "inventory" -> mc.gui.setScreen(new InventoryScreen(mc.player));
+                        case "chat" -> mc.gui.setScreen(new ChatScreen("", false));
+                        case "pause" -> mc.gui.setScreen(new PauseScreen(true));
+                        case "advancements" -> {
+                            var advancements = mc.getConnection().getAdvancements();
+                            var requested = a.has("tab") ? advancements.tree().get(Identifier.parse(Wire.string(a, "tab"))) : null;
+                            if (a.has("tab") && (requested == null || !requested.isRoot()))
                                 throw new IllegalArgumentException("Unknown advancement tab");
-                            advancements.setSelectedTab(node.holder(), true);
+                            mc.gui.setScreen(new AdvancementsScreen(advancements));
+                            // The screen builds its tabs and picks a default during initialization.
+                            if (requested != null) advancements.setSelectedTab(requested.holder(), true);
                         }
-                        yield new AdvancementsScreen(advancements);
+                        default -> throw new IllegalArgumentException("Unsupported screen");
                     }
-                    default -> throw new IllegalArgumentException("Unsupported screen");
-                }));
+                });
                 yield readScreen(a);
             }
             case "close_screen" -> {
@@ -2086,7 +2242,7 @@ public final class Testkit implements FabricClientGameTest {
                 var message = hud.testkitOverlayTime() > 0 ? hud.testkitOverlayMessage() : null;
                 var spans = new JsonArray();
                 if (message != null) {
-                    message.visit((style, text) -> {
+                    message.visitWithoutResult((style, text) -> {
                         if (!text.isEmpty()) {
                             var color = style.getColor();
                             spans.add(Wire.object("text", text, "rgb", color == null ? null : color.getValue()));
@@ -2105,12 +2261,7 @@ public final class Testkit implements FabricClientGameTest {
                     int y = screen.height / 2 + integer(a, "dy", -screen.height / 2, (screen.height - 1) / 2, 0);
                     // Explicitly opt into the pointer the renderer reads for hover
                     // captures; legacy moves still dispatch only the screen event.
-                    if (bool(a, "rendered", false)) {
-                        var window = mc.getWindow();
-                        var mouse = (MousePositionAccess) mc.mouseHandler;
-                        mouse.testkitXpos((double)x * window.getScreenWidth() / window.getGuiScaledWidth());
-                        mouse.testkitYpos((double)y * window.getScreenHeight() / window.getGuiScaledHeight());
-                    }
+                    if (bool(a, "rendered", false)) positionPointer(mc, x, y);
                     screen.mouseMoved(x, y);
                 });
                 waitTicks(r, 1);
@@ -2126,7 +2277,7 @@ public final class Testkit implements FabricClientGameTest {
                         targetSlot(Wire.integer(a, "slot", 0, Integer.MAX_VALUE));
                         waitTicks(r, 2);
                     }
-                    var event = new KeyEvent(binding.getValue(), 0, 0);
+                    var event = new KeyEvent(binding.getValue(), 0, 0, false);
                     ctx.runOnClient(mc -> {
                         if (mc.gui.screen() == null) throw fail("ASSERTION", "No active screen");
                         // Exercise the real keyboard handler, including companion
@@ -2138,16 +2289,16 @@ public final class Testkit implements FabricClientGameTest {
                     yield readScreen(a);
                 }
                 var event = switch (key) {
-                    case "tab" -> new KeyEvent(InputConstants.KEY_TAB, InputConstants.KEYCODE_TAB, 0);
-                    case "enter" -> new KeyEvent(InputConstants.KEY_RETURN, InputConstants.KEYCODE_RETURN, 0);
-                    case "escape" -> new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0);
-                    case "select_all" -> new KeyEvent(InputConstants.KEY_A, InputConstants.KEYCODE_A, InputConstants.MOD_CONTROL);
+                    case "tab" -> new KeyEvent(InputConstants.KEY_TAB, InputConstants.KEYCODE_TAB, 0, false);
+                    case "enter" -> new KeyEvent(InputConstants.KEY_RETURN, InputConstants.KEYCODE_RETURN, 0, false);
+                    case "escape" -> new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0, false);
+                    case "select_all" -> new KeyEvent(InputConstants.KEY_A, InputConstants.KEYCODE_A, InputConstants.MOD_CONTROL, false);
                     default -> {
                         if (!key.startsWith("key.keyboard.")) throw new IllegalArgumentException("Unsupported screen key");
                         var physical = InputConstants.getKey(key);
                         if (physical.equals(InputConstants.UNKNOWN))
                             throw new IllegalArgumentException("Expected a known keyboard key");
-                        yield new KeyEvent(physical.getValue(), 0, 0);
+                        yield new KeyEvent(physical.getValue(), 0, 0, false);
                     }
                 };
                 ctx.runOnClient(mc -> {
@@ -2190,6 +2341,16 @@ public final class Testkit implements FabricClientGameTest {
                     }
                     int x = screen.width / 2 + integer(a, "dx", -screen.width / 2, (screen.width - 1) / 2, 0);
                     int y = screen.height / 2 + integer(a, "dy", -screen.height / 2, (screen.height - 1) / 2, 0);
+                    if (a.has("slot")) {
+                        if (a.has("dx") || a.has("dy") || a.has("label"))
+                            throw new IllegalArgumentException("Expected either a slot or screen coordinates/label");
+                        if (!(screen instanceof AbstractContainerScreen<?> container))
+                            throw fail("ASSERTION", "Expected a container screen");
+                        var origin = (ContainerScreenAccess) container;
+                        var target = slot(container, Wire.integer(a, "slot", 0, Integer.MAX_VALUE));
+                        x = origin.testkitLeft() + target.x + 8;
+                        y = origin.testkitTop() + target.y + 8;
+                    }
                     if (a.has("label")) {
                         String label = Wire.string(a, "label");
                         var widgets = namedWidgets(screen, label).stream()
@@ -2227,12 +2388,7 @@ public final class Testkit implements FabricClientGameTest {
                             throw new IllegalArgumentException("Drag endpoint outside screen");
                         release = new MouseButtonEvent(tx, ty, event.buttonInfo());
                     }
-                    boolean accepted = screen.mouseClicked(event, false);
-                    try {
-                        if (release != event) accepted = accepted && mc.gui.screen() == screen
-                                && screen.mouseDragged(release, release.x() - x, release.y() - y);
-                    } finally { screen.mouseReleased(release); }
-                    return accepted;
+                    return clickScreen(mc, screen, event, release);
                 });
                 waitTicks(r, 1);
                 yield Wire.object("handled", handled);
@@ -2265,6 +2421,45 @@ public final class Testkit implements FabricClientGameTest {
             case "assert_screenshot_pixels" -> assertScreenshotPixels(r);
             case "assert_model" -> model(a, false);
             case "assert_block_part" -> blockPart(a);
+            case "assert_map_waypoint" -> {
+                requireConnected();
+                waitTicks(r, 1);
+                String label = Wire.string(a, "label");
+                String kind = "moddedmc:map_overlay/" + Wire.string(a, "kind");
+                int x = integer(a, "x", -128, 127, 0);
+                int z = integer(a, "z", -128, 127, 0);
+                int minimum = integer(a, "minimum_painted", 0, 128 * 128, 1024);
+                boolean present = bool(a, "present", true);
+                yield ctx.computeOnClient(mc -> {
+                    var id = mc.player.getMainHandItem().get(net.minecraft.core.component.DataComponents.MAP_ID);
+                    var map = id == null ? null : mc.level.getMapData(id);
+                    if (map == null) throw fail("ASSERTION", "held map data was not delivered");
+                    int painted = 0;
+                    for (byte color : map.colors) if (color != 0) painted++;
+                    int matched = 0;
+                    for (var marker : map.getDecorations()) {
+                        var name = marker.name().orElse(null);
+                        if (name != null && kind.equals(name.getStyle().getInsertion())
+                                && label.equals(name.getString()) && marker.x() == x && marker.y() == z) {
+                            matched++;
+                        }
+                    }
+                    if (painted < minimum || matched != (present ? 1 : 0)) {
+                        throw fail("ASSERTION", "map #" + id + ": painted=" + painted
+                                + ", matching waypoints=" + matched + ", want=" + (present ? 1 : 0));
+                    }
+                    if (present) {
+                        var rendered = new net.minecraft.client.renderer.state.MapRenderState();
+                        mc.getMapRenderer().extractRenderState(id, map, rendered);
+                        boolean fallback = rendered.decorations.stream().anyMatch(icon -> icon.name != null
+                                && kind.equals(icon.name.getStyle().getInsertion()));
+                        if (fallback) {
+                            throw fail("ASSERTION", "waypoint used the vanilla fallback instead of its atlas sprite");
+                        }
+                    }
+                    return Wire.object("painted", painted, "waypoints", matched);
+                });
+            }
             case "assert_break_stage" -> assertBreakStage(r);
             case "assert_item_displays" -> assertItemDisplays(a);
             case "assert_display_cycle" -> assertDisplayCycle(r);
@@ -2273,6 +2468,24 @@ public final class Testkit implements FabricClientGameTest {
             case "assert_fluid_boxes" -> assertFluidBoxes(a);
             case "assert_display_mesh" -> assertDisplayMesh(r);
             case "assert_placement_presentation" -> assertPlacementPresentation(r);
+            case "assert_hud_text" -> {
+                requireConnected();
+                String pattern = Wire.string(a, "pattern");
+                if (pattern.length() > 160) throw new IllegalArgumentException("HUD text pattern too long");
+                var regex = java.util.regex.Pattern.compile(pattern);
+                boolean present = bool(a, "present", true);
+                Integer fromCenter = a.has("from_center") ? a.get("from_center").getAsInt() : null;
+                Integer fromBottom = a.has("from_bottom") ? a.get("from_bottom").getAsInt() : null;
+                waitTicks(r, 1);
+                var submitted = ctx.computeOnClient(mc -> HudTextObservation.current());
+                boolean visible = submitted.stream().anyMatch(line -> regex.matcher(line.text()).find()
+                        && (fromCenter == null || line.fromCenter() == fromCenter)
+                        && (fromBottom == null || line.fromBottom() == fromBottom));
+                if (visible != present) {
+                    throw fail("ASSERTION", "HUD text " + pattern + " wanted=" + present + "; drew " + submitted);
+                }
+                yield Wire.object("visible", visible);
+            }
             case "set_hud_hidden" -> setHudHidden(r);
             case "assert_private_mesh" -> assertPrivateMesh(r);
             case "assert_world_mesh" -> assertWorldMesh(r);

@@ -1,0 +1,24 @@
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2587.5 100 2584.5
+await-cmd 20 \bdrill_gravity_area$ && execute if loaded 2575 98 2575 if loaded 2601 108 2575 if loaded 2575 98 2588 if loaded 2601 108 2588 run say drill_gravity_area
+cmd fill 2575 98 2575 2601 108 2588 minecraft:stone hollow
+cmd fill 2576 99 2583 2600 99 2586 minecraft:stone
+cmd setblock 2580 100 2580 create:creative_motor[facing=up]
+await-cmd 8 Speed=16\b && kinetics 2580 100 2580
+cmd kinetics 2580 100 2580 0
+cmd setblock 2580 101 2580 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2577 101 2580 2579 101 2580 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 2581 101 2580 minecraft:slime_block
+cmd setblock 2581 102 2580 create:mechanical_drill[facing=east]
+cmd setblock 2581 101 2579 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd item replace block 2581 101 2579 container.26 with minecraft:emerald[minecraft:custom_data={Marker:29}] 13
+cmd setblock 2583 102 2580 minecraft:oak_planks
+cmd setblock 2583 103 2580 minecraft:sand
+cmd setblock 2583 104 2580 minecraft:red_sand
+cmd setblock 2583 105 2580 minecraft:yellow_concrete_powder
+cmd setblock 2583 106 2580 minecraft:sandstone
+await-cmd 8 \bdrill_gravity_preimage$ && execute if block 2583 102 2580 minecraft:oak_planks if block 2583 103 2580 minecraft:sand if block 2583 104 2580 minecraft:red_sand if block 2583 105 2580 minecraft:yellow_concrete_powder if block 2583 106 2580 minecraft:sandstone if data block 2581 101 2579 {Items:[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{Marker:29}}}]} run say drill_gravity_preimage
+cmd tick rate 5
+cmd kinetics 2580 100 2580 -128

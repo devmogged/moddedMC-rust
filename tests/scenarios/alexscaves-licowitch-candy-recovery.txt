@@ -1,0 +1,59 @@
+# Genuine injured Licowitch body recovery, using the released candy and animation.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1216 1216 1231 1231
+await-cmd 35 ^Test passed$ && execute if loaded 1224 120 1224
+cmd fill 1218 119 1218 1229 119 1228 minecraft:bedrock
+cmd fill 1218 120 1218 1229 128 1228 minecraft:air
+cmd summon alexscaves:licowitch 1223.5 120 1224.5 {NoAI:1b,PersistenceRequired:1b,Tags:["injured_candy_witch"]}
+cmd summon alexscaves:licowitch 1227.5 120 1224.5 {NoAI:1b,PersistenceRequired:1b,Tags:["healthy_candy_witch"]}
+await-cmd 6 ^Test passed. Count: 1$ && execute if entity @e[tag=injured_candy_witch,nbt={Health:40f}]
+botstart candy_watcher
+await 20 \[bot\] joined as candy_watcher
+bot physics manual
+cmd gamemode creative candy_watcher
+cmd tp candy_watcher 1224.5 120 1227.5
+await 12 \[bot\] teleported to .*1224\.5.*120\.0.*1227\.5
+cmd damage @e[tag=injured_candy_witch,limit=1] 10 minecraft:generic
+await-cmd 6 ^Test passed. Count: 1$ && execute if entity @e[tag=injured_candy_witch,nbt={Health:30f}]
+await-cmd 6 ^Test passed. Count: 1$ && execute if entity @e[tag=injured_candy_witch,nbt={Health:30f,equipment:{mainhand:{id:"alexscaves:candy_cane"}}}]
+# Candy is held during the long real body action; the healthy control never
+# holds a potion/candy and the injured one does not heal at the first bite.
+wait 1
+await-cmd 5 ^Test passed. Count: 1$ && execute if entity @e[tag=injured_candy_witch,nbt={Health:30f,equipment:{mainhand:{id:"alexscaves:candy_cane"}}}] if entity @e[tag=healthy_candy_witch,nbt={Health:40f}]
+await-cmd 10 ^Test passed$ && execute if entity @e[tag=injured_candy_witch,nbt={Health:35f}] unless data entity @e[tag=injured_candy_witch,limit=1] equipment.mainhand
+wait 1
+await-cmd 5 ^Test passed$ && execute if entity @e[tag=injured_candy_witch,nbt={Health:35f}] unless data entity @e[tag=injured_candy_witch,limit=1] equipment.mainhand
+await-cmd 8 ^Test passed. Count: 1$ && execute if entity @e[tag=injured_candy_witch,nbt={Health:35f,equipment:{mainhand:{id:"alexscaves:candy_cane"}}}]
+await-cmd 10 ^Test passed$ && execute if entity @e[tag=injured_candy_witch,nbt={Health:40f}] unless data entity @e[tag=injured_candy_witch,limit=1] equipment.mainhand
+cmd damage @e[tag=injured_candy_witch,limit=1] 10 minecraft:generic
+await-cmd 11 ^Test passed. Count: 1$ && execute if entity @e[tag=injured_candy_witch,nbt={Health:30f,equipment:{mainhand:{id:"alexscaves:candy_cane"}}}]
+cmd damage @e[tag=injured_candy_witch,limit=1] 100 minecraft:generic
+await-cmd 6 ^Test passed$ && execute unless entity @e[tag=injured_candy_witch] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane",components:{"minecraft:custom_data":{"moddedmc:licowitch_held_pose":1b}}}}]
+# The same normal world still runs ordinary Witch self-drinking. Place and
+# injure a genuinely native Witch independently of the registered sibling.
+cmd summon minecraft:witch 1221.5 120 1222.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ordinary_potion_witch"]}
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[tag=ordinary_potion_witch,nbt={Health:26f}]
+cmd damage @e[tag=ordinary_potion_witch,limit=1] 10 minecraft:generic
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[tag=ordinary_potion_witch,nbt={Health:16f}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:witch,tag=ordinary_potion_witch,nbt={Health:16f,equipment:{mainhand:{id:"minecraft:potion"}}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[tag=ordinary_potion_witch,nbt={Health:20f}]
+# A live target appears after a real idle meal starts. The registered actor
+# refuses to advance during the locked frames, then actually approaches.
+cmd tp candy_watcher 1227.5 120 1220.5
+await 10 \[bot\] teleported to .*1227\.5.*120\.0.*1220\.5
+cmd summon alexscaves:licowitch 1219.5 120 1220.5 {Health:30f,PersistenceRequired:1b,Tags:["active_candy_witch"]}
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[tag=active_candy_witch,nbt={Health:30f,equipment:{mainhand:{id:"alexscaves:candy_cane"}}}]
+wait 1
+cmd gamemode survival candy_watcher
+wait 1
+await-cmd 4 ^Test passed\. Count: 1$ && execute if entity @e[tag=active_candy_witch,x=1219.5,y=120,z=1220.5,distance=..0.75,nbt={Health:30f,equipment:{mainhand:{id:"alexscaves:candy_cane"}}}]
+await-cmd 8 ^Test passed$ && execute if entity @e[tag=active_candy_witch,nbt={Health:35f}] unless data entity @e[tag=active_candy_witch,limit=1] equipment.mainhand
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[tag=active_candy_witch,x=1219.5,y=120,z=1220.5,distance=1.25..]
+await-cmd 13 ^Test passed\. Count: 1$ && execute if entity @e[tag=active_candy_witch,nbt={equipment:{mainhand:{id:"alexscaves:sugar_staff"}}}]
+reject-log (?i)panicked
+bot quit
+stop

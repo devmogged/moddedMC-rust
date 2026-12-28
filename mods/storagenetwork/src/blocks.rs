@@ -16,81 +16,85 @@ pub struct Definition {
     pub model: &'static str,
 }
 
+const fn single_owner([id]: [&'static str; 1]) -> &'static str {
+    id
+}
+
 pub const BLOCKS: &[Definition] = &[
     Definition {
-        id: "storagenetwork:master",
+        id: crate::release_machine_owners::MASTER[0],
         label: "Storage Network Root",
         role: Role::Root,
         model: "storagenetwork:block/master",
     },
     Definition {
-        id: "storagenetwork:kabel",
+        id: single_owner(crate::release_machine_owners::KABEL),
         label: "Network Cable",
         role: Role::Cable,
         model: "minecraft:block/iron_block",
     },
     Definition {
-        id: "storagenetwork:storage_kabel",
+        id: crate::release_machine_owners::STORAGE_KABEL[0],
         label: "Link Cable",
         role: Role::Link,
         model: "minecraft:block/copper_block",
     },
     Definition {
-        id: "storagenetwork:filter_kabel",
+        id: crate::release_machine_owners::FILTER_KABEL[0],
         label: "Filtered Link Cable",
         role: Role::Link,
         model: "minecraft:block/redstone_block",
     },
     Definition {
-        id: "storagenetwork:import_kabel",
+        id: crate::release_machine_owners::IMPORT_KABEL[0],
         label: "Import Cable",
         role: Role::Import,
         model: "minecraft:block/hopper",
     },
     Definition {
-        id: "storagenetwork:import_filter_kabel",
+        id: crate::release_machine_owners::IMPORT_FILTER_KABEL[0],
         label: "Filtered Import Cable",
         role: Role::Import,
         model: "minecraft:block/hopper",
     },
     Definition {
-        id: "storagenetwork:export_kabel",
+        id: crate::release_machine_owners::EXPORT_KABEL[0],
         label: "Export Cable",
         role: Role::Export,
         model: "minecraft:block/hopper",
     },
     Definition {
-        id: "storagenetwork:process_kabel",
+        id: crate::release_machine_owners::PROCESS_KABEL[0],
         label: "Processing Cable",
         role: Role::Process,
         model: "minecraft:block/redstone_lamp",
     },
     Definition {
-        id: "storagenetwork:request",
+        id: single_owner(crate::release_machine_owners::REQUEST),
         label: "Storage Request Table",
         role: Role::Request,
         model: "storagenetwork:block/request",
     },
     Definition {
-        id: "storagenetwork:request_expanded",
+        id: single_owner(crate::release_machine_owners::REQUEST_EXPANDED),
         label: "Expanded Request Table",
         role: Role::Request,
         model: "storagenetwork:block/request_expanded",
     },
     Definition {
-        id: "storagenetwork:inventory",
+        id: single_owner(crate::release_machine_owners::INVENTORY),
         label: "Storage Inventory",
         role: Role::Request,
         model: "storagenetwork:block/inventory",
     },
     Definition {
-        id: "storagenetwork:collector",
+        id: crate::release_machine_owners::COLLECTOR[0],
         label: "Network Collection Interface",
         role: Role::Collector,
         model: "storagenetwork:block/collector",
     },
     Definition {
-        id: "storagenetwork:drawer",
+        id: single_owner(crate::release_machine_owners::DRAWER),
         label: "Network Drawer",
         role: Role::Cable,
         model: "storagenetwork:block/drawer",
@@ -140,6 +144,14 @@ fn drawer_facing(yaw: f32) -> Option<&'static str> {
         let quadrant = (yaw.rem_euclid(360.) / 90. + 0.5).floor() as usize % 4;
         ["north", "east", "south", "west"][quadrant]
     })
+}
+
+fn non_cable_hardness(role: Role) -> f32 {
+    match role {
+        Role::Cradle => crate::release_block_strengths::CRADLE_HARDNESS,
+        Role::Receiver => crate::release_block_strengths::RECEIVER_HARDNESS,
+        _ => 1.5,
+    }
 }
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -203,7 +215,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
                 } else {
                     "minecraft:barrel"
                 },
-                hardness: Some(if stone { 0.5 } else { 1.5 }),
+                hardness: Some(non_cable_hardness(block.role)),
                 map_color: None,
             },
         )?;
@@ -254,6 +266,32 @@ pub fn node(content: Content, state: u32) -> Option<Node> {
 
 pub fn is_request(content: Content, state: u32) -> bool {
     kind(content, state).is_some_and(|(def, _)| def.role == Role::Request)
+}
+
+#[test]
+fn released_remaining_tile_ids_preserve_the_native_definition_order() {
+    for (index, id, role) in [
+        (1, "storagenetwork:kabel", Role::Cable),
+        (8, "storagenetwork:request", Role::Request),
+        (9, "storagenetwork:request_expanded", Role::Request),
+        (10, "storagenetwork:inventory", Role::Request),
+        (12, "storagenetwork:drawer", Role::Cable),
+    ] {
+        assert_eq!(BLOCKS[index].id, id);
+        assert_eq!(BLOCKS[index].role, role);
+    }
+}
+
+#[test]
+fn released_cradle_and_receiver_strength_arguments_preserve_native_values() {
+    for block in BLOCKS {
+        let previous = if matches!(block.role, Role::Cradle | Role::Receiver) {
+            0.5_f32
+        } else {
+            1.5_f32
+        };
+        assert_eq!(non_cable_hardness(block.role).to_bits(), previous.to_bits());
+    }
 }
 
 #[test]

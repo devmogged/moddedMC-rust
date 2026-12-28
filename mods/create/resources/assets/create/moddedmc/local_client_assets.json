@@ -1,8 +1,11 @@
 {
   "dual_tool_wood_blocks": ["cuckoo_clock", "mysterious_cuckoo_clock"],
+  "dispenser_mining_blocks": ["schematicannon"],
   "fixed_tripwire_blocks": ["cart_assembler"],
   "textures": [
     "textures/gui/moddedmc_toolbox.png",
-    "textures/misc/relocation_line.png"
+    "textures/map/decorations/station.png",
+    "textures/misc/relocation_line.png",
+    "textures/special/highlighted_checkerboard.png"
   ]
 }

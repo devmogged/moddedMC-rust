@@ -103,12 +103,10 @@ fn parse(root: &toml::Table) -> (Settings, Vec<&'static str>) {
 /// This list uses exact names, unlike the separate facade wildcard rules.
 fn allows_target_id(settings: &Settings, id: &str) -> bool {
     id != "minecraft:air"
-        && settings
-            .excluded_blocks
-            .as_ref()
-            .map_or(id != "extrautils2:playerchest", |excluded| {
-                !excluded.iter().any(|entry| entry == id)
-            })
+        && settings.excluded_blocks.as_ref().map_or(
+            !crate::release_startup_id_lists::EXCLUDED_BLOCKS.contains(&id),
+            |excluded| !excluded.iter().any(|entry| entry == id),
+        )
 }
 
 pub(crate) fn allows_target(content: Content, state: u32) -> bool {

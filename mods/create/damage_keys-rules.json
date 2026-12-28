@@ -1,0 +1,12 @@
+{
+  "namespace": "create",
+  "owner": "com/simibubi/create/AllDamageTypes",
+  "bindings": {
+    "CRUSH": "CRUSH",
+    "CUCKOO_SURPRISE": "CUCKOO_SURPRISE",
+    "DRILL": "DRILL",
+    "POTATO_CANNON": "POTATO_CANNON",
+    "RUN_OVER": "RUN_OVER",
+    "SAW": "SAW"
+  }
+}

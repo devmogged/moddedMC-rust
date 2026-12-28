@@ -1,0 +1,31 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:spawn_egg_gummy_bear"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.feed_gummy_bear.title",
+      "fallback": "Talking Walking Gummy Bear"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.feed_gummy_bear.desc",
+      "fallback": "Feed a Gummy Bear a potion and watch it slip into hibernation"
+    }
+  },
+  "parent": "alexscaves:alexscaves/gelatin",
+  "criteria": {
+    "interact": {
+      "trigger": "minecraft:player_interacted_with_entity",
+      "conditions": {
+        "item": {
+          "items": [
+            "minecraft:potion"
+          ]
+        },
+        "entity": {
+          "type": "alexscaves:gummy_bear"
+        }
+      }
+    }
+  }
+}

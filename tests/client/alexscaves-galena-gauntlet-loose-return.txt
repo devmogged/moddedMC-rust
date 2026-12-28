@@ -1,0 +1,147 @@
+# Stock survival actually launches three marked stacks, then recovers their loose returns.
+seed 12345
+area 1028 147 1034 1059 160 1054
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1055
+tick 15
+cmd execute if loaded 1040 150 1040
+expect ^Test passed$
+cmd fill 1029 149 1034 1055 149 1053 minecraft:smooth_stone
+cmd fill 1029 150 1034 1055 155 1053 minecraft:air
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[1035.5,150,1040.5],"yaw":-90,"pitch":0}
+client wait_chunks
+cmd tp TestClient 1035.5 150 1040.5 -90 0
+cmd gamemode survival TestClient
+tick 3
+client wait_position {"pos":[1035.5,150,1040.5],"tolerance":0.2}
+cmd item replace entity TestClient hotbar.0 with alexscaves:galena_gauntlet[minecraft:custom_data={PackedGlove:79}]
+cmd item replace entity TestClient weapon.offhand with minecraft:iron_sword[minecraft:custom_data={OverflowProof:71},minecraft:damage=4]
+cmd item replace entity TestClient hotbar.1 with minecraft:stone 64
+cmd item replace entity TestClient hotbar.2 with minecraft:stone 64
+cmd item replace entity TestClient hotbar.3 with minecraft:stone 64
+cmd item replace entity TestClient hotbar.4 with minecraft:stone 64
+cmd item replace entity TestClient hotbar.5 with minecraft:stone 64
+cmd item replace entity TestClient hotbar.6 with minecraft:stone 64
+cmd item replace entity TestClient hotbar.7 with minecraft:stone 64
+cmd item replace entity TestClient hotbar.8 with minecraft:stone 64
+cmd item replace entity TestClient inventory.0 with minecraft:stone 64
+cmd item replace entity TestClient inventory.1 with minecraft:stone 64
+cmd item replace entity TestClient inventory.2 with minecraft:stone 64
+cmd item replace entity TestClient inventory.3 with minecraft:stone 64
+cmd item replace entity TestClient inventory.4 with minecraft:stone 64
+cmd item replace entity TestClient inventory.5 with minecraft:stone 64
+cmd item replace entity TestClient inventory.6 with minecraft:stone 64
+cmd item replace entity TestClient inventory.7 with minecraft:stone 64
+cmd item replace entity TestClient inventory.8 with minecraft:stone 64
+cmd item replace entity TestClient inventory.9 with minecraft:stone 64
+cmd item replace entity TestClient inventory.10 with minecraft:stone 64
+cmd item replace entity TestClient inventory.11 with minecraft:stone 64
+cmd item replace entity TestClient inventory.12 with minecraft:stone 64
+cmd item replace entity TestClient inventory.13 with minecraft:stone 64
+cmd item replace entity TestClient inventory.14 with minecraft:stone 64
+cmd item replace entity TestClient inventory.15 with minecraft:stone 64
+cmd item replace entity TestClient inventory.16 with minecraft:stone 64
+cmd item replace entity TestClient inventory.17 with minecraft:stone 64
+cmd item replace entity TestClient inventory.18 with minecraft:stone 64
+cmd item replace entity TestClient inventory.19 with minecraft:stone 64
+cmd item replace entity TestClient inventory.20 with minecraft:stone 64
+cmd item replace entity TestClient inventory.21 with minecraft:stone 64
+cmd item replace entity TestClient inventory.22 with minecraft:stone 64
+cmd item replace entity TestClient inventory.23 with minecraft:stone 64
+cmd item replace entity TestClient inventory.24 with minecraft:stone 64
+cmd item replace entity TestClient inventory.25 with minecraft:stone 64
+cmd item replace entity TestClient inventory.26 with minecraft:stone 64
+client hotbar_select {"slot":0}
+client look_at {"pos":[1045.5,151.62,1040.5]}
+client-step 18 use {"phase":"hold","ticks":16}
+cmd execute if data entity TestClient Inventory[{Slot:0b,components:{"minecraft:damage":1}}] unless entity @a[name=TestClient,nbt={equipment:{offhand:{id:"minecraft:iron_sword"}}}] if entity @e[type=alexscaves:magnetic_weapon]
+expect ^Test passed\. Count: 1$
+tick 26
+client-step 6 use {"phase":"release"}
+client assert_sound {"id":"alexscaves:galena_gauntlet_stop","since_tick":0}
+tick 70
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{OverflowProof:71},"minecraft:damage":4}}}]
+expect ^Test passed\. Count: 1$
+tick 8
+cmd item replace entity TestClient inventory.26 with alexscaves:scrap_metal[minecraft:custom_data={PartialReturn:73}] 61
+cmd item replace entity TestClient weapon.offhand with alexscaves:scrap_metal[minecraft:custom_data={PartialReturn:73}] 7
+client-step 18 use {"phase":"hold","ticks":16}
+cmd execute if data entity TestClient Inventory[{Slot:0b,components:{"minecraft:damage":2}}] unless entity @a[name=TestClient,nbt={equipment:{offhand:{id:"alexscaves:scrap_metal"}}}] if entity @e[type=alexscaves:magnetic_weapon]
+expect ^Test passed\. Count: 1$
+tick 26
+client-step 6 use {"phase":"release"}
+tick 70
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:scrap_metal",count:64,components:{"minecraft:custom_data":{PartialReturn:73}}}]
+expect ^Test passed$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scrap_metal",count:4,components:{"minecraft:custom_data":{PartialReturn:73}}}}]
+expect ^Test passed\. Count: 1$
+tick 8
+cmd tp TestClient 1035.5 150 1048.5 -90 0
+tick 3
+client look_at {"pos":[1045.5,151.62,1048.5]}
+cmd item replace entity TestClient weapon.offhand with alexscaves:scrap_metal[minecraft:custom_data={AwayProof:72}] 7
+client-step 18 use {"phase":"hold","ticks":16}
+cmd execute if data entity TestClient Inventory[{Slot:0b,components:{"minecraft:damage":3}}] unless entity @a[name=TestClient,nbt={equipment:{offhand:{id:"alexscaves:scrap_metal"}}}] if entity @e[type=alexscaves:magnetic_weapon]
+expect ^Test passed\. Count: 1$
+tick 26
+bot join ReturnWitness
+cmd gamemode creative ReturnWitness
+cmd tp ReturnWitness 1042.5 150 1036.5
+# Close the actual socket on the server: a local GUI disconnect can leave the
+# frozen fixture's server player registered until transport cleanup.
+live 30000
+cmd kick TestClient Gather the orphaned magnetic weapon
+expect Kicked TestClient
+client disconnect
+client wait_ticks {"ticks":160,"timeout_ms":18000}
+freeze
+cmd execute unless entity @a[name=TestClient] run say controller-left-the-server
+expect controller-left-the-server$
+tick 60
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scrap_metal",count:7,components:{"minecraft:custom_data":{AwayProof:72}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute unless entity @e[type=alexscaves:magnetic_weapon]
+expect ^Test passed$
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.3 with minecraft:air
+cmd item replace entity TestClient hotbar.4 with minecraft:air
+cmd item replace entity TestClient hotbar.5 with minecraft:air
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{OverflowProof:71},"minecraft:damage":4}}}]
+expect ^Test passed\. Count: 1$
+cmd execute at @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{OverflowProof:71},"minecraft:damage":4}}},limit=1] run tp TestClient ~ ~ ~
+tick 30
+cmd execute if data entity TestClient Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{OverflowProof:71},"minecraft:damage":4}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{OverflowProof:71},"minecraft:damage":4}}}]
+expect ^Test passed$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scrap_metal",count:4,components:{"minecraft:custom_data":{PartialReturn:73}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute at @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scrap_metal",count:4,components:{"minecraft:custom_data":{PartialReturn:73}}}},limit=1] run tp TestClient ~ ~ ~
+tick 30
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:scrap_metal",count:4,components:{"minecraft:custom_data":{PartialReturn:73}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scrap_metal",count:4,components:{"minecraft:custom_data":{PartialReturn:73}}}}]
+expect ^Test passed$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scrap_metal",count:7,components:{"minecraft:custom_data":{AwayProof:72}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute at @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scrap_metal",count:7,components:{"minecraft:custom_data":{AwayProof:72}}}},limit=1] run tp TestClient ~ ~ ~
+tick 30
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:scrap_metal",count:7,components:{"minecraft:custom_data":{AwayProof:72}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scrap_metal",count:7,components:{"minecraft:custom_data":{AwayProof:72}}}}]
+expect ^Test passed$
+cmd execute unless entity @e[type=alexscaves:magnetic_weapon]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

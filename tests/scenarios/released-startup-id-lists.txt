@@ -1,0 +1,83 @@
+# Released list defaults: Easy Villagers uses a live crop tag; the Backpack and
+# SSN retain their distinct exact-ID override and no-paid-transfer behavior.
+mods target/mods/easy-villagers.mmc target/mods/sophisticated-backpacks.mmc target/mods/storagenetwork.mmc
+config-file ../fixtures/released-startup-id-lists/backpack-storage.json sophisticated-backpacks/storage.json
+config-file ../fixtures/released-startup-id-lists/ssn.toml storagenetwork/server.toml
+datapack tests/fixtures/released-startup-id-lists/farmer-tag startup-listed-crop
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1020 1020 1040 1040
+await-cmd 30 ^Test passed$ && execute if loaded 1020 100 1020 if loaded 1040 100 1040
+cmd fill 1020 101 1020 1040 108 1040 minecraft:air
+cmd fill 1020 100 1020 1040 100 1040 minecraft:stone
+cmd setblock 1027 101 1025 easy_villagers:farmer
+botstart tester
+await 30 joined as tester
+cmd gamemode survival tester
+cmd tp tester 1024.5 101 1024.5
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:none",level:1}}
+wait 1
+bot hotbar 0
+bot input sneak
+bot use-entity villager 1025.5 101 1025.5 main
+bot input none
+wait 1
+bot use 1027 101 1025
+wait 1
+await-cmd 5 No items were found && clear tester easy_villagers:villager 0
+cmd item replace entity tester hotbar.0 with minecraft:wheat_seeds
+wait 0.5
+bot use 1027 101 1025
+wait 1
+await-cmd 5 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:wheat_seeds",count:1}]
+cmd item replace entity tester hotbar.0 with minecraft:beetroot_seeds
+wait 0.5
+bot use 1027 101 1025
+await-cmd 5 following block data: "minecraft:beetroot_seeds"$ && data get block 1027 101 1025 EasyVillagersUtility.Seed
+await-cmd 5 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b,id:"minecraft:beetroot_seeds"}]
+
+cmd setblock 1035 101 1025 storagenetwork:kabel
+cmd setblock 1035 101 1024 minecraft:barrel
+cmd setblock 1035 101 1026 minecraft:chest
+cmd item replace block 1035 101 1024 container.0 with minecraft:iron_ingot[minecraft:custom_data={Denied:29}] 2
+await-cmd 10 ^Test passed$ && execute if block 1035 101 1025 storagenetwork:kabel[north=none,south=inventory]
+
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:backpack
+cmd item replace entity tester hotbar.1 with minecraft:diamond[minecraft:custom_data={BagRule:29}] 2
+cmd item replace entity tester hotbar.2 with minecraft:emerald[minecraft:custom_data={BagRule:30}] 3
+# Use the actual Backpack menu: a declined secondary quick-stash may instead
+# perform Vanilla's ordinary cursor swap, which is not payment into the bag.
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 slot 82 minecraft:diamond 2
+await 10 expect inventory ok slot 82 diamond 2
+bot inventory-click 82 shift-left
+bot expect inventory-within 8 slot 82 minecraft:diamond 2
+await 8 expect inventory ok slot 82 diamond 2
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 8 expect inventory ok slot 0 air 0
+bot inventory-click 83 shift-left
+bot expect inventory-within 8 slot 0 minecraft:emerald 3
+await 8 expect inventory ok slot 0 emerald 3
+bot inventory-close
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1027 101 1025
+await-cmd 10 following block data: "minecraft:beetroot_seeds"$ && data get block 1027 101 1025 EasyVillagersUtility.Seed
+await-cmd 10 ^Test passed$ && execute if block 1035 101 1025 storagenetwork:kabel[north=none,south=inventory]
+await-cmd 10 ^Test passed$ && execute if data block 1035 101 1024 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{Denied:29}}}]
+botstart tester
+await 30 joined as tester
+await-cmd 5 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{BagRule:29}}}] unless data entity tester Inventory[{id:"minecraft:emerald"}]
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 slot 0 minecraft:emerald 3
+await 10 expect inventory ok slot 0 emerald 3
+bot inventory-click 0 shift-left
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{BagRule:30}}}]
+bot inventory-close
+bot quit
+reject (?i)panicked|failed to register|\[bot\] error
+stop

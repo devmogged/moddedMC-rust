@@ -1,24 +1,24 @@
 package dev.moddedmc.companion.mixin;
 
-import com.mojang.blaze3d.vertex.PoseStack;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.sugar.Local;
 import dev.moddedmc.companion.BlockEntityPresentation;
-import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.AbstractSignRenderer;
 import net.minecraft.client.renderer.blockentity.state.SignRenderState;
 import net.minecraft.util.ARGB;
 import net.minecraft.world.level.block.entity.SignText;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(AbstractSignRenderer.class)
 abstract class SignAppearanceRendererMixin {
-    @Redirect(method = "submitSignText", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/blockentity/AbstractSignRenderer;getDarkColor(Lnet/minecraft/world/level/block/entity/SignText;)I"))
-    private int moddedmc$signTextColor(SignText text, SignRenderState state, PoseStack pose,
-            SubmitNodeCollector nodes, SignText renderedText) {
+    // The third colour lookup is the text of a sign that does not glow.
+    @ModifyExpressionValue(method = "submitSignText", at = @At(value = "INVOKE", ordinal = 2,
+            target = "Lnet/minecraft/world/level/block/ColorCollection;pick(Lnet/minecraft/world/item/DyeColor;)Ljava/lang/Object;"))
+    private Object moddedmc$signTextColor(Object dark, @Local(argsOnly = true) SignRenderState state,
+            @Local(argsOnly = true) SignText text) {
         var style = BlockEntityPresentation.sign(state.blockPos);
-        if (style == null || text.hasGlowingText()) return AbstractSignRenderer.getDarkColor(text);
-        return ARGB.scaleRGB(text.getColor().getTextColor(), style.textBrightness());
+        return style == null ? dark
+                : (Object) ARGB.scaleRGB(AbstractSignRenderer.BRIGHT_TEXT_COLORS.pick(text.getColor()), style.textBrightness());
     }
 }

@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:campfire_cooking",
+  "category": "food",
+  "ingredient": "saintsdragons:raw_pagif",
+  "result": {
+    "id": "saintsdragons:cooked_pagif"
+  },
+  "experience": 0.35,
+  "cookingtime": 600
+}

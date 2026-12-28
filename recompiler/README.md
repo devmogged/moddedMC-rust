@@ -1,6 +1,6 @@
 # Recompiler (M3)
 
-Goal: take an unchanged Fabric 26.3 mod JAR and produce a native moddedMC-rust mod, AOT. Server owners just drop the JAR into `mods/`; the server runs this pipeline on the first start with that JAR and caches the result in `mods/.cache/<name>-<hash>.dll`.
+Goal: take an unchanged, supported Fabric 26.3 mod JAR and produce a native moddedMC-rust mod, AOT. This experimental converter is not bundled with released servers, and the desktop app installs compatible `.mmc` files rather than Java JARs. From a server with the source checkout and converter toolchain configured, put a supported JAR into `mods/`; the server runs this pipeline on the first start and caches the resulting platform-native library in `mods/.cache/`.
 
 ## Pipeline
 
@@ -37,7 +37,8 @@ per client tick and kicks otherwise).
 
 ## Fabric JAR on Pumpkin (done for the fixture)
 
-    # Either drop the JAR into the server's mods\ (converted on first start), or convert ahead of time:
+    # With the source checkout and converter toolchain on the server,
+    # either drop a supported JAR into mods\ (converted on first start) or convert ahead of time:
     recompiler\build-mod.ps1 -Jar recompiler\fixtures\sethome\build\libs\sethome-1.0.0.jar
     # -> target\fabric-mods\sethome.dll, which also loads from mods\
 
@@ -65,9 +66,16 @@ Found on the way:
 - Pumpkin sends the teleport before the chat line, as vanilla does; vanilla then resyncs the
   position once more. The oracle spec checks teleport-then-chat on both servers.
 
-Known shortcuts (each marked `shortcut:` in code): root literals only (no arguments reach
-Brigadier yet), plain-text components, absolute teleports, player handles valid for one
-command.
+Commands with Java-side child nodes or redirects register an executable root and one greedy
+tail on Pumpkin. Both routes forward the original command input to the mod's Brigadier
+dispatcher; root-only commands keep their original registration. This is argument forwarding,
+not a mirror of Java's typed command tree, completion or permission semantics. Additional
+Minecraft/Fabric command builder and source methods may still be missing. The unchanged
+sethome fixture has no arguments; greedy forwarding has not been exercised against a real
+converted command mod yet.
+
+Other known shortcuts (marked `shortcut:` in code) include plain-text components, absolute
+teleports, and player handles valid for one command.
 
 ## Corpus (frozen)
 

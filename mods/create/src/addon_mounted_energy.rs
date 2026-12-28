@@ -8,7 +8,8 @@ use std::{
 use fastnbt::{IntArray, Value};
 use moddedmc_api::{
     Pos, RegistrationError, Registry, abi,
-    content::World,
+    content::{ContentEvent, World},
+    multi_entity_cas::Participant,
     services::{
         self,
         create_mounted_energy::*,
@@ -19,28 +20,86 @@ use moddedmc_api::{
 use crate::{
     collider::Frame,
     contraption::{Blocks, PaletteEntry, StructureTransform},
+    kinetics::{Kind, KindBucket, Kinetics},
 };
 type Tag = HashMap<String, Value>;
 type Placements = HashMap<Pos, (u32, Vec<u8>)>;
 type PlacementPlan = Vec<(Pos, String, Tag, bool, bool)>;
-static TABLE: GroupTable = GroupTable {
-    base: SettlementTable {
-        base: IdentifiedTable {
-            base: Table {
-                size: size_of::<GroupTable>(),
-                declare_storage,
-                declare_interface,
-                transfer,
+static TABLE: CollarProfileTable = CollarProfileTable {
+    base: VisualEventsTable {
+        base: GroupTable {
+            base: SettlementTable {
+                base: IdentifiedTable {
+                    base: Table {
+                        size: size_of::<CollarProfileTable>(),
+                        declare_storage,
+                        declare_interface,
+                        transfer,
+                    },
+                    quote,
+                    extract_to,
+                },
+                settle,
             },
-            quote,
-            extract_to,
+            settle_group: settlement::group::dispatch::<crate::addon_bearings::BearingGroup>,
         },
-        settle,
+        events: visual_events,
     },
-    settle_group: settlement::group::dispatch::<crate::addon_bearings::BearingGroup>,
+    declare_profile,
 };
 static STORAGE: Mutex<Option<HashMap<String, StorageSpec>>> = Mutex::new(None);
-static INTERFACES: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+static INTERFACES: Mutex<Option<HashSet<&'static str>>> = Mutex::new(None);
+static PROFILES: Mutex<Option<HashMap<&'static str, CollarProfile>>> = Mutex::new(None);
+
+unsafe extern "C" fn declare_profile(id: abi::Str, profile: CollarProfile) -> bool {
+    if id.len > 256 || !profile.is_bounded() {
+        return false;
+    }
+    // SAFETY: the provider receives the borrowed key for this call.
+    let Some(kind) = interface_id(unsafe { id.str() }) else {
+        return false;
+    };
+    let mut profiles = PROFILES.lock().unwrap_or_else(PoisonError::into_inner);
+    match profiles.get_or_insert_with(HashMap::new).entry(kind) {
+        Entry::Vacant(entry) => {
+            entry.insert(profile);
+            true
+        }
+        Entry::Occupied(entry) => *entry.get() == profile,
+    }
+}
+
+pub(crate) fn collar_profile(id: &str) -> Option<CollarProfile> {
+    PROFILES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()?
+        .get(id)
+        .copied()
+}
+
+unsafe extern "C" fn visual_events(
+    world: abi::WorldRef,
+    events: *const ContentEvent,
+    count: usize,
+) {
+    if count == 0 || events.is_null() || count > isize::MAX as usize / size_of::<ContentEvent>() {
+        return;
+    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the owner's synchronous call lends a live world and initialized events.
+        unsafe {
+            let events = std::slice::from_raw_parts(events, count);
+            services::with_borrowed_world(world, |world| {
+                crate::with_world(world, |kinetics| {
+                    for event in events {
+                        kinetics.portable_interfaces.energy_event(world, event);
+                    }
+                });
+            });
+        }
+    }));
+}
 
 unsafe extern "C" fn declare_interface(id: abi::Str) -> bool {
     catch_unwind(AssertUnwindSafe(|| {
@@ -52,21 +111,35 @@ unsafe extern "C" fn declare_interface(id: abi::Str) -> bool {
         if !id.contains(':') || id.contains('[') {
             return false;
         }
-        INTERFACES
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get_or_insert_with(HashSet::new)
-            .insert(id.into())
+        let mut interfaces = INTERFACES.lock().unwrap_or_else(PoisonError::into_inner);
+        let names = interfaces.get_or_insert_with(HashSet::new);
+        if names.contains(id) {
+            return false;
+        }
+        names.insert(Box::leak(id.to_owned().into_boxed_str()))
     }))
     .unwrap_or(false)
 }
 
 pub(crate) fn interface(id: &str) -> bool {
+    interface_id(id).is_some()
+}
+
+pub(crate) fn interface_id(id: &str) -> Option<&'static str> {
+    INTERFACES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()?
+        .get(id)
+        .copied()
+}
+
+pub(crate) fn interface_ids() -> Vec<&'static str> {
     INTERFACES
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
-        .is_some_and(|ids| ids.contains(id))
+        .map_or_else(Vec::new, |ids| ids.iter().copied().collect())
 }
 
 #[derive(Clone, Debug)]
@@ -82,15 +155,31 @@ pub(crate) struct Dock {
 
 impl Dock {
     pub(crate) fn native_target(&self, world: World<'_>, now: i64) -> Option<(Pos, f64)> {
-        (self.native
-            && (4..=TIMEOUT + 4).contains(&self.timer)
+        self.native.then(|| self.live_visual_target(world, now))?
+    }
+
+    pub(crate) fn energy_visual_target(&self, world: World<'_>, now: i64) -> Option<(Pos, f64)> {
+        (!self.native).then(|| self.live_visual_target(world, now))?
+    }
+
+    fn live_visual_target(&self, world: World<'_>, now: i64) -> Option<(Pos, f64)> {
+        ((4..=TIMEOUT + 4).contains(&self.timer)
             && (0..=1).contains(&(now - self.tick))
             && !world.has_neighbor_signal(self.target)
             && world.entity_snapshot(self.target).is_some_and(|snapshot| {
                 snapshot.incarnation == self.incarnation
-                    && crate::portable_interface::same_port(snapshot.state, self.state)
+                    && if self.native {
+                        crate::portable_interface::same_port(snapshot.state, self.state)
+                    } else {
+                        snapshot.state == self.state
+                    }
             }))
-        .then_some((self.target, self.distance * 0.5))
+        .then(|| {
+            (
+                self.target,
+                self.distance / crate::portable_interface::collar_profile(self.state).divisor,
+            )
+        })
     }
 
     pub(crate) fn fluid_port(&self) -> Option<crate::portable_interface::FluidPort> {
@@ -122,6 +211,18 @@ fn point(frame: Frame, local: [i32; 3], direction: [f64; 3]) -> [f64; 3] {
 fn distance2(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b) * (a - b)).sum()
 }
+fn moving_away(
+    before: Frame,
+    after: Frame,
+    local: [i32; 3],
+    direction: [f64; 3],
+    target: Pos,
+) -> bool {
+    let target_center = xyz(target).map(|n| f64::from(n) + 0.5);
+    distance2(point(before, local, direction), target_center)
+        < distance2(point(after, local, direction), target_center)
+}
+
 fn nearest(v: [f64; 3]) -> Option<usize> {
     DIRECTIONS.iter().position(|&d| distance2(d, v) <= 0.25)
 }
@@ -270,12 +371,112 @@ fn tick_docks_inner(
         }
         attachment_changed |= was_connected != (dock.timer >= 4);
         if !carriage && dock.timer > 4 {
-            let target_center = xyz(target).map(|n| f64::from(n) + 0.5);
-            stall |= distance2(point(before, local, direction), target_center)
-                < distance2(point(after, local, direction), target_center);
+            stall |= moving_away(before, after, local, direction, target);
         }
     }
     (stall, attachment_changed)
+}
+
+/// The ordinary standard fluid collar must hold the body at its actual
+/// current transform, not merely have a recent display or a stopped motor.
+pub(crate) fn held_standard_fluid_dock(
+    blocks: &Blocks,
+    world: World<'_>,
+    target: Pos,
+    before: Frame,
+    after: Frame,
+) -> bool {
+    held_live_dock(
+        blocks,
+        world,
+        target,
+        before,
+        after,
+        HeldPort::StandardFluid,
+    )
+}
+
+pub(crate) fn held_caa_energy_dock(
+    blocks: &Blocks,
+    world: World<'_>,
+    target: Pos,
+    before: Frame,
+    after: Frame,
+) -> bool {
+    held_live_dock(blocks, world, target, before, after, HeldPort::CaaEnergy)
+}
+
+enum HeldPort {
+    StandardFluid,
+    CaaEnergy,
+}
+
+fn held_live_dock(
+    blocks: &Blocks,
+    world: World<'_>,
+    target: Pos,
+    before: Frame,
+    after: Frame,
+    mode: HeldPort,
+) -> bool {
+    let (expected, family, native) = match mode {
+        HeldPort::StandardFluid => (
+            crate::portable_interface::FLUID,
+            Some(crate::portable_interface::FluidPort::Standard),
+            true,
+        ),
+        HeldPort::CaaEnergy => ("createaddition:portable_energy_interface", None, false),
+    };
+    let Some(now) = world.game_time() else {
+        return false;
+    };
+    if blocks.docks.len() != 1 {
+        return false;
+    }
+    let Some((&index, dock)) = blocks.docks.iter().next() else {
+        return false;
+    };
+    let Some(block) = blocks.block_list.get(index) else {
+        return false;
+    };
+    let Some(entry) = blocks.palette.get(block.palette_index()) else {
+        return false;
+    };
+    let Some(face) = entry.facing() else {
+        return false;
+    };
+    if entry.name != expected
+        || blocks.disabled_actors.disables(&entry.name)
+        || dock.timer <= 4
+        || dock.fluid_port() != family
+    {
+        return false;
+    }
+    let live = if native {
+        dock.native_target(world, now)
+    } else {
+        dock.energy_visual_target(world, now)
+    };
+    if live.map(|(pos, _)| pos) != Some(target) {
+        return false;
+    }
+    let local = block.local_pos();
+    let Some((projected, incarnation, state, _)) = dock_target(world, entry, local, before) else {
+        return false;
+    };
+    if projected != target || incarnation != dock.incarnation {
+        return false;
+    }
+    let same_state = if native {
+        crate::portable_interface::same_port(state, dock.state)
+    } else {
+        state == dock.state
+    };
+    if !same_state {
+        return false;
+    }
+    let direction = DIRECTIONS[usize::from(face)];
+    moving_away(before, after, local, direction, target)
 }
 
 pub(crate) fn connected(blocks: &Blocks, world: World<'_>, target: Pos) -> bool {
@@ -415,6 +616,172 @@ pub(crate) fn transfer_body(
     moved
 }
 
+fn with_base_caa_bearing<T>(
+    world: World<'_>,
+    target: Pos,
+    f: impl FnOnce(&mut Kinetics, Pos) -> Option<T>,
+) -> Option<T> {
+    let mut worlds = crate::WORLDS.try_lock().ok()?;
+    let kinetics = worlds.as_mut()?.get_mut(&world.id())?;
+    // Check the existing bearing bucket first: idle stationary ports and
+    // worlds without an ordinary bearing need not scan every kinetic BE.
+    let positions = kinetics.take_positions_of(KindBucket::Bearing);
+    let controller = (|| {
+        let mut controller = None;
+        for &pos in &positions {
+            let Some(be) = kinetics.get_mut(pos) else {
+                continue;
+            };
+            if !matches!(be.kind, Kind::Bearing(_)) {
+                continue;
+            }
+            if be
+                .bearing
+                .as_mut()
+                .and_then(|bearing| bearing.data.mounted_blocks())
+                .is_some_and(|body| connected(body, world, target))
+                && controller.replace(pos).is_some()
+            {
+                return None;
+            }
+        }
+        controller
+    })();
+    kinetics.recycle_positions(positions);
+    let controller = controller?;
+    // External owners retain their original route, including refusal.
+    // Do not promote an ambiguous set or an uninspectable owner to native.
+    if crate::addon_bearings::has_energy_dock(world, target)? {
+        return None;
+    }
+    let mut matched = false;
+    for (&pos, be) in &mut kinetics.bes {
+        for body in crate::portable_interface::actuator_bodies(be) {
+            if connected(body, world, target) {
+                if pos != controller || matched {
+                    return None;
+                }
+                matched = true;
+            }
+        }
+    }
+    if !matched {
+        return None;
+    }
+    f(kinetics, controller)
+}
+
+fn ordinary_bearing_group_room(id: &str, group: Group, tag: &Tag) -> Option<i64> {
+    if id != "createaddition:modular_accumulator"
+        || !matches!(tag.get("id"), Some(Value::String(tag_id)) if tag_id == id)
+        || group.width != 1
+        || group.height != 1
+        || tag.get("Size") != Some(&Value::Int(1))
+        || tag.get("Height") != Some(&Value::Int(1))
+        || tag.get("EnergyCapacity") != Some(&Value::Int(group.capacity))
+    {
+        return None;
+    }
+    let Value::Compound(content) = tag.get("EnergyContent")? else {
+        return None;
+    };
+    if content.get("energy") != Some(&Value::Int(group.energy)) {
+        return None;
+    }
+    Some(i64::from(group.capacity - group.energy))
+}
+
+fn ordinary_bearing_energy_room(blocks: &Blocks) -> Option<i64> {
+    let mounted = Mounted::read(blocks)?;
+    let [(root, id, _, group)] = mounted.groups.as_slice() else {
+        return None;
+    };
+    if mounted.entries.len() != 1 {
+        return None;
+    }
+    let &(tag_id, tag) = mounted.entries.get(root)?;
+    if tag_id != *id {
+        return None;
+    }
+    ordinary_bearing_group_room(id, *group, tag)
+}
+
+fn base_caa_energy_quote(world: World<'_>, target: Pos, receive: bool) -> Option<StoreQuote> {
+    if !receive {
+        return None;
+    }
+    with_base_caa_bearing(world, target, |kinetics, controller| {
+        let mut plan =
+            crate::bearing::prepare_caa_energy_body(world, kinetics, controller, target)?;
+        let available = ordinary_bearing_energy_room(plan.data.mounted_blocks()?)?;
+        Some(StoreQuote {
+            pos: controller,
+            slot: BASE_CAA_BEARING_SLOT,
+            available: available.min(5000),
+        })
+    })
+}
+
+fn settle_routed(
+    world: World<'_>,
+    request: settlement::Request,
+    decision: settlement::Decision<'_>,
+) {
+    if request.store.slot != BASE_CAA_BEARING_SLOT {
+        crate::addon_bearings::settle(world, request, decision);
+        return;
+    }
+    // Only the scoped finite input route is admitted; extraction, direct
+    // unsourced writes and grouped multi-dock owners retain their old behavior.
+    if !request.receive || request.amount <= 0 || request.amount > request.store.available {
+        return;
+    }
+    let _ = with_base_caa_bearing(world, request.port, |kinetics, controller| {
+        if request.store.pos != controller {
+            return None;
+        }
+        let amount = i32::try_from(request.amount).ok()?;
+        let crate::bearing::HatchBody {
+            expected,
+            mut data,
+            mut saved,
+        } = crate::bearing::prepare_caa_energy_body(world, kinetics, controller, request.port)?;
+        let dock = world.entity_snapshot(request.port)?;
+        let body = data.mounted_blocks()?;
+        let live_dock = body.docks.values().next()?;
+        if live_dock.target != request.port
+            || dock.state != live_dock.state
+            || dock.incarnation != live_dock.incarnation
+            || ordinary_bearing_energy_room(body)? < request.amount
+            || transfer_body(body, world, request.port, amount, true, false) != amount
+        {
+            return None;
+        }
+        let replacement = crate::bearing::complete_hatch_image(&data, &mut saved)?;
+        let bearing = kinetics.get_mut(controller)?.bearing.as_mut()?;
+        if decision.commit(
+            &[
+                Participant {
+                    position: controller,
+                    expected: &expected,
+                    replacement: &replacement,
+                },
+                Participant {
+                    position: request.port,
+                    expected: &dock,
+                    replacement: &dock.nbt,
+                },
+            ],
+            None,
+        ) {
+            // Only publish the detached body and its refreshed live dock after
+            // the finite source and exact controller/port have committed.
+            bearing.data = data;
+        }
+        Some(())
+    });
+}
+
 unsafe extern "C" fn transfer(
     raw: abi::WorldRef,
     target: Pos,
@@ -445,7 +812,9 @@ unsafe extern "C" fn quote(
         return false;
     }
     crate::addon_kinetics::guarded(raw, |world| {
-        let Some(value) = crate::addon_bearings::energy_quote(world, target, receive) else {
+        let Some(value) = crate::addon_bearings::energy_quote(world, target, receive)
+            .or_else(|| base_caa_energy_quote(world, target, receive))
+        else {
             return false;
         };
         // SAFETY: caller supplies writable output for this call.
@@ -461,7 +830,7 @@ unsafe extern "C" fn settle(
     context: *mut std::ffi::c_void,
 ) {
     // SAFETY: the portable interface forwards the original synchronous decision.
-    unsafe { settlement::provide(crate::addon_bearings::settle, raw, request, submit, context) }
+    unsafe { settlement::provide(settle_routed, raw, request, submit, context) }
 }
 
 unsafe extern "C" fn extract_to(
@@ -824,4 +1193,68 @@ pub(crate) fn placements(
         }
     }
     Some(placements)
+}
+
+#[cfg(test)]
+mod hatch_stall_tests {
+    use super::*;
+
+    #[test]
+    fn off_axis_standard_collar_holds_at_the_genuine_port_projection() {
+        let anchor = Pos { x: 5, y: 152, z: 5 };
+        let target = Pos { x: 8, y: 152, z: 5 };
+        let center = Frame::rotating(anchor, 1, 0.);
+        let after = Frame::rotating(anchor, 1, 0.3);
+        let reversed = Frame::rotating(anchor, 1, -0.3);
+        let east = DIRECTIONS[5];
+        assert!(moving_away(center, after, [1, 0, 0], east, target));
+        assert!(moving_away(center, reversed, [1, 0, 0], east, target));
+        assert!(!moving_away(after, center, [1, 0, 0], east, target));
+        assert!(!moving_away(
+            center,
+            after,
+            [0, 1, 0],
+            DIRECTIONS[1],
+            Pos { x: 5, y: 155, z: 5 },
+        ));
+    }
+
+    #[test]
+    fn ordinary_bearing_energy_room_requires_one_exact_current_accumulator_image() {
+        let group = Group {
+            width: 1,
+            height: 1,
+            energy: 1_990_000,
+            capacity: 2_000_000,
+        };
+        let id = "createaddition:modular_accumulator";
+        let mut tag = Tag::new();
+        group.write(&mut tag);
+        assert_eq!(ordinary_bearing_group_room(id, group, &tag), None);
+        tag.insert("id".into(), Value::String("other:accumulator".into()));
+        assert_eq!(ordinary_bearing_group_room(id, group, &tag), None);
+        tag.insert("id".into(), Value::String(id.into()));
+        assert_eq!(ordinary_bearing_group_room(id, group, &tag), Some(10_000));
+        assert_eq!(
+            ordinary_bearing_group_room("other:accumulator", group, &tag),
+            None
+        );
+        tag.insert("EnergyCapacity".into(), Value::Int(1_000_000));
+        assert_eq!(ordinary_bearing_group_room(id, group, &tag), None);
+        group.write(&mut tag);
+        tag.insert(
+            "EnergyContent".into(),
+            Value::Compound(HashMap::from([("energy".into(), Value::Int(2_000_001))])),
+        );
+        assert_eq!(ordinary_bearing_group_room(id, group, &tag), None);
+        let full = Group {
+            energy: group.capacity,
+            ..group
+        };
+        full.write(&mut tag);
+        assert_eq!(ordinary_bearing_group_room(id, full, &tag), Some(0));
+        let multi = Group { width: 2, ..group };
+        multi.write(&mut tag);
+        assert_eq!(ordinary_bearing_group_room(id, multi, &tag), None);
+    }
 }

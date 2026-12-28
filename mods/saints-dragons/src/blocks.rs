@@ -6,6 +6,54 @@ use moddedmc_api::{
 // ModBlocks registration path, display name, shape carrier and release map color.
 const BLOCKS: &[(&str, &str, &str, &str)] = &[
     (
+        "raevyx_scale_block",
+        "Raevyx Scale Block",
+        "iron_block",
+        "metal",
+    ),
+    (
+        "cindervane_scale_block",
+        "Cindervane Scale Block",
+        "iron_block",
+        "metal",
+    ),
+    (
+        "stegonaut_scale_block",
+        "Stegonaut Scale Block",
+        "iron_block",
+        "metal",
+    ),
+    (
+        "varasuchus_scale_block",
+        "Varasuchus Scale Block",
+        "iron_block",
+        "metal",
+    ),
+    (
+        "ignivorus_scale_block",
+        "Ignivorus Scale Block",
+        "iron_block",
+        "metal",
+    ),
+    (
+        "volitans_scale_block",
+        "Volitans Scale Block",
+        "iron_block",
+        "metal",
+    ),
+    (
+        "hakuguma_scale_block",
+        "Hakuguma Scale Block",
+        "iron_block",
+        "metal",
+    ),
+    (
+        "atroxiia_scale_block",
+        "Atroxiia Scale Block",
+        "iron_block",
+        "metal",
+    ),
+    (
         "dragonheart_alloy_block",
         "Dragonheart Alloy Block",
         "netherite_block",
@@ -59,12 +107,29 @@ pub fn names() -> impl Iterator<Item = (&'static str, &'static str)> {
     BLOCKS.iter().map(|&(name, display, _, _)| (name, display))
 }
 
+/// Set only the map colors of the exact staged, property-bearing states.
+pub(crate) fn register_state_map_colors(
+    id: &str,
+    states: &[State<'_>],
+    color: &str,
+    mut set: impl FnMut(&str, &str) -> Result<(), RegistrationError>,
+) -> Result<(), RegistrationError> {
+    for state in states {
+        set(&format!("{id}[{}]", state.properties), color)?;
+    }
+    Ok(())
+}
+
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for &(name, display_name, carrier, color) in BLOCKS {
         let id = format!("saintsdragons:{name}");
         let physical = format!("minecraft:{carrier}");
         let model = if cfg!(feature = "original-assets") {
-            format!("saintsdragons:block/{name}")
+            if let Some(species) = name.strip_suffix("_scale_block") {
+                format!("saintsdragons:block/{species}/{name}")
+            } else {
+                format!("saintsdragons:block/{name}")
+            }
         } else {
             format!("minecraft:block/{carrier}")
         };
@@ -102,7 +167,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             &BlockMaterial {
                 template,
                 hardness,
-                map_color: Some(color),
+                map_color: (!name.ends_with("_scale_block")).then_some(color),
             },
         )?;
     }

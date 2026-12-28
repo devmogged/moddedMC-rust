@@ -1,0 +1,324 @@
+# Real Java survival places both linked Inception endpoints; only the primary runs the nested camp upgrades.
+seed 2091
+area 1024 98 1024 1039 107 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty easy
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:spawn_mobs false
+cmd setworldspawn 1029 100 1026
+cmd execute if loaded 1028 100 1026
+expect ^Test passed$
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setblock 1028 100 1028 minecraft:crafting_table
+bot join Builder
+cmd tp Builder 1028.5 100 1026.5 0 25
+bot Builder await-teleport
+cmd item replace entity Builder hotbar.0 with sophisticatedbackpacks:iron_backpack[minecraft:custom_data={CampShell:930}]
+cmd item replace entity Builder hotbar.1 with sophisticatedbackpacks:inception_upgrade[minecraft:custom_data={CampUpgrade:931}]
+cmd item replace entity Builder hotbar.2 with sophisticatedbackpacks:gold_backpack[minecraft:custom_data={CampChild:932}]
+cmd item replace entity Builder hotbar.3 with minecraft:gold_ingot[minecraft:custom_data={CampCargo:933}] 7
+cmd item replace entity Builder hotbar.5 with sophisticatedcore:ender_linker[minecraft:custom_data={CampKey:934}]
+# Direct native crafting pays a real key and returns the actual linked primary.
+bot Builder hotbar 8
+tick 15
+bot Builder use 1028 100 1028 north
+tick 15
+bot Builder expect slot 42 minecraft:paper 1
+bot Builder inventory-click 42 left
+tick 15
+bot Builder inventory-click 1 left
+tick 15
+bot Builder expect slot 1 minecraft:paper 1
+bot Builder inventory-click 39 left
+tick 15
+bot Builder inventory-click 2 left
+tick 15
+bot Builder expect slot 0 minecraft:paper 1
+bot Builder inventory-click 0 left
+tick 15
+bot Builder expect cursor minecraft:paper 1
+bot Builder inventory-click 42 left
+tick 15
+bot Builder inventory-click 2 left
+tick 15
+bot Builder inventory-click 39 left
+tick 15
+cmd execute if data entity Builder Inventory[{Slot:2b,id:"sophisticatedbackpacks:gold_backpack",count:1,components:{"minecraft:custom_data":{CampChild:932}}}].components."minecraft:custom_data"."moddedmc:data" if data entity Builder Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{CampKey:934}}}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+bot Builder inventory-close
+tick 15
+# Use that paid key to create a distinct empty alias before nesting.
+cmd item replace entity Builder hotbar.4 with sophisticatedbackpacks:backpack[minecraft:custom_data={CampRemote:935}]
+bot Builder use 1028 100 1028 north
+tick 15
+bot Builder expect slot 42 minecraft:paper 1
+bot Builder inventory-click 42 left
+tick 15
+bot Builder inventory-click 1 left
+tick 15
+bot Builder expect slot 1 minecraft:paper 1
+bot Builder inventory-click 41 left
+tick 15
+bot Builder inventory-click 2 left
+tick 15
+bot Builder expect slot 0 minecraft:paper 1
+bot Builder inventory-click 0 left
+tick 15
+bot Builder expect cursor minecraft:paper 1
+bot Builder inventory-click 41 left
+tick 15
+cmd execute if data entity Builder Inventory[{Slot:4b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{CampRemote:935}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity Builder Inventory[{Slot:5b}]
+expect ^Test passed$
+bot Builder inventory-close
+tick 15
+# Deposit a marked balance before the physical linked child enters the parent.
+bot Builder hotbar 2
+tick 15
+bot Builder use-item main
+tick 15
+# The Gold child buys Alchemy, then takes a real, separately funded filter sample.
+cmd item replace entity Builder hotbar.6 with sophisticatedbackpacks:alchemy_upgrade[minecraft:custom_data={NestedAlchemy:981}]
+cmd item replace entity Builder hotbar.7 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:healing"},minecraft:custom_data={NestedSample:982}]
+cmd item replace entity Builder hotbar.8 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:healing"},minecraft:custom_data={NestedSample:982}]
+bot Builder expect slot 49 minecraft:smithing_table 1
+bot Builder inventory-click 49 left
+tick 15
+tick 13
+bot Builder expect slot 45 minecraft:arrow 1
+bot Builder inventory-click 87 shift-left
+tick 15
+bot Builder expect slot 20 minecraft:comparator 1
+bot Builder inventory-click 20 left
+tick 15
+bot Builder expect slot 50 minecraft:lime_dye 1
+bot Builder expect slot 88 minecraft:potion 1
+bot Builder inventory-click 88 left
+tick 15
+bot Builder expect cursor minecraft:potion 1
+bot Builder inventory-click 0 left
+tick 15
+bot Builder expect slot 0 minecraft:potion 1
+bot Builder expect cursor minecraft:potion 1
+bot Builder inventory-click 88 left
+tick 15
+bot Builder expect cursor minecraft:air 0
+bot Builder inventory-click 45 left
+tick 15
+tick 13
+bot Builder expect slot 20 minecraft:comparator 1
+cmd item replace entity Builder hotbar.5 with sophisticatedbackpacks:advanced_magnet_upgrade[minecraft:custom_data={NestedPassive:985}]
+cmd item replace entity Builder hotbar.6 with sophisticatedbackpacks:feeding_upgrade[minecraft:custom_data={NestedFeeding:983}]
+bot Builder inventory-click 86 shift-left
+tick 15
+bot Builder expect slot 1 minecraft:paper 1
+bot Builder inventory-click 87 shift-left
+tick 15
+bot Builder expect slot 2 minecraft:paper 1
+bot Builder inventory-close
+tick 15
+bot Builder use-item main
+tick 18
+bot Builder expect slot 49 minecraft:smithing_table 1
+cmd item replace entity Builder hotbar.6 with minecraft:suspicious_stew[minecraft:suspicious_stew_effects=[{id:"minecraft:night_vision",duration:1200}],minecraft:custom_data={NestedFeeding:984}]
+bot Builder expect slot 84 minecraft:gold_ingot 7
+bot Builder inventory-click 84 shift-left
+tick 15
+bot Builder expect slot 0 minecraft:gold_ingot 7
+bot Builder inventory-click 89 shift-left
+tick 15
+bot Builder expect slot 1 minecraft:potion 1
+bot Builder inventory-click 87 shift-left
+tick 15
+bot Builder expect slot 2 minecraft:suspicious_stew 1
+cmd execute if data entity Builder Inventory[{Slot:7b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{NestedSample:982}}}] unless data entity Builder Inventory[{Slot:8b}]
+expect ^Test passed$
+bot Builder inventory-close
+tick 15
+# The distinct ordinary parent installs its one paid Inception wrapper.
+bot Builder hotbar 0
+tick 15
+bot Builder use-item main
+tick 15
+bot Builder expect slot 49 minecraft:smithing_table 1
+bot Builder inventory-click 49 left
+tick 15
+tick 13
+bot Builder expect slot 45 minecraft:arrow 1
+bot Builder inventory-click 82 shift-left
+tick 15
+bot Builder expect slot 0 minecraft:paper 1
+bot Builder inventory-click 45 left
+tick 15
+tick 13
+tick 8
+bot Builder expect slot 47 minecraft:bundle 1
+bot Builder expect slot 83 minecraft:paper 1
+bot Builder inventory-click 83 shift-left
+tick 15
+bot Builder expect slot 0 minecraft:paper 1
+cmd execute unless data entity Builder Inventory[{Slot:2b}] unless data entity Builder Inventory[{Slot:1b}]
+expect ^Test passed$
+bot Builder inventory-close
+tick 15
+# Creating the parent's distinct group must preserve the installed child link.
+cmd item replace entity Builder hotbar.5 with sophisticatedcore:ender_linker[minecraft:custom_data={ParentKey:950}]
+bot Builder hotbar 8
+tick 15
+bot Builder use 1028 100 1028 north
+tick 15
+bot Builder expect slot 42 minecraft:paper 1
+bot Builder inventory-click 42 left
+tick 15
+bot Builder inventory-click 1 left
+tick 15
+bot Builder expect slot 1 minecraft:paper 1
+bot Builder inventory-click 37 left
+tick 15
+bot Builder inventory-click 2 left
+tick 15
+bot Builder expect slot 0 minecraft:paper 1
+bot Builder inventory-click 0 left
+tick 15
+bot Builder expect cursor minecraft:paper 1
+bot Builder inventory-click 42 left
+tick 15
+bot Builder inventory-click 2 left
+tick 15
+bot Builder inventory-click 37 left
+tick 15
+cmd execute if data entity Builder Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{ParentKey:950}}}].components."minecraft:custom_data"."moddedmc:data" if data entity Builder Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{CampShell:930}}}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+bot Builder inventory-close
+tick 15
+# Spend the parent's real key before handing the four stacks to the Java player.
+cmd item replace entity Builder hotbar.1 with sophisticatedbackpacks:backpack[minecraft:custom_data={PlacedParentAlias:990}]
+bot Builder use 1028 100 1028 north
+tick 15
+bot Builder expect slot 42 minecraft:paper 1
+bot Builder inventory-click 42 left
+tick 10
+bot Builder inventory-click 1 left
+tick 10
+bot Builder inventory-click 38 left
+tick 10
+bot Builder inventory-click 2 left
+tick 12
+bot Builder expect slot 0 minecraft:paper 1
+bot Builder inventory-click 0 left
+tick 10
+bot Builder inventory-click 38 left
+tick 12
+cmd execute if data entity Builder Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{PlacedParentAlias:990}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity Builder Inventory[{Slot:5b}]
+expect ^Test passed$
+bot Builder inventory-close
+tick 15
+cmd setblock 1027 100 1026 minecraft:chest
+bot Builder use 1027 100 1026 east
+tick 18
+bot Builder expect slot 54 minecraft:paper 1
+bot Builder inventory-click 54 shift-left
+tick 14
+bot Builder inventory-click 55 shift-left
+tick 14
+bot Builder inventory-click 58 shift-left
+tick 14
+bot Builder inventory-click 61 shift-left
+tick 14
+cmd execute if data block 1027 100 1026 Items[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",components:{"minecraft:custom_data":{CampShell:930}}}] if data block 1027 100 1026 Items[{Slot:1b,id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_data":{PlacedParentAlias:990}}}] if data block 1027 100 1026 Items[{Slot:2b,id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_data":{CampRemote:935}}}] if data block 1027 100 1026 Items[{Slot:3b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{NestedSample:982}}}]
+expect ^Test passed$
+bot Builder inventory-close
+cmd tp Builder 1038.5 100 1037.5 0 0
+bot Builder await-teleport
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client camera {"pos":[1029.5,100,1026.5],"yaw":90,"pitch":24}
+client wait_chunks
+client look_at {"pos":[1027.95,100.55,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1026]}
+client-step 18 use {"ticks":1}
+client-step 16 slot_click {"slot":0,"button":0}
+client-step 16 slot_click {"slot":54,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client-step 16 slot_click {"slot":55,"button":0}
+client-step 16 slot_click {"slot":2,"button":0}
+client-step 16 slot_click {"slot":58,"button":0}
+client-step 16 slot_click {"slot":3,"button":0}
+client-step 16 slot_click {"slot":61,"button":0}
+client close_screen
+client camera {"pos":[1032.5,100,1025.5],"yaw":0,"pitch":24}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[1032.5,99.98,1027.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1032,99,1027]}
+client-step 20 use {"ticks":1,"sneaking":true}
+cmd execute if block 1032 100 1027 sophisticatedbackpacks:iron_backpack_block unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed$
+client camera {"pos":[1025.5,100,1033.5],"yaw":0,"pitch":24}
+client wait_chunks
+client hotbar_select {"slot":1}
+client look_at {"pos":[1025.5,99.98,1035.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,99,1035]}
+client-step 20 use {"ticks":1,"sneaking":true}
+cmd execute if block 1025 100 1035 sophisticatedbackpacks:backpack_block unless data entity TestClient Inventory[{Slot:1b}]
+expect ^Test passed$
+cmd damage TestClient 8 minecraft:generic
+cmd summon minecraft:item 1027.0 100.25 1035.5 {Item:{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{SecondaryCamp:988}}},PickupDelay:2000s,NoGravity:1b}
+tick 115
+cmd execute if entity @a[name=TestClient,nbt={Health:12.0f}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{SecondaryCamp:988}}}}]
+expect ^Test passed\. Count: 1$
+cmd summon minecraft:item 1034.75 100.25 1027.5 {Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PrimaryCamp:989}}},PickupDelay:2000s,NoGravity:1b}
+cmd summon minecraft:item 1034.75 100.25 1028.5 {Item:{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ParkedCamp:991}}},PickupDelay:32767s,NoGravity:1b}
+client camera {"pos":[1032.5,100,1025.5],"yaw":0,"pitch":0}
+client wait_chunks
+tick 125
+cmd execute if entity @a[name=TestClient,nbt={Health:16.0f}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PrimaryCamp:989}}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ParkedCamp:991}}}}]
+expect ^Test passed\. Count: 1$
+client camera {"pos":[1025.5,100,1033.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd effect give TestClient minecraft:hunger 60 255 true
+tick 500
+cmd effect clear TestClient minecraft:hunger
+tick 105
+cmd execute if data entity TestClient {foodLevel:0} unless data entity TestClient active_effects[{id:"minecraft:night_vision"}]
+expect ^Test passed$
+client camera {"pos":[1032.5,100,1025.5],"yaw":0,"pitch":0}
+client wait_chunks
+tick 125
+cmd execute if data entity TestClient {foodLevel:6} if data entity TestClient active_effects[{id:"minecraft:night_vision"}]
+expect ^Test passed$
+client disconnect
+restart
+
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client camera {"pos":[1032.5,100,1025.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd execute if block 1032 100 1027 sophisticatedbackpacks:iron_backpack_block if block 1025 100 1035 sophisticatedbackpacks:backpack_block
+expect ^Test passed$
+client hotbar_select {"slot":4}
+client look_at {"pos":[1032.5,105,1025.5]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:bowl"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/3/count","equals":3}
+client-step 18 slot_click {"slot":3,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PrimaryCamp:989}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{NestedSample:982}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{SecondaryCamp:988}}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ParkedCamp:991}}}}]
+expect ^Test passed\. Count: 1$
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

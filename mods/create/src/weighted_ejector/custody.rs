@@ -21,11 +21,13 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     output.on_player_break(registry, |event| {
         crate::cart_assembler_rail::player_break(&event)
             .or_else(|| crate::schematic::cannon::player_break(&event))
+            .or_else(|| crate::schematic::table::player_break(&event))
             .unwrap_or_else(|| player_break(event))
     })?;
     output.on_non_player_break(registry, |event| {
         crate::cart_assembler_rail::non_player_break(&event)
             .or_else(|| crate::schematic::cannon::non_player_break(&event))
+            .or_else(|| crate::schematic::table::non_player_break(&event))
             .unwrap_or_else(|| non_player_break(event))
     })
 }

@@ -4,6 +4,8 @@ use super::*;
 use crate::tanks;
 use moddedmc_api::block_output::{self, BreakDecision, PlayerBreak};
 
+pub(super) mod crafting;
+
 fn held_member(hand: &Compound) -> Option<(Mark, u8)> {
     if count(hand)? != 1 || !filters::item_id(hand).is_some_and(tanks::is_id) {
         return None;
@@ -59,13 +61,57 @@ impl BankProfile for &'static str {
     }
 }
 
-pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+pub(super) fn register(registry: &mut Registry<'_>) -> Result<Key, RegistrationError> {
     let key = SAVED
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?
         .register(registry, "linked_tank_banks")?;
     let _ = FLUID_KEY.set(key);
-    Ok(())
+    crafting::register_inventory(registry, key)?;
+    if let Ok(ticks) = moddedmc_api::carried_item_ticks::require() {
+        for id in tanks::ids() {
+            ticks.register::<CanonicalNameTick>(registry, id)?;
+        }
+    }
+    Ok(key)
+}
+
+struct CanonicalNameTick;
+
+impl moddedmc_api::carried_item_ticks::CarriedItem for CanonicalNameTick {
+    fn inventory_tick(event: moddedmc_api::carried_item_ticks::InventoryTick<'_>) {
+        let Some(&key) = FLUID_KEY.get() else {
+            return;
+        };
+        let _ = observe_carried_name::<&str>(&event, key, item_marker, primary_name_authority);
+    }
+}
+
+fn item_marker(carrier: &Compound) -> Option<Mark> {
+    let parts = filters::compound(carrier, "components")?;
+    let custom = filters::compound(parts, "minecraft:custom_data")?;
+    if crate::group_packing::has_group(custom) {
+        return None;
+    }
+    mark(filters::compound(custom, PORTABLE)?)
+}
+
+fn primary_name_authority(
+    archive: &FluidArchive,
+    carrier: &Compound,
+    marker: Mark,
+) -> Option<ObservedName> {
+    if marker.member != marker.group || authorized_carrier(archive, carrier)? != marker {
+        return None;
+    }
+    let bank = archive.banks.get(&marker.group)?;
+    if bank.endpoints.get(&marker.member)?.height != 1 {
+        return None;
+    }
+    Some(ObservedName(crate::names::linked_item_name(
+        carrier,
+        Some(tanks::link_name(bank.profile)?),
+    )))
 }
 
 pub(super) fn mark(data: &Compound) -> Option<Mark> {
@@ -104,7 +150,7 @@ pub(crate) fn queue_carried_provider(
             expected,
             Gesture::CarriedProvider(face),
             ctx.stack_nbt.to_owned(),
-            Vec::new(),
+            (Vec::new(), Vec::new()),
         );
     }
     true
@@ -196,8 +242,13 @@ pub(crate) fn tier_tank(
     let mut view = FluidView::load(event.world, pos, &cell.nbt)?;
     // A hit anywhere on the primary column buys the entire member. A remote
     // endpoint of the same bank never buys a cheaper local tier.
+    let target_state = tanks::upgraded_tank_state(kit, cell.state)?;
     if view.marker.group != view.marker.member {
-        return Some(tiers::Attempt::NotApplied);
+        return Some(if event.position == pos {
+            tiers::Attempt::Refused(tiers::LINKED_PRIMARY_ONLY.into())
+        } else {
+            tiers::Attempt::NotApplied
+        });
     }
     let bank = view.archive.banks.get_mut(&view.marker.group)?;
     let ep = bank.endpoints.get(&view.marker.member)?;
@@ -206,7 +257,6 @@ pub(crate) fn tier_tank(
     } else {
         placed_column_cells(event.world, pos, cell, view.marker, bank.profile, ep)?
     };
-    let target_state = tanks::upgraded_tank_state(kit, cell.state)?;
     let cost = i32::from(ep.height);
     let offered = match held.get("count") {
         None => 1,
@@ -222,7 +272,10 @@ pub(crate) fn tier_tank(
         40
     };
     let next_hand = tiers::paid_hand(raw, held.clone(), cost, event.creative)?;
-    let upgraded = tanks::linked_tier(&cells, bank.profile, &bank.data, target_state, kit)?;
+    let Some(upgraded) = tanks::linked_tier(&cells, bank.profile, &bank.data, target_state, kit)
+    else {
+        return Some(tiers::Attempt::Refused(tiers::DOES_NOT_FIT.into()));
+    };
     let edits = cells
         .iter()
         .zip(&upgraded.cells)
@@ -235,6 +288,12 @@ pub(crate) fn tier_tank(
             replacement: Some(shell),
         })
         .collect::<Vec<_>>();
+    if ep.height == 1 {
+        let (_, primary) = upgraded.cells.first()?;
+        let primary: Compound = fastnbt::from_bytes(primary).ok()?;
+        bank.display_name =
+            crate::names::linked_display_name(&primary, Some(tanks::link_name(upgraded.id)?));
+    }
     bank.profile = upgraded.id;
     bank.data = upgraded.data;
     let after = view.archive.encode()?;
@@ -382,7 +441,14 @@ pub(super) fn apply(
                 tanks::clear_admitted_contents(&mut shell);
             }
             marker.write_key(&mut shell, FLUID)?;
-            (marker, pay(&hand, kind, marker.group, WIRE)?)
+            if matches!(kind, Linker::Blank) && archive.banks.get(&marker.group)?.profile == profile
+            {
+                archive.remember_primary_name(
+                    marker,
+                    crate::names::linked_display_name(&shell, Some(tanks::link_name(profile)?)),
+                );
+            }
+            (marker, pay_for_bank(&archive, &hand, kind, marker, WIRE)?)
         }
         Gesture::FluidUpgrade => {
             let marker = existing?;
@@ -1129,6 +1195,52 @@ impl FluidView {
             replacement: after,
         }
     }
+    /// Guard every cell belonging to this physical member. The fluid is saved
+    /// in the bank, never edited on a member shell.
+    pub(crate) fn provider_guards(
+        &self,
+        world: World<'_>,
+        position: Pos,
+        expected: &EntitySnapshot,
+    ) -> Option<Vec<(Pos, EntitySnapshot)>> {
+        let member = self
+            .archive
+            .banks
+            .get(&self.marker.group)?
+            .endpoints
+            .get(&self.marker.member)?;
+        let mut guards = Vec::with_capacity(usize::from(member.height));
+        let mut shells = Vec::with_capacity(usize::from(member.height));
+        for site in member.positions() {
+            let live = world.entity_snapshot(site)?;
+            if !tanks::is_state(live.state)
+                || (site == position
+                    && (live.state != expected.state
+                        || live.incarnation != expected.incarnation
+                        || live.nbt != expected.nbt))
+            {
+                return None;
+            }
+            let shell: Compound = fastnbt::from_bytes(&live.nbt).ok()?;
+            if mark(&shell) != Some(self.marker)
+                || filters::compound(&shell, FLUID)?.len() != 2
+                || !filters::item_id(&shell).is_some_and(tanks::is_id)
+            {
+                return None;
+            }
+            shells.push(shell);
+            guards.push((site, live));
+        }
+        if !guards.iter().any(|(site, _)| *site == position)
+            || guards.len() != usize::from(member.height)
+            || (guards.len() > 1
+                && !valid_column_shells(filters::item_id(shells.first()?)?, &shells))
+        {
+            return None;
+        }
+        Some(guards)
+    }
+
     pub(crate) fn compare_shell(
         &self,
         world: World<'_>,
@@ -1183,13 +1295,12 @@ pub(super) fn relocate(world: World<'_>, pos: Pos, placed: CarriedPlacement) -> 
     let bank = archive.banks.get_mut(&placed.mark.group)?;
     let ep = bank.endpoints.get_mut(&placed.mark.member)?;
     let dest = Endpoint::at(world, pos)?;
-    if *ep == dest {
-        return Some(true);
-    }
+    let current = *ep == dest;
     if ep.height != 1
         || (placed.mark.member == placed.mark.group && filters::item_id(&shell)? != bank.profile)
         || (!crate::resource_id(&ep.dimension) || (!ep.carried && ep.dimension != dest.dimension))
-        || (!ep.carried
+        || (!current
+            && !ep.carried
             && ep.positions().any(|p| {
                 world
                     .entity_snapshot(p)
@@ -1200,7 +1311,17 @@ pub(super) fn relocate(world: World<'_>, pos: Pos, placed: CarriedPlacement) -> 
     {
         return None;
     }
-    *ep = dest;
+    let name = crate::names::linked_display_name(&shell, Some(tanks::link_name(bank.profile)?));
+    let name_changed = placed.mark.member == placed.mark.group && bank.display_name != name;
+    if current && !name_changed {
+        return Some(true);
+    }
+    if !current {
+        *ep = dest;
+    }
+    if name_changed {
+        bank.display_name = name;
+    }
     let after = archive.encode()?;
     let success = multi_entity_cas::require_archive().ok()?.compare_archive(
         world,

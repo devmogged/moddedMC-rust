@@ -1,0 +1,87 @@
+# Actual Survival transport uses a paid mixed workshop, pays its compressed feed and retrieves the only produced ingots from the alias.
+seed 4698
+area -4 148 -5 15 156 10
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-compression-width/additional-reverses.json sophisticated-storage/compression.json
+config-file ../fixtures/sophisticated-storage-compression-width/workshop-cooking.json sophisticated-storage/cooking.json
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill -4 149 -5 15 149 10 minecraft:smooth_stone
+cmd fill -4 150 -5 15 155 10 minecraft:air
+cmd setworldspawn 4 150 1
+cmd setblock 5 150 4 sophisticatedstorage:gold_barrel[facing=north]
+cmd setblock 11 150 4 sophisticatedstorage:gold_barrel[facing=north]
+cmd data merge block 5 150 4 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:raw_iron",count:1}}}
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[5.5,150,1.5],"yaw":0,"pitch":26}
+client look_at {"pos":[5.5,150.48,4.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,4]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Workshop:811}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:auto_smelting_upgrade[minecraft:custom_data={Workshop:812,"sophisticatedstorage:filter_settings":{cooking_input:{is_allow_list:1b,filter_items:{"0":{id:"minecraft:raw_iron",count:1}}}}}]
+client hotbar_select {"slot":0}
+client-step 18 use {"ticks":1}
+client hotbar_select {"slot":1}
+client-step 18 use {"ticks":1}
+cmd execute if data block 5 150 4 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{Workshop:811}}}] if data block 5 150 4 UpgradeItems[{id:"sophisticatedstorage:auto_smelting_upgrade",components:{"minecraft:custom_data":{Workshop:812}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}]
+expect ^Test passed$
+cmd setblock 5 151 4 minecraft:hopper[facing=down]
+cmd item replace block 5 151 4 container.0 with minecraft:raw_iron_block
+cmd item replace block 5 151 4 container.1 with minecraft:raw_gold[minecraft:custom_data={Workshop:813}] 3
+tick 140
+cmd execute unless data block 5 151 4 Items[0] if data block 5 150 4 Items[{Slot:3b,id:"minecraft:raw_gold",count:3,components:{"minecraft:custom_data":{Workshop:813}}}] if data block 5 150 4 UpgradeItems[{id:"sophisticatedstorage:auto_smelting_upgrade"}].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b,id:"minecraft:raw_iron",count:9}] unless data block 5 150 4 Items[{id:"minecraft:raw_iron_block"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.2 with sophisticatedcore:ender_linker[minecraft:custom_data={Workshop:814}]
+client hotbar_select {"slot":2}
+client-step 18 use {"ticks":1}
+cmd execute if data block 5 150 4 "sophisticatedstorage:shared_bank" if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client camera {"pos":[11.5,150,1.5],"yaw":0,"pitch":26}
+client look_at {"pos":[11.5,150.48,4.03]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 11 150 4 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:2b}] unless data block 11 150 4 Items[0]
+expect ^Test passed$
+cmd item replace block 5 151 4 container.0 with minecraft:lava_bucket
+tick 80
+cmd execute unless data block 5 151 4 Items[0] unless data block 5 150 4 Items[0]
+expect ^Test passed$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[11.5,150,1.5],"yaw":0,"pitch":26}
+client look_at {"pos":[11.5,150.48,4.03]}
+client hotbar_select {"slot":8}
+client-step 18 use {"ticks":1}
+tick 520
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/3/count","equals":3}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/5/count","equals":9}
+client-step 18 slot_click {"slot":3,"button":0,"mode":"quick_move"}
+client-step 18 slot_click {"slot":4,"button":0,"mode":"quick_move"}
+client-step 18 slot_click {"slot":5,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:raw_gold",count:3,components:{"minecraft:custom_data":{Workshop:813}}}] if data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:9}] if data entity TestClient Inventory[{id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:raw_iron"}] unless data entity TestClient Inventory[{id:"minecraft:raw_iron_block"}] unless data block 5 150 4 Items[0] unless data block 11 150 4 Items[0]
+expect ^Test passed$
+client assert_no_render_errors
+client close_screen
+client disconnect
+stop

@@ -1,0 +1,1537 @@
+# Whole existing placed-child workstation missing-family gate. Real Java visitor and independent native builder, six ordinary children, paid cooking/ghost samples, cold relocation.
+seed 2093
+area 1024 95 1024 1039 106 1039
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+tick 20
+cmd execute if loaded 1024 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1024 if loaded 1039 100 1039 run say CHILD_WORK_ARENA_LOADED
+expect \bCHILD_WORK_ARENA_LOADED$
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 105 1039 minecraft:air
+cmd setworldspawn 1028 100 1031
+cmd execute if block 1028 99 1028 minecraft:smooth_stone if block 1031 99 1028 minecraft:smooth_stone if block 1028 100 1028 minecraft:air if block 1031 100 1028 minecraft:air run say CHILD_WORK_SUPPORT
+expect \bCHILD_WORK_SUPPORT$
+bot join Builder
+cmd gamemode survival Builder
+cmd tp Builder 1028.5 100 1031.5 180 25
+bot Builder await-teleport
+cmd item replace entity Builder hotbar.0 with sophisticatedbackpacks:iron_backpack[minecraft:custom_data={CampCookParent:1400}]
+cmd item replace entity Builder hotbar.1 with sophisticatedbackpacks:inception_upgrade[minecraft:custom_data={CampCookUpgrade:1401}]
+cmd item replace entity Builder hotbar.2 with sophisticatedbackpacks:copper_backpack[minecraft:custom_data={CampCookChild:1410}]
+cmd item replace entity Builder hotbar.3 with sophisticatedbackpacks:copper_backpack[minecraft:custom_data={CampCookChild:1411}]
+cmd item replace entity Builder hotbar.4 with sophisticatedbackpacks:copper_backpack[minecraft:custom_data={CampCookChild:1412}]
+cmd item replace entity Builder hotbar.5 with sophisticatedbackpacks:copper_backpack[minecraft:custom_data={CampCookChild:1413}]
+cmd item replace entity Builder hotbar.6 with sophisticatedbackpacks:copper_backpack[minecraft:custom_data={CampCookChild:1414}]
+cmd item replace entity Builder hotbar.7 with sophisticatedbackpacks:copper_backpack[minecraft:custom_data={CampCookChild:1415}]
+cmd execute if entity @a[name=Builder,gamemode=survival] if data entity Builder Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{CampCookParent:1400}}}] if data entity Builder Inventory[{Slot:1b,id:"sophisticatedbackpacks:inception_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1401}}}] if data entity Builder Inventory[{Slot:2b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampCookChild:1410}}}] if data entity Builder Inventory[{Slot:3b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampCookChild:1411}}}] if data entity Builder Inventory[{Slot:4b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampCookChild:1412}}}] if data entity Builder Inventory[{Slot:5b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampCookChild:1413}}}] if data entity Builder Inventory[{Slot:6b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampCookChild:1414}}}] if data entity Builder Inventory[{Slot:7b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampCookChild:1415}}}] unless data entity Builder Inventory[{Slot:8b}] run say CHILD_WORK_PARENT_FUNDED
+expect \bCHILD_WORK_PARENT_FUNDED$
+bot Builder hotbar 0
+tick 12
+bot Builder use-item main
+tick 20
+bot Builder expect slot 49 minecraft:smithing_table 1
+bot Builder inventory-click 49 left
+tick 12
+bot Builder expect slot 45 minecraft:arrow 1
+bot Builder expect slot 0 minecraft:air 0
+bot Builder inventory-click 82 shift-left
+tick 12
+bot Builder expect slot 0 minecraft:paper 1
+bot Builder expect slot 10 minecraft:chest 1
+cmd execute unless data entity Builder Inventory[{Slot:1b}] if data entity Builder Inventory[{id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{CampCookParent:1400}}}].components."minecraft:custom_data"."moddedmc:data" run say CHILD_WORK_INCEPTION_PAID
+expect \bCHILD_WORK_INCEPTION_PAID$
+bot Builder inventory-click 45 left
+tick 12
+bot Builder expect slot 47 minecraft:bundle 1
+bot Builder expect slot 0 minecraft:air 0
+bot Builder inventory-click 83 shift-left
+tick 12
+bot Builder expect slot 0 minecraft:paper 1
+bot Builder expect slot 83 minecraft:air 0
+bot Builder expect slot 1 minecraft:air 0
+bot Builder inventory-click 84 shift-left
+tick 12
+bot Builder expect slot 1 minecraft:paper 1
+bot Builder expect slot 84 minecraft:air 0
+bot Builder expect slot 2 minecraft:air 0
+bot Builder inventory-click 85 shift-left
+tick 12
+bot Builder expect slot 2 minecraft:paper 1
+bot Builder expect slot 85 minecraft:air 0
+bot Builder expect slot 3 minecraft:air 0
+bot Builder inventory-click 86 shift-left
+tick 12
+bot Builder expect slot 3 minecraft:paper 1
+bot Builder expect slot 86 minecraft:air 0
+bot Builder expect slot 4 minecraft:air 0
+bot Builder inventory-click 87 shift-left
+tick 12
+bot Builder expect slot 4 minecraft:paper 1
+bot Builder expect slot 87 minecraft:air 0
+bot Builder expect slot 5 minecraft:air 0
+bot Builder inventory-click 88 shift-left
+tick 12
+bot Builder expect slot 5 minecraft:paper 1
+bot Builder expect slot 88 minecraft:air 0
+cmd execute unless data entity Builder Inventory[{id:"sophisticatedbackpacks:copper_backpack"}] unless data entity Builder Inventory[{id:"sophisticatedbackpacks:inception_upgrade"}] if data entity Builder Inventory[{id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{CampCookParent:1400}}}].components."minecraft:custom_data"."moddedmc:data" run say CHILD_WORK_SIX_CHILDREN_PAID
+expect \bCHILD_WORK_SIX_CHILDREN_PAID$
+bot Builder inventory-close
+tick 12
+bot Builder input sneak
+tick 12
+bot Builder place 1028 99 1028 up
+tick 20
+bot Builder input none
+tick 12
+cmd execute if block 1028 100 1028 sophisticatedbackpacks:iron_backpack_block unless data entity Builder Inventory[{id:"sophisticatedbackpacks:iron_backpack"}] unless data entity Builder Inventory[{id:"sophisticatedbackpacks:copper_backpack"}] unless data entity Builder Inventory[{id:"sophisticatedbackpacks:inception_upgrade"}] run say CHILD_WORK_PLACED_PARENT
+expect \bCHILD_WORK_PLACED_PARENT$
+client join {"timeout_ms":300000}
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1028.5 100 1030.5 180 25
+client wait_position {"pos":[1028.5,100,1030.5],"tolerance":0.15}
+client wait_chunks
+tick 8
+cmd experience set TestClient 0 points
+cmd experience set TestClient 0 levels
+cmd experience query TestClient points
+expect TestClient has 0 experience points
+cmd experience query Builder points
+expect Builder has 0 experience points
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:7b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:iron_backpack"}] run say CHILD_WORK_VISITOR_EMPTY
+expect \bCHILD_WORK_VISITOR_EMPTY$
+# SMELT: separate paid child and visitor's actual original cooker.
+client look_at {"pos":[1028.5,100.23,1028.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:copper_backpack"}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] run say CHILD_WORK_SMELT_POCKETS_EMPTY
+expect \bCHILD_WORK_SMELT_POCKETS_EMPTY$
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:smelting_upgrade[minecraft:custom_data={CampCookUpgrade:1420}]
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={CampCookCargo:1430}]
+cmd item replace entity TestClient hotbar.3 with minecraft:raw_gold[minecraft:custom_data={CampCookInput:1440}]
+cmd item replace entity TestClient hotbar.4 with minecraft:coal[minecraft:custom_data={CampCookFuel:1450}]
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1420}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CampCookCargo:1430}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:raw_gold",count:1,components:{"minecraft:custom_data":{CampCookInput:1440}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CampCookFuel:1450}}}] run say CHILD_WORK_SMELT_FUNDED
+expect \bCHILD_WORK_SMELT_FUNDED$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"sophisticatedbackpacks:smelting_upgrade"}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:smelting_upgrade"}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+cmd execute unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity Builder Inventory[{id:"sophisticatedbackpacks:smelting_upgrade"}] run say CHILD_WORK_SMELT_WRAPPER_CARGO_PAID
+expect \bCHILD_WORK_SMELT_WRAPPER_CARGO_PAID$
+client-step 16 slot_click {"slot":10,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 16 slot_click {"slot":84,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":85,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity Builder Inventory[{id:"minecraft:gold_ingot"}] run say CHILD_WORK_SMELT_REAL_INPUT_FUEL_PAID
+expect \bCHILD_WORK_SMELT_REAL_INPUT_FUEL_PAID$
+client-step 12 close_screen
+# SMOKE: separate paid child and visitor's actual original cooker.
+client look_at {"pos":[1028.5,100.23,1028.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"sophisticatedbackpacks:copper_backpack"}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] run say CHILD_WORK_SMOKE_POCKETS_EMPTY
+expect \bCHILD_WORK_SMOKE_POCKETS_EMPTY$
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:smoking_upgrade[minecraft:custom_data={CampCookUpgrade:1421}]
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={CampCookCargo:1431}]
+cmd item replace entity TestClient hotbar.3 with minecraft:beef[minecraft:custom_data={CampCookInput:1441}]
+cmd item replace entity TestClient hotbar.4 with minecraft:coal[minecraft:custom_data={CampCookFuel:1451}]
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:smoking_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1421}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CampCookCargo:1431}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{CampCookInput:1441}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CampCookFuel:1451}}}] run say CHILD_WORK_SMOKE_FUNDED
+expect \bCHILD_WORK_SMOKE_FUNDED$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"sophisticatedbackpacks:smoking_upgrade"}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:smoking_upgrade"}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:smoker"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+cmd execute unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity Builder Inventory[{id:"sophisticatedbackpacks:smoking_upgrade"}] run say CHILD_WORK_SMOKE_WRAPPER_CARGO_PAID
+expect \bCHILD_WORK_SMOKE_WRAPPER_CARGO_PAID$
+client-step 16 slot_click {"slot":10,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 16 slot_click {"slot":84,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:beef"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:beef"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":85,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity Builder Inventory[{id:"minecraft:cooked_beef"}] run say CHILD_WORK_SMOKE_REAL_INPUT_FUEL_PAID
+expect \bCHILD_WORK_SMOKE_REAL_INPUT_FUEL_PAID$
+client-step 12 close_screen
+# BLAST: separate paid child and visitor's actual original cooker.
+client look_at {"pos":[1028.5,100.23,1028.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/properties/model","equals":"sophisticatedbackpacks:copper_backpack"}
+client-step 16 slot_click {"slot":2,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] run say CHILD_WORK_BLAST_POCKETS_EMPTY
+expect \bCHILD_WORK_BLAST_POCKETS_EMPTY$
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:blasting_upgrade[minecraft:custom_data={CampCookUpgrade:1422}]
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={CampCookCargo:1432}]
+cmd item replace entity TestClient hotbar.3 with minecraft:raw_gold[minecraft:custom_data={CampCookInput:1442}]
+cmd item replace entity TestClient hotbar.4 with minecraft:coal[minecraft:custom_data={CampCookFuel:1452}]
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1422}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CampCookCargo:1432}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:raw_gold",count:1,components:{"minecraft:custom_data":{CampCookInput:1442}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CampCookFuel:1452}}}] run say CHILD_WORK_BLAST_FUNDED
+expect \bCHILD_WORK_BLAST_FUNDED$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"sophisticatedbackpacks:blasting_upgrade"}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:blasting_upgrade"}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:blast_furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+cmd execute unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity Builder Inventory[{id:"sophisticatedbackpacks:blasting_upgrade"}] run say CHILD_WORK_BLAST_WRAPPER_CARGO_PAID
+expect \bCHILD_WORK_BLAST_WRAPPER_CARGO_PAID$
+client-step 16 slot_click {"slot":10,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 16 slot_click {"slot":84,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":85,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity Builder Inventory[{id:"minecraft:gold_ingot"}] run say CHILD_WORK_BLAST_REAL_INPUT_FUEL_PAID
+expect \bCHILD_WORK_BLAST_REAL_INPUT_FUEL_PAID$
+client-step 12 close_screen
+# AUTO_SMELT: separate paid child and visitor's actual original cooker.
+client look_at {"pos":[1028.5,100.23,1028.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client assert_result {"pointer":"/slots/3/properties/model","equals":"sophisticatedbackpacks:copper_backpack"}
+client-step 16 slot_click {"slot":3,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] run say CHILD_WORK_AUTO_SMELT_POCKETS_EMPTY
+expect \bCHILD_WORK_AUTO_SMELT_POCKETS_EMPTY$
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:auto_smelting_upgrade[minecraft:custom_data={CampCookUpgrade:1423}]
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={CampCookCargo:1433}]
+cmd item replace entity TestClient hotbar.3 with minecraft:raw_copper[minecraft:custom_data={CampCookInput:1443}]
+cmd item replace entity TestClient hotbar.4 with minecraft:coal[minecraft:custom_data={CampCookFuel:1453}]
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:auto_smelting_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1423}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CampCookCargo:1433}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:raw_copper",count:1,components:{"minecraft:custom_data":{CampCookInput:1443}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CampCookFuel:1453}}}] run say CHILD_WORK_AUTO_SMELT_FUNDED
+expect \bCHILD_WORK_AUTO_SMELT_FUNDED$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"sophisticatedbackpacks:auto_smelting_upgrade"}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:auto_smelting_upgrade"}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+cmd execute unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity Builder Inventory[{id:"sophisticatedbackpacks:auto_smelting_upgrade"}] run say CHILD_WORK_AUTO_SMELT_WRAPPER_CARGO_PAID
+expect \bCHILD_WORK_AUTO_SMELT_WRAPPER_CARGO_PAID$
+client-step 16 slot_click {"slot":10,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+cmd execute unless data entity TestClient Inventory[{Slot:9b}] unless data entity TestClient Inventory[{Slot:10b}] run say CHILD_WORK_AUTO_SMELT_SAMPLE_POCKETS_EMPTY
+expect \bCHILD_WORK_AUTO_SMELT_SAMPLE_POCKETS_EMPTY$
+cmd item replace entity TestClient inventory.0 with minecraft:raw_copper[minecraft:custom_data={CampCookSample:1460}] 2
+cmd item replace entity TestClient inventory.1 with minecraft:coal[minecraft:custom_data={CampCookSample:1461}] 2
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:raw_copper"}
+client assert_result {"pointer":"/slots/54/count","equals":2}
+client-step 16 slot_click {"slot":54,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:raw_copper"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":9,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:raw_copper"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:raw_copper"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":54,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/55/count","equals":2}
+client-step 16 slot_click {"slot":55,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":27,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":55,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:9b,id:"minecraft:raw_copper",count:2,components:{"minecraft:custom_data":{CampCookSample:1460}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{CampCookSample:1461}}}] run say CHILD_WORK_AUTO_SMELT_SAMPLES_UNSPENT
+expect \bCHILD_WORK_AUTO_SMELT_SAMPLES_UNSPENT$
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 16 slot_click {"slot":84,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:raw_copper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":85,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":2,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity Builder Inventory[{id:"minecraft:copper_ingot"}] run say CHILD_WORK_AUTO_SMELT_REAL_INPUT_FUEL_PAID
+expect \bCHILD_WORK_AUTO_SMELT_REAL_INPUT_FUEL_PAID$
+client-step 12 close_screen
+# AUTO_SMOKE: separate paid child and visitor's actual original cooker.
+client look_at {"pos":[1028.5,100.23,1028.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client assert_result {"pointer":"/slots/4/properties/model","equals":"sophisticatedbackpacks:copper_backpack"}
+client-step 16 slot_click {"slot":4,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] run say CHILD_WORK_AUTO_SMOKE_POCKETS_EMPTY
+expect \bCHILD_WORK_AUTO_SMOKE_POCKETS_EMPTY$
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:auto_smoking_upgrade[minecraft:custom_data={CampCookUpgrade:1424}]
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={CampCookCargo:1434}]
+cmd item replace entity TestClient hotbar.3 with minecraft:beef[minecraft:custom_data={CampCookInput:1444}]
+cmd item replace entity TestClient hotbar.4 with minecraft:coal[minecraft:custom_data={CampCookFuel:1454}]
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:auto_smoking_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1424}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CampCookCargo:1434}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{CampCookInput:1444}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CampCookFuel:1454}}}] run say CHILD_WORK_AUTO_SMOKE_FUNDED
+expect \bCHILD_WORK_AUTO_SMOKE_FUNDED$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"sophisticatedbackpacks:auto_smoking_upgrade"}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:auto_smoking_upgrade"}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:smoker"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+cmd execute unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity Builder Inventory[{id:"sophisticatedbackpacks:auto_smoking_upgrade"}] run say CHILD_WORK_AUTO_SMOKE_WRAPPER_CARGO_PAID
+expect \bCHILD_WORK_AUTO_SMOKE_WRAPPER_CARGO_PAID$
+client-step 16 slot_click {"slot":10,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+cmd execute unless data entity TestClient Inventory[{Slot:11b}] unless data entity TestClient Inventory[{Slot:12b}] run say CHILD_WORK_AUTO_SMOKE_SAMPLE_POCKETS_EMPTY
+expect \bCHILD_WORK_AUTO_SMOKE_SAMPLE_POCKETS_EMPTY$
+cmd item replace entity TestClient inventory.2 with minecraft:beef[minecraft:custom_data={CampCookSample:1462}] 2
+cmd item replace entity TestClient inventory.3 with minecraft:coal[minecraft:custom_data={CampCookSample:1463}] 2
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:beef"}
+client assert_result {"pointer":"/slots/56/count","equals":2}
+client-step 16 slot_click {"slot":56,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:beef"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":9,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:beef"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:beef"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":56,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/57/count","equals":2}
+client-step 16 slot_click {"slot":57,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":27,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":57,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:11b,id:"minecraft:beef",count:2,components:{"minecraft:custom_data":{CampCookSample:1462}}}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{CampCookSample:1463}}}] run say CHILD_WORK_AUTO_SMOKE_SAMPLES_UNSPENT
+expect \bCHILD_WORK_AUTO_SMOKE_SAMPLES_UNSPENT$
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:smoker"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 16 slot_click {"slot":84,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:beef"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":85,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":2,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity Builder Inventory[{id:"minecraft:cooked_beef"}] run say CHILD_WORK_AUTO_SMOKE_REAL_INPUT_FUEL_PAID
+expect \bCHILD_WORK_AUTO_SMOKE_REAL_INPUT_FUEL_PAID$
+client-step 12 close_screen
+# AUTO_BLAST: separate paid child and visitor's actual original cooker.
+client look_at {"pos":[1028.5,100.23,1028.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client assert_result {"pointer":"/slots/5/properties/model","equals":"sophisticatedbackpacks:copper_backpack"}
+client-step 16 slot_click {"slot":5,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] run say CHILD_WORK_AUTO_BLAST_POCKETS_EMPTY
+expect \bCHILD_WORK_AUTO_BLAST_POCKETS_EMPTY$
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:auto_blasting_upgrade[minecraft:custom_data={CampCookUpgrade:1425}]
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={CampCookCargo:1435}]
+cmd item replace entity TestClient hotbar.3 with minecraft:raw_iron[minecraft:custom_data={CampCookInput:1445}]
+cmd item replace entity TestClient hotbar.4 with minecraft:coal[minecraft:custom_data={CampCookFuel:1455}]
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:auto_blasting_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1425}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CampCookCargo:1435}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:raw_iron",count:1,components:{"minecraft:custom_data":{CampCookInput:1445}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CampCookFuel:1455}}}] run say CHILD_WORK_AUTO_BLAST_FUNDED
+expect \bCHILD_WORK_AUTO_BLAST_FUNDED$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"sophisticatedbackpacks:auto_blasting_upgrade"}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:auto_blasting_upgrade"}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:blast_furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+cmd execute unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity Builder Inventory[{id:"sophisticatedbackpacks:auto_blasting_upgrade"}] run say CHILD_WORK_AUTO_BLAST_WRAPPER_CARGO_PAID
+expect \bCHILD_WORK_AUTO_BLAST_WRAPPER_CARGO_PAID$
+client-step 16 slot_click {"slot":10,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+cmd execute unless data entity TestClient Inventory[{Slot:13b}] unless data entity TestClient Inventory[{Slot:14b}] run say CHILD_WORK_AUTO_BLAST_SAMPLE_POCKETS_EMPTY
+expect \bCHILD_WORK_AUTO_BLAST_SAMPLE_POCKETS_EMPTY$
+cmd item replace entity TestClient inventory.4 with minecraft:raw_iron[minecraft:custom_data={CampCookSample:1464}] 2
+cmd item replace entity TestClient inventory.5 with minecraft:coal[minecraft:custom_data={CampCookSample:1465}] 2
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:raw_iron"}
+client assert_result {"pointer":"/slots/58/count","equals":2}
+client-step 16 slot_click {"slot":58,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:raw_iron"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":9,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:raw_iron"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:raw_iron"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":58,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/59/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/59/count","equals":2}
+client-step 16 slot_click {"slot":59,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":27,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":59,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:13b,id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CampCookSample:1464}}}] if data entity TestClient Inventory[{Slot:14b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{CampCookSample:1465}}}] run say CHILD_WORK_AUTO_BLAST_SAMPLES_UNSPENT
+expect \bCHILD_WORK_AUTO_BLAST_SAMPLES_UNSPENT$
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:blast_furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 16 slot_click {"slot":84,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:raw_iron"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":85,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":2,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity Builder Inventory[{id:"minecraft:iron_ingot"}] run say CHILD_WORK_AUTO_BLAST_REAL_INPUT_FUEL_PAID
+expect \bCHILD_WORK_AUTO_BLAST_REAL_INPUT_FUEL_PAID$
+client-step 12 close_screen
+# All six independently paid children cook on the same actual placed root while their viewers are closed.
+tick 360
+client look_at {"pos":[1028.5,100.23,1028.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:copper_backpack"}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 16 slot_click {"slot":10,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 12 close_screen
+client look_at {"pos":[1028.5,100.23,1028.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"sophisticatedbackpacks:copper_backpack"}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:smoker"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 16 slot_click {"slot":10,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:cooked_beef"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 12 close_screen
+client look_at {"pos":[1028.5,100.23,1028.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/properties/model","equals":"sophisticatedbackpacks:copper_backpack"}
+client-step 16 slot_click {"slot":2,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:blast_furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 16 slot_click {"slot":10,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 12 close_screen
+client look_at {"pos":[1028.5,100.23,1028.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client assert_result {"pointer":"/slots/3/properties/model","equals":"sophisticatedbackpacks:copper_backpack"}
+client-step 16 slot_click {"slot":3,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:copper_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 12 close_screen
+client look_at {"pos":[1028.5,100.23,1028.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client assert_result {"pointer":"/slots/4/properties/model","equals":"sophisticatedbackpacks:copper_backpack"}
+client-step 16 slot_click {"slot":4,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:cooked_beef"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 12 close_screen
+client look_at {"pos":[1028.5,100.23,1028.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client assert_result {"pointer":"/slots/5/properties/model","equals":"sophisticatedbackpacks:copper_backpack"}
+client-step 16 slot_click {"slot":5,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 12 close_screen
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] unless data entity TestClient Inventory[{id:"minecraft:cooked_beef"}] unless data entity TestClient Inventory[{id:"minecraft:copper_ingot"}] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot"}] unless data entity Builder Inventory[{id:"minecraft:gold_ingot"}] unless data entity Builder Inventory[{id:"minecraft:cooked_beef"}] unless data entity Builder Inventory[{id:"minecraft:copper_ingot"}] unless data entity Builder Inventory[{id:"minecraft:iron_ingot"}] if block 1028 100 1028 sophisticatedbackpacks:iron_backpack_block run say CHILD_WORK_WARM_OUTPUTS_NO_PLAYER_PAYOUT
+expect \bCHILD_WORK_WARM_OUTPUTS_NO_PLAYER_PAYOUT$
+cmd experience query TestClient points
+expect TestClient has 0 experience points
+cmd experience query Builder points
+expect Builder has 0 experience points
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1039 1039
+bot join Builder
+cmd tp Builder 1028.5 100 1030.5 180 25
+bot Builder await-teleport
+tick 12
+cmd execute if loaded 1024 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1024 if loaded 1039 100 1039 if block 1028 99 1028 minecraft:smooth_stone if block 1031 99 1028 minecraft:smooth_stone if block 1028 100 1028 sophisticatedbackpacks:iron_backpack_block if block 1031 100 1028 minecraft:air run say CHILD_WORK_COLD_ARENA
+expect \bCHILD_WORK_COLD_ARENA$
+bot Builder hotbar 8
+tick 12
+cmd execute if data entity Builder {SelectedItemSlot:8} unless data entity Builder Inventory[{Slot:8b}] unless data entity Builder Inventory[{id:"sophisticatedbackpacks:iron_backpack"}] run say CHILD_WORK_PICKER_EMPTY_HAND
+expect \bCHILD_WORK_PICKER_EMPTY_HAND$
+bot Builder input sneak
+tick 12
+bot Builder use 1028 100 1028 south
+tick 20
+cmd execute if block 1028 100 1028 minecraft:air if data entity Builder Inventory[{Slot:8b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{CampCookParent:1400}}}] if data entity Builder Inventory[{id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{CampCookParent:1400}}}].components."minecraft:custom_data"."moddedmc:data" run say CHILD_WORK_COLD_PARENT_PICKED
+expect \bCHILD_WORK_COLD_PARENT_PICKED$
+tick 10
+cmd tp Builder 1031.5 100 1031.5 180 25
+bot Builder await-teleport
+bot Builder place 1031 99 1028 up
+tick 20
+bot Builder input none
+tick 12
+cmd execute if block 1028 100 1028 minecraft:air if block 1031 100 1028 sophisticatedbackpacks:iron_backpack_block unless data entity Builder Inventory[{id:"sophisticatedbackpacks:iron_backpack"}] unless data entity Builder Inventory[{id:"sophisticatedbackpacks:copper_backpack"}] run say CHILD_WORK_MOVED_PARENT
+expect \bCHILD_WORK_MOVED_PARENT$
+# The real Builder stays outside the native orb attraction radius during the visitor payouts.
+cmd tp Builder 1038.5 100 1038.5 180 25
+bot Builder await-teleport
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 1031.5 100 1030.5 180 25
+client wait_position {"pos":[1031.5,100,1030.5],"tolerance":0.15}
+client wait_chunks
+tick 8
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient Inventory[{Slot:9b,id:"minecraft:raw_copper",count:2,components:{"minecraft:custom_data":{CampCookSample:1460}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{CampCookSample:1461}}}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:beef",count:2,components:{"minecraft:custom_data":{CampCookSample:1462}}}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{CampCookSample:1463}}}] if data entity TestClient Inventory[{Slot:13b,id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CampCookSample:1464}}}] if data entity TestClient Inventory[{Slot:14b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{CampCookSample:1465}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] unless data entity TestClient Inventory[{id:"minecraft:cooked_beef"}] unless data entity TestClient Inventory[{id:"minecraft:copper_ingot"}] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot"}] unless data entity TestClient Inventory[{Slot:8b}] run say CHILD_WORK_COLD_VISITOR_SAMPLES_AND_EMPTY_RESULTS
+expect \bCHILD_WORK_COLD_VISITOR_SAMPLES_AND_EMPTY_RESULTS$
+client look_at {"pos":[1031.5,100.23,1028.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[1031,100,1028]}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:copper_backpack"}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 16 slot_click {"slot":10,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+cmd execute if entity @a[name=Builder,x=1038.5,y=100,z=1038.5,distance=..0.5] if entity @a[name=TestClient,x=1031.5,y=100,z=1030.5,distance=..0.5] unless entity @a[name=Builder,x=1031.5,y=100,z=1030.5,distance=..8.5] if loaded 1038 100 1038 if block 1038 99 1038 minecraft:smooth_stone if block 1038 100 1038 minecraft:air if block 1038 101 1038 minecraft:air run say CHILD_WORK_SMELT_XP_ACTORS_SEPARATE
+expect \bCHILD_WORK_SMELT_XP_ACTORS_SEPARATE$
+client-step 16 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+cmd clear TestClient minecraft:gold_ingot 0
+expect Found 1 matching item
+cmd execute unless data entity Builder Inventory[{id:"minecraft:gold_ingot"}] if block 1031 100 1028 sophisticatedbackpacks:iron_backpack_block run say CHILD_WORK_SMELT_COLD_VISITOR_RESULT
+expect \bCHILD_WORK_SMELT_COLD_VISITOR_RESULT$
+cmd experience query TestClient points
+expect TestClient has 1 experience points
+cmd experience query Builder points
+expect Builder has 0 experience points
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:smelting_upgrade"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1420}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1420}}}].components."minecraft:custom_data"."sophisticatedbackpacks:smelting" unless data entity Builder Inventory[{id:"sophisticatedbackpacks:smelting_upgrade"}] run say CHILD_WORK_SMELT_WRAPPER_RETURNED
+expect \bCHILD_WORK_SMELT_WRAPPER_RETURNED$
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CampCookCargo:1430}}}] unless data entity Builder Inventory[{id:"minecraft:diamond"}] run say CHILD_WORK_SMELT_CHILD_CARGO_RETURNED
+expect \bCHILD_WORK_SMELT_CHILD_CARGO_RETURNED$
+# Same real child view returns to the actual placed parent.
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"sophisticatedbackpacks:copper_backpack"}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:smoker"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 16 slot_click {"slot":10,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:cooked_beef"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+cmd execute if entity @a[name=Builder,x=1038.5,y=100,z=1038.5,distance=..0.5] if entity @a[name=TestClient,x=1031.5,y=100,z=1030.5,distance=..0.5] unless entity @a[name=Builder,x=1031.5,y=100,z=1030.5,distance=..8.5] if loaded 1038 100 1038 if block 1038 99 1038 minecraft:smooth_stone if block 1038 100 1038 minecraft:air if block 1038 101 1038 minecraft:air run say CHILD_WORK_SMOKE_XP_ACTORS_SEPARATE
+expect \bCHILD_WORK_SMOKE_XP_ACTORS_SEPARATE$
+client-step 16 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:smoker"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+cmd clear TestClient minecraft:cooked_beef 0
+expect Found 1 matching item
+cmd execute unless data entity Builder Inventory[{id:"minecraft:cooked_beef"}] if block 1031 100 1028 sophisticatedbackpacks:iron_backpack_block run say CHILD_WORK_SMOKE_COLD_VISITOR_RESULT
+expect \bCHILD_WORK_SMOKE_COLD_VISITOR_RESULT$
+cmd experience query TestClient points
+expect TestClient has (?:1|2) experience points
+cmd experience query Builder points
+expect Builder has 0 experience points
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:smoking_upgrade"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:smoking_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1421}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:smoking_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1421}}}].components."minecraft:custom_data"."sophisticatedbackpacks:smelting" unless data entity Builder Inventory[{id:"sophisticatedbackpacks:smoking_upgrade"}] run say CHILD_WORK_SMOKE_WRAPPER_RETURNED
+expect \bCHILD_WORK_SMOKE_WRAPPER_RETURNED$
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CampCookCargo:1431}}}] unless data entity Builder Inventory[{id:"minecraft:diamond"}] run say CHILD_WORK_SMOKE_CHILD_CARGO_RETURNED
+expect \bCHILD_WORK_SMOKE_CHILD_CARGO_RETURNED$
+# Same real child view returns to the actual placed parent.
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/properties/model","equals":"sophisticatedbackpacks:copper_backpack"}
+client-step 16 slot_click {"slot":2,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:blast_furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 16 slot_click {"slot":10,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+cmd execute if entity @a[name=Builder,x=1038.5,y=100,z=1038.5,distance=..0.5] if entity @a[name=TestClient,x=1031.5,y=100,z=1030.5,distance=..0.5] unless entity @a[name=Builder,x=1031.5,y=100,z=1030.5,distance=..8.5] if loaded 1038 100 1038 if block 1038 99 1038 minecraft:smooth_stone if block 1038 100 1038 minecraft:air if block 1038 101 1038 minecraft:air run say CHILD_WORK_BLAST_XP_ACTORS_SEPARATE
+expect \bCHILD_WORK_BLAST_XP_ACTORS_SEPARATE$
+client-step 16 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:blast_furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+cmd clear TestClient minecraft:gold_ingot 0
+expect Found 2 matching item
+cmd execute unless data entity Builder Inventory[{id:"minecraft:gold_ingot"}] if block 1031 100 1028 sophisticatedbackpacks:iron_backpack_block run say CHILD_WORK_BLAST_COLD_VISITOR_RESULT
+expect \bCHILD_WORK_BLAST_COLD_VISITOR_RESULT$
+cmd experience query TestClient points
+expect TestClient has (?:2|3) experience points
+cmd experience query Builder points
+expect Builder has 0 experience points
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:blasting_upgrade"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1422}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1422}}}].components."minecraft:custom_data"."sophisticatedbackpacks:smelting" unless data entity Builder Inventory[{id:"sophisticatedbackpacks:blasting_upgrade"}] run say CHILD_WORK_BLAST_WRAPPER_RETURNED
+expect \bCHILD_WORK_BLAST_WRAPPER_RETURNED$
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CampCookCargo:1432}}}] unless data entity Builder Inventory[{id:"minecraft:diamond"}] run say CHILD_WORK_BLAST_CHILD_CARGO_RETURNED
+expect \bCHILD_WORK_BLAST_CHILD_CARGO_RETURNED$
+# Same real child view returns to the actual placed parent.
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client assert_result {"pointer":"/slots/3/properties/model","equals":"sophisticatedbackpacks:copper_backpack"}
+client-step 16 slot_click {"slot":3,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:copper_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 16 slot_click {"slot":10,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:raw_copper"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+cmd clear TestClient minecraft:copper_ingot 0
+expect Found 1 matching item
+cmd execute unless data entity Builder Inventory[{id:"minecraft:copper_ingot"}] if block 1031 100 1028 sophisticatedbackpacks:iron_backpack_block run say CHILD_WORK_AUTO_SMELT_COLD_VISITOR_RESULT
+expect \bCHILD_WORK_AUTO_SMELT_COLD_VISITOR_RESULT$
+cmd experience query Builder points
+expect Builder has 0 experience points
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:auto_smelting_upgrade"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:auto_smelting_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1423}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:auto_smelting_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1423}}}].components."minecraft:custom_data"."sophisticatedbackpacks:smelting" unless data entity Builder Inventory[{id:"sophisticatedbackpacks:auto_smelting_upgrade"}] run say CHILD_WORK_AUTO_SMELT_WRAPPER_RETURNED
+expect \bCHILD_WORK_AUTO_SMELT_WRAPPER_RETURNED$
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CampCookCargo:1433}}}] unless data entity Builder Inventory[{id:"minecraft:diamond"}] run say CHILD_WORK_AUTO_SMELT_CHILD_CARGO_RETURNED
+expect \bCHILD_WORK_AUTO_SMELT_CHILD_CARGO_RETURNED$
+# Same real child view returns to the actual placed parent.
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client assert_result {"pointer":"/slots/4/properties/model","equals":"sophisticatedbackpacks:copper_backpack"}
+client-step 16 slot_click {"slot":4,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:cooked_beef"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:smoker"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 16 slot_click {"slot":10,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:beef"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:smoker"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+cmd clear TestClient minecraft:cooked_beef 0
+expect Found 2 matching item
+cmd execute unless data entity Builder Inventory[{id:"minecraft:cooked_beef"}] if block 1031 100 1028 sophisticatedbackpacks:iron_backpack_block run say CHILD_WORK_AUTO_SMOKE_COLD_VISITOR_RESULT
+expect \bCHILD_WORK_AUTO_SMOKE_COLD_VISITOR_RESULT$
+cmd experience query Builder points
+expect Builder has 0 experience points
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:auto_smoking_upgrade"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:auto_smoking_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1424}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:auto_smoking_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1424}}}].components."minecraft:custom_data"."sophisticatedbackpacks:smelting" unless data entity Builder Inventory[{id:"sophisticatedbackpacks:auto_smoking_upgrade"}] run say CHILD_WORK_AUTO_SMOKE_WRAPPER_RETURNED
+expect \bCHILD_WORK_AUTO_SMOKE_WRAPPER_RETURNED$
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CampCookCargo:1434}}}] unless data entity Builder Inventory[{id:"minecraft:diamond"}] run say CHILD_WORK_AUTO_SMOKE_CHILD_CARGO_RETURNED
+expect \bCHILD_WORK_AUTO_SMOKE_CHILD_CARGO_RETURNED$
+# Same real child view returns to the actual placed parent.
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client assert_result {"pointer":"/slots/5/properties/model","equals":"sophisticatedbackpacks:copper_backpack"}
+client-step 16 slot_click {"slot":5,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:blast_furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 16 slot_click {"slot":10,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:raw_iron"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:blast_furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+cmd clear TestClient minecraft:iron_ingot 0
+expect Found 1 matching item
+cmd execute unless data entity Builder Inventory[{id:"minecraft:iron_ingot"}] if block 1031 100 1028 sophisticatedbackpacks:iron_backpack_block run say CHILD_WORK_AUTO_BLAST_COLD_VISITOR_RESULT
+expect \bCHILD_WORK_AUTO_BLAST_COLD_VISITOR_RESULT$
+cmd experience query Builder points
+expect Builder has 0 experience points
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:auto_blasting_upgrade"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:auto_blasting_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1425}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:auto_blasting_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1425}}}].components."minecraft:custom_data"."sophisticatedbackpacks:smelting" unless data entity Builder Inventory[{id:"sophisticatedbackpacks:auto_blasting_upgrade"}] run say CHILD_WORK_AUTO_BLAST_WRAPPER_RETURNED
+expect \bCHILD_WORK_AUTO_BLAST_WRAPPER_RETURNED$
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CampCookCargo:1435}}}] unless data entity Builder Inventory[{id:"minecraft:diamond"}] run say CHILD_WORK_AUTO_BLAST_CHILD_CARGO_RETURNED
+expect \bCHILD_WORK_AUTO_BLAST_CHILD_CARGO_RETURNED$
+# Same real child view returns to the actual placed parent.
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:copper_backpack"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampCookChild:1410}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampCookChild:1410}}}].components."minecraft:custom_data"."moddedmc:data" run say CHILD_WORK_SMELT_CHILD_SHELL_RETURNED
+expect \bCHILD_WORK_SMELT_CHILD_SHELL_RETURNED$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"sophisticatedbackpacks:copper_backpack"}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampCookChild:1411}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampCookChild:1411}}}].components."minecraft:custom_data"."moddedmc:data" run say CHILD_WORK_SMOKE_CHILD_SHELL_RETURNED
+expect \bCHILD_WORK_SMOKE_CHILD_SHELL_RETURNED$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/properties/model","equals":"sophisticatedbackpacks:copper_backpack"}
+client-step 16 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampCookChild:1412}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampCookChild:1412}}}].components."minecraft:custom_data"."moddedmc:data" run say CHILD_WORK_BLAST_CHILD_SHELL_RETURNED
+expect \bCHILD_WORK_BLAST_CHILD_SHELL_RETURNED$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client assert_result {"pointer":"/slots/3/properties/model","equals":"sophisticatedbackpacks:copper_backpack"}
+client-step 16 slot_click {"slot":3,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampCookChild:1413}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampCookChild:1413}}}].components."minecraft:custom_data"."moddedmc:data" run say CHILD_WORK_AUTO_SMELT_CHILD_SHELL_RETURNED
+expect \bCHILD_WORK_AUTO_SMELT_CHILD_SHELL_RETURNED$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client assert_result {"pointer":"/slots/4/properties/model","equals":"sophisticatedbackpacks:copper_backpack"}
+client-step 16 slot_click {"slot":4,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampCookChild:1414}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampCookChild:1414}}}].components."minecraft:custom_data"."moddedmc:data" run say CHILD_WORK_AUTO_SMOKE_CHILD_SHELL_RETURNED
+expect \bCHILD_WORK_AUTO_SMOKE_CHILD_SHELL_RETURNED$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client assert_result {"pointer":"/slots/5/properties/model","equals":"sophisticatedbackpacks:copper_backpack"}
+client-step 16 slot_click {"slot":5,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampCookChild:1415}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampCookChild:1415}}}].components."minecraft:custom_data"."moddedmc:data" run say CHILD_WORK_AUTO_BLAST_CHILD_SHELL_RETURNED
+expect \bCHILD_WORK_AUTO_BLAST_CHILD_SHELL_RETURNED$
+client-step 12 close_screen
+cmd clear TestClient minecraft:diamond 0
+expect Found 6 matching item
+cmd clear TestClient sophisticatedbackpacks:copper_backpack 0
+expect Found 6 matching item
+cmd clear TestClient minecraft:gold_ingot 0
+expect Found 2 matching item
+cmd clear TestClient minecraft:cooked_beef 0
+expect Found 2 matching item
+cmd clear TestClient minecraft:copper_ingot 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:iron_ingot 0
+expect Found 1 matching item
+cmd clear TestClient sophisticatedbackpacks:smelting_upgrade 0
+expect Found 1 matching item
+cmd clear TestClient sophisticatedbackpacks:smoking_upgrade 0
+expect Found 1 matching item
+cmd clear TestClient sophisticatedbackpacks:blasting_upgrade 0
+expect Found 1 matching item
+cmd clear TestClient sophisticatedbackpacks:auto_smelting_upgrade 0
+expect Found 1 matching item
+cmd clear TestClient sophisticatedbackpacks:auto_smoking_upgrade 0
+expect Found 1 matching item
+cmd clear TestClient sophisticatedbackpacks:auto_blasting_upgrade 0
+expect Found 1 matching item
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampCookChild:1410}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:smelting_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1420}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CampCookCargo:1430}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampCookChild:1411}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:smoking_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1421}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CampCookCargo:1431}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampCookChild:1412}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1422}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CampCookCargo:1432}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampCookChild:1413}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:auto_smelting_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1423}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CampCookCargo:1433}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampCookChild:1414}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:auto_smoking_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1424}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CampCookCargo:1434}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampCookChild:1415}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:auto_blasting_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1425}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CampCookCargo:1435}}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:raw_copper",count:2,components:{"minecraft:custom_data":{CampCookSample:1460}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{CampCookSample:1461}}}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:beef",count:2,components:{"minecraft:custom_data":{CampCookSample:1462}}}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{CampCookSample:1463}}}] if data entity TestClient Inventory[{Slot:13b,id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CampCookSample:1464}}}] if data entity TestClient Inventory[{Slot:14b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{CampCookSample:1465}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:iron_backpack"}] unless data entity Builder Inventory[{id:"sophisticatedbackpacks:copper_backpack"}] unless data entity Builder Inventory[{id:"minecraft:diamond"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:copper_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] run say CHILD_WORK_ALL_VISITOR_CUSTODY
+expect \bCHILD_WORK_ALL_VISITOR_CUSTODY$
+cmd tp Builder 1031.5 100 1031.5 180 25
+bot Builder await-teleport
+bot Builder hotbar 8
+tick 12
+cmd execute if data entity Builder {SelectedItemSlot:8} unless data entity Builder Inventory[{Slot:8b}] run say CHILD_WORK_FINAL_PICKER_EMPTY
+expect \bCHILD_WORK_FINAL_PICKER_EMPTY$
+bot Builder input sneak
+tick 12
+bot Builder use 1031 100 1028 south
+tick 20
+bot Builder input none
+tick 12
+cmd execute if block 1031 100 1028 minecraft:air if data entity Builder Inventory[{Slot:8b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{CampCookParent:1400}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:iron_backpack"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:iron_backpack"}}] run say CHILD_WORK_FINAL_PARENT_RETURNED
+expect \bCHILD_WORK_FINAL_PARENT_RETURNED$
+tick 10
+bot Builder use-item main
+tick 20
+bot Builder expect slot 49 minecraft:smithing_table 1
+bot Builder inventory-click 49 left
+tick 12
+bot Builder expect slot 10 minecraft:chest 1
+bot Builder expect slot 0 minecraft:paper 1
+bot Builder inventory-click 0 shift-left
+tick 12
+bot Builder expect slot 0 minecraft:air 0
+cmd execute if data entity Builder Inventory[{id:"sophisticatedbackpacks:inception_upgrade",count:1,components:{"minecraft:custom_data":{CampCookUpgrade:1401}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:inception_upgrade"}] if data entity Builder Inventory[{Slot:8b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{CampCookParent:1400}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:inception_upgrade"}}] run say CHILD_WORK_FINAL_INCEPTION_RETURNED
+expect \bCHILD_WORK_FINAL_INCEPTION_RETURNED$
+bot Builder inventory-close
+tick 12
+cmd clear Builder sophisticatedbackpacks:iron_backpack 0
+expect Found 1 matching item
+cmd clear Builder sophisticatedbackpacks:inception_upgrade 0
+expect Found 1 matching item
+cmd experience query Builder points
+expect Builder has 0 experience points
+client assert_no_render_errors
+client disconnect
+stop

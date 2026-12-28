@@ -1,0 +1,46 @@
+# A paid Cart Assembler owns one marked body across two actual minecarts.
+# Both ordinary paths must permit landing before any carried block returns.
+mods target/mods/create.mmc
+start
+steps create-cart-assembler-paid-barrel
+cmd setblock 2575 101 2570 create:cart_assembler[rail_type=regular,shape=east_west,powered=false,backwards=true]
+# Bridge above the intervening ordinary rails, resting on both shells.
+cmd fill 2572 103 2570 2575 103 2570 minecraft:slime_block
+cmd setblock 2575 102 2570 minecraft:slime_block
+cmd tick freeze
+await 5 The game is frozen
+cmd summon minecraft:minecart 2575.5 101.0625 2570.5 {Tags:["paired_follower"]}
+cmd summon minecraft:minecart 2569.5 101.0625 2570.5 {Tags:["paired_carrier"],Motion:[0.4d,0.0d,0.0d]}
+cmd tick step 30
+wait 2
+await-cmd 8 ^Test passed\. Count: 1$ && execute if block 2571 103 2570 minecraft:air if block 2575 102 2570 minecraft:air if block 2575 101 2570 create:cart_assembler if entity @e[type=minecraft:block_display,x=2572,y=102,z=2570,dx=12,dy=2,dz=1,limit=1]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,tag=paired_follower,x=2577,y=101,z=2570,dx=8,dy=2,dz=1]
+bot quit
+stop
+
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 20 ^Test passed$ && execute if loaded 2579 103 2570 if loaded 2583 101 2571
+cmd tick freeze
+await 5 The game is frozen
+cmd setblock 2579 101 2570 create:cart_assembler[rail_type=regular,shape=east_west,powered=false,backwards=true]
+cmd setblock 2583 101 2570 create:cart_assembler[rail_type=regular,shape=east_west,powered=false,backwards=true]
+cmd setblock 2583 101 2571 minecraft:redstone_block
+cmd tick step 6
+wait 0.6
+await-cmd 8 ^Test passed$ && execute if block 2583 101 2570 create:cart_assembler[rail_type=regular,powered=true]
+cmd tp @e[type=minecraft:minecart,tag=paired_carrier,limit=1] 2579.5 101.0625 2570.5
+cmd tp @e[type=minecraft:minecart,tag=paired_follower,limit=1] 2583.5 101.0625 2570.5
+cmd data merge entity @e[type=minecraft:minecart,tag=paired_carrier,limit=1] {Motion:[0.0d,0.0d,0.0d]}
+cmd data merge entity @e[type=minecraft:minecart,tag=paired_follower,limit=1] {Motion:[0.0d,0.0d,0.0d]}
+cmd tick step 18
+wait 1.2
+await-cmd 8 ^Test passed\. Count: 1$ && execute if block 2579 103 2570 minecraft:air if block 2583 102 2570 minecraft:air if entity @e[type=minecraft:minecart,tag=paired_follower]
+cmd setblock 2583 101 2571 minecraft:air
+cmd tick unfreeze
+await-cmd 8 ^Test passed$ && execute if block 2579 101 2570 create:cart_assembler[rail_type=regular,powered=false] if block 2583 101 2570 create:cart_assembler[rail_type=regular,powered=false]
+await-cmd 8 ^Test passed$ && execute if block 2579 103 2570 minecraft:barrel if data block 2579 103 2570 Items[{Slot:0b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartOriginal:81}}}] if block 2583 102 2570 minecraft:slime_block if block 2571 103 2570 minecraft:air unless entity @e[type=minecraft:block_display,x=2567,y=102,z=2570,dx=20,dy=3,dz=1]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error
+bot quit
+stop

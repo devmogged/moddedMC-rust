@@ -158,7 +158,7 @@ impl Wait {
                 )
             }
             Self::Link { key, inverted } => (
-                crate::redstone_link::any_loaded_power(&key) != inverted,
+                crate::redstone_link::any_loaded_power(world, &key) != inverted,
                 if inverted {
                     "Waiting for link off"
                 } else {

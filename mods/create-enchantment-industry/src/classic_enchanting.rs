@@ -200,11 +200,11 @@ fn enchantments(stack: &Tag, key: &str) -> Option<Tag> {
     let Some(value) = compound(Some(components))?.get(key) else {
         return Some(Tag::new());
     };
-    let map = compound(Some(value))?;
-    map.iter()
-        .all(|(id, value)| id.contains(':') && matches!(value, Value::Int(1..=255)))
-        .then(|| map.clone())
+    use moddedmc_processing_results::enchantment_levels::{Format, Levels, MAX_NATIVE_LEVEL};
+    let map = Levels::read(value, Format::Native)?.positive_native(MAX_NATIVE_LEVEL)?;
+    map.keys().all(|id| id.contains(':')).then(|| map.clone())
 }
+
 fn valid_filter(stack: &Tag) -> bool {
     matches!(id(stack), Some(NORMAL | SUPER))
         && enchantments(stack, STORED).is_some_and(|map| {

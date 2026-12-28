@@ -1,0 +1,176 @@
+# The actual paid Nether Exporters request only missing item and fluid
+# outputs from their linked Controller. Await and collect both in Survival.
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd forceload add -6 -6 6 6
+cmd execute in minecraft:the_nether run forceload add -6 -6 6 6
+tick 50
+cmd execute in minecraft:the_nether run fill -6 149 -6 6 157 6 minecraft:stone hollow
+cmd setblock 0 150 0 refinedstorage:controller
+cmd data merge block 0 150 0 {stored:95000L}
+cmd setblock 0 151 0 refinedstorage:network_transmitter
+cmd setblock -1 150 0 refinedstorage:1k_storage_block
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:oak_log",count:1},amount:1L}]}}
+cmd setblock 0 150 1 refinedstorage:pattern_grid[facing=south]
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd execute in minecraft:the_nether run setblock 0 150 0 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock -1 150 0 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:oak_log",count:9,components:{"minecraft:custom_data":{WrongWorld:95}}}]}
+cmd setworldspawn 0 150 3
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute in minecraft:the_nether run tp TestClient 0.5 150 2.5 180 25
+client wait_position {"pos":[0.5,150,2.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:network_card
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.5,0.85]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 12 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_network_location.dimension
+expect following entity data: "minecraft:the_nether"
+cmd execute in minecraft:overworld run tp TestClient 0.5 150 -2.5 0 0
+client wait_position {"pos":[0.5,150,-2.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[0.5,151.55,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,0]}
+client-step 12 use {"ticks":1}
+cmd execute if data block 0 151 0 refinedstorage_network_transmitter.card unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}]
+expect ^Test passed$
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":28}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.1 with minecraft:oak_log
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":36,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:oak_planks"}
+client close_screen
+cmd item replace entity TestClient hotbar.1 with minecraft:air
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
+client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":24}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+# Program the released one-bucket processing input and output using ghost samples.
+cmd setblock 2 150 0 minecraft:cauldron
+cmd setblock 0 150 -1 refinedstorage:64b_fluid_storage_block
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:1000L}]}}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":28}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.1 with minecraft:lava_bucket
+cmd item replace entity TestClient hotbar.2 with minecraft:water_bucket
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":44,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":9,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 10 close_screen
+cmd execute if data block 0 150 1 refinedstorage_processing_editor.inputs[{amount:81000L,resource:{fluid:"minecraft:lava"}}] if data block 0 150 1 refinedstorage_processing_editor.outputs[{amount:81000L,resource:{fluid:"minecraft:water"}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+client-step 10 use {"ticks":1}
+client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":24}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+# Each machine receives a real paid upgrade; the cut branch cannot buy anything.
+cmd execute in minecraft:the_nether run setblock 1 150 -1 refinedstorage:exporter[facing=north]
+cmd execute in minecraft:the_nether run setblock 1 150 -2 minecraft:barrel
+cmd execute in minecraft:the_nether run setblock 1 150 1 refinedstorage:exporter[facing=south]
+cmd execute in minecraft:the_nether run setblock 1 150 2 minecraft:cauldron
+cmd execute in minecraft:the_nether run data merge block 1 150 1 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"minecraft:water",amount:1000L},{},{},{},{},{},{},{},{}],fluid_edit:1b}}
+cmd execute in minecraft:the_nether run tp TestClient 2.5 150 0.5 90 22
+client wait_position {"pos":[2.5,150,0.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:oak_planks
+client look_at {"pos":[1.8,150.55,-0.45]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,-1]}
+client-step 10 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:oak_planks",count:1}] in minecraft:the_nether if data block 1 150 -1 refinedstorage_port.filters[{id:"minecraft:oak_planks"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with refinedstorage:autocrafting_upgrade
+client-step 10 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:autocrafting_upgrade"}] in minecraft:the_nether if data block 1 150 -1 refinedstorage_port.upgrades[{id:"refinedstorage:autocrafting_upgrade"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with refinedstorage:autocrafting_upgrade
+client look_at {"pos":[1.8,150.55,1.45]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,1]}
+client-step 10 use {"ticks":1}
+tick 55
+cmd execute if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"},amount:1L}] if data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] unless data entity TestClient Inventory[{id:"refinedstorage:autocrafting_upgrade"}] in minecraft:the_nether if data block 1 150 1 refinedstorage_port.upgrades[{id:"refinedstorage:autocrafting_upgrade"}] unless data block 1 150 -2 Items[0] if block 1 150 2 minecraft:cauldron
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 1 150 0 refinedstorage:cable
+tick 220
+cmd execute if block 2 150 0 minecraft:lava_cauldron if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[1] unless data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"}}] in minecraft:the_nether if data block 1 150 -2 Items[{id:"minecraft:oak_planks",count:4}] if data block -1 150 0 Items[{id:"minecraft:oak_log",count:9,components:{"minecraft:custom_data":{WrongWorld:95}}}]
+expect ^Test passed$
+client disconnect
+client wait_ticks {"ticks":20,"timeout_ms":60000}
+restart
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd forceload add -6 -6 6 6
+cmd execute in minecraft:the_nether run forceload add -6 -6 6 6
+tick 55
+cmd execute if block 2 150 0 minecraft:lava_cauldron if data block 1 150 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}] unless data block 1 150 0 refinedstorage_autocrafting.tasks[1] in minecraft:the_nether if data block 1 150 -2 Items[{id:"minecraft:oak_planks",count:4}]
+expect ^Test passed$
+cmd setblock -2 150 -1 minecraft:cauldron
+cmd execute in minecraft:overworld run tp TestClient -1.5 150 1.5 180 24
+client wait_position {"pos":[-1.5,150,1.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[-1.5,150.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2,150,-1]}
+client hotbar_select {"slot":2}
+client-step 12 use {"ticks":1}
+cmd execute if block -2 150 -1 minecraft:water_cauldron[level=3] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}]
+expect ^Test passed$
+cmd setblock -1 150 -1 refinedstorage:importer[facing=west]
+tick 100
+cmd execute if block -2 150 -1 minecraft:cauldron unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] unless data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] in minecraft:the_nether if block 1 150 2 minecraft:water_cauldron[level=3]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run tp TestClient 1.5 150 3.5 180 24
+client wait_position {"pos":[1.5,150,3.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1.08,150.3,2.9]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,2]}
+client-step 12 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] in minecraft:the_nether if block 1 150 2 minecraft:cauldron
+expect ^Test passed$
+cmd execute in minecraft:the_nether run tp TestClient 1.5 150 -3.5 0 24
+client wait_position {"pos":[1.5,150,-3.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1.5,150.55,-1.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,-2]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:oak_planks",count:4}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] in minecraft:the_nether unless data block 1 150 -2 Items[0] if data block -1 150 0 Items[{id:"minecraft:oak_log",count:9,components:{"minecraft:custom_data":{WrongWorld:95}}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

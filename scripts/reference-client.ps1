@@ -1,15 +1,17 @@
-# Launch the pinned Create oracle client, never a personal launcher profile.
+# Launch the pinned 1.21.1 oracle client, never a personal launcher profile.
 # The harness owns the graphical slot, process tree and per-run secret.
 param(
     [Parameter(Mandatory)] [string]$RunDir,
     [ValidateRange(0, 65535)] [int]$Port = 0,
     [ValidatePattern('^[A-Za-z0-9_]{1,16}$')] [string]$Username = 'ReferenceTest',
     [string]$OracleDir,
+    [ValidateSet('create', 'legendary_monsters')] [string]$Release = 'create',
     [switch]$Uncapped,
     [switch]$PrepareOnly,
     [switch]$BootstrapSmoke
 )
 $ErrorActionPreference = 'Stop'
+$Release = $Release.ToLowerInvariant()
 $root = [IO.Path]::GetFullPath((Split-Path $PSScriptRoot -Parent))
 $cache = Join-Path $root 'cache'
 $project = Join-Path $root 'reference-client-testkit'
@@ -43,6 +45,9 @@ if ($RunDir -eq $cache -or (Test-Path -LiteralPath $RunDir)) {
     throw 'Reference client requires a new run directory below cache/.'
 }
 
+if (-not $OracleDir -and $Release -eq 'legendary_monsters') {
+    $OracleDir = Join-Path $cache 'harness-oracle\legendary-neoforge-1.21.1'
+}
 if (-not $OracleDir) {
     $common = & git -C $root rev-parse --path-format=absolute --git-common-dir
     if ($LASTEXITCODE -ne 0) { throw 'Cannot locate the shared repository cache.' }
@@ -51,10 +56,15 @@ if (-not $OracleDir) {
 $OracleDir = [IO.Path]::GetFullPath($OracleDir)
 $descriptor = Get-Content -LiteralPath (Join-Path $OracleDir 'oracle.json') -Raw | ConvertFrom-Json
 if ($descriptor.minecraft -ne '1.21.1') { throw 'Expected the Minecraft 1.21.1 oracle.' }
-$createJar = Join-Path $OracleDir 'mods\create-1.21.1-6.0.10.jar'
-$expectedHash = 'EF87FE5709F1BA1F5B8BB20A2925B5AFB4669E178FD6D8BF10C167759EEFE37A'
-if ((Get-FileHash -LiteralPath $createJar -Algorithm SHA256).Hash -ne $expectedHash) {
-    throw 'Create jar does not match the pinned oracle artifact.'
+if ($Release -eq 'legendary_monsters') {
+    $releaseJar = Join-Path $OracleDir 'mods\legendary_monsters-2.2.4 MC 1.21.1.jar'
+    $expectedHash = '5A659453D7F439F36A1CDF0CB74EB29CFA98D2B6C693424157E2B67ECB16E136'
+} else {
+    $releaseJar = Join-Path $OracleDir 'mods\create-1.21.1-6.0.10.jar'
+    $expectedHash = 'EF87FE5709F1BA1F5B8BB20A2925B5AFB4669E178FD6D8BF10C167759EEFE37A'
+}
+if ((Get-FileHash -LiteralPath $releaseJar -Algorithm SHA256).Hash -ne $expectedHash) {
+    throw "$Release jar does not match the pinned oracle artifact."
 }
 
 $java = $descriptor.java
@@ -82,27 +92,29 @@ $wrapperProperties = Assert-PlainCachePath (Join-Path $wrapper 'gradle-wrapper.p
 Copy-Item -LiteralPath (Join-Path $root 'companion\gradle\wrapper\gradle-wrapper.jar') -Destination $wrapperJar -Force
 Copy-Item -LiteralPath (Join-Path $project 'gradle-wrapper.properties') -Destination $wrapperProperties -Force
 
-# Extract only the exact release's three bundled libraries for javac. They are
-# compileOnly; the runtime still loads the untouched Create release through FML.
-$oracleLibs = Assert-PlainCachePath (Join-Path $bootstrap 'oracle-libs')
-[IO.Directory]::CreateDirectory($oracleLibs) | Out-Null
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-$archive = [IO.Compression.ZipFile]::OpenRead($createJar)
-try {
-    foreach ($name in @('flywheel-neoforge-1.21.1-1.0.6.jar', 'ponder-neoforge-1.0.82+mc1.21.1.jar', 'Registrate-MC1.21-1.3.0+67.jar')) {
-        $entry = $archive.GetEntry("META-INF/jarjar/$name")
-        if ($null -eq $entry) { throw "Pinned Create library missing: $name" }
-        $destination = Assert-PlainCachePath (Join-Path $oracleLibs $name)
-        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $destination, $true)
-    }
-} finally { $archive.Dispose() }
+if ($Release -eq 'create') {
+    # Extract only the exact release's three bundled libraries for javac. They are
+    # compileOnly; the runtime still loads the untouched Create release through FML.
+    $oracleLibs = Assert-PlainCachePath (Join-Path $bootstrap 'oracle-libs')
+    [IO.Directory]::CreateDirectory($oracleLibs) | Out-Null
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [IO.Compression.ZipFile]::OpenRead($releaseJar)
+    try {
+        foreach ($name in @('flywheel-neoforge-1.21.1-1.0.6.jar', 'ponder-neoforge-1.0.82+mc1.21.1.jar', 'Registrate-MC1.21-1.3.0+67.jar')) {
+            $entry = $archive.GetEntry("META-INF/jarjar/$name")
+            if ($null -eq $entry) { throw "Pinned Create library missing: $name" }
+            $destination = Assert-PlainCachePath (Join-Path $oracleLibs $name)
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $destination, $true)
+        }
+    } finally { $archive.Dispose() }
+}
 
 [IO.Directory]::CreateDirectory((Split-Path $RunDir -Parent)) | Out-Null
 New-Item -ItemType Directory -Path $RunDir | Out-Null
 $game = Join-Path $RunDir 'game'
 [IO.Directory]::CreateDirectory((Join-Path $game 'mods')) | Out-Null
 [IO.Directory]::CreateDirectory((Join-Path $game 'config')) | Out-Null
-Copy-Item -LiteralPath $createJar -Destination (Join-Path $game 'mods')
+Copy-Item -LiteralPath $releaseJar -Destination (Join-Path $game 'mods')
 # NeoForge otherwise creates an early loading window before any testkit mixin
 # can set focus hints. The real client window remains 1280 x 720.
 [IO.File]::WriteAllText((Join-Path $game 'config\fml.toml'), "earlyWindowControl = false`n")
@@ -137,7 +149,12 @@ $tasks = if ($PrepareOnly) { @('classes', 'prepareClientRun') } else { @('runCli
 . (Join-Path $PSScriptRoot 'client-owned-job.ps1')
 $arguments = @('-classpath', $wrapperJar, 'org.gradle.wrapper.GradleWrapperMain', '-p', $project,
     "-PreferenceGameDirectory=$game", "-PreferenceUsername=$Username",
-    "-PreferenceOracleJar=$createJar", "-PreferenceOracleLibs=$oracleLibs") + $tasks + @('--console=plain')
+    "-PreferenceProfile=$Release")
+if ($Release -eq 'create') {
+    $arguments += @("-PreferenceOracleJar=$releaseJar", "-PreferenceOracleLibs=$oracleLibs")
+}
+$arguments += $tasks
+$arguments += '--console=plain'
 if ($PrepareOnly) { exit ([ModdedMc.ClientOwnedJob]::Run($java, $arguments, $root)) }
 if (-not $BootstrapSmoke) {
     Remove-Item Env:MODDEDMC_TESTKIT_BOOTSTRAP_SMOKE -ErrorAction SilentlyContinue

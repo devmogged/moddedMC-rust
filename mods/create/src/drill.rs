@@ -339,7 +339,7 @@ pub enum Tick {
     Travel,
     Stalled,
     Broke {
-        drops: Vec<(Pos, Vec<Vec<u8>>)>,
+        drops: Vec<crate::contraption::ActorOutput>,
         settling: bool,
     },
 }
@@ -532,11 +532,21 @@ impl BlockBreakingMovementBehaviour {
             });
         }
         drops.extend(snow);
-        let mut broken = vec![(broken_pos, drops)];
+        use crate::contraption::{ActorMotion, ActorOutput};
+        let relative_motion = std::array::from_fn(|i| point[i] - local_motion[i]);
+        let mut broken = vec![ActorOutput::moving(
+            ActorMotion {
+                at: after,
+                delta: motion,
+            },
+            drops,
+        )];
         if self.saw && !saw::is_leaf(&broken_block) {
             broken.extend(
-                saw::tree_positions(world, target, &broken_block)
-                    .filter_map(|pos| Some((pos, destroy_and_drops(world, pos)?))),
+                saw::tree_positions(world, target, &broken_block).filter_map(|pos| {
+                    let drops = destroy_and_drops(world, pos)?;
+                    Some(ActorOutput::cut_tree(pos, after, relative_motion, drops))
+                }),
             );
         }
         Tick::Broke {

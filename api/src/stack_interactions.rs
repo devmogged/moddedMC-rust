@@ -50,17 +50,7 @@ impl StackInteractions {
             guard("item stack click", (), || {
                 // SAFETY: the host lends the two stack images and sink for this call.
                 let (stack, other) = unsafe { (stack.bytes(), other.bytes()) };
-                if let Some(change) = T::click(stack, other, on_cursor, secondary) {
-                    // SAFETY: the sink copies both images synchronously.
-                    unsafe {
-                        emit(
-                            ctx,
-                            abi::Str::new(&change.stack),
-                            abi::Str::new(&change.other),
-                            change.event,
-                        );
-                    }
-                }
+                emit_stack_change(T::click(stack, other, on_cursor, secondary), ctx, emit);
             });
         }
         unsafe extern "C" fn committed<T: Interaction>(
@@ -81,6 +71,94 @@ impl StackInteractions {
             (self.0.register)(reg.reg, s(item), click::<T>, committed::<T>)
         })
     }
+}
+
+fn emit_stack_change(
+    change: Option<Change>,
+    ctx: *mut std::ffi::c_void,
+    emit: abi::StackInteractionEmitFn,
+) {
+    if let Some(change) = change {
+        // SAFETY: the supplied receiver copies both complete images before returning.
+        unsafe {
+            emit(
+                ctx,
+                abi::Str::new(&change.stack),
+                abi::Str::new(&change.other),
+                change.event,
+            );
+        }
+    }
+}
+
+/// Read an actor's live recipe book while planning an ordinary stack click.
+/// A trial must not write the world, advance RNG, or emit a side effect.
+pub trait WorldInteraction {
+    fn click(
+        world: World<'_>,
+        stack: &[u8],
+        other: &[u8],
+        on_cursor: bool,
+        secondary: bool,
+    ) -> Option<Change>;
+
+    fn committed(_world: World<'_>, _player: Entity<'_>, _event: u32) {}
+}
+
+pub fn world_available() -> bool {
+    // SAFETY: version 7 provides both optional, append-only world-aware rules.
+    unsafe { require_interface::<abi::StackInteractionsV7>(abi::STACK_INTERACTIONS, 7) }.is_ok()
+}
+
+/// Register a world-aware inline override for an item staged by this mod.
+/// Does not create or mutate a saved archive.
+pub fn register_world<T: WorldInteraction>(
+    reg: &mut Registry<'_>,
+    item: &str,
+) -> Result<(), RegistrationError> {
+    unsafe extern "C" fn click<T: WorldInteraction>(
+        raw: abi::WorldRef,
+        stack: abi::Str,
+        other: abi::Str,
+        on_cursor: bool,
+        secondary: bool,
+        ctx: *mut std::ffi::c_void,
+        emit: abi::StackInteractionEmitFn,
+    ) {
+        guard("live item stack click", (), || {
+            let Some(world) = World::borrowed(raw) else {
+                return;
+            };
+            // SAFETY: the host lends the two saved stacks and sink only during this trial.
+            let (stack, other) = unsafe { (stack.bytes(), other.bytes()) };
+            emit_stack_change(
+                T::click(world, stack, other, on_cursor, secondary),
+                ctx,
+                emit,
+            );
+        });
+    }
+
+    unsafe extern "C" fn committed<T: WorldInteraction>(
+        world: abi::WorldRef,
+        player: abi::EntityRef,
+        event: u32,
+    ) {
+        guard("live item stack click feedback", (), || {
+            if let (Some(world), Some(player)) = (World::borrowed(world), Entity::borrowed(player))
+            {
+                T::committed(world, player, event);
+            }
+        });
+    }
+
+    // SAFETY: V7 is size checked and the synchronous callbacks have static lifetime.
+    let table: &abi::StackInteractionsV7 = unsafe { require_interface(abi::STACK_INTERACTIONS, 7) }
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    // SAFETY: the registrar lends its handle and this staged item only for registration.
+    RegistrationError::from_code(unsafe {
+        (table.register_world)(reg.reg, s(item), click::<T>, committed::<T>)
+    })
 }
 
 /// A read-only proposal for the ordinary player-inventory secondary gesture.
@@ -156,36 +234,114 @@ unsafe extern "C" fn proposal<T: ArchiveInteraction>(
         let Ok(player) = player.try_into() else {
             return 1;
         };
-        match T::secondary(ArchivePress {
-            player,
-            physical_slot,
-            cursor,
-            slot,
-            registered_on_cursor,
-            archive: present.then_some(archive),
-        }) {
-            ArchiveDecision::Pass => 0,
-            ArchiveDecision::Refuse => 1,
-            ArchiveDecision::Commit {
+        emit_archive_decision(
+            T::secondary(ArchivePress {
+                player,
+                physical_slot,
                 cursor,
                 slot,
-                archive,
-            } => {
-                // SAFETY: the receiver copies all three arrays before this call returns.
-                if unsafe {
-                    emit(
-                        ctx,
-                        abi::Str::new(&cursor),
-                        abi::Str::new(&slot),
-                        abi::Str::new(&archive),
-                    )
-                } {
-                    2
-                } else {
-                    1
-                }
+                registered_on_cursor,
+                archive: present.then_some(archive),
+            }),
+            ctx,
+            emit,
+        )
+    })
+}
+
+fn emit_archive_decision(
+    decision: ArchiveDecision,
+    ctx: *mut std::ffi::c_void,
+    emit: abi::InventoryArchiveEmitFn,
+) -> u8 {
+    match decision {
+        ArchiveDecision::Pass => 0,
+        ArchiveDecision::Refuse => abi::INVENTORY_ARCHIVE_REFUSAL,
+        ArchiveDecision::Commit {
+            cursor,
+            slot,
+            archive,
+        } => {
+            // SAFETY: the receiver copies the returned three images synchronously.
+            if unsafe {
+                emit(
+                    ctx,
+                    abi::Str::new(&cursor),
+                    abi::Str::new(&slot),
+                    abi::Str::new(&archive),
+                )
+            } {
+                2
+            } else {
+                1
             }
         }
+    }
+}
+
+/// Ordinary archive proposal with the actual clicking player's borrowed world.
+pub trait WorldArchiveInteraction {
+    fn secondary(world: World<'_>, press: ArchivePress<'_>) -> ArchiveDecision;
+}
+
+/// Register this mod's own item and saved key; legacy binding/split order is unchanged.
+pub fn register_world_archive<T: WorldArchiveInteraction>(
+    reg: &mut Registry<'_>,
+    item: &str,
+    key: crate::saved_data::Key,
+) -> Result<(), RegistrationError> {
+    // SAFETY: V7 contains the complete world-aware archive registration callback.
+    let table: &abi::StackInteractionsV7 = unsafe { require_interface(abi::STACK_INTERACTIONS, 7) }
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    // SAFETY: registrar, item key and callback are valid for this registration.
+    RegistrationError::from_code(unsafe {
+        (table.register_world_archive)(reg.reg, s(item), key.0, world_proposal::<T>)
+    })
+}
+
+unsafe extern "C" fn world_proposal<T: WorldArchiveInteraction>(
+    world: abi::WorldRef,
+    player: abi::Str,
+    physical_slot: u32,
+    cursor: abi::Str,
+    slot: abi::Str,
+    registered_on_cursor: bool,
+    present: bool,
+    archive: abi::Str,
+    ctx: *mut std::ffi::c_void,
+    emit: abi::InventoryArchiveEmitFn,
+) -> u8 {
+    guard("live inventory archive secondary click", 1, || {
+        let Some(world) = World::borrowed(world) else {
+            return 1;
+        };
+        // SAFETY: the world and these images are borrowed for the same synchronous trial.
+        let (player, cursor, slot, archive) = unsafe {
+            (
+                player.bytes(),
+                cursor.bytes(),
+                slot.bytes(),
+                archive.bytes(),
+            )
+        };
+        let Ok(player) = player.try_into() else {
+            return 1;
+        };
+        emit_archive_decision(
+            T::secondary(
+                world,
+                ArchivePress {
+                    player,
+                    physical_slot,
+                    cursor,
+                    slot,
+                    registered_on_cursor,
+                    archive: present.then_some(archive),
+                },
+            ),
+            ctx,
+            emit,
+        )
     })
 }
 
@@ -243,6 +399,105 @@ unsafe extern "C" fn archive_committed<T: ArchiveCommitObserver>(
             });
         }
     });
+}
+
+/// Authenticated, read-only input pair from one finished physical archive gesture.
+pub struct ArchiveFeedback<'a> {
+    pub world: World<'a>,
+    pub player: Entity<'a>,
+    pub archive: crate::saved_data::Key,
+    pub press: ArchivePress<'a>,
+    /// False only for an explicit refusal, never a failed validation or save.
+    pub paid: bool,
+}
+
+pub trait ArchiveFeedbackObserver {
+    /// Runs after the outcome, without any inventory, cursor or archive guard.
+    fn present(event: ArchiveFeedback<'_>);
+}
+
+pub fn archive_feedback_available() -> bool {
+    // SAFETY: negotiate the complete V9 prefix.
+    unsafe { require_interface::<abi::StackInteractionsV9>(abi::STACK_INTERACTIONS, 9) }.is_ok()
+}
+
+/// Observe explicit refusals and actual payments to this archive with one exact opposing item.
+pub fn on_archive_feedback<T: ArchiveFeedbackObserver>(
+    reg: &mut Registry<'_>,
+    key: crate::saved_data::Key,
+    peer: &str,
+) -> Result<(), RegistrationError> {
+    // SAFETY: V9 publishes this complete append-only table and the callback is static.
+    let table: &abi::StackInteractionsV9 = unsafe { require_interface(abi::STACK_INTERACTIONS, 9) }
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    // SAFETY: the registrar handle is lent for registration only.
+    RegistrationError::from_code(unsafe {
+        (table.on_archive_feedback)(reg.reg, key.0, s(peer), archive_feedback::<T>)
+    })
+}
+
+unsafe extern "C" fn archive_feedback<T: ArchiveFeedbackObserver>(
+    raw: *const abi::InventoryArchiveFeedback,
+) {
+    guard("inventory archive gesture feedback", (), || {
+        // SAFETY: the authenticated event and borrowed slices live throughout this callback.
+        let raw = unsafe { raw.as_ref() };
+        let Some(raw) = raw else { return };
+        let (Some(world), Some(player)) =
+            (World::borrowed(raw.world), Entity::borrowed(raw.player))
+        else {
+            return;
+        };
+        // SAFETY: every image and the UUID are lent for this synchronous call.
+        let (actor, cursor, slot, archive) = unsafe {
+            (
+                raw.actor_id.bytes(),
+                raw.cursor_before.bytes(),
+                raw.slot_before.bytes(),
+                raw.archive_before.bytes(),
+            )
+        };
+        let Ok(player_id) = actor.try_into() else {
+            return;
+        };
+        T::present(ArchiveFeedback {
+            world,
+            player,
+            archive: crate::saved_data::Key(raw.key),
+            press: ArchivePress {
+                player: player_id,
+                physical_slot: raw.physical_slot,
+                cursor,
+                slot,
+                registered_on_cursor: raw.registered_on_cursor,
+                archive: raw.archive_present.then_some(archive),
+            },
+            paid: raw.paid,
+        });
+    });
+}
+
+/// Grant a distinct exact additional payload on this registrar's peer item.
+/// The first V4 grant is still required and no existing prefix can be widened.
+pub fn allow_additional_archive_binding(
+    reg: &mut Registry<'_>,
+    peer: &str,
+    archive_owner: &str,
+    prefix: [u8; 4],
+    payload_bytes: u32,
+) -> Result<(), RegistrationError> {
+    // SAFETY: V9 contains this suffix and all strings are borrowed for this call.
+    let table: &abi::StackInteractionsV9 = unsafe { require_interface(abi::STACK_INTERACTIONS, 9) }
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    RegistrationError::from_code(unsafe {
+        (table.allow_additional_archive_binding)(
+            reg.reg,
+            s(peer),
+            s(archive_owner),
+            u32::from_le_bytes(prefix),
+            payload_bytes,
+        )
+    })
 }
 
 /// Optional V4: an owned archive and singleton carrier can bind an explicitly granted peer.
@@ -312,6 +567,107 @@ pub fn register_fresh_pair<T: ArchiveInteraction>(
     // SAFETY: registration owns the handle and the pure callback has process lifetime.
     RegistrationError::from_code(unsafe {
         (table.register_fresh_pair)(reg.reg, s(cursor), s(slot), key.0, proposal::<T>)
+    })
+}
+
+pub enum ArchiveSplitBindingDecision {
+    Pass,
+    Refuse,
+    /// Transform one unit of the registered carrier and one fresh granted peer.
+    /// These singleton images use carrier/peer order, independent of orientation.
+    Commit {
+        carrier: Vec<u8>,
+        peer: Vec<u8>,
+        archive: Vec<u8>,
+    },
+}
+
+pub trait SplitArchiveBinding {
+    /// The press carries the exact unmodified source stacks with their original counts.
+    fn secondary(press: ArchivePress<'_>) -> ArchiveSplitBindingDecision;
+}
+
+pub fn archive_split_binding_available() -> bool {
+    // SAFETY: V8 contains the complete independently negotiated prefix.
+    unsafe { require_interface::<abi::StackInteractionsV8>(abi::STACK_INTERACTIONS, 8) }.is_ok()
+}
+
+/// Register a split binding for an owned carrier+archive and a separately
+/// granted peer. Each singleton participant changes in place, while a stacked
+/// participant leaves its original remainder and delivers its transformed unit.
+pub fn register_archive_split_binding<T: SplitArchiveBinding>(
+    reg: &mut Registry<'_>,
+    carrier: &str,
+    peer: &str,
+    key: crate::saved_data::Key,
+) -> Result<(), RegistrationError> {
+    // SAFETY: the V8 table is complete and the pure callback is process-lived.
+    let table: &abi::StackInteractionsV8 = unsafe { require_interface(abi::STACK_INTERACTIONS, 8) }
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    // SAFETY: the registrar borrows the exact item identifiers for this call.
+    RegistrationError::from_code(unsafe {
+        (table.register_archive_split_binding)(
+            reg.reg,
+            s(carrier),
+            s(peer),
+            key.0,
+            split_binding_proposal::<T>,
+        )
+    })
+}
+
+unsafe extern "C" fn split_binding_proposal<T: SplitArchiveBinding>(
+    player: abi::Str,
+    physical_slot: u32,
+    cursor: abi::Str,
+    slot: abi::Str,
+    registered_on_cursor: bool,
+    present: bool,
+    archive: abi::Str,
+    ctx: *mut std::ffi::c_void,
+    emit: abi::InventoryArchiveEmitFn,
+) -> u8 {
+    guard("fresh split archive binding", 1, || {
+        // SAFETY: the stack images, archive and actor are borrowed only for this trial.
+        let (player, cursor, slot, archive) = unsafe {
+            (
+                player.bytes(),
+                cursor.bytes(),
+                slot.bytes(),
+                archive.bytes(),
+            )
+        };
+        let Ok(player) = player.try_into() else {
+            return 1;
+        };
+        let result = match T::secondary(ArchivePress {
+            player,
+            physical_slot,
+            cursor,
+            slot,
+            registered_on_cursor,
+            archive: present.then_some(archive),
+        }) {
+            ArchiveSplitBindingDecision::Pass => ArchiveDecision::Pass,
+            ArchiveSplitBindingDecision::Refuse => ArchiveDecision::Refuse,
+            ArchiveSplitBindingDecision::Commit {
+                carrier,
+                peer,
+                archive,
+            } => {
+                let (cursor, slot) = if registered_on_cursor {
+                    (carrier, peer)
+                } else {
+                    (peer, carrier)
+                };
+                ArchiveDecision::Commit {
+                    cursor,
+                    slot,
+                    archive,
+                }
+            }
+        };
+        emit_archive_decision(result, ctx, emit)
     })
 }
 
@@ -397,7 +753,7 @@ unsafe extern "C" fn split_proposal<T: SplitArchiveInteraction>(
             archive: present.then_some(archive),
         }) {
             SplitArchiveDecision::Pass => 0,
-            SplitArchiveDecision::Refuse => 1,
+            SplitArchiveDecision::Refuse => abi::INVENTORY_ARCHIVE_REFUSAL,
             SplitArchiveDecision::Commit {
                 cursor,
                 slot,

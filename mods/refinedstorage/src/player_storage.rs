@@ -310,7 +310,7 @@ pub(crate) fn withdraw(
 ) -> Option<u32> {
     use crate::item_exchange::{Change, Route};
     let digital = storage_policy::targets(api, world, net, false)?;
-    let external = transfer::external_connections(world, net);
+    let external = transfer::external_connections(world, net, false);
     let providers = transfer::providers(&external, &digital, false);
     let route = Route {
         api,

@@ -8,6 +8,8 @@ use regex::Regex;
 
 use crate::oracle;
 
+mod datapack;
+
 pub type Position = [i32; 3];
 
 #[derive(Clone, Copy, Debug)]
@@ -37,15 +39,111 @@ pub enum Action {
     Command(String),
     Tick(u32),
     Join(String),
-    Bot { name: String, input: String },
-    Snapshot { name: String, packets: bool },
+    Bot {
+        name: String,
+        input: String,
+    },
+    Snapshot {
+        name: String,
+        packets: bool,
+    },
     Expect(Regex),
+    ExpectStartup(Regex),
+    RejectLog(LogRejection),
+    QueuedGoals {
+        command: String,
+        kind: String,
+        timeout_ms: u64,
+    },
+    AwaitConsole(Regex),
+    CompletedClock,
     Probe(String),
     Client(ClientAction),
     Live(u64),
     Freeze,
     Restart,
+    UpdateConfig(Fixture),
     Stop,
+}
+
+#[derive(Debug)]
+pub struct LogRejection {
+    pattern: Regex,
+    // Literal, reviewed registration INFO payloads; never a general ignore regex.
+    ignored_info: BTreeSet<String>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LogRejectionOptions {
+    pattern: String,
+    #[serde(default)]
+    ignore_registered_info: Vec<String>,
+}
+
+impl LogRejection {
+    fn parse(text: &str) -> Result<Self, String> {
+        let options = if text.starts_with('{') {
+            serde_json::from_str::<LogRejectionOptions>(text).map_err(|error| error.to_string())?
+        } else {
+            LogRejectionOptions {
+                pattern: text.into(),
+                ignore_registered_info: Vec::new(),
+            }
+        };
+        if options.pattern.trim().is_empty() || options.ignore_registered_info.len() > 64 {
+            return Err(
+                "reject-log requires a nonempty pattern and at most 64 exact INFO exclusions"
+                    .into(),
+            );
+        }
+        let allowed = Regex::new(r"\Amoddedmc: registered content block [a-z0-9_.-]+:[a-z0-9_./-]+ \([1-9][0-9]{0,5} states\)\z")
+            .map_err(|error| error.to_string())?;
+        let mut ignored_info = BTreeSet::new();
+        for info in options.ignore_registered_info {
+            if info.len() > 256 || !allowed.is_match(&info) || !ignored_info.insert(info) {
+                return Err(
+                    "reject-log INFO exclusions must be unique literal registered block messages"
+                        .into(),
+                );
+            }
+        }
+        Ok(Self {
+            pattern: Regex::new(&options.pattern).map_err(|error| error.to_string())?,
+            ignored_info,
+        })
+    }
+
+    pub(crate) fn rejects(&self, line: &str) -> bool {
+        if !self.pattern.is_match(line) {
+            return false;
+        }
+        // The owned stock server sets logging.color=false. Exclude only a
+        // complete exact INFO message with the normal HH:MM:SS padded level
+        // envelope; different IDs, counts, severities or extra text still fail.
+        !stock_info_payload(line).is_some_and(|message| self.ignored_info.contains(message))
+    }
+
+    pub(crate) fn pattern(&self) -> &str {
+        self.pattern.as_str()
+    }
+}
+
+/// Exact owned, plaintext native console INFO envelope shared by the scoped
+/// queued-goals observer and the literal registered-block false-positive guard.
+pub fn stock_info_payload(line: &str) -> Option<&str> {
+    let time = line.as_bytes().get(..8)?;
+    if time[2] != b':'
+        || time[5] != b':'
+        || ![0, 1, 3, 4, 6, 7].iter().all(|&i| time[i].is_ascii_digit())
+    {
+        return None;
+    }
+    let pair = |i: usize| (time[i] - b'0') * 10 + time[i + 1] - b'0';
+    if pair(0) > 23 || pair(3) > 59 || pair(6) > 59 {
+        return None;
+    }
+    line.get(8..)?.strip_prefix("  INFO ")
 }
 
 #[derive(Debug)]
@@ -68,7 +166,8 @@ pub struct Allow {
     pub line: usize,
 }
 
-/// A file copied into an isolated game directory before it first starts.
+/// A test fixture copied into an isolated game directory.
+#[derive(Debug)]
 pub struct Fixture {
     /// Relative to the scenario file until the runner resolves it.
     pub source: PathBuf,
@@ -87,6 +186,7 @@ pub struct Scenario {
     pub ids: BTreeMap<String, String>,
     pub server_fixtures: Vec<Fixture>,
     pub client_fixtures: Vec<Fixture>,
+    datapack_fixtures: Vec<datapack::DatapackFixture>,
     pub steps: Vec<Step>,
     pub allows: Vec<Allow>,
 }
@@ -101,6 +201,7 @@ struct Parser {
     ids: BTreeMap<String, String>,
     server_fixtures: Vec<Fixture>,
     client_fixtures: Vec<Fixture>,
+    datapack_fixtures: Vec<datapack::DatapackFixture>,
     explicit_rules: bool,
     started: bool,
     stopped: bool,
@@ -138,13 +239,18 @@ fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
         return Err("scenario must end with stop".into());
     }
     if !parser.steps.iter().any(|step| match &step.action {
-        Action::Snapshot { .. } | Action::Probe(_) | Action::Expect(_) => true,
+        Action::Snapshot { .. }
+        | Action::Probe(_)
+        | Action::Expect(_)
+        | Action::ExpectStartup(_)
+        | Action::AwaitConsole(_) => true,
         Action::Bot { input, .. } => input.starts_with("expect "),
         Action::Client(action) => action.command.starts_with("assert_"),
         _ => false,
     }) {
         return Err("scenario must contain at least one snapshot, probe, or assertion".into());
     }
+    datapack::validate_layout(&parser.datapack_fixtures)?;
     Ok(Scenario {
         seed: parser.seed.unwrap_or(12345),
         area: parser.area.ok_or("scenario requires an area")?,
@@ -153,9 +259,24 @@ fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
         ids: parser.ids,
         server_fixtures: parser.server_fixtures,
         client_fixtures: parser.client_fixtures,
+        datapack_fixtures: parser.datapack_fixtures,
         steps: parser.steps,
         allows: parser.allows,
     })
+}
+
+fn requires_frozen(verb: &str) -> bool {
+    matches!(
+        verb,
+        "live"
+            | "tick"
+            | "client-step"
+            | "restart"
+            | "config-update"
+            | "stop"
+            | "completed-clock"
+            | "await-console"
+    )
 }
 
 impl Parser {
@@ -178,7 +299,7 @@ impl Parser {
         if !self.started && verb != "start" {
             return self.setup(verb, rest);
         }
-        if self.live && matches!(verb, "live" | "tick" | "client-step" | "restart" | "stop") {
+        if self.live && requires_frozen(verb) {
             return Err("freeze the live visual window before this step".into());
         }
         let action = match verb {
@@ -204,19 +325,15 @@ impl Parser {
             "expect" if !rest.is_empty() => {
                 Action::Expect(Regex::new(rest).map_err(|error| error.to_string())?)
             }
-            "snapshot" => {
-                let (name, suffix) = split(rest);
-                if !identifier(name)
-                    || !matches!(suffix, "" | "packets")
-                    || !self.snapshots.insert(name.into())
-                {
-                    return Err("snapshot requires a unique name and optional 'packets'".into());
-                }
-                Action::Snapshot {
-                    name: name.into(),
-                    packets: suffix == "packets",
-                }
+            "expect-startup" if self.client_mode && !rest.is_empty() => {
+                Action::ExpectStartup(Regex::new(rest).map_err(|error| error.to_string())?)
             }
+            "reject-log" if self.client_mode && !rest.is_empty() => {
+                Action::RejectLog(LogRejection::parse(rest)?)
+            }
+            "await-console" if self.client_mode => self.await_console(rest)?,
+            "completed-clock" if self.client_mode && rest.is_empty() => Action::CompletedClock,
+            "snapshot" => self.snapshot(rest)?,
             "bot" => self.bot(rest)?,
             "client" if self.client_mode => Action::Client(client_action(rest, 0)?),
             "live" if self.client_mode => {
@@ -241,6 +358,7 @@ impl Parser {
                     .ok_or("client-step requires 1 to 10000 server ticks")?;
                 Action::Client(client_action(action, count)?)
             }
+            "config-update" if self.client_mode => self.config_update(rest)?,
             "restart" if self.client_mode && rest.is_empty() => {
                 self.bots.clear();
                 Action::Restart
@@ -249,6 +367,60 @@ impl Parser {
         };
         self.steps.push(Step { line, action });
         Ok(())
+    }
+
+    fn await_console(&mut self, rest: &str) -> Result<Action, String> {
+        let (timeout, pattern) = split(rest);
+        let timeout_ms = timeout
+            .parse::<u64>()
+            .ok()
+            .filter(|n| (1..=30000).contains(n))
+            .ok_or("await-console requires 1 to 30000 milliseconds")?;
+        if pattern.is_empty() {
+            return Err("await-console requires a regex".into());
+        }
+        let regex = Regex::new(pattern).map_err(|error| error.to_string())?;
+        let prior = self
+            .steps
+            .last_mut()
+            .ok_or("await-console requires an adjacent queued goals command")?;
+        let Action::Command(command) = &prior.action else {
+            return Err("await-console requires an adjacent queued goals command".into());
+        };
+        let kind = queued_goals_kind(command)
+            .ok_or("await-console supports only exact read-only moddedmc goals <kind>")?
+            .to_owned();
+        prior.action = Action::QueuedGoals {
+            command: command.clone(),
+            kind,
+            timeout_ms,
+        };
+        Ok(Action::AwaitConsole(regex))
+    }
+
+    fn snapshot(&mut self, rest: &str) -> Result<Action, String> {
+        let (name, suffix) = split(rest);
+        if !identifier(name)
+            || !matches!(suffix, "" | "packets")
+            || !self.snapshots.insert(name.into())
+        {
+            return Err("snapshot requires a unique name and optional 'packets'".into());
+        }
+        Ok(Action::Snapshot {
+            name: name.into(),
+            packets: suffix == "packets",
+        })
+    }
+
+    fn config_update(&self, args: &str) -> Result<Action, String> {
+        let mut update = fixture("config-update", args, "config")?;
+        let staged = self
+            .server_fixtures
+            .iter()
+            .find(|file| same_fixture_destination(file, &update))
+            .ok_or("config-update requires a destination staged by config-file")?;
+        update.dest.clone_from(&staged.dest);
+        Ok(Action::UpdateConfig(update))
     }
 
     fn setup(&mut self, verb: &str, rest: &str) -> Result<(), String> {
@@ -276,23 +448,16 @@ impl Parser {
                 }
                 self.ids.insert(subject.into(), reference.into());
             }
+            "datapack-file" if !self.client_mode => {
+                datapack::add(&mut self.datapack_fixtures, rest)?;
+            }
             "world-file" | "config-file" | "client-config-file" if self.client_mode => {
                 let root = if verb == "world-file" {
                     "world"
                 } else {
                     "config"
                 };
-                let (source, dest) = split(rest);
-                let dest = relative_path(dest).ok_or_else(|| {
-                    format!("{verb} requires a relative destination inside {root}")
-                })?;
-                let source = Path::new(source);
-                if source.as_os_str().is_empty()
-                    || source.has_root()
-                    || matches!(source.components().next(), Some(Component::Prefix(_)))
-                {
-                    return Err(format!("{verb} requires a relative source inside tests/"));
-                }
+                let file = fixture(verb, rest, root)?;
                 if self.server_fixtures.len() + self.client_fixtures.len() == MAX_FIXTURES {
                     return Err(format!(
                         "a scenario may stage at most {MAX_FIXTURES} fixture files"
@@ -303,22 +468,16 @@ impl Parser {
                 } else {
                     &mut self.server_fixtures
                 };
-                if files.iter().any(|file| {
-                    file.root == root
-                        && (file.dest == dest
-                            || cfg!(windows)
-                                && file.dest.as_os_str().eq_ignore_ascii_case(dest.as_os_str()))
-                }) {
+                if files
+                    .iter()
+                    .any(|other| same_fixture_destination(other, &file))
+                {
                     return Err(format!(
                         "{verb} has a duplicate destination: {}",
-                        dest.display()
+                        file.dest.display()
                     ));
                 }
-                files.push(Fixture {
-                    source: source.into(),
-                    root,
-                    dest,
-                });
+                files.push(file);
             }
             "properties" => {
                 let (key, value) = rest
@@ -493,6 +652,7 @@ fn valid_bot_action(verb: &str, arguments: &str) -> bool {
                         | "double"
                         | "drop"
                         | "drop-stack"
+                        | "swap-offhand"
                 ) || button.strip_prefix("swap-").is_some_and(hotbar))
         }
         _ => false,
@@ -547,6 +707,23 @@ fn valid_bot_expectation(args: &[&str]) -> bool {
             id && within(x, y, z, radius)
                 && count.parse::<i32>().is_ok_and(|n| n >= 0)
                 && valid_particle_suffix(rest)
+        }
+        ["inventory-within", seconds, check @ ..] => {
+            // Leave headroom within the runner's existing 75-second bot deadline.
+            if !seconds.parse::<u64>().is_ok_and(|n| (1..=60).contains(&n)) {
+                return false;
+            }
+            let stack = |name: &str, count: &str| {
+                (pumpkin_data::item::Item::from_registry_key(name).is_some()
+                    || (!name.starts_with("minecraft:") && oracle::resource_id(name)))
+                    && count.parse::<u8>().is_ok()
+            };
+            match check {
+                ["menu", count] => count.parse::<i16>().is_ok_and(|n| (1..=4096).contains(&n)),
+                ["slot", slot, name, count] => slot_index(slot) && stack(name, count),
+                ["cursor", name, count] => stack(name, count),
+                _ => false,
+            }
         }
         ["pos" | "vel", x, y, z, "within", tolerance] => within(x, y, z, tolerance),
         ["slot", slot, name, count] => slot_index(slot) && item(name, count),
@@ -646,6 +823,29 @@ pub fn parse_area(rest: &str) -> Result<Area, String> {
     Ok(area)
 }
 
+pub fn queued_goals_kind(command: &str) -> Option<&str> {
+    let mut words = command.split_whitespace();
+    if words.next()? != "moddedmc" || words.next()? != "goals" {
+        return None;
+    }
+    let kind = words.next()?;
+    if words.next().is_some() || kind.len() > 256 {
+        return None;
+    }
+    let (namespace, path) = kind.split_once(':')?;
+    let valid = |text: &str, slash: bool| {
+        !text.is_empty()
+            && text.bytes().all(|ch| {
+                ch.is_ascii_lowercase()
+                    || ch.is_ascii_digit()
+                    || b"_.-".contains(&ch)
+                    || (slash && ch == b'/')
+            })
+    };
+    (namespace != "moddedmc_harness" && valid(namespace, false) && valid(path, true))
+        .then_some(kind)
+}
+
 fn command(rest: &str) -> Result<String, String> {
     let text = rest.strip_prefix('/').unwrap_or(rest);
     if text.is_empty() || text.chars().any(char::is_control) {
@@ -694,6 +894,34 @@ fn probe(rest: &str) -> Result<String, String> {
         return Err("probe requires a supported read-only console query".into());
     }
     Ok(text)
+}
+
+fn fixture(verb: &str, args: &str, root: &'static str) -> Result<Fixture, String> {
+    let (source, dest) = split(args);
+    let dest = relative_path(dest)
+        .ok_or_else(|| format!("{verb} requires a relative destination inside {root}"))?;
+    let source = Path::new(source);
+    if source.as_os_str().is_empty()
+        || source.has_root()
+        || matches!(source.components().next(), Some(Component::Prefix(_)))
+    {
+        return Err(format!("{verb} requires a relative source inside tests/"));
+    }
+    Ok(Fixture {
+        source: source.into(),
+        root,
+        dest,
+    })
+}
+
+fn same_fixture_destination(first: &Fixture, second: &Fixture) -> bool {
+    first.root == second.root
+        && (first.dest == second.dest
+            || cfg!(windows)
+                && first
+                    .dest
+                    .as_os_str()
+                    .eq_ignore_ascii_case(second.dest.as_os_str()))
 }
 
 /// A `/`-separated path of plain names that cannot leave the directory it is joined to.
@@ -747,6 +975,213 @@ fn uncomment(raw: &str) -> (&str, &str) {
 
 #[cfg(test)]
 mod one_tunnel_scenario_tests {
+    use super::{Action, Path, parse, parse_client};
+
+    #[test]
+    fn stock_reject_log_is_explicit_and_only_exact_registered_info_is_excluded()
+    -> Result<(), String> {
+        let guard = r#"reject-log {"pattern":"(?i)panicked|trapped|failed to register|carrier slots exhausted","ignore_registered_info":["moddedmc: registered content block quark:trapped_acacia_chest (24 states)"]}"#;
+        let source = format!("area 0 0 0 1 1 1\nstart\nexpect ordinary\n{guard}\nstop");
+        let parsed = parse_client(&source)?;
+        let Action::RejectLog(rejection) = &parsed.steps[2].action else {
+            return Err("missing explicit terminal console guard".into());
+        };
+        assert!(!rejection.rejects("20:26:25  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states)"));
+        for line in [
+            "20:26:25  INFO moddedmc: registered content block quark:trapped_acacia_chest (25 states)",
+            "20:26:25  INFO moddedmc: registered content block quark:trapped_other_chest (24 states)",
+            "20:26:25 ERROR moddedmc: registered content block quark:trapped_acacia_chest (24 states)",
+            "20:26:25  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states) extra",
+            "99:26:25  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states)",
+            "20:99:25  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states)",
+            "20:26:99  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states)",
+            "20:26:25  INFO moddedmc: native hook trapped",
+            "20:26:25  WARN moddedmc: failed to register",
+            "thread panicked at test",
+        ] {
+            assert!(rejection.rejects(line), "{line}");
+        }
+        assert!(!rejection.rejects("20:26:25  INFO ordinary"));
+        assert!(parse(&source).is_err());
+        assert!(parse_client(&source.replace("expect ordinary\n", "")).is_err());
+        assert!(parse_client(&source.replace(guard, "reject-log (?i)panicked|trapped")).is_ok());
+        for invalid in [
+            "reject-log",
+            "reject-log [",
+            r#"reject-log {"pattern":"","ignore_registered_info":[]}"#,
+            r#"reject-log {"pattern":"trapped","ignore_registered_info":[".*"]}"#,
+            r#"reject-log {"pattern":"trapped","ignore_registered_info":["moddedmc: registered content block quark:trapped_acacia_chest (24 states)","moddedmc: registered content block quark:trapped_acacia_chest (24 states)"]}"#,
+            r#"reject-log {"pattern":"trapped","ignore_other":"anything"}"#,
+        ] {
+            assert!(
+                parse_client(&source.replace(guard, invalid)).is_err(),
+                "{invalid}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn stock_await_console_requires_adjacent_read_only_frozen_goals_query() -> Result<(), String> {
+        let source = concat!(
+            "area 0 0 0 1 1 1\nstart\ncmd moddedmc goals alexscaves:grottoceratops\n",
+            "await-console 5000 goals alexscaves:grottoceratops id=\\d+\nstop"
+        );
+        let parsed = parse_client(source)?;
+        assert!(matches!(&parsed.steps[1].action,
+            Action::QueuedGoals { command, kind, timeout_ms: 5000 }
+            if command == "moddedmc goals alexscaves:grottoceratops" && kind == "alexscaves:grottoceratops"));
+        assert!(
+            matches!(&parsed.steps[2].action, Action::AwaitConsole(regex)
+            if regex.as_str() == r"goals alexscaves:grottoceratops id=\d+")
+        );
+        assert!(parse(source).is_err());
+        let ordinary = parse_client(&source.replace("await-console 5000", "expect"))?;
+        assert!(matches!(&ordinary.steps[1].action, Action::Command(_)));
+        assert!(matches!(&ordinary.steps[2].action, Action::Expect(_)));
+        for invalid in [
+            source.replace(
+                "moddedmc goals alexscaves:grottoceratops",
+                "moddedmc place alexscaves:stone 1 0 0 0",
+            ),
+            source.replace(
+                "moddedmc goals alexscaves:grottoceratops",
+                "moddedmc goals moddedmc_harness:console_fence_1",
+            ),
+            source.replace(
+                "moddedmc goals alexscaves:grottoceratops",
+                "moddedmc goals alexscaves:grottoceratops extra",
+            ),
+            source.replace("await-console 5000", "await-console 0"),
+            source.replace("await-console 5000", "await-console 30001"),
+            source.replace("await-console 5000", "expect ordinary\nawait-console 5000"),
+            source
+                .replace("start\ncmd", "start\nlive 1000\ncmd")
+                .replace("\nstop", "\nfreeze\nstop"),
+        ] {
+            assert!(parse_client(&invalid).is_err(), "{invalid}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn startup_expectation_is_an_explicit_client_receipt() -> Result<(), String> {
+        let scenario = concat!(
+            "area 0 0 0 1 1 1\nstart\nexpect-startup loaded demo\n",
+            "restart\nexpect-startup loaded demo\nexpect ordinary\nstop"
+        );
+        let parsed = parse_client(scenario)?;
+        assert!(matches!(
+            &parsed.steps[1].action,
+            Action::ExpectStartup(regex) if regex.as_str() == "loaded demo"
+        ));
+        assert!(matches!(
+            &parsed.steps[3].action,
+            Action::ExpectStartup(regex) if regex.as_str() == "loaded demo"
+        ));
+        assert!(matches!(
+            &parsed.steps[4].action,
+            Action::Expect(regex) if regex.as_str() == "ordinary"
+        ));
+        assert!(parse(scenario).is_err());
+        assert!(
+            parse_client(&scenario.replace("expect-startup loaded demo", "expect-startup"))
+                .is_err()
+        );
+        assert!(
+            parse_client(&scenario.replace("expect-startup loaded demo", "expect-startup ["))
+                .is_err()
+        );
+        assert!(
+            parse_client("area 0 0 0 1 1 1\nexpect-startup loaded\nstart\nexpect ordinary\nstop")
+                .is_err()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn config_update_only_replaces_an_existing_server_config() -> Result<(), String> {
+        let steps = "start\nconfig-update ../fixtures/new.toml a/main.toml\nexpect fixture\nstop";
+        let scenario = |setup: &str| format!("area 0 0 0 1 1 1\n{setup}\n{steps}");
+        let parsed = parse_client(&scenario("config-file old.toml a/main.toml"))?;
+        assert!(matches!(&parsed.steps[1].action, Action::UpdateConfig(file)
+            if file.source == Path::new("../fixtures/new.toml") && file.dest == Path::new("a/main.toml")));
+        assert!(parse_client(&scenario("client-config-file old.toml a/main.toml")).is_err());
+        assert!(parse_client(&scenario("config-file old.toml b/main.toml")).is_err());
+        assert!(parse_client(&scenario("world-file old.toml a/main.toml")).is_err());
+        assert!(
+            parse_client(&scenario("config-file old.toml a/main.toml").replace(
+                "../fixtures/new.toml a/main.toml",
+                "../fixtures/new.toml ../main.toml"
+            ))
+            .is_err()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn completed_clock_is_explicit_frozen_client_only() -> Result<(), String> {
+        let scenario = "area 0 0 0 1 1 1\nstart\ncompleted-clock\nexpect fixture\nstop";
+        let parsed = parse_client(scenario)?;
+        assert!(matches!(&parsed.steps[1].action, Action::CompletedClock));
+        assert!(parse(scenario).is_err());
+        assert!(parse_client(&scenario.replace("completed-clock", "completed-clock 1")).is_err());
+        assert!(
+            parse_client(
+                &scenario.replace("completed-clock", "live 1000\ncompleted-clock\nfreeze")
+            )
+            .is_err()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn inventory_wait_for_joined_peer_is_bounded_and_validated() -> Result<(), String> {
+        let scenario = |expectation: &str| {
+            format!(
+                "area 0 0 0 1 1 1\nstart\nbot join tester\nbot tester expect {expectation}\nstop"
+            )
+        };
+        for expectation in [
+            "inventory-within 1 menu 90",
+            "inventory-within 60 menu 4096",
+            "inventory-within 8 slot 37 refinedstorage:wireless_grid 1",
+            "inventory-within 8 slot 38 refinedstorage:wireless_autocrafting_monitor 1",
+            "inventory-within 8 slot 4095 minecraft:air 0",
+            "inventory-within 10 cursor minecraft:diamond 3",
+            "inventory-within 8 cursor railways:red_paint_pitcher 1",
+        ] {
+            let parsed = parse_client(&scenario(expectation))?;
+            let expected = format!("expect {expectation}");
+            assert!(matches!(
+                &parsed.steps[2].action,
+                Action::Bot { name, input } if name == "tester" && input == &expected
+            ));
+        }
+        for expectation in [
+            "inventory-within 0 menu 90",
+            "inventory-within 61 menu 90",
+            "inventory-within 8 menu 0",
+            "inventory-within 8 menu 4097",
+            "inventory-within 8 slot -1 minecraft:air 0",
+            "inventory-within 8 slot 4096 minecraft:air 0",
+            "inventory-within 8 slot 37 minecraft:not_a_real_item 1",
+            "inventory-within 8 slot 37 refinedstorage: 1",
+            "inventory-within 8 slot 37 RefinedStorage:wireless_grid 1",
+            "inventory-within 8 cursor minecraft:air 256",
+            "inventory-within 8 cursor minecraft:air -1",
+            "inventory-within 8 cursor minecraft:air 0 extra",
+            "inventory-within 8 inventory-within 8 menu 90",
+            "inventory-within 8 particle minecraft:smoke near 0 0 0 within 1 count 1",
+        ] {
+            assert!(
+                parse_client(&scenario(expectation)).is_err(),
+                "{expectation}"
+            );
+        }
+        Ok(())
+    }
+
     #[test]
     fn dead_http_is_an_explicit_client_only_fixture() -> Result<(), String> {
         let bare = "seed 1\narea 0 0 0 1 1 1\ngamerules deterministic\nstart\nexpect fixture\nstop";
@@ -760,6 +1195,101 @@ mod one_tunnel_scenario_tests {
             )
             .is_err()
         );
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod safety_net_scenario_tests {
+    use super::{Action, parse, parse_client};
+    use serde_json::json;
+
+    #[test]
+    fn opt_in_safety_net_fixture_uses_the_actual_client_parser() -> Result<(), String> {
+        let source =
+            include_str!("../../../tests/fixtures/farmersdelight-safety-net-landing/scenario.txt");
+        let parsed = parse_client(source)?;
+        assert!(parse(source).is_err());
+        assert!(!source.contains("execute store"));
+        assert_eq!(
+            parsed.properties.get("gamemode").map(String::as_str),
+            Some("survival")
+        );
+        assert!(matches!(&parsed.steps[0].action, Action::Start));
+        assert!(matches!(
+            parsed.steps.last().map(|s| &s.action),
+            Some(Action::Stop)
+        ));
+
+        let observers: Vec<_> = parsed
+            .steps
+            .iter()
+            .filter_map(|step| match &step.action {
+                Action::Client(action)
+                    if matches!(
+                        action.command.as_str(),
+                        "arm_landing" | "landing_trace" | "assert_landing"
+                    ) =>
+                {
+                    Some(action)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(observers.len(), 9);
+        for (cohort, (pad, crouching, range)) in [
+            (
+                json!([0.5, 151.5, 0.5]),
+                false,
+                json!({"min_rise":0,"max_rise":0.04}),
+            ),
+            (
+                json!([5.5, 151.5625, 0.5]),
+                false,
+                json!({"min_rise":0.4,"max_rise":6.0}),
+            ),
+            (
+                json!([10.5, 151.5625, 0.5]),
+                true,
+                json!({"min_rise":0,"max_rise":0.04}),
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let commands = &observers[cohort * 3..cohort * 3 + 3];
+            assert_eq!(commands[0].command, "arm_landing");
+            assert_eq!(commands[0].args, json!({"pos":pad,"crouching":crouching}));
+            assert_eq!(commands[1].command, "landing_trace");
+            assert_eq!(commands[1].args, json!({}));
+            assert_eq!(commands[2].command, "assert_landing");
+            assert_eq!(commands[2].args, range);
+            assert!(commands.iter().all(|action| action.server_ticks == 0));
+        }
+        assert_eq!(
+            parsed
+                .steps
+                .iter()
+                .filter(|step| matches!(&step.action, Action::Client(action)
+                if action.command == "wait_ticks" && action.server_ticks == 72
+                    && action.args == json!({"ticks":70})))
+                .count(),
+            3
+        );
+        for (command, expected) in [
+            ("data get entity TestClient Health", 6),
+            ("data get entity TestClient Pos[1]", 3),
+        ] {
+            assert_eq!(
+                parsed
+                    .steps
+                    .iter()
+                    .filter(|step| matches!(&step.action, Action::Command(actual)
+                    if actual == command))
+                    .count(),
+                expected
+            );
+        }
         Ok(())
     }
 }

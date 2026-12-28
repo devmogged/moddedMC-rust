@@ -1,0 +1,41 @@
+# Awake flight in the real fog-free cave and the stationary NoAI control.
+seed 12345
+area 1027 213 1027 1052 228 1052
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1055
+tick 45
+cmd execute if loaded 1040 219 1040
+expect ^Test passed$
+cmd fill 1028 214 1028 1051 214 1051 minecraft:smooth_stone
+cmd fill 1028 215 1028 1051 227 1051 minecraft:air
+cmd fill 1028 225 1028 1051 225 1051 minecraft:smooth_stone
+cmd fill 1028 215 1028 1028 224 1051 minecraft:smooth_stone
+cmd fill 1051 215 1028 1051 224 1051 minecraft:smooth_stone
+cmd fill 1028 215 1028 1051 224 1028 minecraft:smooth_stone
+cmd fill 1028 215 1051 1051 224 1051 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1046.5 215 1039.5 90 0
+client wait_position {"pos":[1046.5,215,1039.5],"tolerance":0.2}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd effect give TestClient minecraft:invisibility 900 0 true
+cmd summon alexscaves:notor 1038.5 215 1038.5 {Rotation:[0f,0f],PersistenceRequired:1b,Tags:["stock_idle_notor"]}
+cmd summon alexscaves:notor 1042.5 215 1038.5 {Rotation:[0f,0f],PersistenceRequired:1b,Tags:["stock_idle_notor"]}
+cmd summon alexscaves:notor 1040.5 215 1041.5 {Rotation:[0f,0f],PersistenceRequired:1b,Tags:["stock_idle_notor"]}
+cmd summon alexscaves:notor 1043.5 215 1040.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_paused_notor"]}
+tick 650
+cmd execute positioned 1029 216.5 1029 if entity @e[tag=stock_idle_notor,nbt={NoGravity:1b},dx=21,dy=8,dz=21]
+expect ^Test passed\. Count: [1-3]$
+cmd execute positioned 1043.5 215 1040.5 if entity @e[tag=stock_paused_notor,distance=..1,nbt={NoAI:1b}]
+expect ^Test passed\. Count: 1$
+cmd execute if data entity @e[tag=stock_idle_notor,limit=1] data."alexscaves:notor_mind"[21]
+expect ^Test failed$
+client assert_no_render_errors
+client disconnect
+stop

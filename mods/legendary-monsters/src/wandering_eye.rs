@@ -120,7 +120,7 @@ fn dist2(a: [f64; 3], b: [f64; 3]) -> f64 {
 
 /// Original ANNIHILATION_TEAM tag. Future species use the same native kind
 /// IDs; host visual carrier IDs are not substituted into the release's tag.
-fn allied(id: &str) -> bool {
+pub(super) fn allied(id: &str) -> bool {
     matches!(
         id,
         ID | "legendary_monsters:the_obliterator"
@@ -440,7 +440,7 @@ fn wander(phase: u32, mob: Entity<'_>) -> bool {
     }
 }
 
-fn look(world: World<'_>, mob: Entity<'_>) {
+pub(super) fn look(world: World<'_>, mob: Entity<'_>) {
     let (Some(entities), Some(ai), Some(view)) = (ENTITIES.get(), MOB_AI.get(), mob.view()) else {
         return;
     };
@@ -496,7 +496,7 @@ fn mix(mut x: u64) -> u64 {
 /// On long falls AbstractFlameborn tries 15 random targets at the same Y,
 /// centered on its combat target if any, else itself. Collision is evaluated
 /// through the native loaded-block interface so unloaded regions fail closed.
-fn escape_fall(world: World<'_>, mob: Entity<'_>) {
+pub(super) fn escape_fall(world: World<'_>, mob: Entity<'_>) {
     let (Some(_content), Some(view)) = (CONTENT.get(), mob.view()) else {
         return;
     };

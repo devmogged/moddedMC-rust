@@ -1,5 +1,5 @@
 //! Mossback.java and MossbackItem.java (0.9.88).
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use fastnbt::Value;
 use moddedmc_api::{
@@ -188,47 +188,37 @@ fn sound(world: World<'_>, at: [f64; 3], cue: SoundCue, volume: f32, pitch: f32)
 
 /// Mossback.releaseToxin: inflate the collision box, affect every other living entity.
 fn toxin(world: World<'_>, mob: Entity<'_>) {
-    let (Some(entities), Some(mobs), Some(body), Some(view)) =
-        (ENTITIES.get(), MOBS.get(), mob.body(), mob.view())
-    else {
+    let (Some(entities), Some(body), Some(view)) = (ENTITIES.get(), mob.body(), mob.view()) else {
         return;
     };
     let radius = [TOXIN_RADIUS, 1.4, TOXIN_RADIUS];
-    let min = std::array::from_fn(|i| body.min[i] - radius[i]);
-    let max = std::array::from_fn(|i| body.max[i] + radius[i]);
-    // Java snapshots every living actor in this small box before it applies any effects.
-    // entities_in truncates at 256, including unrelated nonliving entities.
-    let ids = entities.entities_matching(
-        world,
-        min,
-        max,
-        mob.id(),
-        moddedmc_api::abi::ENTITY_NON_LIVING,
-    );
-    let mut targets: Vec<_> = ids
-        .into_iter()
-        .filter_map(|id| {
-            entities
-                .with_entity(world, id, |entity| mobs.uuid(entity))
-                .flatten()
-                .map(|uuid| (id, uuid))
-        })
-        .collect();
-    if targets.len() > 1 {
-        let mut seen = HashSet::with_capacity(targets.len());
-        targets.retain(|(_, uuid)| seen.insert(*uuid));
-    }
-    for (id, uuid) in targets {
-        entities.with_entity(world, id, |target| {
-            // A later application must not hit a replacement for a captured entity.
-            if mobs.uuid(target) == Some(uuid)
-                && target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
-            {
-                target.add_effect("minecraft:poison", TOXIN_TICKS, 0, false, true);
-                target.add_effect("minecraft:nausea", TOXIN_TICKS, 0, false, true);
-                target.add_effect("minecraft:blindness", TOXIN_TICKS, 0, false, true);
-            }
-        });
+    if let Ok(area) = moddedmc_api::entities::require_living_area_effects() {
+        area.apply(
+            mob,
+            radius,
+            &[
+                "minecraft:poison",
+                "minecraft:nausea",
+                "minecraft:blindness",
+            ],
+            TOXIN_TICKS,
+            0,
+            false,
+            true,
+        );
+    } else {
+        // An older host retains its established behavior. It cannot guarantee coverage past 256.
+        let min = std::array::from_fn(|i| body.min[i] - radius[i]);
+        let max = std::array::from_fn(|i| body.max[i] + radius[i]);
+        for id in entities.entities_in(world, min, max, mob.id()) {
+            entities.with_entity(world, id, |target| {
+                if target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0) {
+                    target.add_effect("minecraft:poison", TOXIN_TICKS, 0, false, true);
+                    target.add_effect("minecraft:nausea", TOXIN_TICKS, 0, false, true);
+                    target.add_effect("minecraft:blindness", TOXIN_TICKS, 0, false, true);
+                }
+            });
+        }
     }
     if let Some(effects) = EFFECTS.get() {
         for _ in 0..36 {

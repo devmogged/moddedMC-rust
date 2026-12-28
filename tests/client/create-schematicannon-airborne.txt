@@ -13,15 +13,35 @@ cmd setblock 4 151 6 minecraft:oak_planks
 cmd setblock 6 151 6 minecraft:polished_andesite
 cmd setblock 7 151 6 minecraft:oak_slab[type=double,waterlogged=false]
 cmd setblock 11 151 41 minecraft:glass
-cmd setblock 14 151 12 create:schematicannon
 cmd setblock 15 151 12 minecraft:barrel[facing=north,open=false]
-cmd item replace block 15 151 12 container.0 with minecraft:gunpowder[minecraft:custom_data={Charge:26}]
 cmd item replace block 15 151 12 container.1 with minecraft:oak_planks[minecraft:custom_data={Workshop:13}] 3
 client join
 client wait_resource_pack
 client wait_chunks
 cmd gamemode survival TestClient
 client hotbar_select {"slot":0}
+# Buy and place both original orientations using the actual Java placement path.
+cmd item replace entity TestClient hotbar.0 with create:schematicannon 2
+client camera {"pos":[16.5,151,10.5],"yaw":45,"pitch":29}
+client look_at {"pos":[14.5,150.99,12.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,150,12]}
+client-step 10 use {"ticks":1}
+client camera {"pos":[19.5,151,22.5],"yaw":45,"pitch":29}
+client-step 6 sneak {"phase":"hold","ticks":1}
+client look_at {"pos":[17.5,150.99,24.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[17,150,24]}
+client-step 10 use {"ticks":1}
+client-step 6 sneak {"phase":"release","ticks":1}
+cmd execute if block 14 151 12 create:schematicannon if block 17 151 24 create:schematicannon unless data entity TestClient Inventory[{id:"create:schematicannon"}] run say Both barrels paid from stock
+expect ^.*Both barrels paid from stock$
+cmd execute if data block 14 151 12 Schematicannon{DefaultYaw:315.0f} if data block 17 151 24 Schematicannon{DefaultYaw:135.0f} run say Original facing and flipped
+expect ^.*Original facing and flipped$
+client assert_item_displays {"pos":[14,151,12],"model":"create:moddedmc/parts/schematicannon/connector","count":1,"pose":true}
+client assert_result {"pointer":"/poses/0/rotation","equals":[0.0,-0.92388,0.0,0.382683]}
+client assert_item_displays {"pos":[14,151,12],"model":"create:moddedmc/parts/schematicannon/pipe","count":1,"pose":true}
+client assert_item_displays {"pos":[17,151,24],"model":"create:moddedmc/parts/schematicannon/connector","count":1,"pose":true}
+client assert_result {"pointer":"/poses/0/rotation","equals":[0.0,-0.382683,0.0,-0.92388]}
+client assert_item_displays {"pos":[17,151,24],"model":"create:moddedmc/parts/schematicannon/pipe","count":1,"pose":true}
 cmd item replace entity TestClient hotbar.0 with create:schematic_and_quill
 client camera {"pos":[4.5,151,3.5],"yaw":0,"pitch":12}
 client look_at {"pos":[4.5,151.50,6.03]}
@@ -54,11 +74,22 @@ client assert_result {"pointer":"/title","equals":"Schematicannon"}
 client-step 8 screen_click {"label":"Load Held Schematic"}
 cmd execute unless data entity TestClient Inventory[{id:"create:schematic"}] if data block 14 151 12 Schematicannon.Schematic
 expect ^Test passed$
-client-step 9 screen_click {"label":"Play"}
-cmd execute if block 10 151 41 minecraft:air if data block 15 151 12 Items[{Slot:1b,id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{Workshop:13}}}] unless data block 15 151 12 Items[{Slot:0b}]
-expect ^Test passed$
-# The first flight update comes after the paid launch tick.
-client-step 3 wait_ticks {"ticks":2}
+# Let the real Play click settle without fuel. Supplying powder afterward fences
+# the first launch from GUI/network timing variance across engine versions.
+client-step 14 screen_click {"label":"Play"}
+cmd execute if data block 14 151 12 Schematicannon{Running:1b} if data block 15 151 12 Items[{Slot:1b,id:"minecraft:oak_planks",count:3,components:{"minecraft:custom_data":{Workshop:13}}}] run say The cannon is waiting for powder
+expect ^.*The cannon is waiting for powder$
+cmd item replace block 15 151 12 container.0 with minecraft:gunpowder[minecraft:custom_data={Charge:26}]
+tick 8
+cmd execute if block 10 151 41 minecraft:air if data block 15 151 12 Items[{Slot:1b,id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{Workshop:13}}}] unless data block 15 151 12 Items[{Slot:0b}] run say One oak shot is paid and not yet landed
+expect ^.*One oak shot is paid and not yet landed$
+tick 4
+# The connector has turned away from its idle pose and the pipe has recoiled.
+client assert_item_displays {"pos":[14,151,12],"model":"create:moddedmc/parts/schematicannon/connector","count":1,"pose":true}
+cmd data get entity @e[type=minecraft:item_display,x=14.5,y=151.5,z=12.5,distance=..0.7,limit=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/schematicannon/pipe"}}}] Pos[0]
+expect entity data: 14\.5[1-5][0-9]+d?$
+cmd data get entity @e[type=minecraft:item_display,x=14.5,y=151.5,z=12.5,distance=..0.7,limit=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/schematicannon/pipe"}}}] Pos[1]
+expect entity data: 151\.(?:4[89]|5[0-7])[0-9]+d?$
 # Tag the one moving block display so the next sample must see the same projectile.
 cmd tag @e[type=minecraft:block_display,x=8,y=151,z=13,dx=10,dy=18,dz=11,limit=1] add airborne_cannon_witness
 expect ^Added tag .*airborne_cannon_witness.*$
@@ -70,6 +101,10 @@ expect ^Test passed.*$
 client-step 24 wait_ticks {"ticks":22}
 cmd execute if block 10 151 41 minecraft:oak_planks if block 11 151 41 minecraft:glass if block 12 151 41 minecraft:air unless entity @e[type=minecraft:block_display,x=8,y=152,z=13,dx=10,dy=19,dz=27]
 expect ^Test passed$
+# The next unpaid stone now holds the original off-axis aim without recoil.
+client-step 5 wait_ticks {"ticks":4}
+client assert_item_displays {"pos":[14,151,12],"model":"create:moddedmc/parts/schematicannon/connector","count":1,"pose":true}
+client assert_result {"pointer":"/poses/0/rotation","equals":[0.0,0.731027,0.0,-0.682348]}
 client close_screen
 client disconnect
 restart
@@ -85,5 +120,23 @@ client-step 60 wait_ticks {"ticks":56}
 cmd execute if block 12 151 41 minecraft:polished_andesite if block 13 151 41 minecraft:oak_slab[type=double,waterlogged=false] if data block 15 151 12 Items[{Slot:2b,count:1,components:{"minecraft:custom_data":{Workshop:21}}}] if data block 15 151 12 Items[{Slot:3b,count:1,components:{"minecraft:custom_data":{Workshop:31}}}] if data block 15 151 12 Items[{Slot:4b,count:1}] if data block 14 151 12 Schematicannon{Finished:1b,EmptySchematics:1}
 expect ^Test passed$
 client assert_sound {"id":"minecraft:block.note_block.bell","since_tick":0}
+cmd execute if data block 14 151 12 Schematicannon{DefaultYaw:315.0f} if data block 17 151 24 Schematicannon{DefaultYaw:135.0f} run say Both placement yaws after restart
+expect ^.*Both placement yaws after restart$
+client assert_item_displays {"pos":[14,151,12],"model":"create:moddedmc/parts/schematicannon/connector","count":1,"pose":true}
+client assert_result {"pointer":"/poses/0/rotation","equals":[0.0,-0.92388,0.0,0.382683]}
+cmd data get entity @e[type=minecraft:item_display,x=14.5,y=151.5,z=12.5,distance=..0.7,limit=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/schematicannon/pipe"}}}] Pos[1]
+expect entity data: 151\.602[0-9]+d?$
+client assert_item_displays {"pos":[17,151,24],"model":"create:moddedmc/parts/schematicannon/connector","count":1,"pose":true}
+client assert_result {"pointer":"/poses/0/rotation","equals":[0.0,-0.382683,0.0,-0.92388]}
+# Break only the second cannon in the real client. Its meshes must not linger.
+cmd gamemode creative TestClient
+client camera {"pos":[17.5,151,21.5],"yaw":0,"pitch":20}
+client look_at {"pos":[17.5,151.25,24.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[17,151,24]}
+client-step 8 attack {"ticks":1}
+cmd execute if block 17 151 24 minecraft:air if block 14 151 12 create:schematicannon run say Only the spare cannon is gone
+expect ^.*Only the spare cannon is gone$
+client assert_item_displays {"pos":[17,151,24],"model":"create:moddedmc/parts/schematicannon/connector","count":0}
+client assert_item_displays {"pos":[17,151,24],"model":"create:moddedmc/parts/schematicannon/pipe","count":0}
 client assert_no_render_errors
 stop

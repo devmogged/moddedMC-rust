@@ -1,0 +1,152 @@
+# Exact game-only stationary native rocket payment. Build the native fixture
+# in tests/fixtures/host-machine-fireworks and supply only its ordinary MMC.
+start
+await 20 abi_machine_fireworks ready
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 2992 2992 3071 3023
+await-cmd 30 \bQA_2057_stationary_1$ && execute if loaded 3004 160 3004 if loaded 3020 160 3004 run say QA_2057_stationary_1
+cmd fill 2998 159 2998 3056 159 3009 minecraft:stone
+cmd fill 2998 160 2998 3056 170 3009 minecraft:air
+cmd fill 3002 171 3001 3008 250 3007 minecraft:air
+cmd setblock 3004 160 3004 abi_machine_fireworks:site[facing=east]
+cmd setblock 3003 160 3004 abi_machine_fireworks:ledger
+cmd data merge block 3004 160 3004 {Witness:41}
+cmd data merge block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:2,components:{}}}
+await-cmd 10 \bQA_2057_stationary_2$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:2,components:{}}} run say QA_2057_stationary_2
+await-cmd 10 \bQA_2057_stationary_3$ && execute unless entity @e[type=minecraft:firework_rocket] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:firework_rocket"}}] run say QA_2057_stationary_3
+cmd abi_rocket_stationary_refuse
+await 20 abi rocket action=3 passed=true
+await-cmd 10 \bQA_2057_stationary_4$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:2,components:{}}} run say QA_2057_stationary_4
+await-cmd 10 \bQA_2057_stationary_5$ && execute unless entity @e[type=minecraft:firework_rocket] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:firework_rocket"}}] run say QA_2057_stationary_5
+
+# Actual default rocket from a paid owned-cell decision, not a player-use control.
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3008.5 160 3008.5
+await 12 \[bot\] teleported to .*3008\.5.*3008\.5
+cmd tick rate 5
+cmd abi_rocket_stationary_fire
+await 20 abi rocket action=4 passed=true
+await 12 \[bot\] sound: entity.firework_rocket.launch
+await-cmd 8 \bQA_2057_stationary_count_6_present$ && execute if entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{}}},x=3005.1,y=160.4,z=3004.1,dx=0.8,dy=1.7,dz=0.8] run say QA_2057_stationary_count_6_present
+cmd say QA_2057_stationary_count_6_barrier
+await 8 \bQA_2057_stationary_count_6_barrier$
+cmd execute if entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{}}},x=3005.1,y=160.4,z=3004.1,dx=0.8,dy=1.7,dz=0.8]
+await 8 ^Test passed\. Count: 1$
+await-cmd 10 \bQA_2057_stationary_7$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:1,components:{}}} run say QA_2057_stationary_7
+await-cmd 12 \bQA_2057_stationary_count_8_present$ && execute if entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{}}},x=3003.5,y=162,z=3002.5,dx=4,dy=30,dz=4] run say QA_2057_stationary_count_8_present
+cmd say QA_2057_stationary_count_8_barrier
+await 8 \bQA_2057_stationary_count_8_barrier$
+cmd execute if entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{}}},x=3003.5,y=162,z=3002.5,dx=4,dy=30,dz=4]
+await 8 ^Test passed\. Count: 1$
+cmd tick rate 20
+await-cmd 12 \bQA_2057_stationary_9$ && execute unless entity @e[type=minecraft:firework_rocket] run say QA_2057_stationary_9
+await-cmd 10 \bQA_2057_stationary_10$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:1,components:{}}} run say QA_2057_stationary_10
+await-cmd 10 \bQA_2057_stationary_11$ && execute unless entity @e[type=minecraft:firework_rocket] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:firework_rocket"}}] run say QA_2057_stationary_11
+bot quit
+
+# New synthetic marked inventory for the interrupted payment sequence.
+cmd data merge block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:2,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}}
+await-cmd 10 \bQA_2057_stationary_12$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:2,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}} run say QA_2057_stationary_12
+cmd abi_rocket_stationary_refuse
+await 20 abi rocket action=3 passed=true
+await-cmd 10 \bQA_2057_stationary_13$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:2,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}} run say QA_2057_stationary_13
+await-cmd 10 \bQA_2057_stationary_14$ && execute unless entity @e[type=minecraft:firework_rocket] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:firework_rocket"}}] run say QA_2057_stationary_14
+cmd save-all flush
+await 30 Saved the game
+stop
+
+# Kill the exact game host before any durable decision; the source must survive.
+start-crash host_before_transfer_commit
+await 20 abi_machine_fireworks ready
+await-cmd 30 \bQA_2057_stationary_15$ && execute if loaded 3004 160 3004 if loaded 3020 160 3004 run say QA_2057_stationary_15
+await-cmd 10 \bQA_2057_stationary_16$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:2,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}} run say QA_2057_stationary_16
+await-cmd 10 \bQA_2057_stationary_17$ && execute unless entity @e[type=minecraft:firework_rocket] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:firework_rocket"}}] run say QA_2057_stationary_17
+cmd abi_rocket_stationary_fire
+await-crash 45
+expect injected process termination at host_before_transfer_commit
+
+# The committed decision must be recovered, even if retirement is interrupted twice.
+start-crash host_after_transfer_commit
+await 20 abi_machine_fireworks ready
+await-cmd 30 \bQA_2057_stationary_18$ && execute if loaded 3004 160 3004 if loaded 3020 160 3004 run say QA_2057_stationary_18
+await-cmd 10 \bQA_2057_stationary_19$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:2,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}} run say QA_2057_stationary_19
+await-cmd 10 \bQA_2057_stationary_20$ && execute unless entity @e[type=minecraft:firework_rocket] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:firework_rocket"}}] run say QA_2057_stationary_20
+cmd abi_rocket_stationary_fire
+await-crash 45
+expect injected process termination at host_after_transfer_commit
+recover-crash host_before_transfer_retirement
+await-crash 45
+expect injected process termination at host_before_transfer_retirement
+recover-crash host_before_transfer_retirement
+await-crash 45
+expect injected process termination at host_before_transfer_retirement
+
+# The output record has reached disk, but publication acknowledgement is not yet durable.
+start-crash host_after_drop_entity_persist
+await-crash 45
+expect injected process termination at host_after_drop_entity_persist
+start-crash host_after_drop_entity_persist
+await-crash 45
+expect injected process termination at host_after_drop_entity_persist
+
+# Freeze native travel before the first game tick so the exact published record
+# and its UUID/lifetime can be inspected without spending the rocket's short life.
+start frozen
+await 20 abi_machine_fireworks ready
+await-cmd 30 \bQA_2057_stationary_21$ && execute if loaded 3004 160 3004 if loaded 3020 160 3004 run say QA_2057_stationary_21
+await-cmd 10 \bQA_2057_stationary_22$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}} run say QA_2057_stationary_22
+await-cmd 10 \bQA_2057_stationary_count_23_present$ && execute if entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}},x=3005.5,y=160.5,z=3004.5,distance=..2] run say QA_2057_stationary_count_23_present
+cmd say QA_2057_stationary_count_23_barrier
+await 8 \bQA_2057_stationary_count_23_barrier$
+cmd execute if entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}},x=3005.5,y=160.5,z=3004.5,distance=..2]
+await 8 ^Test passed\. Count: 1$
+await-cmd 10 \bQA_2057_stationary_count_24_present$ && execute if entity @e[type=minecraft:firework_rocket] run say QA_2057_stationary_count_24_present
+cmd say QA_2057_stationary_count_24_barrier
+await 8 \bQA_2057_stationary_count_24_barrier$
+cmd execute if entity @e[type=minecraft:firework_rocket]
+await 8 ^Test passed\. Count: 1$
+await-cmd 10 \bQA_2057_stationary_25$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:firework_rocket"}}] run say QA_2057_stationary_25
+await-cmd 10 \bQA_2057_stationary_26$ && execute if data entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}},limit=1] {Life:0,ShotAtAngle:0b,Pos:[3005.5d,160.5d,3004.5d]} run say QA_2057_stationary_26
+await-cmd 10 Firework Rocket has the following entity data: (4[0-9]|5[01])$ && data get entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}},limit=1] LifeTime
+await-cmd 10 Firework Rocket has the following entity data: \[I; && data get entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}},limit=1] UUID
+stop
+
+# A second cold, frozen boot sees the same exact UUID, not a second launch.
+start frozen
+await 20 abi_machine_fireworks ready
+await-cmd 30 \bQA_2057_stationary_27$ && execute if loaded 3004 160 3004 if loaded 3020 160 3004 run say QA_2057_stationary_27
+await-cmd 10 \bQA_2057_stationary_28$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}} run say QA_2057_stationary_28
+await-cmd 10 \bQA_2057_stationary_count_29_present$ && execute if entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}},x=3005.5,y=160.5,z=3004.5,distance=..2] run say QA_2057_stationary_count_29_present
+cmd say QA_2057_stationary_count_29_barrier
+await 8 \bQA_2057_stationary_count_29_barrier$
+cmd execute if entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}},x=3005.5,y=160.5,z=3004.5,distance=..2]
+await 8 ^Test passed\. Count: 1$
+await-cmd 10 \bQA_2057_stationary_count_30_present$ && execute if entity @e[type=minecraft:firework_rocket] run say QA_2057_stationary_count_30_present
+cmd say QA_2057_stationary_count_30_barrier
+await 8 \bQA_2057_stationary_count_30_barrier$
+cmd execute if entity @e[type=minecraft:firework_rocket]
+await 8 ^Test passed\. Count: 1$
+await-cmd 10 Firework Rocket has the following entity data: (4[0-9]|5[01])$ && data get entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}},limit=1] LifeTime
+await-cmd 10 Firework Rocket has the following entity data: \[I; && data get entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}},limit=1] UUID
+cmd tick rate 5
+cmd tick unfreeze
+await-cmd 10 Firework Rocket has the following entity data: 2[0-9]$ && data get entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}},limit=1] Life
+cmd tick rate 20
+await-cmd 15 \bQA_2057_stationary_31$ && execute unless entity @e[type=minecraft:firework_rocket] run say QA_2057_stationary_31
+await-cmd 10 \bQA_2057_stationary_32$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}} run say QA_2057_stationary_32
+await-cmd 10 \bQA_2057_stationary_33$ && execute unless entity @e[type=minecraft:firework_rocket] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:firework_rocket"}}] run say QA_2057_stationary_33
+stop
+
+# Expiry must not make a retired publication reappear on a later cold start.
+start
+await 20 abi_machine_fireworks ready
+await-cmd 30 \bQA_2057_stationary_34$ && execute if loaded 3004 160 3004 if loaded 3020 160 3004 run say QA_2057_stationary_34
+await-cmd 10 \bQA_2057_stationary_35$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{ProbeMarker:2057},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}}} run say QA_2057_stationary_35
+await-cmd 10 \bQA_2057_stationary_36$ && execute unless entity @e[type=minecraft:firework_rocket] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:firework_rocket"}}] run say QA_2057_stationary_36
+stop
+reject-log (?i)panicked at|\btrapped\b|failed to register|transfer recovery failed|\[bot\].*(error|failed)|abi rocket action=\d+ passed=false

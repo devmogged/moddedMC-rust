@@ -52,6 +52,8 @@ bot inventory-click 27 left
 bot expect inventory-within 8 slot 0 minecraft:gold_ingot 1
 bot inventory-click 49 left
 await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {"sophisticatedstorage:memoryExact":1b,"sophisticatedstorage:memorySlots":{"0":{components:{"minecraft:custom_data":{TemplateFixture:11}}}},"sophisticatedstorage:noSortSlots":[I;1]} unless data block 1025 100 1025 "sophisticatedstorage:memorySlots"."2" unless data block 1025 100 1025 "sophisticatedstorage:memorySlots"."90" if data block 1025 100 1025 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{TemplateFixture:32}}}]
+bot expect inventory-within 8 slot 47 minecraft:bookshelf 1
+await 10 expect inventory ok slot 47 bookshelf 1
 bot inventory-close
 cmd item replace entity tester hotbar.3 with sophisticatedbackpacks:backpack
 cmd item replace entity tester hotbar.4 with minecraft:gold_ingot[minecraft:custom_data={TemplateFixture:99}] 3

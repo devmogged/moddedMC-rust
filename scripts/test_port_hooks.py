@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+import struct
 import unittest
 import zipfile
 from pathlib import Path
@@ -10,6 +11,7 @@ from unittest.mock import patch
 
 import port_actions
 import port_batch
+import port_classfile
 import port_hooks
 import port_plan
 from port_test_fixture import JavaFixture
@@ -121,6 +123,89 @@ class BindingSelectionTest(unittest.TestCase):
         for owner in ("Client", "Truncated", "Overload"):
             self.assertNotIn("effect_candidates", result[f"demo/{owner}.use()V"])
 
+    def test_exact_helper_effects_do_not_change_registration_or_claim_runtime(self):
+        root = "demo/Hook.apply()V"
+        helper = "demo/Helper.apply()V"
+        client = "demo/Client.apply()V"
+        disabled = "demo/Disabled.apply()V"
+        effect = "net/minecraft/server/level/ServerPlayer.clearFire()V"
+        exhaustion = "net/minecraft/server/level/ServerPlayer.causeFoodExhaustion(F)V"
+        hook = dict(owner="demo/Hook", method="apply()V", kind="override", targets=["event"])
+        row = dict(hooks=[hook], modules={"demo/Disabled": {"enabledByDefault": False}},
+                   _effect_access={
+                       root: dict(refs=[helper, client, disabled], owner="demo/Hook", client_only=False),
+                       helper: dict(refs=[effect, root], owner="demo/Helper", client_only=False),
+                       client: dict(refs=[exhaustion], owner="demo/Client", client_only=True),
+                       disabled: dict(refs=[exhaustion], owner="demo/Disabled", client_only=False),
+                   })
+        row["triage"] = port_hooks.triage(row, {"event": dict(candidate="sdk.hook")})
+        port_hooks.bind_helper_effects(row)
+        info = row["triage"][root]
+        self.assertEqual(info["operations"], ["sdk.hook"])
+        self.assertEqual(info["evidence"], "unobserved")
+        self.assertEqual(info["effect_candidates"], ["moddedmc:mobs.set_on_fire"])
+        self.assertEqual(info["effect_helper_paths"]["moddedmc:mobs.set_on_fire"],
+                         dict(via=[helper], call=effect))
+        # Effects remain candidates even when a general hook scenario is linked.
+        row["actions"] = {root: dict(mechanic={"heading": "Demo", "label": "Damage"},
+                                     scenarios=["ordinary-hook"])}
+        row["triage"][root]["evidence"] = "linked"
+        plan = dict(port_plan.body_effect_plan(row))[root]
+        self.assertEqual(plan["evidence"], "candidate_only")
+        self.assertEqual(plan["hook_scenarios"], ["ordinary-hook"])
+        self.assertEqual(plan["helper_paths"], info["effect_helper_paths"])
+
+    def test_static_callback_effect_is_not_attributed_to_registration_or_sibling_listener(self):
+        root = "demo/Registration.setup()V"
+        callback = "demo/Registration.allowed(Ljava/lang/String;)Z"
+        hint = "Ldemo/Registration;allowed(Ljava/lang/String;)Z"
+        helper = "demo/Helper.check()Z"
+        effect = "net/minecraft/server/level/ServerPlayer.clearFire()V"
+        hooks = [
+            dict(owner="demo/Registration", method="setup()V", kind="listener",
+                 targets=["allow"], callback_hint=hint),
+            dict(owner="demo/Registration", method="setup()V", kind="listener",
+                 targets=["other"], callback_hint="Ldemo/Registration;other()V"),
+        ]
+        row = dict(port="demo", hooks=hooks, registrations=[],
+                   _effect_access={
+                       callback: dict(refs=[helper], owner="demo/Registration", client_only=False),
+                       helper: dict(refs=[effect], owner="demo/Helper", client_only=False),
+                   },
+                   _listener_effect_access={
+                       root: [dict(target="allow", callback=callback, hint=hint, client_only=False)],
+                   })
+        row["triage"] = port_hooks.triage(row, {})
+        port_hooks.bind_helper_effects(row)
+        entry = row["triage"][root]
+        self.assertNotIn("effect_candidates", entry)
+        link, = entry["listener_effects"]
+        self.assertEqual(link["sdk"], ["moddedmc:mobs.set_on_fire"])
+        self.assertEqual(link["paths"]["moddedmc:mobs.set_on_fire"],
+                         dict(via=[callback, helper], call=effect))
+        self.assertEqual(link["evidence"], "candidate_only")
+        self.assertEqual(entry["evidence"], "unobserved")
+        plan = dict(port_plan.body_effect_plan(row))[root]
+        self.assertEqual(plan["sdk"], [])
+        self.assertEqual(plan["listener_callbacks"], [link])
+        port_hooks.select([row], ["moddedmc:mobs.set_on_fire"])
+        self.assertEqual(row["hooks"], [hooks[0]])
+
+    def test_helper_effect_depth_limit_never_manufactures_a_complete_path(self):
+        root = "demo/Hook.apply()V"
+        nodes = [f"demo/Helper{i}.apply()V" for i in range(5)]
+        effect = "net/minecraft/server/level/ServerPlayer.clearFire()V"
+        owner = lambda m: m.partition(".")[0]
+        graph = {a: dict(refs=[b], owner=owner(a), client_only=False)
+                 for a, b in zip([root, *nodes], [*nodes, effect])}
+        row = dict(hooks=[dict(owner="demo/Hook", method="apply()V", kind="override", targets=["event"])],
+                   _effect_access=graph)
+        row["triage"] = port_hooks.triage(row, {"event": dict(candidate="sdk.hook")})
+        port_hooks.bind_helper_effects(row)
+        info = row["triage"][root]
+        self.assertEqual(info["effect_helper_review"], "incomplete")
+        self.assertNotIn("effect_candidates", info)
+
     def test_triage_separates_release_defaults_from_review_and_live_proof(self):
         hooks = [dict(owner="demo/" + owner, method="apply()V", targets=["event"], phase="play")
                  for owner in ("On", "Off", "Overlap", "Ordinary", "Client", "Stale", "Mixed")]
@@ -168,6 +253,174 @@ class BindingSelectionTest(unittest.TestCase):
 
 
 class HookTest(JavaFixture):
+    def test_helper_effect_reader_resolves_static_and_private_not_virtual_calls(self):
+        sources = dict(SOURCES)
+        sources.update({
+            "net/minecraft/server/level/ServerPlayer": """public class ServerPlayer {
+                public void clearFire() {}
+                public void causeFoodExhaustion(float amount) {}
+            }""",
+            "net/minecraftforge/eventbus/api/IEventBus": """
+                public interface IEventBus {
+                    <T> void addListener(java.util.function.Consumer<T> callback);
+                    <T> void addListener(java.util.function.Consumer<T> callback, String note);
+                    void register(Object listener);
+                }""",
+            "demo/EffectLeaf": """public class EffectLeaf {
+                static void clear(net.minecraft.server.level.ServerPlayer player) {
+                    player.clearFire();
+                }
+                void unrelated(net.minecraft.server.level.ServerPlayer player) {
+                    player.causeFoodExhaustion(1.0f);
+                }
+            }""",
+            "demo/EffectHook": """
+                import net.neoforged.bus.api.SubscribeEvent;
+                import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock;
+                import net.minecraft.server.level.ServerPlayer;
+                class EffectHook {
+                    @SubscribeEvent(receiveCanceled=false) public void apply(RightClickBlock event) {
+                        exact(new ServerPlayer());
+                        new EffectLeaf().unrelated(new ServerPlayer());
+                    }
+                    private void exact(ServerPlayer player) { EffectLeaf.clear(player); }
+                    static void listener(String text) { EffectLeaf.clear(new ServerPlayer()); }
+                    void setup() {
+                        net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register(EffectHook::listener);
+                    }
+                    static void commands(net.minecraftforge.event.RegisterCommandsEvent event) {
+                        EffectLeaf.clear(new ServerPlayer());
+                    }
+                    void trailing(net.minecraftforge.eventbus.api.IEventBus bus, String note) {
+                        bus.addListener(EffectHook::commands, note);
+                    }
+                    void captured(String note) {
+                        net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register(text -> {
+                            if (note.equals(text)) EffectLeaf.clear(new ServerPlayer());
+                        });
+                    }
+                }""",
+        })
+        self.compile_fixture(sources)
+        jar = self.root / "helper-effects.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            for path in (self.root / "demo").glob("Effect*.class"):
+                archive.write(path, "demo/" + path.name)
+        row, = port_hooks.report([dict(port="demo", jar=str(jar))])["releases"]
+        site = ("demo/EffectHook.apply("
+                "Lnet/neoforged/neoforge/event/entity/player/PlayerInteractEvent$RightClickBlock;)V")
+        info = row["triage"][site]
+        self.assertEqual(info["effect_candidates"], ["moddedmc:mobs.set_on_fire"])
+        self.assertEqual(info["effect_helper_paths"]["moddedmc:mobs.set_on_fire"]["via"], [
+            "demo/EffectHook.exact(Lnet/minecraft/server/level/ServerPlayer;)V",
+            "demo/EffectLeaf.clear(Lnet/minecraft/server/level/ServerPlayer;)V",
+        ])
+        self.assertEqual(info["evidence"], "unobserved")
+        setup = "demo/EffectHook.setup()V"
+        registered, = row["triage"][setup]["listener_effects"]
+        self.assertEqual(registered["target"], FABRIC + ".EVENT")
+        self.assertEqual(registered["paths"]["moddedmc:mobs.set_on_fire"]["via"], [
+            "demo/EffectHook.listener(Ljava/lang/String;)V",
+            "demo/EffectLeaf.clear(Lnet/minecraft/server/level/ServerPlayer;)V",
+        ])
+        self.assertNotIn("effect_candidates", row["triage"][setup])
+        # The legacy registration hints stay visible; neither an intervening
+        # load/non-final callback nor a captured receiver is a stronger proof.
+        trailing = "demo/EffectHook.trailing(Lnet/minecraftforge/eventbus/api/IEventBus;Ljava/lang/String;)V"
+        captured = "demo/EffectHook.captured(Ljava/lang/String;)V"
+        for uncertain in (trailing, captured):
+            self.assertIn(uncertain, row["triage"])
+            self.assertNotIn("listener_effects", row["triage"][uncertain])
+        # Filtering by a body-effect hint must not create a new hook declaration.
+        port_hooks.select([row], ["moddedmc:mobs.set_on_fire"])
+        self.assertEqual(set(port_actions.key(hook) for hook in row["hooks"]), {site, setup})
+
+    def test_raw_static_owner_cannot_alias_virtual_dispatch_proof(self):
+        row = dict(owners={"demo/Root", "virtual:demo/Helper", "demo/Helper"},
+                   sides={}, review=[], effect_shadowed=set(), modules={})
+        # Raw static and speculative virtual symbols occupy separate lists;
+        # the colon is part of the opaque legal JVM owner, not a proof tag.
+        port_hooks.record_effect_access(row, "demo/Root", [], {
+            "effect_access": {"call()V": ["virtual:demo/Helper.call()V"]}, "methods": [],
+        })
+        port_hooks.record_effect_access(row, "demo/Helper", [], {
+            "effect_access": {"call()V": ["net/minecraft/class_3222.method_5646()V"]},
+            "effect_final": {"call()V": "final_method"}, "methods": [],
+        })
+        got, partial = port_hooks.trace_helper_effects(
+            row["_effect_access"], row, "demo/Root.call()V", finals=row["_effect_final"])
+        self.assertEqual(got, {})
+        self.assertFalse(partial)
+
+    def test_helper_effect_virtual_dispatch_requires_exact_final_declaration(self):
+        self.compile_fixture({
+            "net/neoforged/bus/api/SubscribeEvent": """
+                @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)
+                public @interface SubscribeEvent { boolean receiveCanceled() default false; }""",
+            "net/neoforged/neoforge/event/entity/player/PlayerInteractEvent": """
+                public class PlayerInteractEvent {
+                    public static class RightClickBlock {} }""",
+            "net/minecraft/server/level/ServerPlayer": """
+                public class ServerPlayer { public void clearFire() {} }""",
+            "demo/FinalLeaf": """
+                import net.minecraft.server.level.ServerPlayer;
+                final class FinalLeaf { public void touch(ServerPlayer p) { p.clearFire(); } }""",
+            "demo/FinalMethod": """
+                import net.minecraft.server.level.ServerPlayer;
+                class FinalMethod {
+                    public final void touch(ServerPlayer p) { p.clearFire(); }
+                    public void other(ServerPlayer p) { p.clearFire(); }
+                }""",
+            "demo/OpenLeaf": """
+                import net.minecraft.server.level.ServerPlayer;
+                class OpenLeaf { public void touch(ServerPlayer p) { p.clearFire(); } }""",
+            "demo/FinalHook": """
+                import net.neoforged.bus.api.SubscribeEvent;
+                import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock;
+                import net.minecraft.server.level.ServerPlayer;
+                class FinalHook {
+                    @SubscribeEvent public void owner(RightClickBlock event) {
+                        new FinalLeaf().touch(new ServerPlayer());
+                    }
+                    @SubscribeEvent public void method(RightClickBlock event) {
+                        new FinalMethod().touch(new ServerPlayer());
+                    }
+                    @SubscribeEvent public void dynamic(RightClickBlock event) {
+                        new OpenLeaf().touch(new ServerPlayer());
+                    }
+                }""",
+        })
+        for variant in ("normal", "shadowed", "duplicate"):
+            with self.subTest(variant=variant):
+                jar = self.root / f"final-helper-{variant}.jar"
+                with zipfile.ZipFile(jar, "w") as archive:
+                    for path in (self.root / "demo").glob("*.class"):
+                        if variant == "duplicate" and path.name == "FinalMethod.class":
+                            # Keep the constant-pool shape but make two declared methods
+                            # share the same name and descriptor with differing final flags.
+                            data = path.read_bytes()
+                            self.assertEqual(data.count(b"\x00\x05other"), 1)
+                            archive.writestr("demo/" + path.name,
+                                             data.replace(b"\x00\x05other", b"\x00\x05touch"))
+                        else:
+                            archive.write(path, "demo/" + path.name)
+                    if variant == "shadowed":
+                        archive.write(self.root / "demo/FinalLeaf.class",
+                                      "META-INF/versions/21/demo/FinalLeaf.class")
+                row, = port_hooks.report([dict(port="demo", jar=str(jar))])["releases"]
+                sig = "(Lnet/neoforged/neoforge/event/entity/player/PlayerInteractEvent$RightClickBlock;)V"
+                for member, owner in (("owner", "FinalLeaf"), ("method", "FinalMethod")):
+                    info = row["triage"]["demo/FinalHook." + member + sig]
+                    if ((variant == "shadowed" and member == "owner")
+                            or (variant == "duplicate" and member == "method")):
+                        self.assertNotIn("effect_candidates", info)
+                        continue
+                    path = "demo/" + owner + ".touch(Lnet/minecraft/server/level/ServerPlayer;)V"
+                    exact = info["effect_helper_paths"]["moddedmc:mobs.set_on_fire"]
+                    self.assertEqual(exact["via"], [path])
+                    self.assertEqual(exact["final_dispatch"], [dict(method=path, proof="final_class" if member == "owner" else "final_method")])
+                self.assertNotIn("effect_candidates", row["triage"]["demo/FinalHook.dynamic" + sig])
+
     def test_override_contract_binds_only_the_exact_parent_and_signature(self):
         self.compile_fixture({
             "demo/Wait": "public abstract class Wait { protected abstract boolean matches(int count); }",
@@ -388,3 +641,103 @@ class HookTest(JavaFixture):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GroundRouteTest(unittest.TestCase):
+    def test_forge_drop_requires_an_item_entity_read_of_the_exact_bound_holder(self):
+        e = "net/minecraft/world/entity/item/ItemEntity"
+        stack = "net/minecraft/world/item/ItemStack"
+        reg = "net/minecraftforge/registries/RegistryObject"
+        item = "net/minecraft/world/item/Item"
+        holder = ("demo/Items", "REAGENT", f"L{reg};")
+        body = [
+            ("STATIC",), ("LOAD", "0"),
+            ("INVOKEVIRTUAL", e, "m_32055_", f"()L{stack};"),
+            ("GETSTATIC", *holder),
+            ("INVOKEVIRTUAL", reg, "get", "()Ljava/lang/Object;"),
+            ("CHECKCAST", item),
+            ("INVOKEVIRTUAL", stack, "m_150930_", f"(L{item};)Z"),
+            ("IRETURN",),
+        ]
+        self.assertEqual(port_hooks.ground_item_reads(body), {holder})
+        for wrong in (body[:2] + [("INVOKEVIRTUAL", "demo/Foreign", *body[2][2:])] + body[3:],
+                      body[:4] + [("INVOKEVIRTUAL", reg, "get", "()Lother/Thing;")] + body[5:],
+                      body[:5] + [("CHECKCAST", "other/Thing")] + body[6:]):
+            self.assertFalse(port_hooks.ground_item_reads(wrong))
+
+    def test_ground_module_emits_scoped_admission_using_sdk_item_route(self):
+        spec = {"catalyst": ["example:b", "example:a"], "ordinary": ["example:c"]}
+        rust = port_hooks.ground_module(spec).decode()
+        self.assertIn('pub(crate) fn catalyst(', rust)
+        self.assertLess(rust.index('"example:a"'), rust.index('"example:b"'))
+        self.assertIn('ground.on_item_tick(registry, id, max_y_exclusive, tick)?;', rust)
+        self.assertNotIn('world', rust)
+
+
+class OfferAdmissionTest(unittest.TestCase):
+    def test_only_direct_same_request_remainder_qualifies(self):
+        stack = "Lnet/minecraft/world/item/ItemStack;"
+        helper = ("INVOKESTATIC", "net/neoforged/neoforge/items/ItemHandlerHelper", "insertItemStacked",
+                  f"(Lnet/neoforged/neoforge/items/IItemHandler;{stack}Z){stack}")
+        port = [("INSTANCE",), ("LOAD", "0"), ("LOAD", "1"), ("LOAD", "2"), helper, ("ARETURN",)]
+        self.assertTrue(port_hooks.direct_remainder(port, f"({stack}Z){stack}"))
+        for bad in (port[:-2] + [("INT", "0"), helper, ("ARETURN",)],
+                    port[:-1] + [("POP",), ("LOAD", "1"), ("ARETURN",)],
+                    port[:1] + [("LOAD", "0"), ("ARETURN",)] + port[1:],
+                    port[:1] + [("NOP",)] + port[1:] + port[1:]):
+            self.assertFalse(port_hooks.direct_remainder(bad, f"({stack}Z){stack}"))
+
+    def test_generated_policy_calls_shared_settlement_free_adapter(self):
+        rendered = port_hooks.offer_module({"machine_sample": "Whole", "receiver": "Prefix"})
+        self.assertIn(b"machine_sample", rendered.lower())
+        self.assertIn(b"OfferAdmission::Whole", rendered)
+        self.assertIn(b"OfferAdmission::Prefix", rendered)
+        self.assertNotIn(b"commit", rendered)
+
+    def test_whole_quote_only_charges_after_full_source_and_destination(self):
+        load = lambda n: ("LOAD", str(n))
+        store = lambda n: ("STORE", str(n))
+        full, take = ("INT", "1"), ("INT", "0")
+        stack = port_hooks.STACK_TYPE
+        quote = ("INVOKEINTERFACE", "demo/Storage", "take", f"(Ldemo/Filter;IZ){stack}")
+        copy = ("INVOKEVIRTUAL", port_hooks.ITEM_STACK, "copy", f"(){stack}")
+        code = [("INSTANCE",)] + [("NOP",)] * 9
+        code += [load(1), load(2), load(3), port_hooks.STACK_COUNT, full, quote,
+                 store(4), load(4), port_hooks.STACK_COUNT, load(3), port_hooks.STACK_COUNT,
+                 ("IF_ICMPGE", "24"), take, store(5), ("GOTO", "53"),
+                 load(6), load(4), copy, full, port_hooks.INSERT_STACKED,
+                 store(7), load(7), port_hooks.STACK_EMPTY, ("IFNE", "36"), take, store(5), ("GOTO", "53"),
+                 load(1), load(2), load(3), port_hooks.STACK_COUNT, take, quote,
+                 store(8), load(6), load(8), take, port_hooks.INSERT_STACKED, ("POP",)] + [("NOP",)] * 5 + [("RETURN",)]
+        self.assertTrue(port_hooks.whole_quoted_offer(code))
+        for index, replacement in ((33, ("IFEQ", "36")), (39, load(9)), (44, load(9)), (28, take)):
+            with self.subTest(index=index):
+                changed = code.copy()
+                changed[index] = replacement
+                self.assertFalse(port_hooks.whole_quoted_offer(changed))
+
+
+class WarmHookReaderProof(JavaFixture):
+    def test_warm_hook_reader_matches_cold_across_option_sets_and_recovers(self):
+        self.compile_fixture(SOURCES)
+        raw = (self.root / "demo/Handlers.class").read_bytes()
+        frame = bytearray(struct.pack(">I", len(raw)) + raw)
+        option_sets = [
+            (),
+            ("trace",),
+            (*port_hooks.SPEC_SCALARS, "helper-effects",
+             *(f"effect:{ref}" for ref in sorted(port_hooks.BODY_EFFECTS)), "trace"),
+        ]
+        self.assertGreater(len(option_sets[2]), 8)
+        cold = [port_classfile.read_classes("ReadPortHooks", frame, *opts) for opts in option_sets]
+        with patch.object(port_classfile.subprocess, "Popen", wraps=port_classfile.subprocess.Popen) as launches:
+            with port_classfile.reuse_registration_process():
+                warm = [port_classfile.read_classes("ReadPortHooks", frame, *opts) for opts in option_sets]
+                self.assertEqual(warm, cold)
+                self.assertEqual(launches.call_count, 1)
+                oversized = bytearray(struct.pack(">I", (33 << 20)))
+                with self.assertRaisesRegex(ValueError, "ReadPortHooks failed"):
+                    port_classfile.read_classes("ReadPortHooks", oversized)
+                recovered = port_classfile.read_classes("ReadPortHooks", frame, "trace")
+                self.assertEqual(recovered, cold[1])
+                self.assertEqual(launches.call_count, 2)

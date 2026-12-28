@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "1"
+  ],
+  "key": {
+    "1": "saintsdragons:raevyx_scale_block"
+  },
+  "result": {
+    "count": 9,
+    "id": "saintsdragons:raevyx_scale"
+  }
+}

@@ -1,0 +1,145 @@
+# Stock Survival: pay for both bottles through the real Dispenser menu, run
+# the paid train schedule, then collect exactly one honey bottle after reconnecting.
+seed 20261207
+area -15 145 -8 15 160 10
+gamerules deterministic
+config-file ../fixtures/create-train-mounted-actors/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -15 151 -8 15 157 10 minecraft:air
+cmd fill -15 150 -8 15 150 10 minecraft:smooth_stone
+cmd fill -10 151 0 10 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+tick 20
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:track_station 2
+client camera {"pos":[-4.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[-6.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[-5.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station -6 151 1
+expect Track Station targets -7 151 0 Connected
+client camera {"pos":[5.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[3.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[5.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected .* Assembling$
+cmd item replace entity TestClient hotbar.0 with create:railway_casing
+client look_at {"pos":[4.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 4 152 0 create:small_bogey[axis=x]
+expect ^Test passed$
+cmd setblock 4 153 0 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 4 153 1 minecraft:slime_block
+cmd setblock 4 153 2 minecraft:dispenser[facing=south,triggered=false]
+cmd item replace entity TestClient hotbar.0 with minecraft:glass_bottle 2
+client camera {"pos":[4.5,151,4.5],"yaw":180,"pitch":-20}
+client look_at {"pos":[4.5,153.5,2.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,153,2]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Dispenser"}
+client-step 4 slot_click {"slot":36,"button":0}
+client-step 4 slot_click {"slot":4,"button":0}
+client close_screen
+cmd execute if data block 4 153 2 Items[{Slot:4b,id:"minecraft:glass_bottle",count:2}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with create:super_glue
+client camera {"pos":[4.5,151,-1.5],"yaw":0,"pitch":10}
+client look_at {"pos":[4.5,152.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,152,0]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[4.5,153.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,153,0]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=4.5,y=152,z=0.5,distance=..0.25]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd station 5 151 1
+expect Docked Carriages=1 WheelPoints=2$
+cmd execute if block 4 153 2 minecraft:air
+expect ^Test passed$
+cmd setblock 4 153 3 minecraft:beehive[facing=south,honey_level=5]
+cmd setblock 3 153 3 minecraft:bee_nest[facing=south,honey_level=4]
+cmd data merge block 4 153 3 {bees:[{entity_data:{id:"minecraft:bee",Tags:["stock_rail_hive"],HasNectar:1b,NoAI:1b},ticks_in_hive:0,min_ticks_in_hive:2400}]}
+cmd execute if data block 4 153 3 bees[0]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with create:schedule
+client hotbar_select {"slot":0}
+cmd tp TestClient -5.5 151 3.5 180 35
+tick 10
+client camera {"pos":[-5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-5.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,151,1]}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect entity data: \[B;
+cmd tp TestClient 5.5 151 3.5 180 35
+tick 10
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[5.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
+client-step 8 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:0b,id:"create:schedule"}]
+expect ^Test passed$
+# The configured unfuelled train moves four blocks a second and eases into its stop.
+tick 450
+cmd station -6 151 1
+expect Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd execute if block 4 153 3 minecraft:beehive[honey_level=0] if block 3 153 3 minecraft:bee_nest[honey_level=4] unless data entity @e[type=minecraft:bee,tag=stock_rail_hive,limit=1] angry_at if entity @e[type=minecraft:bee,tag=stock_rail_hive,nbt={HasNectar:1b},limit=1]
+expect ^Test passed\. Count: 1$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd station -6 151 1
+expect Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client hotbar_select {"slot":0}
+client camera {"pos":[-5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-5.5,151.62,1.51]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,151,1]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd clear TestClient create:schedule 0
+expect Found 1 matching item
+cmd execute unless data entity TestClient Inventory[{Slot:8b}] run say empty_disassembly_hand
+expect empty_disassembly_hand$
+client hotbar_select {"slot":8}
+tick 12
+client-step 8 use {"ticks":1,"sneaking":true}
+tick 16
+cmd execute if block -6 153 2 minecraft:dispenser[facing=south,triggered=false] if data block -6 153 2 Items[{Slot:0b,id:"minecraft:honey_bottle",count:1}] if data block -6 153 2 Items[{Slot:4b,id:"minecraft:glass_bottle",count:1}]
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client camera {"pos":[-5.5,151,4.5],"yaw":180,"pitch":-20}
+client look_at {"pos":[-5.5,153.5,2.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,153,2]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Dispenser"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client-step 4 slot_click {"slot":0,"button":0}
+client-step 4 slot_click {"slot":37,"button":0}
+client close_screen
+cmd clear TestClient minecraft:honey_bottle 0
+expect Found 1 matching item
+client assert_no_render_errors
+stop

@@ -10,13 +10,13 @@ from pathlib import Path
 import re
 from zipfile import ZipFile
 
-from prepare_layers import export_layers, layered_assets, client_cache
+from prepare_layers import armor_slots, export_layers, layered_assets, client_cache
 from prepare_presentation import equipment_assets, item_assets, status_and_banner_assets
 
 ROOT = Path(__file__).resolve().parent
 SOURCE = ROOT / "src"
 SHA512 = "8cf8a58c6688906687e412968a9af70b1187734185083704df09cbb7385627e21602186e2f74444735da40950a4da9274beb3298228e8e1411c5fd7abafff970"
-ARMOR_IDS = set(re.findall(r'id:\s*"([^"]+)"', (SOURCE / "armor_catalog.rs").read_text(encoding="utf-8")))
+ARMOR_SLOTS = armor_slots()
 
 
 def catalog_groups():
@@ -83,7 +83,7 @@ def registered_ids(profiles=None):
     tiers, weapons, shields, special, material, decorations, patterns = catalog_groups()
     names = {f"{tier}_{kind}" for tier in tiers for kind in weapons + shields}
     names.update(special + material + decorations + patterns)
-    names.update(ARMOR_IDS)
+    names.update(ARMOR_SLOTS)
     names.update(["corruptedroundshield", "longbow", "heavy_crossbow", "medieval_bag"])
     if profiles is not None:
         flags = {}
@@ -95,7 +95,7 @@ def registered_ids(profiles=None):
         families = {name: name for name in names if name != "medieval_bag"}
         families.update({f"{tier}_{kind}": kind for tier in tiers for kind in weapons + shields})
         families.update({name: name for name in special + ["corruptedroundshield", "longbow", "heavy_crossbow"]})
-        for name in ARMOR_IDS:
+        for name in ARMOR_SLOTS:
             family = {"coif": "gambeson", "pantyhose": "gambeson", "face_helmet": "lamellar",
                       "maximilian_helmet": "maximilian_helmet", "greathelm": "crusader",
                       "rustedgreathelm": "rustedcrusader"}.get(name)
@@ -191,8 +191,7 @@ def normalize_recipe_tags(recipe):
 def add_heraldry(resources, known):
     """A native shapeless match followed by our stack-preserving finisher."""
     paintable = {"heatershield", "tartsche", "ellipticalshield", "roundshield", "pavese", "kiteshield"}
-    armor = (SOURCE / "armor_catalog.rs").read_text(encoding="utf-8")
-    targets = {"magistuarmory:" + name for name in re.findall(r'id:\s*"([^"]+)",\s*slot:\s*"chest"', armor)}
+    targets = {"magistuarmory:" + name for name, slot in ARMOR_SLOTS.items() if slot == "chest"}
     targets.update(item for item in known if item.split(":", 1)[1].split("_", 1)[-1] in paintable)
     targets.update({"magistuarmory:barding", "magistuarmory:chainmail_horse_armor"})
     targets.update("minecraft:" + material + "_chestplate" for material in
@@ -217,7 +216,7 @@ def add_heraldry(resources, known):
         "result": {"id": "magistuarmory:medieval_bag", "count": 1},
     }
     decoration_ids = {item for item in known if item.endswith("_decoration")}
-    armor_ids = {"magistuarmory:" + name for name in re.findall(r'id:\s*"([^"]+)",\s*slot:\s*"(?:head|chest)"', armor)}
+    armor_ids = {"magistuarmory:" + name for name, slot in ARMOR_SLOTS.items() if slot in ("head", "chest")}
     armor_ids.update("minecraft:" + material + "_" + piece for material in
                      ("leather", "chainmail", "copper", "iron", "golden", "diamond", "netherite")
                      for piece in ("helmet", "chestplate"))
@@ -242,7 +241,7 @@ def add_heraldry(resources, known):
     remove_targets = targets | armor_ids | {"minecraft:shield", "minecraft:turtle_helmet", "magistuarmory:corruptedroundshield"}
     remove_targets.update({"#moddedmc:equippable/legs", "#moddedmc:equippable/feet"})
     remove_targets.update(item for item in known if item.split(":", 1)[1].split("_", 1)[-1] in shields)
-    remove_targets.update("magistuarmory:" + name for name in re.findall(r'id:\s*"([^"]+)"', armor))
+    remove_targets.update("magistuarmory:" + name for name in ARMOR_SLOTS)
     remove_targets.update(f"minecraft:{material}_{piece}" for material in
                           ("leather", "chainmail", "copper", "iron", "golden", "diamond", "netherite")
                           for piece in ("leggings", "boots"))

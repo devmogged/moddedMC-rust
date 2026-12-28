@@ -1,0 +1,108 @@
+# A paid Galena weapon must actually mine a distant block, not just point at it.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1055
+await-cmd 35 ^Test passed$ && execute if loaded 1044 151 1040
+cmd fill 1032 149 1037 1052 149 1043 minecraft:smooth_stone
+cmd fill 1032 150 1037 1052 154 1043 minecraft:air
+cmd setblock 1045 151 1040 minecraft:diamond_ore
+botstart magnet
+await 25 \[bot\] joined as magnet
+bot physics manual
+cmd gamemode survival magnet
+cmd tp magnet 1037.5 150 1040.5 -90 0
+await 10 \[bot\] teleported to .*1037\.5.*1040\.5
+cmd item replace entity magnet hotbar.0 with alexscaves:galena_gauntlet[minecraft:custom_data={MiningGlove:45}]
+cmd item replace entity magnet weapon.offhand with minecraft:iron_pickaxe[minecraft:damage=8,minecraft:custom_data={PaidPick:36}]
+bot hotbar 0
+bot look -90 0
+bot use-item main
+await-cmd 8 actor-earned-paid-pick$ && execute if data entity magnet Inventory[{Slot:0b,components:{"minecraft:custom_data":{MiningGlove:45},"minecraft:damage":1}}] unless data entity magnet equipment.offhand if entity @e[type=alexscaves:magnetic_weapon] run say actor-earned-paid-pick
+await-cmd 14 removed-the-remote-ore$ && execute if block 1045 151 1040 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1}}] if entity @e[type=minecraft:experience_orb] run say removed-the-remote-ore
+bot release-item
+await-cmd 12 exact-paid-pick-worn-once$ && execute if data entity magnet Inventory[{id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{PaidPick:36},"minecraft:damage":9}}] unless entity @e[type=alexscaves:magnetic_weapon] run say exact-paid-pick-worn-once
+# The same remote actor path applies to a real Silk Touch tool, not the gauntlet's hand.
+cmd kill @e[type=minecraft:item]
+cmd kill @e[type=minecraft:experience_orb]
+cmd setblock 1045 151 1040 minecraft:diamond_ore
+cmd item replace entity magnet weapon.offhand with minecraft:iron_pickaxe[minecraft:damage=53,minecraft:custom_data={SilkPick:37},minecraft:enchantments={"minecraft:silk_touch":1}]
+bot use-item main
+await-cmd 12 literal-silk-pays-no-diamond-or-experience$ && execute if block 1045 151 1040 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond_ore",count:1}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:experience_orb] run say literal-silk-pays-no-diamond-or-experience
+bot release-item
+await-cmd 12 exact-marked-silk-tool-returns$ && execute if data entity magnet Inventory[{id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{SilkPick:37},"minecraft:damage":54,"minecraft:enchantments":{"minecraft:silk_touch":1}}}] unless entity @e[type=alexscaves:magnetic_weapon] run say exact-marked-silk-tool-returns
+# The original has a separate Shulker removal branch: one shell with the contents,
+# never a shell plus loose duplicates from the same native block entity.
+cmd kill @e[type=minecraft:item]
+cmd setblock 1045 151 1040 minecraft:red_shulker_box[facing=up]
+cmd data merge block 1045 151 1040 {Items:[{Slot:26b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{PaidShulkerCargo:14}}}]}
+cmd item replace entity magnet weapon.offhand with minecraft:iron_pickaxe[minecraft:damage=10,minecraft:custom_data={ShulkerPick:17}]
+bot use-item main
+await-cmd 12 shulker-carries-only-its-real-packed-cargo$ && execute if block 1045 151 1040 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:red_shulker_box",count:1,components:{"minecraft:container":[{slot:26,item:{id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{PaidShulkerCargo:14}}}}]}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] run say shulker-carries-only-its-real-packed-cargo
+await-cmd 7 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:red_shulker_box"}}]
+bot release-item
+await-cmd 12 only-the-shulker-pick-is-worn$ && execute if data entity magnet Inventory[{id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{ShulkerPick:17},"minecraft:damage":11}}] unless entity @e[type=alexscaves:magnetic_weapon] run say only-the-shulker-pick-is-worn
+# Owner fatigue makes the leased tool too slow; the paid launch is still real.
+cmd setblock 1045 151 1040 minecraft:coal_ore
+cmd effect give magnet minecraft:mining_fatigue 15 0 true
+cmd item replace entity magnet weapon.offhand with minecraft:iron_pickaxe[minecraft:damage=24,minecraft:custom_data={FatiguedPick:38}]
+bot use-item main
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:magnetic_weapon]
+wait 3
+await-cmd 7 no-ore-paid-under-fatigue$ && execute if block 1045 151 1040 minecraft:coal_ore unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal"}}] run say no-ore-paid-under-fatigue
+bot release-item
+await-cmd 12 exact-fatigued-tool-still-unworn$ && execute if data entity magnet Inventory[{id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{FatiguedPick:38},"minecraft:damage":24}}] unless entity @e[type=alexscaves:magnetic_weapon] run say exact-fatigued-tool-still-unworn
+# Remote ownership does not turn an Adventure player into a permitted miner.
+cmd effect clear magnet minecraft:mining_fatigue
+cmd gamemode adventure magnet
+cmd item replace entity magnet weapon.offhand with minecraft:iron_pickaxe[minecraft:damage=31,minecraft:custom_data={AdventurePick:39}]
+bot use-item main
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:magnetic_weapon]
+wait 4
+await-cmd 7 adventure-cannot-remove-the-ore$ && execute if block 1045 151 1040 minecraft:coal_ore unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal"}}] run say adventure-cannot-remove-the-ore
+bot release-item
+await-cmd 12 refused-tool-returns-unworn$ && execute if data entity magnet Inventory[{id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{AdventurePick:39},"minecraft:damage":31}}] unless entity @e[type=alexscaves:magnetic_weapon] run say refused-tool-returns-unworn
+cmd gamemode survival magnet
+cmd worldborder center 1037.5 1040.5
+cmd worldborder set 10
+cmd item replace entity magnet weapon.offhand with minecraft:iron_pickaxe[minecraft:damage=33,minecraft:custom_data={BorderPick:42}]
+bot use-item main
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:magnetic_weapon]
+wait 4
+await-cmd 7 the-owner-cannot-mine-through-the-world-border$ && execute if block 1045 151 1040 minecraft:coal_ore unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal"}}] run say the-owner-cannot-mine-through-the-world-border
+bot release-item
+await-cmd 12 border-tool-returns-unworn$ && execute if data entity magnet Inventory[{id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{BorderPick:42},"minecraft:damage":33}}] unless entity @e[type=alexscaves:magnetic_weapon] run say border-tool-returns-unworn
+cmd worldborder set 59999968
+cmd worldborder center 0 0
+# The released speed calculation tests the actor's submerged condition and
+# the controlling player's worn Aqua Affinity, not a substitute player's hand.
+cmd fill 1043 150 1039 1044 153 1041 minecraft:water
+cmd fill 1043 152 1039 1045 153 1041 minecraft:water
+bot look -90 -2
+cmd item replace entity magnet armor.head with minecraft:air
+cmd item replace entity magnet weapon.offhand with minecraft:iron_pickaxe[minecraft:damage=40,minecraft:custom_data={WetPick:44}]
+bot use-item main
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:magnetic_weapon]
+wait 4
+await-cmd 7 submerged-held-pick-cannot-pay$ && execute if block 1045 151 1040 minecraft:coal_ore unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal"}}] run say submerged-held-pick-cannot-pay
+bot release-item
+await-cmd 12 wet-tool-returns-unworn$ && execute if data entity magnet Inventory[{id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{WetPick:44},"minecraft:damage":40}}] unless entity @e[type=alexscaves:magnetic_weapon] run say wet-tool-returns-unworn
+cmd item replace entity magnet armor.head with minecraft:iron_helmet[minecraft:enchantments={"minecraft:aqua_affinity":1}]
+cmd item replace entity magnet weapon.offhand with minecraft:iron_pickaxe[minecraft:damage=41,minecraft:custom_data={AquaPick:47}]
+bot use-item main
+await-cmd 12 aqua-affinity-restores-real-ore-payout$ && execute unless block 1045 151 1040 minecraft:coal_ore if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",count:1}}] run say aqua-affinity-restores-real-ore-payout
+bot release-item
+await-cmd 12 aqua-affinity-pick-pays-one-wear$ && execute if data entity magnet Inventory[{id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{AquaPick:47},"minecraft:damage":42}}] unless entity @e[type=alexscaves:magnetic_weapon] run say aqua-affinity-pick-pays-one-wear
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart magnet
+await 25 \[bot\] joined as magnet
+await-cmd 30 ^Test passed$ && execute if loaded 1045 151 1040
+await-cmd 10 cold-carries-the-silk-tool-once$ && execute if data entity magnet Inventory[{id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{SilkPick:37},"minecraft:damage":54}}] unless block 1045 151 1040 minecraft:coal_ore unless entity @e[type=alexscaves:magnetic_weapon] run say cold-carries-the-silk-tool-once
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

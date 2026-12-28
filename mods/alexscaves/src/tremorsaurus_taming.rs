@@ -17,9 +17,9 @@ use serde::Deserialize;
 
 pub(crate) const ID: &str = "alexscaves:tremorsaurus";
 pub(crate) const STUNNED: &str = "alexscaves:stunned";
+pub(crate) const CLUB: &str = "alexscaves:primitive_club";
 const SALAD: &str = "alexscaves:serene_salad";
 const ATTEMPTS: &str = "alexscaves:tremorsaurus_tame_attempts";
-const CLUB: &str = "alexscaves:primitive_club";
 const CLUB_MISS: &str = "alexscaves:primitive_club_miss";
 const CLUB_HIT: &str = "alexscaves:primitive_club_hit";
 
@@ -31,11 +31,14 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     entities.require_extension(EntitiesExtension::CombatEffects)?;
     entities.require_extension(EntitiesExtension::CombatRandom)?;
     entities.require_extension(EntitiesExtension::Movement)?;
+    entities.require_extension(EntitiesExtension::Carriers)?;
+    entities.require_extension(EntitiesExtension::Players)?;
     entities.require_opaque_data()?;
     effects::require()?.require_custom_effects()?;
     let equipment = equipment::require()?;
     equipment.require_living_hands()?;
     equipment.require_successful_weapon_hit()?;
+    mobs::require_attribute_modifiers()?;
     mob_ai::require()?;
     mobs::require()?.require_native_pet_state()
 }
@@ -61,8 +64,14 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         .map_err(unavailable)?
         .on_player_melee_action(registry, club_melee)?;
     let equipment = equipment::require().map_err(unavailable)?;
+    if equipment.require_successful_weapon_wear().is_ok() {
+        equipment.on_successful_weapon_wear(registry, CLUB, successful_club_wear)?;
+    } else {
+        // Older hosts retain the previous pre-wear behavior without losing the mod.
+        equipment.on_successful_weapon_hit(registry, CLUB, successful_hit)?;
+    }
     for id in [
-        CLUB,
+        crate::totem_of_possession::ID,
         crate::frostmint_spear::ID,
         crate::extinction_spear::ITEM,
         crate::desolate_dagger::ID,
@@ -129,6 +138,10 @@ fn stunned_tick(_: World<'_>, living: Entity<'_>, _: EffectInstance) -> bool {
 }
 
 fn successful_hit(world: World<'_>, item: &str, attacker: Entity<'_>, quarry: Entity<'_>, _: f32) {
+    if item == crate::totem_of_possession::ID {
+        crate::totem_of_possession::bind_hit(world, attacker, quarry);
+        return;
+    }
     if item == crate::desolate_dagger::ID {
         crate::desolate_dagger::melee(world, attacker, quarry);
         return;
@@ -141,13 +154,45 @@ fn successful_hit(world: World<'_>, item: &str, attacker: Entity<'_>, quarry: En
         crate::frostmint_spear::freeze(quarry);
         return;
     }
-    if item != CLUB {
-        return;
+    if item == CLUB {
+        club_hit(world, attacker, quarry, || {
+            crate::primitive_club::held_dazing(attacker)
+        });
     }
+}
+
+fn successful_club_wear(
+    world: World<'_>,
+    item: &str,
+    attacker: Entity<'_>,
+    quarry: Entity<'_>,
+    _: f32,
+    outcome: equipment::PostMeleeWear<'_>,
+) {
+    if item == CLUB {
+        club_hit(world, attacker, quarry, || match outcome {
+            equipment::PostMeleeWear::Surviving(stack) => {
+                crate::primitive_club::surviving_dazing(stack)
+            }
+            equipment::PostMeleeWear::Broken | equipment::PostMeleeWear::Unavailable => 0,
+            equipment::PostMeleeWear::LegacyRegion => crate::primitive_club::held_dazing(attacker),
+        });
+    }
+}
+
+fn club_hit(
+    world: World<'_>,
+    attacker: Entity<'_>,
+    quarry: Entity<'_>,
+    dazing: impl FnOnce() -> i32,
+) {
     let stunned = quarry.combat_random_float().is_some_and(|roll| roll < 0.8)
         && quarry
             .combat_random_int(150)
-            .is_some_and(|ticks| quarry.add_effect(STUNNED, 150 + ticks, 0, false, false));
+            .is_some_and(|ticks| try_primary_stun(quarry, 150 + ticks));
+    if stunned {
+        crate::primitive_club::sweep(world, attacker, quarry, dazing());
+    }
     if let (Ok(fx), Some(at)) = (effects::require(), attacker.view()) {
         fx.play_sound(
             world,
@@ -158,6 +203,28 @@ fn successful_hit(world: World<'_>, item: &str, attacker: Entity<'_>, quarry: En
             1.,
         );
     }
+}
+
+fn try_primary_stun(quarry: Entity<'_>, ticks: i32) -> bool {
+    let Ok(effects) = effects::require() else {
+        return false;
+    };
+    let before = effects.effect_instance(quarry, STUNNED);
+    if !quarry.add_effect(STUNNED, ticks, 0, false, false) {
+        return false;
+    }
+    // The host reports submission, not whether the live effect changed.
+    effects
+        .effect_instance(quarry, STUNNED)
+        .is_some_and(|after| {
+            before.is_none_or(|before| {
+                after.duration > before.duration
+                    || after.amplifier > before.amplifier
+                    || after.ambient != before.ambient
+                    || after.show_particles != before.show_particles
+                    || after.show_icon != before.show_icon
+            })
+        })
 }
 
 #[derive(Deserialize)]

@@ -366,7 +366,12 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     if let Ok(observer) = moddedmc_api::player_block_placements::require() {
-        observer.observe(registry, placed)?;
+        // One observer per native package; only the original player action
+        // funds the Grip, never this callback's detached mirror placements.
+        observer.observe(registry, |world, player, pos, state, main_hand| {
+            crate::extendo_grip::charge_block_action(world, player);
+            placed(world, player, pos, state, main_hand);
+        })?;
     }
     Ok(())
 }

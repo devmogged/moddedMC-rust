@@ -14,6 +14,7 @@ mod leash;
 mod name_tag;
 mod npc_helm;
 mod placement;
+mod release_entity_traits;
 mod release_layouts;
 mod release_repair;
 mod release_settings;
@@ -422,9 +423,10 @@ fn lily_pad_positions(ship: &Ship, position: [f64; 3]) -> Vec<Pos> {
     cells
 }
 
-// IceBreakable.java:15-21; DrakkarEntity.java:20.
-fn breaks_ice(kind: usize, state: u32, ice: &[Option<u32>; 5]) -> bool {
-    kind == 4 && ice.contains(&Some(state))
+pub(crate) fn released_hull_trait(kind: usize, trait_id: &str) -> bool {
+    ship::TYPES
+        .get(kind)
+        .is_some_and(|name| release_entity_traits::contains(name, trait_id) == Some(true))
 }
 
 fn clear_breakthrough(
@@ -440,7 +442,9 @@ fn clear_breakthrough(
     let Some(lily_pad) = api.content.state("minecraft:lily_pad") else {
         return;
     };
-    let ice = if ship.kind == 4 {
+    // IceBreakable.java:15-21; type eligibility is generated from registry factories.
+    let can_break_ice = released_hull_trait(ship.kind, "ice_breaking");
+    let ice = if can_break_ice {
         [
             "minecraft:ice",
             "minecraft:frosted_ice[age=0]",
@@ -452,7 +456,7 @@ fn clear_breakthrough(
     } else {
         [None; 5]
     };
-    let water = if ship.kind == 4 {
+    let water = if can_break_ice {
         api.content.state("minecraft:water[level=0]")
     } else {
         None
@@ -469,7 +473,7 @@ fn clear_breakthrough(
             if state == lily_pad {
                 let _ = world.break_block_as_entity(actor, pos, state, true);
             } else if let Some(water) = water
-                && breaks_ice(ship.kind, state, &ice)
+                && ice.contains(&Some(state))
                 && world.compare_transition(
                     BlockUpdate {
                         position: pos,
@@ -494,6 +498,16 @@ fn clear_breakthrough(
             rand::random_range(0.9..1.1),
         );
     }
+}
+
+// A failed carrier query has no collision witness for the requested move,
+// including the proposed water-entry offset from which that query started.
+fn settle_carrier_motion(observed: Option<[f64; 3]>, entry: f64) -> ([f64; 3], f64) {
+    let Some(mut allowed) = observed else {
+        return ([0.; 3], 0.);
+    };
+    allowed[1] += entry;
+    (allowed, entry)
 }
 
 fn clear_hull(world: World<'_>, ship: &Ship, p: [f64; 3]) -> bool {
@@ -1182,15 +1196,16 @@ fn actor_event(event: Event<'_>) -> bool {
                 };
                 let [x, y, z] = view.position;
                 allowed[1] = motion[1];
-                allowed = placement::carrier_motion(
-                    event.world,
-                    actor.entity,
-                    &ship,
-                    [x, y + entry, z],
-                    allowed,
-                )
-                .unwrap_or([0.; 3]);
-                allowed[1] += entry;
+                let (allowed, entry) = settle_carrier_motion(
+                    placement::carrier_motion(
+                        event.world,
+                        actor.entity,
+                        &ship,
+                        [x, y + entry, z],
+                        allowed,
+                    ),
+                    entry,
+                );
                 let blocked =
                     (allowed[0] - motion[0]).abs() > 1e-5 || (allowed[2] - motion[2]).abs() > 1e-5;
                 motion[1] += entry;
@@ -2401,6 +2416,40 @@ fn living_hit_allowed(
     pvp_allows: impl FnOnce() -> bool,
 ) -> bool {
     teams_allow && (!target_is_player || pvp_allows())
+}
+
+#[cfg(test)]
+mod carrier_motion_tests {
+    use super::settle_carrier_motion;
+
+    #[test]
+    fn unavailable_collision_admits_no_movement_or_entry_offset() {
+        for entry in [0., 0.75, -0.5] {
+            assert_eq!(settle_carrier_motion(None, entry), ([0.; 3], 0.));
+        }
+    }
+
+    #[test]
+    fn observed_collision_preserves_clipped_motion_and_water_entry() {
+        // A successful query may allow none of the collision-tested movement.
+        // Preserve the previous composition of its result and the entry offset.
+        assert_eq!(
+            settle_carrier_motion(Some([0.; 3]), 0.75),
+            ([0., 0.75, 0.], 0.75)
+        );
+        assert_eq!(
+            settle_carrier_motion(Some([0., -0.25, 0.125]), 0.5),
+            ([0., 0.25, 0.125], 0.5)
+        );
+        assert_eq!(
+            settle_carrier_motion(Some([0.25, 0., -0.5]), 0.),
+            ([0.25, 0., -0.5], 0.)
+        );
+        assert_eq!(
+            settle_carrier_motion(Some([0.125, 0.25, 0.]), -0.5),
+            ([0.125, -0.25, 0.], -0.5)
+        );
+    }
 }
 
 moddedmc_api::export_mod!(SmallShips);

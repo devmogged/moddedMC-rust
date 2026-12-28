@@ -1,0 +1,7 @@
+enabledItems = [
+  "sophisticatedstorage:shulker_box|false",
+  "sophisticatedstorage:copper_shulker_box|false",
+  "sophisticatedstorage:iron_shulker_box|false",
+  "sophisticatedstorage:gold_shulker_box|false",
+  "sophisticatedstorage:diamond_shulker_box|false",
+]

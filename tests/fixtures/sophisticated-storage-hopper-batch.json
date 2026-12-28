@@ -1,0 +1,6 @@
+{
+  "advancedHopperUpgrade": {
+    "transferSpeedTicks": 100,
+    "maxTransferStackSize": 8
+  }
+}

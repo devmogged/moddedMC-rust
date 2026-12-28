@@ -96,6 +96,10 @@ final class GamePackFetch {
     boolean owns(Object connection) { return owner == connection; }
 
     PackCache.Prefetch window(long deadline, long objectTimeout) {
+        return window(deadline, objectTimeout, null);
+    }
+
+    PackCache.Prefetch window(long deadline, long objectTimeout, PackCache.ArchiveOffer archive) {
         var transfer = new TransferBudget(deadline, objectTimeout);
         return new PackCache.Prefetch() {
             public void prepare(List<PackCache.Missing> missing) throws IOException {
@@ -108,6 +112,15 @@ final class GamePackFetch {
             }
             public InputStream openVerified(String key, int expectedSize) throws IOException {
                 return fetch(key, transfer, expectedSize);
+            }
+            public PackCache.ArchiveOffer archiveOffer() { return archive; }
+            public InputStream openArchiveSlice(String hash, int index, int expectedSize) throws IOException {
+                if (archive == null || index < 0 || index >= PackFrames.MAX_ARCHIVE_BYTES / PackFrames.ARCHIVE_SLICE_BYTES)
+                    throw new IOException("Unnegotiated pack archive slice");
+                int remaining = archive.bytes() - index * PackFrames.ARCHIVE_SLICE_BYTES;
+                if (remaining <= 0 || expectedSize != Math.min(remaining, PackFrames.ARCHIVE_SLICE_BYTES))
+                    throw new IOException("Invalid pack archive slice size");
+                return fetch("archive/" + hash + "/" + index, transfer, expectedSize);
             }
             public void endWindow() { discardWindow(); }
         };

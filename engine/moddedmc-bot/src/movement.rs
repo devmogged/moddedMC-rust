@@ -79,7 +79,6 @@ pub struct Player {
     swimming: bool,
     fast_lava: bool,
     fall_distance: f64,
-    legacy_heartbeat: Vector3<f64>,
     world: World,
     terrain_error: Option<String>,
 }
@@ -221,9 +220,6 @@ impl Player {
                 if relative(F::DeltaY) { old.y } else { 0.0 },
                 if relative(F::DeltaZ) { old.z } else { 0.0 },
             );
-        self.legacy_heartbeat = self.position;
-        // Legacy scenarios need a changed position to make Pumpkin stream the new chunk.
-        self.legacy_heartbeat.y -= 0.1;
         self.fall_distance = 0.0;
         self.support = None;
         self.on_ground_no_support = false;
@@ -260,6 +256,25 @@ impl Player {
             );
         }
         let args = args.split_whitespace().collect::<Vec<_>>();
+        // Some server actions intentionally preserve the existing vertical
+        // motion. Assert their horizontal packet without assuming zero gravity.
+        if let ["vel-xz", x, z, "within", tolerance] = args.as_slice() {
+            let [x, z, tolerance] =
+                [x, z, tolerance].map(|value| value.parse::<f64>().unwrap_or(f64::NAN));
+            if ![x, z, tolerance].into_iter().all(f64::is_finite) || tolerance < 0.0 {
+                return Err(
+                    "expect requires finite coordinates and a nonnegative tolerance".into(),
+                );
+            }
+            let actual = self.velocity;
+            let distance = (actual.x - x).hypot(actual.z - z);
+            if distance <= tolerance {
+                return Ok(("vel-xz", actual));
+            }
+            return Err(format!(
+                "expected bot vel-xz ({x}, {z}) within {tolerance}, got {actual:?} (distance {distance})"
+            ));
+        }
         let [kind, x, y, z, "within", tolerance] = args.as_slice() else {
             return Err("expect requires pos or vel followed by x y z within tolerance".into());
         };
@@ -380,9 +395,17 @@ impl Player {
         (self.yaw, self.pitch)
     }
 
+    // Teleport confirmation already updates the chunk view. An idle heartbeat
+    // must report the current feet position without moving the bot.
+    const fn idle_heartbeat(&self) -> SPlayerPosition {
+        SPlayerPosition {
+            position: self.position,
+            collision: 0,
+        }
+    }
+
     pub fn reposition(&mut self, position: Vector3<f64>) {
         self.position = position;
-        self.legacy_heartbeat = position;
         self.velocity = Vector3::default();
         self.on_ground = false;
         self.support = None;
@@ -791,16 +814,7 @@ pub async fn tick(
             if !heartbeat {
                 return Ok(());
             }
-            (
-                Some(SPlayerPosition {
-                    position: player.legacy_heartbeat,
-                    collision: 0,
-                }),
-                None,
-                None,
-                None,
-                None,
-            )
+            (Some(player.idle_heartbeat()), None, None, None, None)
         } else {
             let was_sprinting = player.controls.sprinting;
             let report = player.travel()?;
@@ -845,7 +859,42 @@ pub async fn tick(
 
 #[cfg(test)]
 mod tests {
-    use super::is_transport_disconnect;
+    use super::{CPlayerPosition, Player, PositionFlag, VarInt, Vector3, is_transport_disconnect};
+
+    #[test]
+    fn idle_heartbeat_preserves_confirmed_feet_after_relative_teleport() {
+        let mut player = Player::default();
+        player.reposition(Vector3::new(4.5, 149.0, 2.5));
+        let confirmed = player.teleport(&CPlayerPosition::new(
+            VarInt(1),
+            Vector3::new(4.5, 1.0, 2.5),
+            Vector3::default(),
+            0.0,
+            90.0,
+            vec![PositionFlag::Y],
+        ));
+        assert_eq!(confirmed.position, Vector3::new(4.5, 150.0, 2.5));
+        assert_eq!(player.idle_heartbeat().position, confirmed.position);
+    }
+
+    #[test]
+    fn horizontal_velocity_witness_does_not_mask_wrong_horizontal_or_change_full_vector() {
+        let mut player = Player {
+            velocity: Vector3::new(0.0, -2.947, 4.0),
+            ..Player::default()
+        };
+        assert_eq!(
+            player.check("vel-xz 0 4 within 0.4"),
+            Ok(("vel-xz", player.velocity))
+        );
+        assert!(player.check("vel 0 0 4 within 0.4").is_err());
+        assert!(player.check("vel-xz 0 -4 within 0.4").is_err());
+        assert!(player.check("vel-xz 1 4 within 0.4").is_err());
+        assert!(player.check("vel-xz NaN 4 within 0.4").is_err());
+        assert!(player.check("vel-xz 0 4 within -0.4").is_err());
+        player.vehicle_position_unknown = true;
+        assert!(player.check("vel-xz 0 4 within 0.4").is_err());
+    }
 
     #[test]
     fn classifies_socket_write_and_flush_failures_as_disconnects() {

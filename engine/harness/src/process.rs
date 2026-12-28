@@ -11,7 +11,7 @@ use std::{
 
 use crate::{
     oracle::{self, Oracle},
-    scenario::Scenario,
+    scenario::{Scenario, queued_goals_kind, stock_info_payload},
 };
 
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(45);
@@ -295,6 +295,12 @@ enum PackFixture {
     RefusedLoopback,
 }
 
+struct QueuedGoalsObservation {
+    start: usize,
+    kind: String,
+    deadline: Instant,
+}
+
 pub struct Server {
     boot_timeout: Duration,
     pack_fixture: PackFixture,
@@ -308,6 +314,9 @@ pub struct Server {
     fence: u64,
     pub history: Vec<String>,
     pub expect_cursor: usize,
+    startup_end: usize,
+    startup_expect_cursor: usize,
+    queued_goals: Option<QueuedGoalsObservation>,
 }
 
 impl Server {
@@ -345,7 +354,7 @@ impl Server {
         }
         fs::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let advertised_java = match program {
-            ServerProgram::Vanilla(_) => Some("26.3"),
+            ServerProgram::Vanilla(_) => Some("26.4.1"),
             ServerProgram::Oracle(oracle) => Some(oracle.minecraft.as_str()),
             ServerProgram::Pumpkin(_) => None,
         };
@@ -378,6 +387,7 @@ impl Server {
                     )
                 })?;
         }
+        scenario.stage_datapacks(&dir)?;
         let pack_fixture = if scenario.one_tunnel_pack {
             PackFixture::RefusedLoopback
         } else {
@@ -439,7 +449,7 @@ impl Server {
         pack_fixture: PackFixture,
     ) -> Result<Self, String> {
         let advertised_java = match program {
-            ServerProgram::Vanilla(_) => Some("26.3"),
+            ServerProgram::Vanilla(_) => Some("26.4.1"),
             ServerProgram::Oracle(oracle) => Some(oracle.minecraft.as_str()),
             ServerProgram::Pumpkin(_) => None,
         };
@@ -492,6 +502,9 @@ impl Server {
             fence: 0,
             history: Vec::new(),
             expect_cursor: 0,
+            startup_end: 0,
+            startup_expect_cursor: 0,
+            queued_goals: None,
         };
         server.history = wait_for_server_ready(
             &server.process.events,
@@ -500,18 +513,20 @@ impl Server {
             server.vanilla,
             cfg!(windows) && isolated_client,
         )?;
+        // Only the current process's pre-ready console belongs to startup receipts.
+        server.startup_end = server.history.len();
         let version_line =
             advertised_java.map(|version| format!("Starting minecraft server version {version}"));
         if !server.history.iter().any(|line| {
             version_line.as_deref().map_or_else(
-                || line.contains("Java Minecraft (Protocol 777)"),
+                || line.contains("Java Minecraft (Protocol 779)"),
                 |expected| line.ends_with(expected),
             )
         }) {
             return Err(format!(
                 "{} did not advertise Java {} at startup",
                 server.dir.display(),
-                advertised_java.unwrap_or("26.3")
+                advertised_java.unwrap_or("26.4.1")
             ));
         }
         server.require("tick freeze", "The game is frozen")?;
@@ -579,7 +594,25 @@ impl Server {
         Ok(())
     }
 
+    /// Consume a receipt from this boot, independently of the scenario console cursor.
+    pub fn expect_startup(&mut self, regex: &regex::Regex) -> Option<String> {
+        consume_startup(
+            &self.history,
+            self.startup_end,
+            &mut self.startup_expect_cursor,
+            regex,
+        )
+    }
+
     pub fn command(&mut self, command: &str) -> Result<Vec<String>, String> {
+        self.command_with_timeout(command, COMMAND_TIMEOUT)
+    }
+
+    fn command_with_timeout(
+        &mut self,
+        command: &str,
+        timeout: Duration,
+    ) -> Result<Vec<String>, String> {
         self.fence += 1;
         let marker = format!("harness_fence_{}", self.fence);
         self.process.send(command)?;
@@ -588,7 +621,7 @@ impl Server {
         let marker = format!("Found no elements matching {marker}");
         let vanilla = self.vanilla;
         let legacy_console = self.legacy_console;
-        let raw = self.process.until(command, COMMAND_TIMEOUT, |line| {
+        let raw = self.process.until(command, timeout, |line| {
             feedback(line, vanilla, legacy_console).is_some_and(|text| text == marker)
         })?;
         let mut output = Vec::new();
@@ -605,6 +638,248 @@ impl Server {
             self.history.push(line);
         }
         Ok(output)
+    }
+
+    /// Verify that the exact authored frozen age is still the real native
+    /// clock. This adds only read-only queries, never a world tick or sleep.
+    pub fn verify_queued_goals_clock(&mut self, elapsed: u64) -> Result<u64, String> {
+        if self.vanilla
+            || !self
+                .command("tick query")?
+                .iter()
+                .any(|line| line == "The game is frozen")
+        {
+            return Err("await-console requires the frozen native server".into());
+        }
+        let age = self
+            .origin
+            .checked_add(elapsed)
+            .ok_or("game clock overflow")?;
+        self.verify_clock(elapsed)?;
+        Ok(age)
+    }
+
+    fn wait_scoped_console(
+        &mut self,
+        start: usize,
+        deadline: Instant,
+        label: &str,
+        mut accepts: impl FnMut(&str) -> bool,
+    ) -> Result<(usize, String), String> {
+        console_remaining(deadline)?;
+        if start > self.history.len() {
+            return Err("invalid queued console cursor".into());
+        }
+        if let Some(found) = scoped_console_line(&self.history, start, &mut accepts) {
+            return Ok(found);
+        }
+        let (raw, line) = capture_console_line(
+            &self.process.events,
+            &self.process.log,
+            label,
+            deadline,
+            accepts,
+        )?;
+        self.history.extend(raw);
+        let index = self.history.len();
+        self.history.push(line.clone());
+        Ok((index, line))
+    }
+
+    /// The Host's existing goals queue is FIFO at `ServerTickStart`, even while
+    /// frozen. An exact fresh unknown-kind sentinel drains all older requests;
+    /// a synchronous vanilla command fence alone cannot establish this scope.
+    pub fn queue_goals_observation(
+        &mut self,
+        command: &str,
+        kind: &str,
+        timeout_ms: u64,
+    ) -> Result<String, String> {
+        if self.queued_goals.is_some()
+            || self.vanilla
+            || queued_goals_kind(command) != Some(kind)
+            || !(1..=30000).contains(&timeout_ms)
+        {
+            return Err("invalid or pending queued native goals observation".into());
+        }
+        let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+        self.fence = self
+            .fence
+            .checked_add(1)
+            .ok_or("queued console fence overflow")?;
+        let marker = format!("moddedmc_harness:console_fence_{}", self.fence);
+        let receipt = format!("goals {marker} no loaded mobs");
+        let before = self.history.len();
+        console_remaining(deadline)?;
+        self.process.send(&format!("moddedmc goals {marker}"))?;
+        let (index, _) =
+            self.wait_scoped_console(before, deadline, "queued goals fence", |line| {
+                stock_info_payload(line) == Some(receipt.as_str())
+            })?;
+        // The actual sentinel stays in the raw log but must not satisfy a
+        // later authored history pattern. All prior queue output is behind it.
+        self.history.remove(index);
+        self.expect_cursor = self.history.len();
+        let start = self.history.len();
+        console_remaining(deadline)?;
+        // The authored query itself is issued exactly once. Its asynchronous
+        // result, not an empty synchronous feedback list, is the next proof.
+        self.process.send(command)?;
+        self.queued_goals = Some(QueuedGoalsObservation {
+            start,
+            kind: kind.into(),
+            deadline,
+        });
+        Ok(marker)
+    }
+
+    /// Observe only this one already-issued request's actual INFO output. No
+    /// reissue, implicit retry, arbitrary command, or stale previous cursor.
+    pub fn await_goals_observation(&mut self, regex: &regex::Regex) -> Result<String, String> {
+        let pending = self
+            .queued_goals
+            .take()
+            .ok_or("no queued goals observation")?;
+        let prefix = format!("goals {} ", pending.kind);
+        let (index, line) = self.wait_scoped_console(
+            pending.start,
+            pending.deadline,
+            "queued goals observation",
+            |line| matches_goal_info(line, &prefix, regex),
+        )?;
+        self.expect_cursor = index + 1;
+        Ok(line)
+    }
+
+    /// Observe the actual selected slot for this run's authenticated stock
+    /// actor. The native server dispatches packets even with game time frozen.
+    /// Each read uses the existing serial, uniquely fenced console command.
+    pub fn await_selected_hotbar(
+        &mut self,
+        username: &str,
+        slot: u8,
+        deadline: Instant,
+    ) -> Result<(), String> {
+        if slot > 8
+            || username.is_empty()
+            || username.len() > 16
+            || !username
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'_')
+        {
+            return Err("invalid stock actor or hotbar slot".into());
+        }
+        let query = format!("data get entity {username} SelectedItemSlot");
+        let mut latest = "no fenced selected-slot response".to_owned();
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err(format!(
+                    "{username} did not select hotbar slot {slot} before deadline; last: {latest}"
+                ));
+            }
+            let start = self.history.len();
+            let output = self
+                .command_with_timeout(&query, remaining)
+                .map_err(|error| {
+                    format!("{username} selected-slot observation failed: {error}; last: {latest}")
+                })?;
+            // A real data get generates its own single response or an error.
+            // Never take one matching line from an ambiguous console window.
+            let [receipt] = output.as_slice() else {
+                return Err(format!("ambiguous selected-slot response: {output:?}"));
+            };
+            let Some(observed) = selected_hotbar_response(&output, username) else {
+                return Err(format!("invalid selected-slot response: {output:?}"));
+            };
+            latest.clone_from(receipt);
+            // The complete process log already contains the raw observation.
+            // Do not let this internal probe satisfy a future authored expect.
+            hide_owned_slot_feedback(
+                &mut self.history,
+                start,
+                receipt,
+                self.vanilla,
+                self.legacy_console,
+            );
+            if Instant::now() >= deadline {
+                return Err(format!(
+                    "{username} did not select hotbar slot {slot} before deadline; last: {latest}"
+                ));
+            }
+            if observed == slot {
+                return Ok(());
+            }
+            thread::sleep(POLL.min(deadline.saturating_duration_since(Instant::now())));
+        }
+    }
+
+    /// Opt-in, read-only native receipt for the real end of all blocking tick-end
+    /// handlers. The owner echoes a unique request number in its one response.
+    /// No separate console marker can overtake this command's asynchronous reply.
+    pub fn await_completed_clock(&mut self, elapsed: u64) -> Result<(u64, i32), String> {
+        if self.vanilla {
+            return Err("completed-clock requires a native server".into());
+        }
+        let expected = self
+            .origin
+            .checked_add(elapsed)
+            .ok_or("game clock overflow")?;
+        let deadline = Instant::now() + COMMAND_TIMEOUT;
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err(format!(
+                    "completed-clock timed out at expected game time {expected}"
+                ));
+            }
+            self.fence = self
+                .fence
+                .checked_add(1)
+                .ok_or("console receipt counter overflow")?;
+            let receipt =
+                i32::try_from(self.fence).map_err(|_| "completed-clock receipt overflow")?;
+            let prefix = format!("Completed overworld game time {receipt}: ");
+            self.process
+                .send(&format!("tick query completed {receipt}"))?;
+            let mut observed = None;
+            let legacy_console = self.legacy_console;
+            let raw = self.process.until(
+                "completed-clock",
+                deadline.saturating_duration_since(Instant::now()),
+                |line| {
+                    let Some(text) = feedback(line, false, legacy_console) else {
+                        return false;
+                    };
+                    if !text.starts_with(prefix.as_str()) {
+                        return false;
+                    }
+                    observed = completed_clock_response(text, receipt);
+                    true
+                },
+            )?;
+            // The matched receipt remains in the actual process log but is not
+            // a candidate for later unrelated authored history assertions.
+            self.history.extend(raw);
+            if Instant::now() >= deadline {
+                return Err(format!(
+                    "completed-clock timed out at expected game time {expected}"
+                ));
+            }
+            match observed.ok_or("invalid completed-clock receipt")? {
+                CompletedClockResponse::Pending => {
+                    thread::sleep(POLL.min(deadline.saturating_duration_since(Instant::now())));
+                }
+                CompletedClockResponse::Ready(game_time) if game_time == expected => {
+                    return Ok((game_time, receipt));
+                }
+                CompletedClockResponse::Ready(game_time) => {
+                    return Err(format!(
+                        "completed-clock: expected {expected}, observed {game_time}"
+                    ));
+                }
+            }
+        }
     }
 
     pub fn require(&mut self, command: &str, expected: &str) -> Result<(), String> {
@@ -745,8 +1020,80 @@ impl Server {
     }
 }
 
+fn consume_startup(
+    history: &[String],
+    startup_end: usize,
+    cursor: &mut usize,
+    regex: &regex::Regex,
+) -> Option<String> {
+    let startup = history.get(..startup_end)?;
+    let result = startup
+        .iter()
+        .enumerate()
+        .skip(*cursor)
+        .find(|(_, line)| regex.is_match(line))
+        .map(|(index, line)| (index, line.clone()));
+    *cursor = result
+        .as_ref()
+        .map_or(startup.len(), |(index, _)| index + 1);
+    result.map(|(_, line)| line)
+}
+
 // 26.1 uses modern command names but still prints command replies directly
 // through MinecraftServer, without the newer "System chat: " prefix.
+fn console_remaining(deadline: Instant) -> Result<Duration, String> {
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+        return Err("queued console observation deadline exceeded".into());
+    }
+    Ok(remaining)
+}
+
+fn scoped_console_line(
+    history: &[String],
+    start: usize,
+    mut accepts: impl FnMut(&str) -> bool,
+) -> Option<(usize, String)> {
+    history
+        .iter()
+        .enumerate()
+        .skip(start)
+        .find(|(_, line)| accepts(line))
+        .map(|(index, line)| (index, line.clone()))
+}
+
+fn matches_goal_info(line: &str, prefix: &str, regex: &regex::Regex) -> bool {
+    stock_info_payload(line).is_some_and(|payload| payload.starts_with(prefix))
+        && regex.is_match(line)
+}
+
+fn capture_console_line(
+    events: &Receiver<String>,
+    log: &Path,
+    label: &str,
+    deadline: Instant,
+    mut accepts: impl FnMut(&str) -> bool,
+) -> Result<(Vec<String>, String), String> {
+    let mut found = None;
+    let remaining = console_remaining(deadline)?;
+    let raw = until_log(events, log, label, remaining, |line| {
+        // A continuously populated event channel must not extend the explicit
+        // wait. Stop even if an apparently matching line arrives after expiry.
+        if Instant::now() >= deadline {
+            true
+        } else if accepts(line) {
+            found = Some(line.to_owned());
+            true
+        } else {
+            false
+        }
+    })?;
+    Ok((
+        raw,
+        found.ok_or("queued console observation deadline exceeded")?,
+    ))
+}
+
 fn uses_legacy_console(version: &str) -> bool {
     version.starts_with("1.") || version == "26.1" || version.starts_with("26.1.")
 }
@@ -772,6 +1119,47 @@ fn feedback(line: &str, vanilla: bool, legacy_console: bool) -> Option<&str> {
     } else {
         Some(line.trim())
     }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum CompletedClockResponse {
+    Pending,
+    Ready(u64),
+}
+
+fn completed_clock_response(line: &str, receipt: i32) -> Option<CompletedClockResponse> {
+    let value = line.strip_prefix(format!("Completed overworld game time {receipt}: ").as_str())?;
+    if value == "pending" {
+        return Some(CompletedClockResponse::Pending);
+    }
+    let age = value.strip_suffix(" tick(s)")?;
+    let parsed = age.parse::<u64>().ok()?;
+    (parsed.to_string() == age).then_some(CompletedClockResponse::Ready(parsed))
+}
+
+fn selected_hotbar_response(output: &[String], username: &str) -> Option<u8> {
+    let [line] = output else {
+        return None;
+    };
+    let prefix = format!("{username} has the following entity data: ");
+    let [digit] = line.strip_prefix(prefix.as_str())?.as_bytes() else {
+        return None;
+    };
+    (b'0'..=b'8').contains(digit).then(|| *digit - b'0')
+}
+
+fn hide_owned_slot_feedback(
+    history: &mut Vec<String>,
+    start: usize,
+    receipt: &str,
+    vanilla: bool,
+    legacy_console: bool,
+) {
+    let tail = history.split_off(start);
+    history.extend(
+        tail.into_iter()
+            .filter(|line| feedback(line, vanilla, legacy_console) != Some(receipt)),
+    );
 }
 
 #[cfg(windows)]
@@ -879,8 +1267,268 @@ fn upper_first(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{feedback, uses_legacy_console, wait_for_server_ready};
-    use std::{path::Path, sync::mpsc, time::Duration};
+    use super::{
+        CompletedClockResponse, capture_console_line, completed_clock_response, consume_startup,
+        feedback, hide_owned_slot_feedback, matches_goal_info, scoped_console_line,
+        selected_hotbar_response, stock_info_payload, until_log, uses_legacy_console,
+        wait_for_server_ready,
+    };
+    use std::{
+        path::Path,
+        sync::mpsc,
+        time::{Duration, Instant},
+    };
+
+    #[test]
+    fn queued_console_fence_and_observer_refuse_stale_or_wrong_kind_info() -> Result<(), String> {
+        let marker = "goals moddedmc_harness:console_fence_610 no loaded mobs";
+        let sentinel = format!("00:50:52  INFO {marker}");
+        // Near/far are the exact late current Stock Fall logger replies.
+        // Stale and wrong-kind controls are synthetic one-field variants.
+        let stale = "00:50:51  INFO goals alexscaves:grottoceratops id=234 at=1071,150,1033 last=0,0,0 wanted=false running=[] grounded=false navigating=false destination=none";
+        let near = "00:50:52  INFO goals alexscaves:grottoceratops id=235 at=1071,150,1033 last=0,0,0 wanted=false running=[] grounded=false navigating=false destination=none";
+        let far = "00:50:52  INFO goals alexscaves:grottoceratops id=237 at=1115,150,1033 last=0,0,0 wanted=false running=[] grounded=false navigating=false destination=none";
+        let wrong = "00:50:52  INFO goals alexscaves:vallumraptor id=235 at=1071,150,1033 last=0,0,0 wanted=false running=[] grounded=false navigating=false destination=none";
+        let regex = regex::Regex::new(r"goals alexscaves:grottoceratops id=\d+ at=(?:106[89]|107[0-4]),150,(?:102[89]|103[0-6]) last=-?[0-9.eE+]+,-?[0-9.eE+]+,-?[0-9.eE+]+ wanted=(?:true|false) running=\[(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236)(?:,(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236))*)?\] grounded=(?:true|false) navigating=(?:true|false) destination=(?:none|-?\d+,-?\d+,-?\d+)$")
+            .map_err(|error| error.to_string())?;
+        let prefix = "goals alexscaves:grottoceratops ";
+        let accepts = |line: &str| matches_goal_info(line, prefix, &regex);
+        let mut history = vec![stale.to_owned(), "The game time is 16 tick(s)".into()];
+        let start = history.len();
+        assert!(scoped_console_line(&history, start, accepts).is_none());
+        history.extend([far.to_owned(), near.to_owned()]);
+        assert_eq!(
+            scoped_console_line(&history, start, accepts),
+            Some((start + 1, near.into()))
+        );
+        assert!(!accepts(wrong));
+        let permissive = regex::Regex::new("id=23[0-9]").map_err(|error| error.to_string())?;
+        assert!(permissive.is_match(wrong));
+        assert!(!matches_goal_info(wrong, prefix, &permissive));
+        assert!(!accepts(&near.replace("  INFO ", " ERROR ")));
+        assert!(!accepts(&near.replace("00:50:52", "99:50:52")));
+        let (send, events) = mpsc::channel();
+        for line in [stale, sentinel.as_str(), wrong, far, near] {
+            send.send(line.to_owned())
+                .map_err(|error| error.to_string())?;
+        }
+        drop(send);
+        let (older, observed) = capture_console_line(
+            &events,
+            Path::new("console.log"),
+            "queued fence",
+            Instant::now() + Duration::from_secs(1),
+            |line| stock_info_payload(line) == Some(marker),
+        )?;
+        assert_eq!(older, vec![stale.to_owned()]);
+        assert_eq!(observed, sentinel);
+        let (skipped, observed) = capture_console_line(
+            &events,
+            Path::new("console.log"),
+            "queued goals",
+            Instant::now() + Duration::from_secs(1),
+            accepts,
+        )?;
+        assert_eq!(skipped, vec![wrong.to_owned(), far.to_owned()]);
+        assert_eq!(observed, near);
+        let (send, events) = mpsc::channel();
+        send.send(stale.to_owned())
+            .map_err(|error| error.to_string())?;
+        send.send(sentinel).map_err(|error| error.to_string())?;
+        drop(send);
+        capture_console_line(
+            &events,
+            Path::new("console.log"),
+            "queued fence",
+            Instant::now() + Duration::from_secs(1),
+            |line| stock_info_payload(line) == Some(marker),
+        )?;
+        assert!(
+            capture_console_line(
+                &events,
+                Path::new("console.log"),
+                "queued goals",
+                Instant::now() + Duration::from_secs(1),
+                accepts
+            )
+            .is_err()
+        );
+        let (send, events) = mpsc::channel();
+        send.send(near.to_owned())
+            .map_err(|error| error.to_string())?;
+        assert!(
+            capture_console_line(
+                &events,
+                Path::new("console.log"),
+                "expired queued goals",
+                Instant::now(),
+                accepts
+            )
+            .is_err()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn completed_clock_reply_checks_exact_request_and_age() {
+        let pending = "Completed overworld game time 12: pending";
+        let ready = "Completed overworld game time 12: 123 tick(s)";
+        assert_eq!(
+            completed_clock_response(pending, 12),
+            Some(CompletedClockResponse::Pending)
+        );
+        assert_eq!(
+            completed_clock_response(ready, 12),
+            Some(CompletedClockResponse::Ready(123))
+        );
+        assert_eq!(completed_clock_response(ready, 11), None);
+        for invalid in [
+            "Completed overworld game time 12: 0123 tick(s)",
+            "Completed overworld game time 12: +123 tick(s)",
+            "Completed overworld game time 12: -1 tick(s)",
+            "Completed overworld game time 12: 123",
+            "Completed overworld game time 12: pending now",
+            "The game time is 123 tick(s)",
+        ] {
+            assert_eq!(completed_clock_response(invalid, 12), None);
+        }
+    }
+
+    #[test]
+    fn completed_clock_ignores_older_request_on_the_same_stream() -> Result<(), String> {
+        let (send, events) = mpsc::channel();
+        let old = "Completed overworld game time 11: 123 tick(s)";
+        let current = "Completed overworld game time 12: pending";
+        for line in [old, current] {
+            send.send(line.to_owned())
+                .map_err(|error| error.to_string())?;
+        }
+        let mut observed = None;
+        let prior = until_log(
+            &events,
+            Path::new("stock"),
+            "completed-clock",
+            Duration::from_secs(1),
+            |line| {
+                let Some(reply) = completed_clock_response(line, 12) else {
+                    return false;
+                };
+                observed = Some(reply);
+                true
+            },
+        )?;
+        assert_eq!(prior, [old]);
+        assert_eq!(observed, Some(CompletedClockResponse::Pending));
+        Ok(())
+    }
+
+    #[test]
+    fn selected_hotbar_uses_single_exact_current_fenced_receipt() -> Result<(), String> {
+        let (send, events) = mpsc::channel();
+        let stale = "TestClient has the following entity data: 1";
+        let current = "TestClient has the following entity data: 0";
+        let end_old = "Found no elements matching harness_fence_1";
+        let end_current = "Found no elements matching harness_fence_2";
+        for line in [stale, end_old, current, end_current] {
+            send.send(line.to_owned())
+                .map_err(|error| error.to_string())?;
+        }
+        let old = until_log(
+            &events,
+            Path::new("stock"),
+            "old",
+            Duration::from_secs(1),
+            |line| line == end_old,
+        )?;
+        let fresh = until_log(
+            &events,
+            Path::new("stock"),
+            "current",
+            Duration::from_secs(1),
+            |line| line == end_current,
+        )?;
+        assert_eq!(selected_hotbar_response(&old, "TestClient"), Some(1));
+        assert_eq!(selected_hotbar_response(&fresh, "TestClient"), Some(0));
+        let eight = ["TestClient has the following entity data: 8".to_owned()];
+        assert_eq!(selected_hotbar_response(&eight, "TestClient"), Some(8));
+        for invalid in [
+            Vec::new(),
+            vec![current.to_owned(), stale.to_owned()],
+            vec![current.to_owned(), current.to_owned()],
+            vec!["Other has the following entity data: 0".to_owned()],
+            vec!["TestClient has the following entity data: 0b".to_owned()],
+            vec!["TestClient has the following entity data: 00".to_owned()],
+            vec!["TestClient has the following entity data: 9".to_owned()],
+            vec!["TestClient has the following entity data: -1".to_owned()],
+            vec!["TestClient has the following entity data: /".to_owned()],
+            vec!["TestClient has the following entity data: ".to_owned()],
+            vec!["No entity was found".to_owned()],
+        ] {
+            assert_eq!(selected_hotbar_response(&invalid, "TestClient"), None);
+        }
+        let mut history = vec![current.to_owned(), "prior authored line".to_owned()];
+        let start = history.len();
+        history.extend([current.to_owned(), "20:10:00 WARN other event".to_owned()]);
+        hide_owned_slot_feedback(&mut history, start, current, false, false);
+        assert_eq!(
+            history,
+            [current, "prior authored line", "20:10:00 WARN other event"]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn startup_receipts_are_pre_ready_current_boot_and_consumed_once() -> Result<(), String> {
+        let loaded =
+            "18:30:11 INFO moddedmc: loaded refinedstorage 0.1.0 from mods/refinedstorage.mmc";
+        let regex = regex::Regex::new(
+            r"\bmoddedmc: loaded refinedstorage 0\.1\.0 from mods/refinedstorage\.mmc$",
+        )
+        .map_err(|error| error.to_string())?;
+        let collect = |lines: &[&str]| {
+            let (send, events) = mpsc::channel();
+            for line in lines {
+                assert!(send.send((*line).into()).is_ok());
+            }
+            drop(send);
+            wait_for_server_ready(
+                &events,
+                Path::new("console.log"),
+                Duration::ZERO,
+                false,
+                false,
+            )
+        };
+        let mut history = collect(&[loaded, "Started server; took 1s"])?;
+        let startup_end = history.len();
+        history.push("gamerule was prepared".into());
+        history.push(loaded.into());
+        let mut cursor = 0;
+        assert_eq!(
+            consume_startup(&history, startup_end, &mut cursor, &regex).as_deref(),
+            Some(loaded)
+        );
+        assert_eq!(cursor, startup_end);
+        assert!(consume_startup(&history, startup_end, &mut cursor, &regex).is_none());
+
+        // A fresh process that did not load the mod cannot reuse the prior receipt
+        // or a matching line appended after the ready boundary.
+        let mut restarted = collect(&["other startup", "Started server; took 1s"])?;
+        let restarted_end = restarted.len();
+        restarted.push(loaded.into());
+        let mut restarted_cursor = 0;
+        assert!(
+            consume_startup(&restarted, restarted_end, &mut restarted_cursor, &regex).is_none()
+        );
+        assert_eq!(restarted_cursor, restarted_end);
+        let fresh = collect(&[loaded, "Started server; took 1s"])?;
+        let mut fresh_cursor = 0;
+        assert_eq!(
+            consume_startup(&fresh, fresh.len(), &mut fresh_cursor, &regex).as_deref(),
+            Some(loaded)
+        );
+        Ok(())
+    }
 
     #[test]
     fn world_open_hint_requires_windows_client_failure() -> Result<(), &'static str> {
@@ -927,6 +1575,62 @@ mod tests {
             generic
         );
         assert!(run(&[world_open, "Started server; took 1s"], false, true).is_ok());
+        Ok(())
+    }
+
+    #[test]
+    fn deep_client_run_has_world_open_hint() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let scenario = root.path().join("scenario.txt");
+        std::fs::write(&scenario, "# synthetic startup diagnostic\n")?;
+        let path_length = |path: &Path| path.to_string_lossy().chars().count();
+        let mut target = root.path().join("nested-checkout");
+        while path_length(&target) < 120 {
+            target.push("owned-worktree");
+        }
+        let artifacts = moddedmc_harness::client_run::RunArtifacts::new(
+            &scenario,
+            &target,
+            &root.path().join("client-cache"),
+        )?;
+        let server = artifacts.directory.join("server");
+        let world = server.join("world");
+        std::fs::create_dir(&server)?;
+        std::fs::create_dir(&world)?;
+        // The reported original world directory was 215 characters. Exercise
+        // the real generated paths, but do not start a game or load any save.
+        assert!(world.starts_with(root.path()));
+        assert!(path_length(&world) >= 215);
+        let log = server.join("console.log");
+        let failure = concat!(
+            "registering content\n",
+            "07:42:03 ERROR Could not open world content: ",
+            "The system cannot find the path specified. (os error 3)\n"
+        );
+        let receive = |windows_client| {
+            let text = std::fs::read_to_string(&log).map_err(|error| error.to_string())?;
+            let (send, events) = mpsc::channel();
+            for line in text.lines() {
+                send.send(line.to_owned())
+                    .map_err(|error| error.to_string())?;
+            }
+            drop(send);
+            wait_for_server_ready(&events, &log, Duration::ZERO, false, windows_client)
+        };
+
+        std::fs::write(&log, failure)?;
+        let diagnostic = receive(true).err().ok_or("unexpected readiness")?;
+        let prefix = format!("waiting for server ready in {}:", log.display());
+        assert!(diagnostic.starts_with(&prefix));
+        assert!(diagnostic.ends_with("retry with a shorter isolated --run-root."));
+        let ordinary = receive(false).err().ok_or("unexpected readiness")?;
+        assert!(ordinary.starts_with(&prefix));
+        assert!(!ordinary.contains("--run-root"));
+
+        std::fs::write(&log, format!("{failure}Started server; took 1s\n"))?;
+        let history = receive(true)?;
+        let expected = failure.lines().map(str::to_owned).collect::<Vec<_>>();
+        assert_eq!(history, expected);
         Ok(())
     }
 

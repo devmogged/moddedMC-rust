@@ -1,0 +1,161 @@
+# The grounded player and the direct target have no attack or armor effects. Fire Resistance isolates the primary hit from later sword fire.
+mods target/mods/saints-dragons.mmc
+config-file ../fixtures/saints-owner-worldroot/tools_and_armor.toml saints-dragons/server/tools_and_armor.toml
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 45 ^Test passed && execute if loaded 1046 120 1032
+cmd fill 1024 119 1024 1047 119 1035 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 120 1024 1047 127 1035 minecraft:air
+await 30 Successfully filled|No blocks were filled
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics on
+cmd gamemode survival tester
+bot hotbar 0
+cmd tp tester 1027.5 120 1029.5 0 0
+await 10 Teleported tester
+await-cmd 20 ^Test passed && execute if entity @a[name=tester,nbt={OnGround:1b}]
+cmd summon minecraft:ravager 1027.5 120 1032.5 {NoAI:1b,Tags:["wr_case"]}
+await 10 Summoned new Ravager
+cmd data merge entity @e[tag=wr_case,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await 10 Modified entity data|Nothing changed
+cmd effect give @e[tag=wr_case,limit=1] minecraft:fire_resistance infinite 0 true
+await 10 Applied effect|already has
+cmd attribute @e[tag=wr_case,limit=1] minecraft:armor base set 0
+await 10 The base value for attribute Armor
+cmd attribute @e[tag=wr_case,limit=1] minecraft:knockback_resistance base set 1
+await 10 The base value for attribute
+bot expect entity minecraft:ravager near 1027.5 120 1032.5 within 1 count 1
+await 10 \[bot\] expect entity ok
+cmd item replace entity tester hotbar.0 with saintsdragons:worldroot_sword
+await 10 Replaced a slot on tester
+cmd tp @e[tag=wr_case,limit=1] 1027.5 120 1032.5
+await 10 Teleported
+cmd data merge entity @e[tag=wr_case,limit=1] {Health:100.0f}
+await 10 Modified entity data|Nothing changed
+await-cmd 10 following entity data: 100(?:\.0)?f$ && data get entity @e[tag=wr_case,limit=1] Health
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={OnGround:1b}]
+wait 1.3
+bot attack ravager 1027.5 120 1032.5
+await 10 \[bot\] did: attack
+await-cmd 10 following entity data: 92(?:\.0)?f$ && data get entity @e[tag=wr_case,limit=1] Health
+cmd item replace entity tester hotbar.0 with saintsdragons:dragonlord_sword
+await 10 Replaced a slot on tester
+cmd tp @e[tag=wr_case,limit=1] 1027.5 120 1032.5
+await 10 Teleported
+cmd data merge entity @e[tag=wr_case,limit=1] {Health:100.0f}
+await 10 Modified entity data|Nothing changed
+await-cmd 10 following entity data: 100(?:\.0)?f$ && data get entity @e[tag=wr_case,limit=1] Health
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={OnGround:1b}]
+wait 1.3
+bot attack ravager 1027.5 120 1032.5
+await 10 \[bot\] did: attack
+await-cmd 10 following entity data: 87(?:\.0)?f$ && data get entity @e[tag=wr_case,limit=1] Health
+cmd kill @e[tag=wr_case,limit=1]
+await 10 Killed
+await-cmd 20 ^Test passed && execute unless entity @e[tag=wr_case]
+cmd saintsdragons spawn ignivorus 1027 120 1032
+await 20 saintsdragons:ignivorus: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},x=1027.5,y=120,z=1032.5,distance=..1,limit=1] add wr_case
+await 10 Added tag
+cmd data merge entity @e[tag=wr_case,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await 10 Modified entity data|Nothing changed
+cmd effect give @e[tag=wr_case,limit=1] minecraft:fire_resistance infinite 0 true
+await 10 Applied effect|already has
+cmd attribute @e[tag=wr_case,limit=1] minecraft:armor base set 0
+await 10 The base value for attribute Armor
+cmd attribute @e[tag=wr_case,limit=1] minecraft:knockback_resistance base set 1
+await 10 The base value for attribute
+bot expect entity minecraft:ravager near 1027.5 120 1032.5 within 1 count 1
+await 10 \[bot\] expect entity ok
+# A solitary first target receives the katana's independent 10-point lightning follow-up.
+# Divert that existing effect to a separate live witness so this measures only the direct hit.
+cmd summon minecraft:iron_golem 1033.5 120 1033.5 {NoAI:1b,PersistenceRequired:1b,Tags:["wr_chain_witness"]}
+await 10 Summoned new Iron Golem
+await-cmd 10 following entity data: 100(?:\.0)?f$ && data get entity @e[tag=wr_chain_witness,limit=1] Health
+cmd item replace entity tester hotbar.0 with saintsdragons:blood_tempest_katana
+await 10 Replaced a slot on tester
+cmd tp @e[tag=wr_case,limit=1] 1027.5 120 1032.5
+await 10 Teleported
+cmd data merge entity @e[tag=wr_case,limit=1] {Health:100.0f}
+await 10 Modified entity data|Nothing changed
+await-cmd 10 following entity data: 100(?:\.0)?f$ && data get entity @e[tag=wr_case,limit=1] Health
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={OnGround:1b}]
+wait 1.3
+bot attack ravager 1027.5 120 1032.5
+await 10 \[bot\] did: attack
+await-cmd 10 following entity data: 91(?:\.0)?f$ && data get entity @e[tag=wr_case,limit=1] Health
+await-cmd 10 following entity data: 90(?:\.0)?f$ && data get entity @e[tag=wr_chain_witness,limit=1] Health
+cmd kill @e[tag=wr_chain_witness,limit=1]
+await 10 Killed
+await-cmd 20 ^Test passed && execute unless entity @e[tag=wr_chain_witness]
+cmd item replace entity tester hotbar.0 with saintsdragons:dragonlord_sword
+await 10 Replaced a slot on tester
+cmd tp @e[tag=wr_case,limit=1] 1027.5 120 1032.5
+await 10 Teleported
+cmd data merge entity @e[tag=wr_case,limit=1] {Health:100.0f}
+await 10 Modified entity data|Nothing changed
+await-cmd 10 following entity data: 100(?:\.0)?f$ && data get entity @e[tag=wr_case,limit=1] Health
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={OnGround:1b}]
+wait 1.3
+bot attack ravager 1027.5 120 1032.5
+await 10 \[bot\] did: attack
+await-cmd 10 following entity data: 67\.5f$ && data get entity @e[tag=wr_case,limit=1] Health
+cmd kill @e[tag=wr_case,limit=1]
+await 10 Killed
+await-cmd 20 ^Test passed && execute unless entity @e[tag=wr_case]
+cmd saintsdragons spawn raevyx 1027 120 1032
+await 20 saintsdragons:raevyx: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=1027.5,y=120,z=1032.5,distance=..1,limit=1] add wr_case
+await 10 Added tag
+cmd data merge entity @e[tag=wr_case,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await 10 Modified entity data|Nothing changed
+cmd effect give @e[tag=wr_case,limit=1] minecraft:fire_resistance infinite 0 true
+await 10 Applied effect|already has
+cmd attribute @e[tag=wr_case,limit=1] minecraft:armor base set 0
+await 10 The base value for attribute Armor
+cmd attribute @e[tag=wr_case,limit=1] minecraft:knockback_resistance base set 1
+await 10 The base value for attribute
+bot expect entity minecraft:ravager near 1027.5 120 1032.5 within 1 count 1
+await 10 \[bot\] expect entity ok
+cmd item replace entity tester hotbar.0 with saintsdragons:dragonlord_sword
+await 10 Replaced a slot on tester
+cmd tp @e[tag=wr_case,limit=1] 1027.5 120 1032.5
+await 10 Teleported
+cmd data merge entity @e[tag=wr_case,limit=1] {Health:100.0f}
+await 10 Modified entity data|Nothing changed
+await-cmd 10 following entity data: 100(?:\.0)?f$ && data get entity @e[tag=wr_case,limit=1] Health
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={OnGround:1b}]
+wait 1.3
+bot attack ravager 1027.5 120 1032.5
+await 10 \[bot\] did: attack
+await-cmd 10 following entity data: 87(?:\.0)?f$ && data get entity @e[tag=wr_case,limit=1] Health
+# A solitary first target receives the katana's independent 10-point lightning follow-up.
+# Divert that existing effect to a separate live witness so this measures only the direct hit.
+cmd summon minecraft:iron_golem 1033.5 120 1033.5 {NoAI:1b,PersistenceRequired:1b,Tags:["wr_chain_witness"]}
+await 10 Summoned new Iron Golem
+await-cmd 10 following entity data: 100(?:\.0)?f$ && data get entity @e[tag=wr_chain_witness,limit=1] Health
+cmd item replace entity tester hotbar.0 with saintsdragons:blood_tempest_katana
+await 10 Replaced a slot on tester
+cmd tp @e[tag=wr_case,limit=1] 1027.5 120 1032.5
+await 10 Teleported
+cmd data merge entity @e[tag=wr_case,limit=1] {Health:100.0f}
+await 10 Modified entity data|Nothing changed
+await-cmd 10 following entity data: 100(?:\.0)?f$ && data get entity @e[tag=wr_case,limit=1] Health
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={OnGround:1b}]
+wait 1.3
+bot attack ravager 1027.5 120 1032.5
+await 10 \[bot\] did: attack
+await-cmd 10 following entity data: 68\.5f$ && data get entity @e[tag=wr_case,limit=1] Health
+await-cmd 10 following entity data: 90(?:\.0)?f$ && data get entity @e[tag=wr_chain_witness,limit=1] Health
+cmd kill @e[tag=wr_chain_witness,limit=1]
+await 10 Killed
+await-cmd 20 ^Test passed && execute unless entity @e[tag=wr_chain_witness]
+cmd kill @e[tag=wr_case,limit=1]
+await 10 Killed
+await-cmd 20 ^Test passed && execute unless entity @e[tag=wr_case]
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

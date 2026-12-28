@@ -4,7 +4,8 @@ use moddedmc_api::{
     content::{Content, World, WorldExtension},
     effects::ExplosionSound,
     entities::{self, ENTITY_ALIVE, EntitiesExtension, Entity},
-    mob_ai, mobs,
+    mob_ai,
+    mobs::{self, MobsExtension},
     native_entity::{Event, Phase},
     projectile_world,
 };
@@ -22,6 +23,9 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::Movement)?;
     entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
     entities::require()?.require_extension(EntitiesExtension::Data)?;
+    entities::require()?.require_extension(EntitiesExtension::CombatRandom)?;
+    mobs::require()?.require_extension(MobsExtension::DeathSource)?;
+    moddedmc_api::saved_data::require_checked()?;
     mob_ai::require_goal_control()?;
     mob_ai::require_goals()?;
     mob_ai::require_stateful_goals()?;
@@ -78,7 +82,29 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         },
     )?;
     let lifecycle = mobs::require_lifecycle().map_err(missing)?;
-    lifecycle.configure(registry, ID, 0, Some(crate::mob_catalog::tick), None)
+    lifecycle.configure(registry, ID, 0, Some(crate::mob_catalog::tick), None)?;
+    mobs::require()
+        .map_err(missing)?
+        .on_death(registry, ID, death)
+}
+
+fn death(world: World<'_>, guardian: Entity<'_>) {
+    let (Ok(mobs), Ok(entities)) = (mobs::require(), entities::require()) else {
+        return;
+    };
+    // MineGuardianEntity.die uses DamageSource.getEntity, not the recent
+    // attacker. Ordinary hits and the Guardian's self-discard never pay.
+    let Some(killer) = mobs
+        .death_source(guardian)
+        .and_then(|source| source.causing)
+    else {
+        return;
+    };
+    if let Some(Some(uuid)) = entities.with_entity(world, killer, |player| {
+        player.as_player().and_then(|_| mobs.uuid(player))
+    }) {
+        crate::deep_one_reputation::recover_from_guardian(world, guardian, uuid);
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -167,6 +193,14 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         let _ = attach_anchor(world, mob);
     }
     let mut scan = Scan::read(mob);
+    if mob.age() == Some(1) {
+        // The constructor rolls the very first sleep, not just subsequent
+        // scans. Scanning and its timer origin are not restored from NBT.
+        scan.idle = 200 + mob.combat_random_int(100).unwrap_or_default();
+        scan.scanning = false;
+        scan.since_scan = 0;
+        scan.span = 0;
+    }
     scan.step(world, mob);
     scan.store(mob);
 }
@@ -259,10 +293,10 @@ impl Scan {
             if target || !wet {
                 self.closed = false;
             } else if self.since_target > self.idle && self.since_scan > 200 {
-                self.idle = 200 + world.random_int(100).unwrap_or_default();
+                self.idle = 200 + mob.combat_random_int(100).unwrap_or_default();
                 self.scanning = true;
                 self.elapsed = 0;
-                self.span = 100 + world.random_int(100).unwrap_or_default();
+                self.span = 100 + mob.combat_random_int(100).unwrap_or_default();
             }
         } else if wet && self.since_target > 100 {
             self.closed = true;

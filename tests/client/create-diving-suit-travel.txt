@@ -1,0 +1,89 @@
+# Real Survival control: unpotioned lava protection, worn heavy sinking, and floor jumps.
+seed 84777
+area -5 148 -11 25 159 12
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:natural_health_regeneration false
+cmd fill -5 149 -10 24 149 10 minecraft:stone
+cmd fill -5 150 -10 24 157 10 minecraft:air
+cmd fill -3 149 -3 3 156 3 minecraft:glass hollow
+cmd fill -2 150 -2 2 155 2 minecraft:water
+cmd fill 5 149 -9 11 156 9 minecraft:glass hollow
+cmd fill 6 150 -8 10 155 8 minecraft:lava
+cmd fill 14 149 -3 20 156 3 minecraft:glass hollow
+cmd fill 15 150 -2 19 150 2 minecraft:lava
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[4.5,150,5.5],"yaw":0,"pitch":0}
+cmd item replace entity TestClient armor.head with create:netherite_diving_helmet
+cmd item replace entity TestClient armor.chest with create:netherite_backtank[minecraft:custom_data={"create:banktank_air":20,SuitMark:82}]
+cmd item replace entity TestClient armor.legs with minecraft:netherite_leggings
+cmd item replace entity TestClient armor.feet with create:netherite_diving_boots
+tick 5
+client camera {"pos":[8.5,150,0.5],"yaw":0,"pitch":0}
+cmd item replace entity TestClient armor.chest with create:netherite_backtank[minecraft:custom_data={"create:banktank_air":16,SuitMark:83}]
+tick 40
+cmd execute if entity @a[name=TestClient,nbt={Health:20.0f}] if data entity TestClient equipment.chest.components."minecraft:custom_data"{"create:banktank_air":14,SuitMark:83} run say Complete paid suit protected actual lava
+expect ^.*Complete paid suit protected actual lava$
+cmd data get entity TestClient Fire
+expect data: (?:0|-\d+)s$
+client assert_hud_text {"pattern":"^0+:13$","from_center":106,"from_bottom":39}
+client-step 8 jump {"ticks":5}
+cmd data get entity TestClient Pos[1]
+expect data: 15[1-3](?:\.\d+)?d$
+
+# The same actual lava floor supports ordinary and sprint input from the
+# same starting cell. The harness retains the real positions of both moves.
+client camera {"pos":[8.5,150,-5.5],"yaw":0,"pitch":0}
+tick 8
+client-step 40 move {"direction":"forward","ticks":32}
+client camera {"pos":[8.5,150,-5.5],"yaw":0,"pitch":0}
+tick 8
+client-step 6 key_press {"mapping":"key.sprint","phase":"hold","ticks":2}
+client-step 40 move {"direction":"forward","ticks":32}
+client-step 6 key_press {"mapping":"key.sprint","phase":"release","ticks":2}
+
+# A lava floor jump still works when the player's eyes are above the surface.
+client camera {"pos":[17.5,150,0.5],"yaw":0,"pitch":0}
+tick 8
+client-step 8 jump {"ticks":5}
+cmd data get entity TestClient Pos[1]
+expect data: 15[0-2](?:\.\d+)?d$
+
+# An unbooted timed drop remains high; putting on heavy gear changes the
+# physical drop and still allows a real jump from the solid pool floor.
+client camera {"pos":[4.5,150,5.5],"yaw":0,"pitch":0}
+cmd item replace entity TestClient armor.feet with minecraft:leather_boots
+tick 5
+cmd tp TestClient 0.5 154 0.5
+tick 8
+cmd data get entity TestClient Pos[1]
+expect data: 15[3-4](?:\.\d+)?d$
+client camera {"pos":[4.5,150,5.5],"yaw":0,"pitch":0}
+cmd item replace entity TestClient armor.feet with create:copper_diving_boots
+tick 5
+cmd tp TestClient 0.5 154 0.5
+tick 8
+cmd data get entity TestClient Pos[1]
+expect data: 15[0-2](?:\.\d+)?d$
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+tick 5
+client-step 8 jump {"ticks":5}
+cmd data get entity TestClient Pos[1]
+expect data: 15[1-3](?:\.\d+)?d$
+
+# A missing leg piece restores ordinary lava damage with pressure remaining.
+client camera {"pos":[4.5,150,5.5],"yaw":0,"pitch":0}
+cmd item replace entity TestClient armor.legs with minecraft:diamond_leggings
+cmd item replace entity TestClient armor.feet with create:netherite_diving_boots
+tick 5
+client camera {"pos":[8.5,150,0.5],"yaw":0,"pitch":0}
+cmd item replace entity TestClient armor.chest with create:netherite_backtank[minecraft:custom_data={"create:banktank_air":16,SuitMark:84}]
+tick 40
+cmd execute if entity @a[name=TestClient] unless entity @a[name=TestClient,nbt={Health:20.0f}] if data entity TestClient equipment.chest.components."minecraft:custom_data"{"create:banktank_air":14,SuitMark:84} run say Missing leggings ended protection before air ran out
+expect ^.*Missing leggings ended protection before air ran out$
+client assert_no_render_errors
+stop

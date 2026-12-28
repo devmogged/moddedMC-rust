@@ -1,0 +1,95 @@
+# Stock Java earns the Candy Cavity's original movement, bucket and Gelatin parents.
+seed 12345
+area 1025 107 1025 1037 113 1036
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+tick 20
+cmd execute if loaded 1035 108 1030
+expect ^Test passed$
+cmd fill 1025 107 1025 1037 113 1036 minecraft:smooth_quartz hollow
+cmd setblock 1027 107 1033 alexscaves:rock_candy_yellow
+cmd fill 1028 108 1030 1029 109 1031 minecraft:water
+cmd fill 1034 108 1026 1034 109 1035 minecraft:smooth_quartz
+cmd fill 1032 108 1030 1033 109 1031 alexscaves:purple_soda
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[1027.5,108,1033.5],"yaw":180,"pitch":0}
+client wait_chunks
+cmd tp TestClient 1027.5 108 1033.5 180 0
+cmd gamemode survival TestClient
+cmd effect give TestClient minecraft:night_vision 600 0 true
+tick 25
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/walk_on_rock_candy=true,alexscaves:alexscaves/enter_purple_soda=false}]
+expect ^Test passed\. Count: 1$
+cmd tp TestClient 1028.5 108 1030.5
+tick 4
+cmd execute if block 1028 108 1030 minecraft:water if entity @a[name=TestClient,x=1028,y=108,z=1030,dx=1,dy=1,dz=1,advancements={alexscaves:alexscaves/enter_purple_soda=false}]
+expect ^Test passed\. Count: 1$
+# Run the real client east from the dry aisle into the Soda.
+cmd tp TestClient 1031.25 108 1030.5 -90 0
+tick 4
+client wait_position {"pos":[1031.25,108,1030.5],"tolerance":0.15}
+client-step 20 move {"direction":"forward","ticks":10}
+cmd execute if block 1032 108 1030 alexscaves:purple_soda if entity @a[name=TestClient,x=1032,y=108,z=1030,dx=1,dy=1,dz=1,advancements={alexscaves:alexscaves/enter_purple_soda=true,alexscaves:alexscaves/sweetish_fish_bucket=false}]
+expect ^Test passed\. Count: 1$
+# Use the precise colored fish brought in by the dispenser and a real Soda Bucket.
+cmd setblock 1035 108 1030 minecraft:dispenser[facing=north]
+cmd item replace block 1035 108 1030 container.0 with alexscaves:sweetish_fish_green_bucket
+cmd setblock 1035 109 1030 minecraft:redstone_block
+tick 10
+cmd execute if block 1035 108 1029 alexscaves:purple_soda if entity @e[type=alexscaves:sweetish_fish,x=1035,y=108,z=1029,dx=0,dy=0,dz=0]
+expect ^Test passed\. Count: 1$
+cmd data merge entity @e[type=alexscaves:sweetish_fish,limit=1] {NoAI:1b,Pos:[1035.5d,108d,1029.5d],Motion:[0d,0d,0d]}
+cmd tp TestClient 1035.5 108 1027.25 0 35
+cmd item replace entity TestClient hotbar.0 with alexscaves:purple_soda_bucket
+tick 6
+client wait_position {"pos":[1035.5,108,1027.25],"tolerance":0.2}
+client hotbar_select {"slot":0}
+client look_at {"pos":[1035.5,108.25,1029.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+live 10000
+client use {"phase":"hold","ticks":2}
+client use {"phase":"release"}
+client wait_ticks {"ticks":8}
+freeze
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:sweetish_fish_green_bucket",count:1}] unless entity @e[type=alexscaves:sweetish_fish] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/sweetish_fish_bucket=true,alexscaves:alexscaves/gelatin=false}]
+expect ^Test passed\. Count: 1$
+# Coal and sweet fish cook in the native Furnace; taking its real output advances Gelatin.
+cmd setblock 1035 108 1034 minecraft:furnace[facing=north]
+cmd item replace block 1035 108 1034 container.0 with alexscaves:sweetish_fish_green
+cmd item replace block 1035 108 1034 container.1 with minecraft:coal
+cmd tp TestClient 1035.5 108 1032.5 0 30
+tick 215
+cmd execute if data block 1035 108 1034 Items[{Slot:2b,id:"alexscaves:gelatin_green",count:1}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/gelatin=false}]
+expect ^Test passed\. Count: 1$
+client look_at {"pos":[1035.5,108.72,1034.02]}
+client-step 4 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.FurnaceScreen"}
+# Stock Minecraft sees a raw Paper carrier here; the server checks the real Green Gelatin
+# before and after the user's Shift take, including the actual advancement.
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client close_screen
+tick 5
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:gelatin_green",count:1}] unless data block 1035 108 1034 Items[{Slot:2b}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/gelatin=true,alexscaves:alexscaves/feed_gummy_bear=false,alexscaves:alexscaves/jelly_bean=false}]
+expect ^Test passed\. Count: 1$
+client assert_no_render_errors
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/walk_on_rock_candy=true,alexscaves:alexscaves/enter_purple_soda=true,alexscaves:alexscaves/sweetish_fish_bucket=true,alexscaves:alexscaves/gelatin=true,alexscaves:alexscaves/feed_gummy_bear=false,alexscaves:alexscaves/jelly_bean=false}]
+expect ^Test passed\. Count: 1$
+client disconnect
+stop

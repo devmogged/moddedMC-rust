@@ -1,0 +1,79 @@
+# The real inventory-interaction binding honors configured targets and sets up and packs a Survival campsite.
+seed 2091
+area 1 148 0 14 156 14
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/sophisticated-backpacks-interaction-terrain.json sophisticated-backpacks/storage.json
+start
+cmd difficulty peaceful
+cmd fill 1 149 0 14 149 14 minecraft:smooth_stone
+cmd fill 1 150 0 14 156 14 minecraft:air
+cmd setworldspawn 5 150 7
+cmd setblock 5 149 5 minecraft:terracotta
+cmd setblock 8 150 5 sophisticatedstorage:barrel[facing=south]
+cmd setblock 10 150 5 sophisticatedstorage:copper_barrel[facing=south]
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:deposit_upgrade
+cmd item replace entity TestClient hotbar.2 with sophisticatedbackpacks:sleeping_upgrade
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond[minecraft:custom_data={CampCargo:31}] 7
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,156,7.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 10 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+client-step 10 slot_click {"slot":49,"button":0}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client-step 10 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:red_bed"}
+client-step 8 close_screen
+cmd execute unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:deposit_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}]
+expect ^Test passed$
+client camera {"pos":[8.5,150,7.5],"yaw":180,"pitch":25}
+client look_at {"pos":[8.5,150.6,5.9]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,5]}
+client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.inventory_interaction","ticks":1}
+cmd execute unless data block 8 150 5 Items[0] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}]
+expect ^Test passed$
+client camera {"pos":[10.5,150,7.5],"yaw":180,"pitch":25}
+client look_at {"pos":[10.5,150.6,5.9]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,150,5]}
+client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.inventory_interaction","ticks":1}
+cmd execute if data block 10 150 5 Items[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{CampCargo:31}}}]
+expect ^Test passed$
+client camera {"pos":[5.5,150,7.5],"yaw":180,"pitch":40}
+client look_at {"pos":[5.5,149.98,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,5]}
+client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.inventory_interaction","ticks":1}
+cmd execute if block 5 149 5 minecraft:terracotta if block 5 150 5 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}]
+expect ^Test passed$
+# Keep the same geometry but look at an ordinary, allowed grass block.
+cmd setblock 5 149 5 minecraft:grass_block
+client-step 8 wait_ticks {"ticks":8}
+client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.inventory_interaction","ticks":1}
+cmd execute if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block if block 5 150 4 sophisticatedbackpacks:sleeping_bag[part=head] if block 5 150 3 sophisticatedbackpacks:sleeping_bag[part=foot] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}]
+expect ^Test passed$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd execute if block 5 150 3 sophisticatedbackpacks:sleeping_bag[part=foot] if data block 10 150 5 Items[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{CampCargo:31}}}]
+expect ^Test passed$
+client camera {"pos":[5.5,150,2.25],"yaw":0,"pitch":58}
+client look_at {"pos":[5.5,150.2,3.25]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,3]}
+client-step 10 key_press {"mapping":"key.sophisticatedbackpacks.inventory_interaction","ticks":1}
+cmd execute if block 5 150 3 minecraft:air if block 5 150 4 minecraft:air if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

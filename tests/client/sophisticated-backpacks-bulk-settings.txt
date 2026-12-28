@@ -42,7 +42,7 @@ client-step 12 slot_click {"slot":45,"button":0}
 client-step 12 slot_click {"slot":51,"button":0}
 client-step 12 slot_click {"slot":46,"button":0}
 client read_screen
-client assert_result {"pointer":"/slots/1/item","equals":"minecraft:red_stained_glass_pane"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:lime_stained_glass_pane"}
 client screenshot {"name":"backpack-bulk-no-sort"}
 client-step 12 slot_click {"slot":45,"button":0}
 client-step 12 slot_click {"slot":52,"button":0}
@@ -62,7 +62,7 @@ client-step 12 use {"ticks":1}
 client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
 client-step 12 slot_click {"slot":51,"button":0}
 client read_screen
-client assert_result {"pointer":"/slots/1/item","equals":"minecraft:red_stained_glass_pane"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:lime_stained_glass_pane"}
 client-step 12 slot_click {"slot":47,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gray_stained_glass_pane"}

@@ -1,6 +1,6 @@
 # Client companion
 
-The companion is a required Fabric mod for joining moddedMC servers with loaded mods, on Java Edition 26.3. Its own code is MIT OR Apache-2.0. The same JAR works with every pack. Mods supply data through the server's existing content interfaces.
+The companion is a required Fabric mod for joining moddedMC servers with loaded mods, on Java Edition 26.4.1. Its own code is MIT OR Apache-2.0. The same JAR works with every pack. Mods supply data through the server's existing content interfaces.
 
 The companion implements shared client capabilities. A pack supplies rig descriptors, assets and state for the mods installed on that server. The animated display descriptor below is the existing example. A creative item catalog or new control bindings would also use shared code and per-pack definitions. A feature that needs its own client code can use an optional add-on.
 
@@ -8,11 +8,11 @@ The companion implements shared client capabilities. A pack supplies rig descrip
 
 [Watch Windfall from the companion handoff (0:40)](https://devmogged.github.io/moddedMC-rust/assets/windfall.mp4#t=40.8) to see the host share the JAR link and a player install it and join. The walkthrough uses an example address. Use the address and port your host sends you.
 
-Use the companion JAR from the [server’s release](https://github.com/devmogged/moddedMC-rust/releases) in your Fabric 26.3 profile’s `mods/` folder. If it is missing, use your host’s build or build from the same revision as the server. See [Join a server](../README.md#join-a-server).
+Use the companion JAR from the [server’s release](https://github.com/devmogged/moddedMC-rust/releases) in your Fabric 26.4.1 profile’s `mods/` folder. If it is missing, use your host’s build or build from the same revision as the server. See [Join a server](../README.md#join-a-server).
 
 ## Build (developers)
 
-With JDK 25 or newer, run `.\gradlew.bat build` on Windows or `./gradlew build` on Unix from `companion/`. Use `build/libs/moddedmc-companion-0.1.0.jar`. The JAR bundles the Fabric networking modules. Your launcher supplies Fabric Loader 0.20.1 or newer and Minecraft 26.3.
+With JDK 25 or newer, run `.\gradlew.bat build` on Windows or `./gradlew build` on Unix from `companion/`. Use `build/libs/moddedmc-companion-0.1.0.jar`. The JAR bundles the Fabric networking modules. Your launcher supplies Fabric Loader 0.20.1 or newer and Minecraft 26.4.
 
 ## Release JAR sound assets
 
@@ -29,7 +29,7 @@ A mod can declare advancement IDs from its own namespace in
 `assets/<namespace>/moddedmc/local_advancements.json`. The host reads the
 shipped advancement definitions and resolves their title and description
 translations and background sprites from the shipped assets or local release JAR.
-Background IDs use the 26.3 sprite path, such as `example:gui/advancements`.
+Background IDs use the 26.4.1 sprite path, such as `example:gui/advancements`.
 
 ## Native map canvases
 
@@ -53,6 +53,12 @@ Mods can declare PNG paths and localization keys in
 Set `item_translations` to true to include `item.<namespace>.<path>` names
 for up to 4096 registered items from that namespace. Other keys still need
 an explicit declaration.
+The optional `dispenser_mining_blocks` array names up to 256 registered local
+blocks that use the ordinary Dispenser material. The host verifies the actual
+native registered material, default hardness and harvest requirement before
+binding the exact logical state to its issued remote visual wire. Only that
+loaded logical block uses ordinary vanilla Dispenser mining prediction. The
+server still owns actual native tool admission, wear, drops and completion.
 Texture paths start with `textures/` and are relative to the mod namespace.
 For localized word puzzles, `word_lists` accepts up to 256 explicit namespace-relative
 `.txt` paths such as `words/en_us/treasure.txt`. Each file must be UTF-8 and at most
@@ -66,7 +72,7 @@ and merges them with other registered sources in the same atlas. Shipped
 resources take precedence over the matching local release JAR.
 
 For older sign art, list the wood paths in `legacy_signs` (up to 64).
-From `textures/entity/signs/<wood>.png` the host builds the 26.3 block
+From `textures/entity/signs/<wood>.png` the host builds the 26.4.1 block
 sprite at `textures/block/sign/standing/<wood>.png` and an editor background
 at `textures/gui/signs/<wood>.png`. The sheet in `textures/entity/signs/hanging/`
 supplies the hanging sprite at `textures/block/sign/hanging/<wood>.png`.
@@ -106,6 +112,19 @@ namespace. Set `MODDEDMC_ASSET_JARS` to a platform path-list of authorized local
 release JARs when the server's ancestors do not contain the repository cache
 or the release filename otherwise differs from its asset namespace. Managed inventory
 screens fall back to their generic drawing if their chosen texture is absent.
+
+For Create, point `MODDEDMC_ASSET_JARS` at your local `create-1.21.1-6.0.10.jar`
+for the released Station map glyph, Chassis checkerboard, and Train whistle
+audio. These upstream assets are not bundled in the Rust port. Without the
+release JAR, the map uses its native red-X glyph and caption, and the Chassis
+board still draws the terrain outline. The whistles need the release audio.
+
+Create's Quill **Save Locally** writes a structure file under `schematics`
+inside the active client game directory without converting the Quill. In a
+Schematic Table, put an Empty Schematic in the input and choose a file with the
+paper control. Only the selected file is sent to the current server. An
+occupied output or unreadable template does not spend a blank. Unsupported
+entity and block-entity data is rejected rather than silently discarded.
 
 Native equipment can use vanilla layered definitions. List same-namespace
 equipment paths in `assets/<namespace>/moddedmc/local_equipment.json`.
@@ -196,6 +215,16 @@ component or additional packet. Unregistered items retain their normal bars;
 existing armor air bars retain precedence. The gauge is visual only and
 does not authorize any item transfer or change server-side storage.
 
+A separate optional `item_energy_gauge` profile writes `assets/moddedmc/moddedmc/item_energy_gauges.json`.
+It retains signed long capacities without changing the legacy catalog. Missing charge is zero,
+malformed non-long data suppresses the bar and tooltip, and valid charge is clamped to the declared
+capacity for display only. Zero charge has a visible empty red bar; the width is rounded from
+13 times the fraction and color follows the red–yellow–green hue. The gray tooltip groups long
+stored/capacity in white, uses an infinity mark for the maximum long, and truncates the floating-point percentage. As in the source profile, a value extremely close to
+an enormous capacity may round to 100% in that calculation; the stored/capacity text remains exact.
+A caller that does not require energy omits the declaration; disabled and unrelated items retain
+normal presentation. Older companions ignore the independent catalog.
+
 ## Alternate item-display poses
 
 Fixed transient item displays may also carry `moddedmc:item_display_alternative`
@@ -265,7 +294,7 @@ sound IDs within one catalog invalidate that catalog; if different namespaces
 declare the same sound, the lexically first catalog wins. Pack authors should
 avoid overlapping sound IDs across mods.
 
-For Saint's Dragons, the server runs the Rust `.mmc` and players use our 26.3 companion. The upstream 0.9.88 Fabric JAR targets Minecraft 1.20.1 and expects its Java-side registries and networking.
+For Saint's Dragons, the server runs the Rust `.mmc` and players use our 26.4.1 companion. The upstream 0.9.88 Fabric JAR targets Minecraft 1.20.1 and expects its Java-side registries and networking.
 
 ## Configuration negotiation
 
@@ -288,6 +317,7 @@ The Java configuration custom payload channel is `moddedmc:negotiate`. Integers 
 | `0x00008000` | Distant terrain LODs. No extra configuration bytes. Enables hierarchical clipmap LOD streaming up to 2,048 chunks over `moddedmc:distant_lod_request` (C2S) and `moddedmc:distant_lod_tile` (S2C). |
 | `0x00010000` | Compact chunk payload v5. No extra configuration bytes and no change to negotiation protocol 1. The client must also advertise `0x00000400` and `0x00002000`. V5 uses the same `moddedmc:compact_chunk` channel and chunk/light framing as v4, with an adaptive binary range coder. Without this bit, peers that negotiate compact chunks keep v4; without compact chunk negotiation they use vanilla chunk packets. |
 | `0x00020000` | Game-connection pack transfer. Requires hashed assets. Uses the same manifest and ZIP offer; no new negotiation bytes. Independent of compact chunk V5. |
+| `0x00100000` | Optional cold archive slices. Requires game-connection pack transfer and a bounded current ZIP. After the existing hashed offer, append the ZIP size as a big-endian positive u32 (maximum 64 MiB). Existing clients and HTTP offers retain the old format. |
 
 The ping orders the exchange before the pack offer or known packs. When any mod is loaded, a client that has not supplied a valid hello by the ping's reply is disconnected with installation instructions. Bedrock clients cannot complete the Java exchange and are also disconnected. Servers with no loaded mods still permit vanilla clients. On servers without a challenge the companion sends nothing. Every connection currently uses the stock block, item and display representation. The headless scenario bot responds to the same challenge by default; set `MODDEDMC_BOT_COMPANION=0` to test a vanilla client, or set a nonzero protocol version to require a negotiation response.
 
@@ -309,13 +339,28 @@ An untargeted pressed-only player action can use `moddedmc:active_use_attack/<it
 
 ## Resource packs through a single game tunnel
 
-When no public pack URL is set, a matching host and Companion can serve the generated assets over the same Minecraft connection used for login. Nothing has to expose the adjacent HTTP port to the internet. A configured `MODDEDMC_PACK_URL` keeps the existing HTTP path; `MODDEDMC_PACK_TRANSPORT=http` or `game` overrides automatic selection. Clients without the game capability still use the ordinary resource-pack URL, which must be reachable from their network.
+One Playit Minecraft Java tunnel is sufficient for the current matching host and Companion **when the generated pack fits the game's asset limits**. No second public tunnel, pack hosting account or extra networking client is required. Start the server, share its game address and matching Companion JAR, and have the player accept the required resource pack. Reconnecting may reuse verified cached assets. These instructions describe the current implementation, not every previously published installer or arbitrary older Companion. The [single-port transport tests](https://github.com/devmogged/moddedMC-rust/pull/4127) used isolated game TCP with HTTP refused; they did not validate the public Playit relay.
+
+The default host still binds a local HTTP listener, normally on the Java game port plus one. Leave that port available locally; you do not need to expose it to a public relay for game delivery. The host chooses the transport during negotiation:
+
+| Host configuration | Behavior for a compatible client |
+| --- | --- |
+| `MODDEDMC_PACK_TRANSPORT` unset or `auto`, with no `MODDEDMC_PACK_URL` | Prefer game-connection delivery when both peers support it and a hashed catalog is available. |
+| `MODDEDMC_PACK_URL` set, with default/automatic selection | Use the advertised HTTP endpoint. A blank value also disables automatic game delivery but is not a valid URL; **unset** an unwanted override. |
+| `MODDEDMC_PACK_TRANSPORT=http` | Use ordinary HTTP. The pack URL must be reachable from the player's network. |
+| `MODDEDMC_PACK_TRANSPORT=game` | Enable game transport even with a configured URL, but only for peers and catalogs that support it. Others still need the HTTP path. |
+
+If a player can connect but cannot load the pack, first verify that their Fabric Companion matches the running host, the player's required-pack prompt was accepted, and the game transport was not disabled by an HTTP override. An older Companion may be rejected if it lacks other capabilities required by this server. If it can negotiate but lacks game transfer, or the pack cannot form a supported hashed catalog, provide a reachable valid URL serving the ZIP, manifest and blobs as applicable. Follow the [asset delivery](#asset-delivery) rules; do not advertise a Playit hostname plus an arbitrary adjacent port.
 
 The server starts transfer only after Minecraft reports that the player accepted the pending pack. The configuration channel `moddedmc:game_pack` takes a big-endian request ID (u32), object kind (u8: 0 for manifest, 1 for asset), and the 32-byte digest. Replies carry the same ID, total object size (i32; -1 if unavailable), byte offset (u32), and up to 64 KiB of data. Only the current manifest and its indexed assets are served. Companion verifies the content before publishing it in its usual cache; reconnecting with an unchanged verified pack does not request it again.
 
-The game transport permits 16 in-flight objects and up to 8 MiB of declared assets per window. Clients may send an initial burst of 16 requests and then at most 128 per second on average; no login packet limit is relaxed. Both ends cap a cold transfer at 20 minutes. During a fetch, stalled content is cut off after 20 seconds: only actual payload bytes, not empty frames or repeat acceptance, can count as progress. A server frame write or read preparation is separately bounded to 18 seconds. When no object is being sent, a negotiated client has up to 90 seconds after consent to check its cache. Once the host sends bytes for a previously unseen object, the client may take up to five minutes to verify retained files and assemble the ZIP on disk. Requesting the same object again under a new request ID, an empty or refused reply, and repeating acceptance do not extend this allowance. Neither disk allowance extends the 20-minute total. Minecraft's subsequent pack reload has its own bounded phase. Content limits remain 256 MiB of uncompressed pack entries, a 24 MiB manifest, and 8 MiB per asset. For larger packs or very slow links, use a reachable HTTP endpoint rather than expecting an unbounded game download.
+The game transport permits 16 in-flight objects and up to 8 MiB of declared assets per window. Clients may send an initial burst of 16 requests and then at most 128 per second on average; no login packet limit is relaxed. Both ends cap a cold transfer at 20 minutes. During a fetch, stalled content is cut off after 20 seconds: only actual payload bytes, not empty frames or repeat acceptance, can count as progress. A server frame write or read preparation is separately bounded to 18 seconds. When no object is being sent, a negotiated client has up to 90 seconds after consent to check its cache. Once the host sends bytes for a previously unseen object, the client may take up to five minutes to verify retained files and assemble the ZIP on disk. Requesting the same object again under a new request ID, an empty or refused reply, and repeating acceptance do not extend this allowance. Neither disk allowance extends the 20-minute total. Minecraft's subsequent pack reload has its own bounded phase. Content limits remain 120,000 catalog paths, 256 MiB of uncompressed pack entries, a 24 MiB manifest, and 8 MiB per asset. For larger packs or very slow links, use a reachable HTTP endpoint rather than expecting an unbounded game download. The optional 64 MiB cold ZIP slice path below is only available when a valid hashed catalog exists; it does not add game-connection delivery for a manifest-unavailable pack. An earlier [33-package BUJA run](https://github.com/devmogged/moddedMC-rust/issues/3067#issuecomment-7598117291) exceeded the catalog limit at that time and used normal HTTP ZIP fallback. That receipt does not establish whether the current full pack fits the newer limits.
 
 Concurrent players share identical in-flight objects. The host releases the archive reader before sending to a player and limits decoded object storage to 32 MiB of heap across joins. Additional live objects temporarily use private files beside the generated pack; the last reader releases its file. A client assembling already-received objects from disk does not spend its network-stall budget, but the total session deadline still applies.
+
+A mutually supported archive-slice offer may use the same game channel on a truly cold cache only, for an offered ZIP of at most 64 MiB, when at least 1,024 distinct expected blobs are absent and the offered ZIP is no more than twice their total uncompressed size. An existing verified assembly, any expected cached blob (even one needing repair), or an unavailable optional extension retains the original path. The fixed 41-byte slice request is the existing ID, kind 2, the exact manifest ZIP SHA-256, and a big-endian u32 slice index. Each index names its one 4 MiB-aligned immutable range; the final range is shorter. It cannot name arbitrary offsets or a different archive. The optional bit enables the companion's archive selection; the existing base game-pack consent and its limits remain the server's authority for the exact offered content, including these ranges. Only one range is requested at a time, using the same 64 KiB frames, 128-request/s budget, heap/window and session limits. Range identity is stable across wire IDs, so repeated ranges never extend the disk allowance.
+
+The cache worker writes ranges to a private temporary archive, verifies the complete size and exact offered SHA-256 and SHA-1, and then checks every ZIP entry against the verified manifest's exact path set, size and SHA-256 before atomically publishing the pack. Only individually verified digest-named blob entries are retained for future changed catalogs; there is no path extraction and no alternate download on a bad archive. Failed or disconnected partial archives are discarded. All existing resource-pack consent, HTTP and bounded cache lifetime behavior still applies.
 
 For a local acceptance run, stage the checked-in synthetic counter fixture with `scripts/stage-game-pack-witness.py`. Allow the game's normal pack prompt and run `tests/client/game-pack-one-port.txt` for the cold and warm joins. Its one-tunnel-pack directive verifies that the fixed loopback HTTP address refuses connections. The client checks that it received that exact address and rendered the translation on both joins; compare the server's per-join request and byte counters separately to prove cache reuse.
 
@@ -466,6 +511,13 @@ Each catalog entry is keyed by the screen path and declares:
 - `buttons` (same rectangles, plus `hoverV`, `pressedV`, `slot`, `label` and
   optional `enabledWhen`). Each is backed by a reserved native menu control slot.
   Left-click goes through the existing pickup action; the server remains authoritative.
+  Normally buttons require an empty carried stack. A control in the declared
+  `stateSlot` may opt into a nonempty cursor with `cursorWhen`, a bounded state
+  key that must be nonzero. Only advertise that state when the server supports
+  the corresponding managed cursor action, and authorize only the exact opened
+  view and control bit. This does not change transfer or custody of the stack.
+  Optional `labelKey` uses a translation key for the button's accessible label;
+  absent translations fall back to the literal `label`.
   A button may name an additional `atlas` declared in the layout's `atlases` map.
   Each atlas declares a namespace-relative PNG `texture` and its `width` and `height`.
   Use `visibleWhen` to hide the whole control and `hoverU` for a horizontal
@@ -502,6 +554,14 @@ scale. Its state supplies the live carrier's integer `entity` ID and hex
 `vitals` entries define health and armor atlas rectangles and value positions.
 Health follows the carrier and armor follows the first four equipment slots.
 The reserved preview marker must not be transferable or persisted as equipment.
+
+An optional `mountedPreview` uses the same identity marker and the live
+display whose rig declares `mounted_inventory` for that carrier. It owns a
+separate preview animation instance. A missing live rig produces no preview.
+The rectangle uses `x`, `y`, `width`, `height` and `scale`. `originX`,
+`originY` and `mouseY` are coordinates relative to the clipped rectangle.
+The mounted preview requires a reserved state slot and excludes fixed-model
+and rotating previews. The resource pack supplies all model and texture data.
 
 The Saint's Dragons Crucible uses the 0.9.88 GUI atlas and coordinates, including
 the charge gauge, processing panel, progress strips, locked grid and control
@@ -601,10 +661,10 @@ for its patrol editor and shares at most three waypoints per copied segment.
 
 ## Owner play test
 
-1. Start a scratch pack server with `create.mmc` and your local Create JAR. Install the companion JAR into a Fabric 26.3 instance named **moddedMC** in your launcher.
+1. Start a scratch pack server with `create.mmc` and your local Create JAR. Install the companion JAR into a Fabric 26.4.1 instance named **moddedMC** in your launcher.
 2. Open that launcher. Select **moddedMC** and press **Play**. Open **Multiplayer** and add the server. Join it and accept the required pack if asked. Expect Create items and placed gears to appear. Check `logs/latest.log` in the instance for `active capabilities 3` and `Loaded verified moddedMC asset pack`.
 3. Disconnect. Keep the game port reachable and block only the pack HTTP port from the test client. Rejoin from the prepared instance. Expect the same models and verified asset log using only the existing cache. Restore the pack HTTP route afterward.
-4. Join the same server from a stock 26.3 installation. Expect a disconnect naming the moddedMC companion and how to obtain it. Then join a moddedMC server with no loaded mods from the stock installation and expect a normal join. Join an ordinary 26.3 server from **moddedMC** and expect a normal join with no companion negotiation log for that connection.
+4. Join the same server from a stock 26.4.1 installation. Expect a disconnect naming the moddedMC companion and how to obtain it. Then join a moddedMC server with no loaded mods from the stock installation and expect a normal join. Join an ordinary 26.4.1 server from **moddedMC** and expect a normal join with no companion negotiation log for that connection.
 
 ## Animated displays
 
@@ -626,6 +686,15 @@ The geometry and animation IDs resolve to `assets/example/geckolib/models/hinge.
 Animation `sound_effects` keyframes play locally on the same GeckoLib controller clock as the bones. An effect such as `"click"` resolves in the animation resource's namespace; an explicit ID such as `"minecraft:block.lever.click"` keeps its namespace. The sound is positional and is not played in standalone previews. Mods should leave gameplay sounds on the server and avoid also declaring those cues as local keyframes. The Saints Dragons port preserves the original dragon profiles' server-owned action and vocal sounds while playing Ivy's client animation cues locally.
 
 Optional `scale`, `y_offset` and `yaw_offset` fields adjust the rig relative to the item display. `transition_ticks` (0–20, default 3) controls the animation controller's blending duration. `hide_parts` lists item model IDs used only by the multipart stock model. The companion suppresses those IDs while the replacement rig's resources are available.
+
+An optional `clip_modes` object maps exact animation names to `loop`,
+`play_once` or `hold_on_last_frame`. For example,
+`"clip_modes":{"animation.hinge.swing":"play_once"}` forces one pass even
+when the animation file loops. Unlisted clips retain the file's playback
+mode. These settings apply to the default clip and named controllers alike.
+Unknown animation names or unsupported modes invalidate the rig. A continuous
+selection does not restart a completed one-shot. Stop the controller or
+select another clip before selecting the same one-shot again.
 
 A rig can declare an ordered `controllers` array with up to 16 entries, such as
 `[{"name":"movement"},{"name":"attack","transition_ticks":1}]`. Each entry has
@@ -716,6 +785,14 @@ spread_offset, centered on the living carrier each local entity tick. Both
 count and width are bounded to 32.
 `hold_final_poses`
 lists animations whose last transform remains active until the pose changes.
+Optional `loop_poses` is a nonempty list of unique, existing names with
+nonempty keyframe sequences. A pose may not be both looped and held-final.
+For a loop, the first keyframe interpolates from the last authored transform
+(instead of the base pose), making the wrap continuous; the declared tick
+durations repeat on the synchronized pose clock until the pose changes.
+The renderer and animation sample use the same cycle-relative phase, reducing
+whole ticks before float interpolation, while the cumulative elapsed pose age
+is unchanged. Without this declaration the finite/held behavior is unchanged.
 Optional `base_parts` selects which named parts draw their own cubes in the
 base pass (default: all). Up to eight named `materials` specify a declared
 entity `texture`, a `mode` (`cutout`, `translucent`, or `emissive`) and a
@@ -772,7 +849,12 @@ The play channel `moddedmc:mob_presentation` carries a UTF-8 JSON object up to
 mob ID), `pose`, `variant`, and `age` (elapsed server ticks since the pose or
 variant changed, saturated at u32 maximum), and optional `overlay`. A model's
 `overlay_textures` map selects from its declared textures to draw a second
-translucent layer on the current pose. Overlay changes retain the pose age.
+layer on the current pose. Its optional `overlay_mode` is `translucent`
+(the existing default) or `cutout` (the stock entity cutout render type).
+An explicit mode requires at least one declared overlay texture; unsupported
+modes or non-string values reject that model definition. This does not change
+base material, visibility, geometry, attachments or pose age. Overlay changes
+retain the pose age.
 An optional `overlay_attachments` map selects up to eight baked display parts
 per overlay name (up to 64 names). Each entry names an existing `bone`, a
 `model` item ID under `moddedmc/parts/`, a `translation` in bone-local blocks
@@ -780,6 +862,28 @@ per overlay name (up to 64 names). Each entry names an existing `bone`, a
 The part uses its authored block origin and inherits the full sampled ancestor
 pose, visibility and scale. The overlay selector can select attachments without
 selecting a texture; clearing it removes the parts without restarting animation.
+Optional `equipment_anchors` is a nonempty array of up to two entries for
+living custom models. Each entry contains a unique `slot` (`mainhand` or
+`offhand`), an existing `bone`, a bone-local block `translation` (each
+component within ±4), and XYZ `rotation` in degrees (within ±360).
+For example, an anchor can place the actual main-hand stack at a bone named
+`right_hand`:
+```json
+{"equipment_anchors":[{"slot":"mainhand","bone":"right_hand",
+  "translation":[0,0,0],"rotation":[0,0,0]}]}
+```
+The native tracked stack and its existing component-dependent item model
+are resolved during that living carrier's render-state extraction; empty
+hands emit nothing. The main/offhand slot selects the stack, and the
+carrier's actual dominant arm selects its corresponding third-person left
+or right item-display context. The authored attachment inherits the
+sampled animated bone and visible ancestors (including scale), without
+the baked-display-part origin offset. This draws each declared hand once
+on the visible base custom frame, not in overlay/material passes or on
+scattered copies. It does not enable the suppressed vanilla carrier
+layers, reconstruct items from presentation packets, attach armor, or
+render equipment for nonliving actors. Without the declaration, existing
+custom-model and overlay-attachment behavior is unchanged.
 Optional `parts` holds a complete map of up to 64 named transforms. Each
 entry has three-component `translation` (pixels), `rotation` (radians),
 `scale` (0 to 16), optional two-component `uv_scale` (0 to 16, default
@@ -796,6 +900,17 @@ An optional `scatter` object carries `part`, inclusive one-based u32
 the basis and origin. Consecutive samples of the same template and seed
 interpolate over one client tick. The descriptor is constant size regardless
 of instance count; the authored render limit bounds the emitted geometry.
+The optional `actor` object is version 1 of the named nonliving interaction
+actor's visual profile: `orientation` is `motion` or fixed world `upright`,
+`material` is `cutout` or `translucent`, and `argb` is an exact unsigned
+32-bit packed tint (cutout requires alpha 255). Missing actor style preserves
+the current motion-derived yaw/pitch, opaque white and cutout. Upright fixes
+both render rotations to world axes; it does not alter the actor's motion.
+Translucent submission uses the same authored pose, texture and model with the
+specified tint/opacity. Invisible glowing outline remains the original
+outline pass. A style-only change preserves pose age. The mod, not this
+channel, maintains any saved semantic phase and reasserts it after load.
+
 The host sends changed state,
 replays to newly tracking players, and refreshes unchanged entries every 450
 ticks for companions that negotiate capability `0x00000200` (or every 45 ticks
@@ -1097,7 +1212,7 @@ nonlocal item model remains unchanged.
 
 A Creative player using the companion sees **Server Mods** when the connected server supplies a catalog. Entries carry the item names, models, and components sent by the server during normal play. Taking a stack uses the normal Creative inventory action. The server checks the player's game mode.
 
-A pack can include `assets/<namespace>/moddedmc/creative.json` with a JSON array of item paths in display order. For example, `["bucket_of_moop", "dragonlord_sword"]` lists those two registered items within that namespace. The host includes registered block items too, skips missing and repeated entries, and orders namespaces alphabetically. Display models and other internal items stay out of the tab unless listed.
+A pack can include `assets/<namespace>/moddedmc/creative.json` with a JSON array of item paths in display order. For example, `["bucket_of_moop", "dragonlord_sword"]` lists those two registered items within that namespace. The host includes registered block items too, skips missing and repeated entries, and orders namespaces alphabetically. Display models and other internal items stay out of the tab unless listed. An owned standalone item marked with the optional `moddedmc:items.hide_from_creative` operation is always omitted from this catalog, including listed component variants; its model, registration and command access are unaffected.
 
 The host puts a versioned, bounded stack catalog in the verified resource pack. The companion uses it for the current connection and clears it on disconnect. Players can also obtain items through normal gameplay and commands.
 
@@ -1207,6 +1322,89 @@ nonpositive scales. `cloud: true` selects environment cloud color, full-bright
 cloud face shading, cloud particles and rain drips. The projection is discarded
 when the cell changes, the chunk unloads or the snapshot is cleared. The host
 owns the countdown and the underlying block collision and selection shape.
+
+A block entity snapshot may opt in to a **positional sound-event lease** with
+`positional_loop`. This is separate from the legacy grouped `ambient_loop`
+and from player-scoped music. The exact version-1 object fields are:
+
+```json
+{"positional_loop":{"version":1,"incarnation":"example-1","renewal":0,"active":true,"sound":"example:ambient_motor","gain":0.5,"pitch":1.0,"fade_in_ticks":10,"fade_out_ticks":10,"lease_ticks":40}}
+```
+
+The producer supplies a public alphanumeric/underscore/hyphen incarnation
+(1–64 characters, unique to this live block entity), an integer renewal
+counter/token (0–4294967295), a boolean `active`, a canonical fully namespaced
+sound-event ID (at most 128 characters), finite gain in (0, 1], pitch in
+[0.5, 2], integer fade durations in 0–1200 client ticks, and an integer lease
+duration in 1–1200 client ticks. The existing host sends only changed
+snapshots to an already watching client; change `renewal` before expiration
+even when the sound, power and all other properties stay the same.
+Renewal resets only the remaining lease, not the voice or progress of a
+fade. The counter is a dirty-snapshot token, not a transport sequence number.
+
+One voice belongs to each loaded position, with the snapshot's block kind,
+exact observed stock carrier state and producer incarnation. The optional
+effect has a separate 64-cell admission limit. Additional cells are ignored
+until room is available. The normal client sound manager receives a looping
+block-category event at the actual cell center with non-relative, linear
+distance attenuation. The client ticks each admitted gain independently from
+zero to its declared gain. A valid `active:false` update with the same
+identity and sound profile fades from the current gain to zero and stops
+that voice; reversal during a fade starts from the current gain. Zero
+duration is immediate. A changed sound profile replaces the old voice, and
+a missing or malformed descriptor in an otherwise valid snapshot, expired
+leases, unloaded chunks, carrier mismatch, snapshot clear, disconnect and
+level changes stop only the positional effect immediately. A malformed whole
+packet is ignored by the existing envelope decoder, so the lease still
+expires. A paused client does not advance fades or expiry, but still checks
+source validity.
+
+The producer must change its incarnation on replacement even if the new
+block has an indistinguishable stock carrier. No stale voice transfers to
+a different observed carrier, even for a valid subsequent snapshot; therefore
+smooth power-state changes across different carriers are not established by
+this seam. Power selection and the duration of the renewal are mod-owned.
+The snapshot field and heartbeat are excluded from ordinary display and
+grouped-audio comparisons. This is only the generic #2168 code path:
+actual client event availability, audible attenuation/fades, a native
+mod producer, and in-game reload/reconnect remain separate acceptance.
+An unchanged live lease does not try to recreate a voice lost externally
+by the sound manager (for example, during a resource reload). Re-admission
+of a source starts a new voice; no automatic sound-manager retry is claimed.
+
+A block entity snapshot can also contain a `range_outline` for client-local
+held-item visibility, independently of the normal block model. Its version 1
+fields are `incarnation` (a public 1–64 character alphanumeric/underscore/hyphen
+identity token stable for this live block entity), `held_items` (1–16 distinct,
+fully namespaced item/model identifiers),
+`fade_ticks` (integer 1–40), and `boxes` (1–2 entries). Each box contains six
+finite block-relative `bounds` coordinates `[minX,minY,minZ,maxX,maxY,maxZ]`
+within ±128, with strictly increasing bounds, and an unsigned packed
+`argb` integer with nonzero alpha. For example:
+
+```json
+{"range_outline":{"version":1,"incarnation":"example-1","held_items":["example:meter"],"fade_ticks":5,"boxes":[{"bounds":[-2,-1,-3,3,2,4],"argb":4278255360},{"bounds":[-3,-1,-4,4,2,5],"argb":1073807104}]}}
+```
+
+Either actual local hand may reveal the boxes. For native items, the predicate
+matches the displayed item-model ID, otherwise the stock item registry ID,
+as with the existing display-visibility catalog. This is a visual-only
+predicate, not payment, gameplay or authorization. The separate fade for each
+cell advances on client ticks and interpolates by the render fraction; each
+box retains its own declared RGB and multiplies its alpha by the fade. A
+same carrier/kind/incarnation bound/color update with the same predicate and duration preserves
+the fade, and new bounds are used immediately. Invalid/missing descriptors
+remove only this effect; ordinary block presentation is unchanged. Existing
+snapshot clear, carrier change, chunk unload, connection and level lifecycle
+discard the projection. An indistinguishable same-kind, same-carrier replacement cannot
+be detected instantly from stock state alone; the producer must retire or change
+its public incarnation token on replacement. There are at most 512 tracked cells and two boxes per
+cell; extra new cells are ignored until room is available. The stock
+depth-tested line submission is used; no client input or server request is sent.
+
+This is a generic outline prerequisite, not the complete #2156 behavior:
+powered static-model translation, mod-owned range calculations and actual
+isolated graphical acceptance remain separate.
 
 Managed stock menus may publish a pack screen with a plain title through
 `inventory_menu::layout_title`. A missing layout falls back to the stock

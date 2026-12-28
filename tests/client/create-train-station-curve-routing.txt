@@ -1,0 +1,106 @@
+# A Survival rail engineer pays for a curve-bound Station and marks the chosen
+# half-interval instead of the endpoint on an actual newly opened Java map.
+seed 20261210
+area -16 147 -7 15 159 16
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+bot join Builder
+cmd difficulty peaceful
+cmd time set noon
+cmd gamemode creative Builder
+cmd tp Builder -3.5 152 -1.5 90 35
+bot Builder await-teleport
+cmd execute if loaded -16 150 -6 if loaded 15 151 15
+expect ^Test passed$
+cmd fill -16 151 -6 15 157 15 minecraft:air
+cmd fill -16 150 -6 15 150 15 minecraft:white_concrete
+cmd fill -14 150 1 -6 150 10 minecraft:yellow_concrete
+cmd fill -4 151 0 9 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+cmd fill -12 151 8 -12 151 13 create:track[shape=zo,turn=false,waterlogged=false]
+tick 20
+cmd railway -4 151 0
+expect Create railway: Graphs=2
+cmd item replace entity Builder weapon.mainhand with create:track 32
+bot Builder use -4 151 0 up
+cmd data get entity Builder Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect entity data: \[B;
+cmd tp Builder -11.5 152 6.5 0 35
+bot Builder await-teleport
+bot Builder use -12 151 8 up
+tick 20
+cmd railway -4 151 0
+expect Create railway: Graphs=1 .* Curves=1$
+cmd tp Builder 14.5 151 14.5
+bot Builder await-teleport
+client join
+client wait_resource_pack
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:track_station 2
+client camera {"pos":[-9.2,151,2.8],"yaw":0,"pitch":90}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect entity data: \[B;
+client camera {"pos":[-6.5,151,3.5],"yaw":0,"pitch":35}
+client look_at {"pos":[-6.5,150.99,5.5]}
+client-step 8 use {"ticks":1}
+cmd data get block -7 151 5 Bezier.Key
+expect following block data: \[I; -5, 0, 3\]
+cmd station -7 151 5
+expect ^Track Station targets -4 151 0 Connected at 6.00/11.78
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:track_station",count:1}]
+expect ^Test passed$
+# The same point cannot claim another station or spend the one left in hand.
+client camera {"pos":[-9.2,151,2.8],"yaw":0,"pitch":90}
+client-step 8 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:0b,id:"create:track_station",count:1}]
+expect ^Test passed$
+client camera {"pos":[-5.5,151,3.5],"yaw":0,"pitch":35}
+client look_at {"pos":[-5.5,150.99,5.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block -6 151 5 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"create:track_station",count:1}]
+expect ^Test passed$
+# A paid map centered at 0,3 receives the curve point only, not the anchor.
+client hotbar_select {"slot":1}
+cmd item replace entity TestClient hotbar.1 with minecraft:map
+client camera {"pos":[0.5,151,3.5],"yaw":0,"pitch":-42}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:filled_map",count:1,components:{"minecraft:map_id":0}}]
+expect ^Test passed$
+client camera {"pos":[-6.5,151,7.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-6.5,151.42,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-7,151,5]}
+client-step 8 use {"ticks":1}
+client-step 35 wait_ticks {"ticks":30}
+client assert_map_waypoint {"kind":"create:station","label":"Track Station","x":-19,"z":-1}
+client assert_map_waypoint {"kind":"create:station","label":"Track Station","x":-7,"z":-5,"present":false}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd station -7 151 5
+expect ^Track Station targets -4 151 0 Connected at 6.00/11.78
+client-step 35 wait_ticks {"ticks":30}
+client assert_map_waypoint {"kind":"create:station","label":"Track Station","x":-19,"z":-1}
+client camera {"pos":[-6.5,151,7.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-6.5,151.42,5.5]}
+client-step 8 use {"ticks":1}
+client-step 35 wait_ticks {"ticks":30}
+client assert_map_waypoint {"kind":"create:station","label":"Track Station","x":-19,"z":-1,"present":false}
+# Emulate a missing connection record without deleting the loaded anchor
+# or changing the persisted graph. Toggling again must use that block.
+cmd data remove block -4 151 0 Connections
+cmd execute unless data block -4 151 0 Connections if block -4 151 0 create:track
+expect ^Test passed$
+cmd station -7 151 5
+expect ^Track Station targets -4 151 0 Connected at 6.00/11.78
+client-step 8 use {"ticks":1}
+client-step 35 wait_ticks {"ticks":30}
+client assert_map_waypoint {"kind":"create:station","label":"Track Station","x":-7,"z":-5}
+client assert_map_waypoint {"kind":"create:station","label":"Track Station","x":-19,"z":-1,"present":false}
+client assert_no_render_errors
+stop

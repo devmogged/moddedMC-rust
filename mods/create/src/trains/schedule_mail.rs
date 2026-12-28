@@ -104,7 +104,9 @@ impl ItemData {
                 && data.following.len() < MAX_DESTINATIONS
                 && Instruction::check(
                     &data.instructions,
-                    data.following.len() + usize::from(data.station.is_some()),
+                    data.following.len()
+                        + data.following_filters.len()
+                        + usize::from(data.station.is_some() || data.station_filter.is_some()),
                 )
                 && (data.following.is_empty() || data.station.is_some())
                 && (data.cycle_choice.is_none()
@@ -145,6 +147,21 @@ impl ItemData {
             .then_some(self.following.len() + self.following_filters.len() + 1)
     }
 
+    /// The existing title action applies to the latest authored destination,
+    /// including a named filter. Keep throttle's physical-station policy.
+    fn instruction_stop(&self, op: &str) -> Option<usize> {
+        match op {
+            "rename" => self.current_stop(),
+            "throttle" if self.station.is_some() && !self.append => Some(self.following.len() + 1),
+            _ => None,
+        }
+    }
+
+    fn edit_instruction(&mut self, op: &str, value: &str) -> bool {
+        self.instruction_stop(op)
+            .is_some_and(|stop| Instruction::edit(&mut self.instructions, stop, op, value))
+    }
+
     fn progress(&self) -> Option<usize> {
         self.saved_progress
             .zip(self.current_stop())
@@ -175,6 +192,7 @@ impl ItemData {
             && self.stop_waits.iter().enumerate().all(|(i, entry)| {
                 entry.stop > 0
                     && entry.stop <= count
+                    && !Instruction::waypoint(&self.instructions, entry.stop)
                     && !self.stop_waits[..i]
                         .iter()
                         .any(|previous| previous.stop == entry.stop)
@@ -187,6 +205,11 @@ impl ItemData {
                 .stop_waits
                 .iter()
                 .map(|entry| entry.condition.sample_bytes())
+                .sum::<usize>()
+            + self
+                .instructions
+                .iter()
+                .map(Instruction::sample_bytes)
                 .sum::<usize>()
     }
 
@@ -350,6 +373,60 @@ pub(crate) fn use_item(context: &mut ItemUse<'_>) -> ItemUseResult {
     drop(sessions);
     show(&player, &data, has_offhand);
     ItemUseResult::Handled
+}
+
+fn show_redstone(
+    data: &ItemData,
+    action: impl Fn(&str) -> String,
+    rows: &mut Vec<serde_json::Value>,
+    buttons: &mut Vec<MenuButton>,
+    actions: &mut HashMap<String, bool>,
+    free_text_actions: &mut Vec<String>,
+) {
+    let Some(stop) = data
+        .current_stop()
+        .filter(|_| super::schedule_instructions::redstone_enabled())
+    else {
+        return;
+    };
+    for (op, label, hint) in [
+        (
+            "redstone_power",
+            super::schedule_instructions::REDSTONE_LABEL,
+            "Power Level: 1–15 (or stop:power, e.g. 2:7)",
+        ),
+        (
+            "redstone_sample",
+            "Set Redstone Link frequency",
+            "Copy offhand to stop:slot (2:1); add ' clear' to remove",
+        ),
+    ] {
+        let key = action(op);
+        actions.insert(key.clone(), true);
+        free_text_actions.push(key.clone());
+        rows.push(serde_json::json!({
+            "label":format!("{label} ({hint}) – {}", Instruction::signal_label(&data.instructions, stop)),
+            "icon":"create:redstone_link", "free_text":true,
+            "action":key,"typed":key,"close":true
+        }));
+        buttons.push(MenuButton {
+            label: label.into(),
+            tooltip: hint.into(),
+            action: key,
+        });
+    }
+    let key = action("redstone_remove");
+    actions.insert(key.clone(), true);
+    free_text_actions.push(key.clone());
+    rows.push(serde_json::json!({
+        "label":"Remove Redstone Link instruction","icon":"create:redstone_link",
+        "free_text":true,"action":key,"typed":key,"close":true
+    }));
+    buttons.push(MenuButton {
+        label: "Remove Redstone Link instruction".into(),
+        tooltip: "Enter its one-based destination".into(),
+        action: key,
+    });
 }
 
 fn show(player: &Player<'_>, data: &ItemData, has_offhand: bool) {
@@ -635,7 +712,7 @@ fn show(player: &Player<'_>, data: &ItemData, has_offhand: bool) {
             "5 to 100% in steps of 5",
         ),
     ] {
-        if op != "groups" && (data.station.is_none() || data.append) {
+        if op != "groups" && data.instruction_stop(op).is_none() {
             continue;
         }
         let key = action(op);
@@ -650,6 +727,40 @@ fn show(player: &Player<'_>, data: &ItemData, has_offhand: bool) {
             tooltip: hint.into(),
             action: key,
         });
+    }
+    show_redstone(
+        data,
+        action,
+        &mut rows,
+        &mut buttons,
+        &mut actions,
+        &mut free_text_actions,
+    );
+    if let Some(stop) = data
+        .current_stop()
+        .filter(|_| super::schedule_instructions::waypoint_enabled())
+    {
+        for (op, label) in [
+            (
+                "waypoint_mark",
+                super::schedule_instructions::WAYPOINT_LABEL,
+            ),
+            ("waypoint_clear", "Restore ordinary station destination"),
+        ] {
+            let key = action(op);
+            actions.insert(key.clone(), true);
+            free_text_actions.push(key.clone());
+            rows.push(serde_json::json!({
+                "label":format!("{label} (stop {stop}{})", if Instruction::waypoint(&data.instructions, stop) { ", waypoint" } else { "" }),
+                "icon":"create:track_station","free_text":true,
+                "action":key,"typed":key,"close":true
+            }));
+            buttons.push(MenuButton {
+                label: label.into(),
+                tooltip: "Enter a one-based destination, or leave blank for the last".into(),
+                action: key,
+            });
+        }
     }
     let conditions = !definitions.is_empty() || data.condition.is_some();
     if conditions {
@@ -678,6 +789,58 @@ fn show(player: &Player<'_>, data: &ItemData, has_offhand: bool) {
         body: format!("{current}. Enter optional settings, or leave blank for defaults."),
         buttons,
     });
+}
+
+fn edit_redstone(
+    player: &Player<'_>,
+    data: &mut ItemData,
+    session: &Session,
+    last: usize,
+    op: &str,
+    text: &str,
+) -> bool {
+    if !super::schedule_instructions::redstone_enabled() || text.len() > 32 {
+        return false;
+    }
+    let text = text.trim();
+    if op == "redstone_power" {
+        let (stop, power) = match text.split_once(':') {
+            Some((stop, power)) => {
+                let Ok(stop) = stop.trim().parse::<usize>() else {
+                    return false;
+                };
+                (stop, power)
+            }
+            None => (last, text),
+        };
+        return (1..=last).contains(&stop)
+            && Instruction::edit_power(&mut data.instructions, stop, power);
+    }
+    if op == "redstone_remove" {
+        return text.parse::<usize>().ok().is_some_and(|stop| {
+            (1..=last).contains(&stop) && Instruction::remove_signal(&mut data.instructions, stop)
+        });
+    }
+    let (address, clear) = text
+        .strip_suffix(" clear")
+        .map_or((text, false), |a| (a, true));
+    let Some((stop, slot)) = address.split_once(':') else {
+        return false;
+    };
+    let (Ok(stop), Ok(slot)) = (stop.trim().parse::<usize>(), slot.trim().parse::<u8>()) else {
+        return false;
+    };
+    if !(1..=last).contains(&stop) || !(1..=2).contains(&slot) {
+        return false;
+    }
+    let sample = if clear {
+        None
+    } else if session.offhand.is_some() && offhand_sample(player) == session.offhand {
+        session.offhand.clone()
+    } else {
+        return false;
+    };
+    Instruction::edit_frequency(&mut data.instructions, stop, slot == 1, sample)
 }
 
 pub(crate) fn click(player: &Player<'_>, action: &str) {
@@ -722,7 +885,9 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             | "station_filter"
             | "append_filter"
             | "edit_filter"
-            | "remove_filter",
+            | "remove_filter"
+            | "redstone_sample"
+            | "redstone_remove",
             Some(_),
         )
         | (
@@ -730,7 +895,9 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             | "reset_progress",
             None,
         )
-        | ("rename" | "throttle", _) => None,
+        | ("rename" | "throttle" | "redstone_power" | "waypoint_mark" | "waypoint_clear", _) => {
+            None
+        }
         _ => return,
     };
     let session = {
@@ -808,6 +975,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         } else {
             data.following_filters.remove(index - 2);
         }
+        Instruction::remove_stop(&mut data.instructions, index);
         data.stop_waits.retain(|entry| entry.stop != index);
         for entry in &mut data.stop_waits {
             if entry.stop > index {
@@ -833,24 +1001,61 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         };
         if data.station_filter.replace(filter.to_owned()).is_none() {
             data.stop_waits.clear();
+            data.instructions.clear();
             data.saved_progress = None;
         }
         data.program = None;
         data.station = None;
         data.following.clear();
-        data.instructions.clear();
         data.append = false;
         "Destination name saved"
+    } else if matches!(op, "waypoint_mark" | "waypoint_clear") {
+        let Some(last) = data.current_stop() else {
+            player.action_bar("Finish selecting the destination first");
+            return;
+        };
+        let value = text.unwrap_or_default().trim();
+        let stop = if value.is_empty() {
+            Some(last)
+        } else {
+            value
+                .parse::<usize>()
+                .ok()
+                .filter(|stop| (1..=last).contains(stop))
+        };
+        let Some(stop) = stop else {
+            player.action_bar("Choose a destination on this schedule");
+            return;
+        };
+        if !Instruction::set_waypoint(&mut data.instructions, stop, op == "waypoint_mark") {
+            player.action_bar("Waypoint instruction unavailable");
+            return;
+        }
+        if op == "waypoint_mark" {
+            data.stop_waits.retain(|entry| entry.stop != stop);
+            "Waypoint saved"
+        } else {
+            "Ordinary destination restored"
+        }
+    } else if matches!(op, "redstone_power" | "redstone_sample" | "redstone_remove") {
+        let Some(last) = data.current_stop() else {
+            player.action_bar("Finish selecting the destination first");
+            return;
+        };
+        if !edit_redstone(
+            player,
+            &mut data,
+            &session,
+            last,
+            op,
+            text.unwrap_or_default(),
+        ) {
+            player.action_bar("Invalid Redstone Link instruction or offhand sample");
+            return;
+        }
+        "Redstone Link instruction saved"
     } else if matches!(op, "rename" | "throttle") {
-        if data.station.is_none()
-            || data.append
-            || !Instruction::edit(
-                &mut data.instructions,
-                data.following.len() + 1,
-                op,
-                text.unwrap_or_default(),
-            )
-        {
+        if !data.edit_instruction(op, text.unwrap_or_default()) {
             player.action_bar("Invalid schedule instruction");
             return;
         }
@@ -882,6 +1087,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         data.append = true;
         if data.station_filter.take().is_some() {
             data.following_filters.clear();
+            data.instructions.clear();
             data.cycle_choice = None;
             data.saved_progress = None;
             data.stop_waits.clear();
@@ -946,6 +1152,10 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         };
         data.stop_waits.retain(|entry| entry.stop != stop);
         if let Some(next) = next {
+            if Instruction::waypoint(&data.instructions, stop) {
+                player.action_bar("Waypoints do not support wait conditions");
+                return;
+            }
             data.stop_waits.push(next);
             data.stop_waits.sort_unstable_by_key(|entry| entry.stop);
             "Destination wait saved"
@@ -1007,8 +1217,15 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         data.condition = Some(Waits::Single(settings));
         "Schedule condition saved"
     };
-    if !data.stop_waits_shape_valid() {
-        player.action_bar("The total saved cargo filter data is too large");
+    if !data.stop_waits_shape_valid()
+        || !Instruction::check(
+            &data.instructions,
+            data.following.len()
+                + data.following_filters.len()
+                + usize::from(data.station.is_some() || data.station_filter.is_some()),
+        )
+    {
+        player.action_bar("The total saved schedule filter data is invalid or too large");
         return;
     }
     data.nonce = NONCE.fetch_add(1, Ordering::Relaxed);
@@ -1100,5 +1317,151 @@ mod tests {
         assert!(data.stop_wait_input("1: ").is_none());
         data.append = true;
         assert!(data.stop_wait_input("1: powered").is_none());
+    }
+
+    #[test]
+    fn named_title_editor_preserves_two_authored_legs_and_blank_reset() -> Result<(), String> {
+        use super::super::schedule_instructions::Immediate;
+
+        let mut data = ItemData {
+            station_filter: Some("Ore *".into()),
+            ..ItemData::default()
+        };
+        assert_eq!(data.instruction_stop("rename"), Some(1));
+        assert_eq!(data.instruction_stop("throttle"), None);
+        assert!(data.edit_instruction("rename", " Local Service "));
+        assert!(!data.edit_instruction("throttle", "50%"));
+
+        data.following_filters.push("Depot North".into());
+        assert_eq!(data.instruction_stop("rename"), Some(2));
+        assert!(data.edit_instruction("rename", "Express"));
+        data.append = true;
+        assert_eq!(data.instruction_stop("rename"), None);
+        assert!(!data.edit_instruction("rename", "Ignored"));
+        data.append = false;
+        assert!(!data.edit_instruction("rename", "Invalid\nTitle"));
+        assert!(!data.edit_instruction("rename", &"x".repeat(129)));
+
+        let bytes = fastnbt::to_bytes(&data).map_err(|error| error.to_string())?;
+        let mut restored = ItemData::decode(&bytes).ok_or("missing named schedule")?;
+        assert!(restored.station.is_none());
+        assert_eq!(restored.station_filter.as_deref(), Some("Ore *"));
+        assert_eq!(restored.following_filters, vec!["Depot North".to_owned()]);
+        assert_eq!(
+            Instruction::upcoming_title(&restored.instructions, 1, ""),
+            "Local Service"
+        );
+        assert_eq!(
+            Instruction::upcoming_title(&restored.instructions, 2, "Local Service"),
+            "Express"
+        );
+        let (mut title, mut throttle) = (String::new(), 1.0);
+        for (stop, expected) in [(1, "Local Service"), (2, "Express")] {
+            let mut cursor = 0;
+            assert!(matches!(
+                Instruction::run(
+                    &restored.instructions,
+                    stop,
+                    &mut cursor,
+                    &mut title,
+                    &mut throttle,
+                    |_, _| false,
+                ),
+                Immediate::Applied
+            ));
+            assert_eq!(cursor, 1);
+            assert_eq!(title, expected);
+        }
+        assert_eq!(throttle, 1.0);
+        assert!(restored.edit_instruction("rename", ""));
+        let bytes = fastnbt::to_bytes(&restored).map_err(|error| error.to_string())?;
+        let restored = ItemData::decode(&bytes).ok_or("missing reset title schedule")?;
+        assert_eq!(
+            Instruction::upcoming_title(&restored.instructions, 1, ""),
+            "Local Service"
+        );
+        assert_eq!(
+            Instruction::upcoming_title(&restored.instructions, 2, "Local Service"),
+            ""
+        );
+        let mut cursor = 0;
+        assert!(matches!(
+            Instruction::run(
+                &restored.instructions,
+                2,
+                &mut cursor,
+                &mut title,
+                &mut throttle,
+                |_, _| false,
+            ),
+            Immediate::Applied
+        ));
+        assert!(title.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn title_editor_keeps_physical_throttle_and_unselected_or_append_refusals() {
+        let station = |x| Selection {
+            dimension: "minecraft:overworld".into(),
+            target: [x, 70, 0],
+            front: true,
+            curve: None,
+        };
+        for mut data in [
+            ItemData::default(),
+            ItemData {
+                program: Some(Program {
+                    retrieve: Some("Depot".into()),
+                    deliver: false,
+                }),
+                ..ItemData::default()
+            },
+        ] {
+            assert_eq!(data.instruction_stop("rename"), None);
+            assert_eq!(data.instruction_stop("throttle"), None);
+            assert!(!data.edit_instruction("rename", "Ignored"));
+            assert!(!data.edit_instruction("throttle", "50%"));
+            assert!(data.instructions.is_empty());
+        }
+        let mut data = ItemData {
+            station: Some(station(20)),
+            ..ItemData::default()
+        };
+        assert_eq!(data.instruction_stop("rename"), Some(1));
+        assert!(data.edit_instruction("rename", "First"));
+        data.append = true;
+        assert!(!data.edit_instruction("rename", "Ignored"));
+        assert!(!data.edit_instruction("throttle", "50%"));
+        data.following.push(station(30));
+        data.append = false;
+        assert_eq!(data.instruction_stop("rename"), Some(2));
+        assert_eq!(data.instruction_stop("throttle"), Some(2));
+        assert!(data.edit_instruction("rename", "Second"));
+        assert!(data.edit_instruction("throttle", "50%"));
+        assert_eq!(
+            Instruction::upcoming_title(&data.instructions, 1, ""),
+            "First"
+        );
+        assert_eq!(
+            Instruction::upcoming_title(&data.instructions, 2, ""),
+            "Second"
+        );
+        let (mut title, mut throttle, mut cursor) = (String::new(), 1.0, 0);
+        for _ in 0..2 {
+            assert!(matches!(
+                Instruction::run(
+                    &data.instructions,
+                    2,
+                    &mut cursor,
+                    &mut title,
+                    &mut throttle,
+                    |_, _| false,
+                ),
+                super::super::schedule_instructions::Immediate::Applied
+            ));
+        }
+        assert_eq!(title, "Second");
+        assert_eq!(throttle, 0.5);
     }
 }

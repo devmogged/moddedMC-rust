@@ -1,0 +1,35 @@
+{
+  "namespace": "create",
+  "source_sha256": "ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a",
+  "classes": [
+    "com/simibubi/create/AllItems",
+    "com/simibubi/create/content/logistics/box/PackageItem",
+    "com/simibubi/create/foundation/data/BuilderTransformers",
+    "com/simibubi/create/AllTags$AllItemTags",
+    "com/simibubi/create/foundation/item/UncontainableBlockItem",
+    "com/simibubi/create/AllBlocks"
+  ],
+  "owner": "com/simibubi/create/content/logistics/box/PackageItem",
+  "family": [
+    {
+      "method": [
+        "com/simibubi/create/foundation/data/BuilderTransformers",
+        "packageItem",
+        "(Lcom/simibubi/create/content/logistics/box/PackageStyles$PackageStyle;)Lcom/tterrag/registrate/builders/ItemBuilder;"
+      ],
+      "tag_enum": "com/simibubi/create/AllTags$AllItemTags",
+      "tag": "packages"
+    },
+    {
+      "method": [
+        "com/simibubi/create/AllBlocks",
+        "lambda$static$413",
+        "(Lnet/minecraft/world/item/DyeColor;)Lcom/tterrag/registrate/util/entry/BlockEntry;"
+      ],
+      "tag_enum": "com/simibubi/create/AllTags$AllItemTags",
+      "tag": "toolboxes",
+      "owner": "com/simibubi/create/foundation/item/UncontainableBlockItem",
+      "kind": "block_item"
+    }
+  ]
+}

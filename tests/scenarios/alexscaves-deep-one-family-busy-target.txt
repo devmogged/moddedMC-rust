@@ -1,0 +1,170 @@
+# -Seed 12345
+# Actual original family alarm: a genuine already-fighting Deep One retains the first paid quarry, while an idle one responds to a different real hostile hit.
+# Direct continuation comparator; initial named actors and static movement/knockback are explicit fixture controls, not a natural-spawn claim.
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1024 1024 1055 1055
+await-cmd 8 DEEP_BUSY_ARENA_LOADED$ && execute if loaded 1024 150 1024 if loaded 1024 150 1040 if loaded 1040 150 1024 if loaded 1040 150 1040 run say DEEP_BUSY_ARENA_LOADED
+cmd fill 1026 149 1026 1053 149 1044 minecraft:stone
+cmd fill 1026 150 1026 1053 156 1044 minecraft:air
+cmd summon alexscaves:deep_one 1048.5 150 1034.5 {NoAI:1b,PersistenceRequired:1b,Tags:["deep_busy"]}
+cmd attribute @e[type=alexscaves:deep_one,tag=deep_busy,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[type=alexscaves:deep_one,tag=deep_busy,limit=1] minecraft:knockback_resistance base set 1
+await-cmd 8 DEEP_BUSY_REAL_FIRST_BODY$ && execute if entity @e[type=alexscaves:deep_one,tag=deep_busy,x=1048.5,y=150,z=1034.5,distance=..0.35,nbt={Health:30f},limit=1] unless entity @e[tag=deep_alarm] unless entity @e[tag=deep_idle] run say DEEP_BUSY_REAL_FIRST_BODY
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:deep_one,tag=deep_busy,limit=1] UUID
+botstart busy_quarry
+await 25 \[bot\] joined as busy_quarry
+bot physics manual
+cmd gamemode survival busy_quarry
+cmd tp busy_quarry 1048.5 150 1032.7 0 0
+await 15 \[bot\] teleported to .*1048\.5.*1032\.7
+cmd attribute busy_quarry minecraft:max_health base set 100
+cmd attribute busy_quarry minecraft:knockback_resistance base set 1
+cmd effect give busy_quarry minecraft:instant_health 1 6 true
+cmd item replace entity busy_quarry weapon.mainhand with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={BusyAlarmBlade:951}]
+bot hotbar 0
+await 5 \[bot\] did: hotbar 0
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity busy_quarry UUID
+botstart alarm_striker
+await 25 \[bot\] joined as alarm_striker
+bot physics manual
+cmd gamemode survival alarm_striker
+cmd tp alarm_striker 1032.5 150 1032.7 0 0
+await 15 \[bot\] teleported to .*1032\.5.*1032\.7
+cmd attribute alarm_striker minecraft:max_health base set 100
+cmd attribute alarm_striker minecraft:knockback_resistance base set 1
+cmd effect give alarm_striker minecraft:instant_health 1 6 true
+cmd item replace entity alarm_striker weapon.mainhand with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={BusyAlarmBlade:952}]
+bot hotbar 0
+await 5 \[bot\] did: hotbar 0
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity alarm_striker UUID
+# Warm both ordinary selected swords. The only real target exists initially and has no active AI until the first physical hit.
+cmd tick sprint 40t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 DEEP_BUSY_FIRST_REAL_PAYER$ && execute if entity @a[name=busy_quarry,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity busy_quarry Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{BusyAlarmBlade:951}}}] if entity @a[name=alarm_striker,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity alarm_striker Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{BusyAlarmBlade:952}}}] if entity @e[type=alexscaves:deep_one,tag=deep_busy,x=1048.5,y=150,z=1034.5,distance=..0.35,nbt={Health:30f},limit=1] if entity @a[name=busy_quarry,nbt={Health:100f},limit=1] if entity @a[name=alarm_striker,nbt={Health:100f},limit=1] unless entity @e[tag=deep_alarm] unless entity @e[tag=deep_idle] run say DEEP_BUSY_FIRST_REAL_PAYER
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+cmd data merge entity @e[type=alexscaves:deep_one,tag=deep_busy,limit=1] {NoAI:0b}
+botselect busy_quarry
+bot attack minecraft:drowned 1048.5 150 1034.5
+await 8 \[bot\] did: attack minecraft:drowned 1048\.5 150 1034\.5
+cmd tick sprint 2t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 DEEP_BUSY_FIRST_REAL_PAID$ && execute if entity @a[name=busy_quarry,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity busy_quarry Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{BusyAlarmBlade:951}}}] if entity @a[name=alarm_striker,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity alarm_striker Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{BusyAlarmBlade:952}}}] if entity @e[type=alexscaves:deep_one,tag=deep_busy,limit=1] unless entity @e[tag=deep_busy,nbt={Health:30f}] if data entity @e[type=alexscaves:deep_one,tag=deep_busy,limit=1] last_hurt_by_mob run say DEEP_BUSY_FIRST_REAL_PAID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:deep_one,tag=deep_busy,limit=1] last_hurt_by_mob
+await-cmd 8 following entity data: (?:[1-9][0-9]*)(?:\.\d+)?f$ && data get entity @e[type=alexscaves:deep_one,tag=deep_busy,limit=1] Health
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 40t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 DEEP_BUSY_FIRST_REAL_COUNTERHIT$ && execute if entity @a[name=busy_quarry,gamemode=survival,limit=1] unless entity @a[name=busy_quarry,nbt={Health:100f}] if data entity busy_quarry last_hurt_by_mob if entity @a[name=alarm_striker,nbt={Health:100f},limit=1] run say DEEP_BUSY_FIRST_REAL_COUNTERHIT
+await-cmd 8 following entity data: (?:[1-9][0-9]*)(?:\.\d+)?f$ && data get entity busy_quarry Health
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity busy_quarry last_hurt_by_mob
+await-cmd 8 following entity data: [0-9]+[lL]$ && data get entity busy_quarry last_hurt_by_mob_game_time
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+# Only after the first real ongoing fight is observed do two new ordinary siblings enter. Neither learns the first attack, and one is at the new striker's distinct prospective position.
+cmd summon alexscaves:deep_one 1032.5 150 1034.5 {NoAI:1b,PersistenceRequired:1b,Tags:["deep_alarm"]}
+cmd summon alexscaves:deep_one 1040.5 150 1034.5 {NoAI:1b,PersistenceRequired:1b,Tags:["deep_idle"]}
+cmd attribute @e[type=alexscaves:deep_one,tag=deep_alarm,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[type=alexscaves:deep_one,tag=deep_alarm,limit=1] minecraft:knockback_resistance base set 1
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:deep_one,tag=deep_alarm,limit=1] UUID
+cmd attribute @e[type=alexscaves:deep_one,tag=deep_idle,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[type=alexscaves:deep_one,tag=deep_idle,limit=1] minecraft:knockback_resistance base set 1
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:deep_one,tag=deep_idle,limit=1] UUID
+await-cmd 8 ^Test passed\. Count: 3$ && execute positioned 1040.5 150 1034.5 if entity @e[type=alexscaves:deep_one,distance=..12]
+await-cmd 8 DEEP_BUSY_NEW_BODIES_UNHURT$ && execute if entity @e[type=alexscaves:deep_one,tag=deep_alarm,x=1032.5,y=150,z=1034.5,distance=..0.35,nbt={Health:30f},limit=1] if entity @e[type=alexscaves:deep_one,tag=deep_idle,x=1040.5,y=150,z=1034.5,distance=..0.35,nbt={Health:30f},limit=1] unless data entity @e[type=alexscaves:deep_one,tag=deep_alarm,limit=1] last_hurt_by_mob unless data entity @e[type=alexscaves:deep_one,tag=deep_idle,limit=1] last_hurt_by_mob run say DEEP_BUSY_NEW_BODIES_UNHURT
+await-cmd 8 ^The value of attribute Mob Follow Range for entity .* is [1-9][0-9]*(?:\.\d+)?$ && attribute @e[type=alexscaves:deep_one,tag=deep_alarm,limit=1] minecraft:follow_range get
+cmd data merge entity @e[type=alexscaves:deep_one,tag=deep_alarm,limit=1] {NoAI:0b}
+cmd data merge entity @e[type=alexscaves:deep_one,tag=deep_idle,limit=1] {NoAI:0b}
+cmd tick sprint 10t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 DEEP_BUSY_SECOND_REAL_PAYER$ && execute if entity @a[name=busy_quarry,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity busy_quarry Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{BusyAlarmBlade:951}}}] if entity @a[name=alarm_striker,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity alarm_striker Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{BusyAlarmBlade:952}}}] if entity @e[type=alexscaves:deep_one,tag=deep_alarm,x=1032.5,y=150,z=1034.5,distance=..0.35,nbt={Health:30f},limit=1] if entity @e[type=alexscaves:deep_one,tag=deep_idle,x=1040.5,y=150,z=1034.5,distance=..0.35,nbt={Health:30f},limit=1] if entity @a[name=alarm_striker,nbt={Health:100f},limit=1] unless data entity alarm_striker last_hurt_by_mob run say DEEP_BUSY_SECOND_REAL_PAYER
+await-cmd 8 following entity data: (?:[1-9][0-9]*)(?:\.\d+)?f$ && data get entity busy_quarry Health
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity busy_quarry last_hurt_by_mob
+await-cmd 8 following entity data: [0-9]+[lL]$ && data get entity busy_quarry last_hurt_by_mob_game_time
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+botselect alarm_striker
+bot attack minecraft:drowned 1032.5 150 1034.5
+await 8 \[bot\] did: attack minecraft:drowned 1032\.5 150 1034\.5
+cmd tick sprint 2t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 DEEP_BUSY_SECOND_REAL_PAID$ && execute if entity @a[name=busy_quarry,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity busy_quarry Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{BusyAlarmBlade:951}}}] if entity @a[name=alarm_striker,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity alarm_striker Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{BusyAlarmBlade:952}}}] if entity @e[type=alexscaves:deep_one,tag=deep_alarm,limit=1] unless entity @e[tag=deep_alarm,nbt={Health:30f}] if data entity @e[type=alexscaves:deep_one,tag=deep_alarm,limit=1] last_hurt_by_mob if entity @e[type=alexscaves:deep_one,tag=deep_idle,x=1040.5,y=150,z=1034.5,distance=..0.35,nbt={Health:30f},limit=1] run say DEEP_BUSY_SECOND_REAL_PAID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:deep_one,tag=deep_alarm,limit=1] last_hurt_by_mob
+await-cmd 8 following entity data: (?:[1-9][0-9]*)(?:\.\d+)?f$ && data get entity @e[type=alexscaves:deep_one,tag=deep_alarm,limit=1] Health
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+# Move the second payer adjacent to the previously idle sibling, >8 blocks from both original victims. The first quarry stays at its original real position; no target or last-attacker state is edited.
+cmd tp alarm_striker 1040.5 150 1032.7 0 0
+await 15 \[bot\] teleported to .*1040\.5.*1032\.7
+await-cmd 8 following entity data: (?:[1-9][0-9]*)(?:\.\d+)?f$ && data get entity alarm_striker Health
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 36t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 DEEP_BUSY_LIVE_BOTH_REAL_COUNTERHITS$ && execute if entity @a[name=busy_quarry,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity busy_quarry Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{BusyAlarmBlade:951}}}] if entity @a[name=alarm_striker,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity alarm_striker Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{BusyAlarmBlade:952}}}] if entity @a[name=busy_quarry,x=1048.5,y=150,z=1032.7,distance=..0.35,limit=1] if entity @a[name=alarm_striker,x=1040.5,y=150,z=1032.7,distance=..0.35,limit=1] unless entity @a[name=alarm_striker,nbt={Health:100f}] if data entity busy_quarry last_hurt_by_mob if data entity alarm_striker last_hurt_by_mob if entity @e[type=alexscaves:deep_one,tag=deep_idle,x=1040.5,y=150,z=1034.5,distance=..0.35,nbt={Health:30f},limit=1] unless data entity @e[type=alexscaves:deep_one,tag=deep_idle,limit=1] last_hurt_by_mob unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BusyAlarmBlade:951}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BusyAlarmBlade:952}}}}] run say DEEP_BUSY_LIVE_BOTH_REAL_COUNTERHITS
+await-cmd 8 following entity data: (?:[1-9][0-9]*)(?:\.\d+)?f$ && data get entity busy_quarry Health
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity busy_quarry last_hurt_by_mob
+await-cmd 8 following entity data: [0-9]+[lL]$ && data get entity busy_quarry last_hurt_by_mob_game_time
+await-cmd 8 following entity data: (?:[1-9][0-9]*)(?:\.\d+)?f$ && data get entity alarm_striker Health
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity alarm_striker last_hurt_by_mob
+await-cmd 8 following entity data: [0-9]+[lL]$ && data get entity alarm_striker last_hurt_by_mob_game_time
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+# Host must compare both real outgoing attack UUIDs and strictly newer hit game-times against the second paid observation; a regex match alone does not prove distinct targets.
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:deep_one,tag=deep_busy,limit=1] UUID
+await-cmd 8 following entity data: (?:[1-9][0-9]*)(?:\.\d+)?f$ && data get entity @e[type=alexscaves:deep_one,tag=deep_busy,limit=1] Health
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=alexscaves:deep_one,tag=deep_busy,limit=1] Pos
+cmd data merge entity @e[type=alexscaves:deep_one,tag=deep_busy,limit=1] {NoAI:1b}
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:deep_one,tag=deep_alarm,limit=1] UUID
+await-cmd 8 following entity data: (?:[1-9][0-9]*)(?:\.\d+)?f$ && data get entity @e[type=alexscaves:deep_one,tag=deep_alarm,limit=1] Health
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=alexscaves:deep_one,tag=deep_alarm,limit=1] Pos
+cmd data merge entity @e[type=alexscaves:deep_one,tag=deep_alarm,limit=1] {NoAI:1b}
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:deep_one,tag=deep_idle,limit=1] UUID
+await-cmd 8 following entity data: (?:[1-9][0-9]*)(?:\.\d+)?f$ && data get entity @e[type=alexscaves:deep_one,tag=deep_idle,limit=1] Health
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=alexscaves:deep_one,tag=deep_idle,limit=1] Pos
+cmd data merge entity @e[type=alexscaves:deep_one,tag=deep_idle,limit=1] {NoAI:1b}
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity busy_quarry UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity alarm_striker UUID
+# Cold proves original physical payer and sibling identity/health/custody only, not serialization of an active native goal.
+cmd save-all flush
+await 20 Saved the game
+bot quit
+botselect busy_quarry
+bot quit
+stop
+start frozen
+cmd forceload add 1024 1024 1055 1055
+await-cmd 45 DEEP_BUSY_COLD_ARENA_LOADED$ && execute if loaded 1024 150 1024 if loaded 1024 150 1040 if loaded 1040 150 1024 if loaded 1040 150 1040 run say DEEP_BUSY_COLD_ARENA_LOADED
+botstart busy_quarry
+await 25 \[bot\] joined as busy_quarry
+bot physics manual
+botstart alarm_striker
+await 25 \[bot\] joined as alarm_striker
+bot physics manual
+await-cmd 8 ^Test passed\. Count: 3$ && execute positioned 1040.5 150 1034.5 if entity @e[type=alexscaves:deep_one,distance=..12]
+await-cmd 8 DEEP_BUSY_COLD_REAL_CUSTODY$ && execute if entity @a[name=busy_quarry,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity busy_quarry Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{BusyAlarmBlade:951}}}] if entity @a[name=alarm_striker,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity alarm_striker Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{BusyAlarmBlade:952}}}] if entity @a[name=busy_quarry,x=1048.5,y=150,z=1032.7,distance=..0.35,limit=1] if entity @a[name=alarm_striker,x=1040.5,y=150,z=1032.7,distance=..0.35,limit=1] if entity @e[type=alexscaves:deep_one,tag=deep_busy,limit=1] if entity @e[type=alexscaves:deep_one,tag=deep_alarm,limit=1] if entity @e[type=alexscaves:deep_one,tag=deep_idle,x=1040.5,y=150,z=1034.5,distance=..0.35,nbt={Health:30f},limit=1] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BusyAlarmBlade:951}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BusyAlarmBlade:952}}}}] run say DEEP_BUSY_COLD_REAL_CUSTODY
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity busy_quarry UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity alarm_striker UUID
+await-cmd 8 following entity data: (?:[1-9][0-9]*)(?:\.\d+)?f$ && data get entity busy_quarry Health
+await-cmd 8 following entity data: (?:[1-9][0-9]*)(?:\.\d+)?f$ && data get entity alarm_striker Health
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:deep_one,tag=deep_busy,limit=1] UUID
+await-cmd 8 following entity data: (?:[1-9][0-9]*)(?:\.\d+)?f$ && data get entity @e[type=alexscaves:deep_one,tag=deep_busy,limit=1] Health
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=alexscaves:deep_one,tag=deep_busy,limit=1] Pos
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:deep_one,tag=deep_alarm,limit=1] UUID
+await-cmd 8 following entity data: (?:[1-9][0-9]*)(?:\.\d+)?f$ && data get entity @e[type=alexscaves:deep_one,tag=deep_alarm,limit=1] Health
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=alexscaves:deep_one,tag=deep_alarm,limit=1] Pos
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:deep_one,tag=deep_idle,limit=1] UUID
+await-cmd 8 following entity data: (?:[1-9][0-9]*)(?:\.\d+)?f$ && data get entity @e[type=alexscaves:deep_one,tag=deep_idle,limit=1] Health
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=alexscaves:deep_one,tag=deep_idle,limit=1] Pos
+reject-log (?i)panicked|failed to register|\[bot\] error|regard you with aggression
+bot quit
+botselect busy_quarry
+bot quit
+stop

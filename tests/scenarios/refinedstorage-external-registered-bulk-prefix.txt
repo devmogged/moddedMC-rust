@@ -1,0 +1,96 @@
+# Refined Storage 3.2.1 Fabric Storage passes the whole remaining exact resource to a registered source.
+# A release-configured two-slot ordinary Soph Barrel makes the actual partial capacity and two-slot withdrawal observable.
+config-file ../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+config-file ../fixtures/refinedstorage/external-bulk-two-slots.json sophisticated-storage/storage-slots.json
+mods target/mods/refinedstorage.mmc target/mods/sophisticated-storage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+await 30 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd forceload add -8 -8 7 7
+await-cmd 30 \bRF_BULK_LOADED$ && execute if loaded 0 100 2 if loaded -1 100 0 run say RF_BULK_LOADED
+cmd fill -6 99 -6 6 99 6 minecraft:stone
+cmd fill -6 100 -6 6 106 6 minecraft:air
+cmd setblock 0 100 0 refinedstorage:controller
+cmd data merge block 0 100 0 {stored:90000L}
+cmd setblock -1 100 0 refinedstorage:1k_storage_block
+cmd setblock 0 100 -1 refinedstorage:grid[facing=north]
+cmd setblock 0 100 1 refinedstorage:external_storage[facing=south]
+cmd setblock 0 100 2 sophisticatedstorage:barrel[facing=north]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2.5 100 1.5
+await 12 \[bot\] teleported to
+cmd item replace entity tester hotbar.2 with minecraft:stone[minecraft:custom_data={PrefixMark:4821}] 64
+cmd item replace entity tester hotbar.3 with minecraft:stone[minecraft:custom_data={PrefixMark:4821}] 60
+cmd item replace entity tester hotbar.4 with minecraft:stone[minecraft:custom_data={PrefixMark:4821}] 7
+cmd item replace entity tester hotbar.5 with minecraft:stone 5
+bot hotbar 8
+bot use 0 100 1 east
+bot expect inventory-within 10 slot 48 minecraft:gold_nugget 1
+await 10 expect inventory ok slot 48 gold_nugget 1
+bot inventory-click 48 left
+wait 0.5
+bot inventory-close
+await-cmd 12 \bRF_BULK_PRIORITY$ && execute if data block 0 100 1 {refinedstorage_external:{priority:1,allow:0b,insert:1b,extract:1b}} if data block 0 100 2 {storageInventorySlots:2} run say RF_BULK_PRIORITY
+cmd tp tester 0.5 100 -3.5
+await 12 \[bot\] teleported to
+wait 2
+bot use 0 100 -1 north
+bot expect inventory-within 10 slot 83 minecraft:stone 64
+await 10 expect inventory ok slot 83 stone 64
+bot inventory-click 83 shift-left
+bot expect inventory-within 10 slot 83 minecraft:air 0
+await 10 expect inventory ok slot 83 air 0
+await-cmd 12 \bRF_BULK_WHOLE_FIRST$ && execute if data block 0 100 2 Items[{Slot:0b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PrefixMark:4821}}}] unless data block 0 100 2 Items[{Slot:1b}] unless data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"}}] run say RF_BULK_WHOLE_FIRST
+bot expect inventory-within 10 slot 84 minecraft:stone 60
+await 10 expect inventory ok slot 84 stone 60
+bot inventory-click 84 shift-left
+bot expect inventory-within 10 slot 84 minecraft:air 0
+await 10 expect inventory ok slot 84 air 0
+await-cmd 12 \bRF_BULK_ROOM_FOUR$ && execute if data block 0 100 2 Items[{Slot:0b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PrefixMark:4821}}}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:60,components:{"minecraft:custom_data":{PrefixMark:4821}}}] unless data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"}}] run say RF_BULK_ROOM_FOUR
+bot expect inventory-within 10 slot 85 minecraft:stone 7
+await 10 expect inventory ok slot 85 stone 7
+bot inventory-click 85 shift-left
+bot expect inventory-within 10 slot 85 minecraft:air 0
+await 10 expect inventory ok slot 85 air 0
+await-cmd 12 \bRF_BULK_EXACT_REMAINDER$ && execute if data block 0 100 2 Items[{Slot:0b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PrefixMark:4821}}}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PrefixMark:4821}}}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PrefixMark:4821}}},amount:3L}] unless data entity tester Inventory[{Slot:4b}] run say RF_BULK_EXACT_REMAINDER
+bot expect inventory-within 10 slot 86 minecraft:stone 5
+await 10 expect inventory ok slot 86 stone 5
+bot inventory-click 86 shift-left
+bot expect inventory-within 10 slot 86 minecraft:air 0
+await 10 expect inventory ok slot 86 air 0
+await-cmd 12 \bRF_BULK_MARKED_AND_PLAIN$ && execute if data block 0 100 2 Items[{Slot:0b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PrefixMark:4821}}}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PrefixMark:4821}}}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PrefixMark:4821}}},amount:3L}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:5L}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:3b}] unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:5b}] run say RF_BULK_MARKED_AND_PLAIN
+bot expect inventory-within 10 slot 1 minecraft:stone 64
+await 10 expect inventory ok slot 1 stone 64
+bot inventory-click 1 right
+bot expect inventory-within 10 cursor minecraft:stone 32
+await 10 expect inventory ok cursor stone 32
+bot inventory-click 83 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+await-cmd 12 \bRF_BULK_HALF$ && execute if data block 0 100 2 Items[{Slot:0b,id:"minecraft:stone",count:32,components:{"minecraft:custom_data":{PrefixMark:4821}}}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PrefixMark:4821}}}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PrefixMark:4821}}},amount:3L}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:5L}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stone",count:32,components:{"minecraft:custom_data":{PrefixMark:4821}}}] run say RF_BULK_HALF
+bot expect inventory-within 10 slot 1 minecraft:stone 64
+await 10 expect inventory ok slot 1 stone 64
+bot inventory-click 1 left
+bot expect inventory-within 10 cursor minecraft:stone 64
+await 10 expect inventory ok cursor stone 64
+bot inventory-click 84 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+await-cmd 12 \bRF_BULK_TWO_SLOT_DEBIT$ && execute unless data block 0 100 2 Items[{Slot:0b}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:32,components:{"minecraft:custom_data":{PrefixMark:4821}}}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PrefixMark:4821}}},amount:3L}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:5L}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stone",count:32,components:{"minecraft:custom_data":{PrefixMark:4821}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PrefixMark:4821}}}] unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:5b}] run say RF_BULK_TWO_SLOT_DEBIT
+bot inventory-close
+bot quit
+stop
+start
+await 30 moddedmc: loaded refinedstorage
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add -8 -8 7 7
+await-cmd 30 \bRF_BULK_COLD_LOADED$ && execute if loaded 0 100 2 if loaded -1 100 0 run say RF_BULK_COLD_LOADED
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 12 \bRF_BULK_COLD$ && execute if data block 0 100 1 {refinedstorage_external:{priority:1,allow:0b,insert:1b,extract:1b}} if data block 0 100 2 {storageInventorySlots:2} unless data block 0 100 2 Items[{Slot:0b}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:32,components:{"minecraft:custom_data":{PrefixMark:4821}}}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PrefixMark:4821}}},amount:3L}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:5L}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stone",count:32,components:{"minecraft:custom_data":{PrefixMark:4821}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PrefixMark:4821}}}] unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:5b}] run say RF_BULK_COLD
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

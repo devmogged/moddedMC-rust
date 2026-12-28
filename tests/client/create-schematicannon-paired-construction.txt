@@ -1,0 +1,103 @@
+# Paid stock construction of one complete door and one complete double plant.
+seed 20261210
+area 0 149 0 20 156 15
+gamerules deterministic
+properties save-player-data=true
+config-file ../fixtures/create-cannon/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 0 150 0 20 150 15 minecraft:smooth_stone
+cmd fill 0 151 0 20 155 15 minecraft:air
+cmd setblock 4 151 6 minecraft:oak_planks
+cmd setblock 5 151 6 minecraft:oak_door[facing=north,half=lower,hinge=left,open=false,powered=false] strict
+cmd setblock 5 152 6 minecraft:oak_door[facing=north,half=upper,hinge=left,open=false,powered=false] strict
+cmd setblock 6 150 6 minecraft:dirt
+cmd setblock 6 151 6 minecraft:sunflower[half=lower] strict
+cmd setblock 6 152 6 minecraft:sunflower[half=upper] strict
+cmd setblock 8 152 6 minecraft:stone_bricks
+cmd setblock 14 151 12 create:schematicannon
+cmd setblock 15 151 12 minecraft:barrel[facing=north,open=false]
+cmd item replace block 15 151 12 container.0 with minecraft:gunpowder 10
+cmd item replace block 15 151 12 container.1 with minecraft:stone_bricks[minecraft:custom_data={PairedStock:1}] 2
+cmd item replace block 15 151 12 container.2 with minecraft:sunflower[minecraft:custom_data={PairedStock:2}] 2
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:schematic_and_quill
+client camera {"pos":[4.5,151,3.5],"yaw":0,"pitch":12}
+client look_at {"pos":[4.5,151.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,6]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[8.5,151,3.5],"yaw":0,"pitch":5}
+client look_at {"pos":[8.5,152.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,152,6]}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Name:"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"Paired Workshop"}
+client screen_key {"key":"enter"}
+client-step 10 wait_ticks {"ticks":8}
+client camera {"pos":[12.5,151,6.5],"yaw":0,"pitch":25}
+client look_at {"pos":[12.5,150.99,9.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,150,9]}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Paired Workshop",Deployed:1b,Anchor:[10,151,9]}}}}]
+expect ^Test passed$
+cmd setblock 10 151 9 minecraft:oak_planks
+cmd setblock 12 150 9 minecraft:dirt
+client camera {"pos":[14.5,151,9.5],"yaw":0,"pitch":20}
+client look_at {"pos":[14.5,151.50,12.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,151,12]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematicannon"}
+client-step 8 screen_click {"label":"Load Held Schematic"}
+client-step 8 screen_click {"label":"Play"}
+client-step 8 close_screen
+client-step 24 wait_ticks {"ticks":100}
+cmd execute if block 14 152 9 minecraft:stone_bricks if block 12 151 9 minecraft:sunflower[half=lower] if block 12 152 9 minecraft:sunflower[half=upper] if block 11 151 9 minecraft:air if block 11 152 9 minecraft:air if data block 14 151 12 Schematicannon{Finished:0b,EmptySchematics:0}
+expect ^Test passed$
+cmd execute if data block 15 151 12 Items[{Slot:1b,count:1,components:{"minecraft:custom_data":{PairedStock:1}}}] if data block 15 151 12 Items[{Slot:2b,id:"minecraft:sunflower",count:1,components:{"minecraft:custom_data":{PairedStock:2}}}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if block 12 151 9 minecraft:sunflower[half=lower] if block 12 152 9 minecraft:sunflower[half=upper] if block 11 151 9 minecraft:air if block 11 152 9 minecraft:air if data block 14 151 12 Schematicannon{Finished:0b,EmptySchematics:0}
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.1 with minecraft:oak_door[minecraft:custom_data={PairedStock:3}] 2
+client hotbar_select {"slot":1}
+client camera {"pos":[15.5,151,9.5],"yaw":0,"pitch":20}
+client look_at {"pos":[15.5,151.50,12.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[15,151,12]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client-step 4 slot_click {"slot":55,"button":0}
+client-step 4 slot_click {"slot":3,"button":0}
+client-step 8 close_screen
+client-step 18 wait_ticks {"ticks":70}
+cmd execute if block 11 151 9 minecraft:oak_door[facing=north,half=lower,hinge=left,open=false] if block 11 152 9 minecraft:oak_door[facing=north,half=upper,hinge=left,open=false] if data block 15 151 12 Items[{Slot:3b,id:"minecraft:oak_door",count:1,components:{"minecraft:custom_data":{PairedStock:3}}}] if data block 15 151 12 Items[{Slot:0b,id:"minecraft:gunpowder",count:8}] if data block 14 151 12 Schematicannon{Finished:1b,EmptySchematics:1}
+expect ^Test passed$
+client camera {"pos":[11.5,151,7.3],"yaw":0,"pitch":18}
+client look_at {"pos":[11.5,151.67,9.91]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,151,9]}
+client-step 8 use {"ticks":1}
+cmd execute if block 11 151 9 minecraft:oak_door[half=lower,open=true] if block 11 152 9 minecraft:oak_door[half=upper,open=true]
+expect ^Test passed$
+client camera {"pos":[13.5,151,10.3],"yaw":0,"pitch":20}
+client look_at {"pos":[14.5,151.50,12.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,151,12]}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Take Empty Schematic"}
+client-step 8 close_screen
+cmd execute if data entity TestClient Inventory[{id:"create:empty_schematic",count:1}] unless data entity TestClient Inventory[{id:"create:schematic"}] if data block 14 151 12 Schematicannon{EmptySchematics:0}
+expect ^Test passed$
+client assert_no_render_errors
+stop

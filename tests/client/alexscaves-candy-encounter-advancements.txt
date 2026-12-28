@@ -1,0 +1,88 @@
+# Actual Java item uses earn the two food advancements. A single native
+# Candy Cane Hook then earns the original typed started_riding criterion.
+seed 12345
+area 43 65 44 116 72 118
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 32 32 127 127
+tick 30
+cmd fill 43 65 44 65 65 75 minecraft:stone
+cmd fill 43 66 44 65 72 75 minecraft:air
+cmd fill 88 65 82 116 65 118 minecraft:stone
+cmd fill 88 66 82 116 72 118 minecraft:air
+cmd setblock 48 65 51 alexscaves:rock_candy_red
+cmd setworldspawn 48 66 51
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client teleport {"pos":[48.5,66,51.5]}
+client wait_position {"pos":[48.5,66,51.5],"tolerance":0.3}
+cmd effect give TestClient minecraft:hunger 12 255 true
+tick 95
+cmd effect clear TestClient minecraft:hunger
+cmd item replace entity TestClient hotbar.0 with alexscaves:block_of_chocolate[minecraft:custom_data={CandidateCandy:1}]
+client hotbar_select {"slot":0}
+client look_at {"yaw":-90,"pitch":0}
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/walk_on_rock_candy=true,alexscaves:alexscaves/eat_block_of_chocolate=false}]
+expect ^Test passed\. Count: 1$
+client-step 40 use {"ticks":36}
+cmd execute unless data entity TestClient Inventory[{Slot:0b,id:"alexscaves:block_of_chocolate"}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/eat_block_of_chocolate=true,alexscaves:alexscaves/eat_candy_cane=false}] run say stock-chocolate-paid
+expect stock-chocolate-paid$
+cmd item replace entity TestClient hotbar.0 with alexscaves:candy_cane[minecraft:custom_data={CandidateCandy:2}]
+client-step 40 use {"ticks":36}
+cmd execute unless data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane"}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/eat_candy_cane=true}] run say stock-cane-paid
+expect stock-cane-paid$
+cmd effect give TestClient minecraft:speed 5 0 true
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/sugar_rush=false}]
+expect ^Test passed\. Count: 1$
+cmd effect give TestClient alexscaves:sugar_rush 5 0 true
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/sugar_rush=true}]
+expect ^Test passed\. Count: 1$
+cmd summon alexscaves:caniac 51 66 52 {Health:1f,NoAI:1b,Tags:["caniac_criterion"]}
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_sword
+client teleport {"pos":[49.5,66,51.5]}
+client wait_position {"pos":[49.5,66,51.5],"tolerance":0.3}
+client look_at {"pos":[51,67,52]}
+client-step 8 attack {"ticks":1}
+tick 20
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_sword",components:{"minecraft:damage":1}}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/defeat_caniac=true}] run say stock-caniac-paid
+expect stock-caniac-paid$
+cmd item replace entity TestClient hotbar.0 with alexscaves:candy_cane_hook
+cmd item replace entity TestClient hotbar.2 with alexscaves:gobthumper
+# Inventory notifications are published after the native player tick.
+tick 12
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/candy_cane_hook=true}] run say stock-hook-paid
+expect stock-hook-paid$
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/gobthumper=true,alexscaves:alexscaves/ride_gum_worm=false}] run say stock-gobthumper-paid
+expect stock-gobthumper-paid$
+cmd summon minecraft:oak_boat 51 66 52 {Tags:["wrong_mount"]}
+cmd ride TestClient mount @e[tag=wrong_mount,limit=1]
+cmd execute as TestClient on vehicle if entity @s[type=minecraft:oak_boat] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/ride_gum_worm=false}] run say stock-wrong-boat-refused
+expect stock-wrong-boat-refused$
+cmd ride TestClient dismount
+cmd summon alexscaves:gum_worm 100.5 66 111.5 {NoAI:1b,Tags:["ride_head"]}
+tick 16
+cmd execute if entity @e[type=alexscaves:gum_worm_segment]
+expect ^Test passed\. Count: 1[5-9]$
+client teleport {"pos":[100.5,66,95.5]}
+client wait_chunks
+client look_at {"pos":[100.5,67.1,108.5]}
+client-step 8 use {"ticks":1}
+tick 36
+cmd execute as TestClient on vehicle if entity @s[type=alexscaves:gum_worm_segment] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/ride_gum_worm=true}] run say typed-worm-advancement
+expect typed-worm-advancement$
+cmd ride TestClient dismount
+tick 16
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/eat_block_of_chocolate=true,alexscaves:alexscaves/eat_candy_cane=true,alexscaves:alexscaves/sugar_rush=true,alexscaves:alexscaves/defeat_caniac=true,alexscaves:alexscaves/ride_gum_worm=true}]
+expect ^Test passed\. Count: 1$
+client assert_no_render_errors
+stop

@@ -1,9 +1,11 @@
 //! Mechanical Arm placement and item transfer from Create 6.0.10.
 
+use std::collections::HashMap;
+
 use fastnbt::Value;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    content::{Block, Content, Placement, ShapeBox, State, World},
+    content::{Block, Content, EntitySnapshot, Placement, ShapeBox, State, World},
     entities::Entity,
     interaction::{BlockUseResult, Stack, UseBlock, UseOnBlock, UseResult},
 };
@@ -18,6 +20,7 @@ use crate::{
     processing_recipes::item_id,
 };
 
+mod campfire;
 mod jukebox;
 mod vanilla;
 
@@ -99,6 +102,7 @@ pub(crate) enum PointType {
     Basin,
     Belt,
     BlazeBurner,
+    Campfire,
     Chute,
     Composter,
     Crafter,
@@ -119,6 +123,7 @@ impl From<PointType> for String {
             PointType::Basin => "basin",
             PointType::Belt => "belt",
             PointType::BlazeBurner => "blaze_burner",
+            PointType::Campfire => "campfire",
             PointType::Chute => "chute",
             PointType::Composter => "composter",
             PointType::Crafter => "crafter",
@@ -144,6 +149,7 @@ impl TryFrom<String> for PointType {
             "basin" => Self::Basin,
             "belt" => Self::Belt,
             "blaze_burner" => Self::BlazeBurner,
+            "campfire" => Self::Campfire,
             "chute" => Self::Chute,
             "composter" => Self::Composter,
             "crafter" => Self::Crafter,
@@ -177,6 +183,9 @@ impl PointType {
         }
         if jukebox::matches(state) {
             return Some(Self::Jukebox);
+        }
+        if campfire::matches(state) {
+            return Some(Self::Campfire);
         }
         if crate::logistics_packager::is_package_machine(state) {
             return Some(Self::Packager);
@@ -220,6 +229,7 @@ impl PointType {
                 | Self::Crafter
                 | Self::CrushingWheels
                 | Self::BlazeBurner
+                | Self::Campfire
                 | Self::RespawnAnchor
                 | Self::Addon(_)
         )
@@ -259,6 +269,12 @@ impl PointType {
                 None,
             );
         }
+        if *self == Self::Campfire {
+            return (
+                i32::from(simulate && campfire::offer(world, pos, item).is_some()),
+                None,
+            );
+        }
         if *self == Self::Composter {
             return (
                 vanilla::put_compost(world, pos, item, simulate).unwrap_or(0),
@@ -289,6 +305,25 @@ impl PointType {
         };
         (accepted, None)
     }
+}
+
+// Native endpoints settle their actual output against this exact same paying hand.
+fn paid_hand(
+    setup: &Context<'_>,
+    expected_hand: Option<&Value>,
+    next: &Arm,
+) -> Option<(EntitySnapshot, Vec<u8>)> {
+    let snapshot = setup.world.entity_snapshot(setup.pos)?;
+    let mut fields: HashMap<String, Value> = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+    let Some(Value::Compound(saved_arm)) = fields.get("Arm") else {
+        return None;
+    };
+    if saved_arm.get("HeldItem") != expected_hand {
+        return None;
+    }
+    fields.insert("Arm".into(), fastnbt::to_value(next).ok()?);
+    let replacement = fastnbt::to_bytes(&fields).ok()?;
+    Some((snapshot, replacement))
 }
 
 fn addon_name(state: u32) -> Option<&'static str> {
@@ -398,6 +433,7 @@ pub(crate) fn pre_use(context: &UseOnBlock<'_>) -> Option<UseResult> {
     }
     let state = crate::belt_tunnel::read(context.world, context.position);
     (vanilla::at(state).is_some()
+        || campfire::matches(state)
         || jukebox::matches(state)
         || crate::logistics_packager::is_package_machine(state)
         || addon_name(state).is_some())
@@ -811,7 +847,7 @@ impl Arm {
                     && let Some((point, target)) = self
                         .target_point_index
                         .and_then(|i| self.valid_target(setup, i))
-                    && point.kind == PointType::Jukebox
+                    && matches!(point.kind, PointType::Jukebox | PointType::Campfire)
                 {
                     let mut next = self.clone();
                     let remaining = count(item) - 1;
@@ -824,7 +860,12 @@ impl Arm {
                         },
                         None,
                     );
-                    if jukebox::put(setup, target, item, &next) {
+                    let paid = if point.kind == PointType::Campfire {
+                        campfire::put(setup, target, item, &next)
+                    } else {
+                        jukebox::put(setup, target, item, &next)
+                    };
+                    if paid {
                         *self = next;
                         return (true, true);
                     }

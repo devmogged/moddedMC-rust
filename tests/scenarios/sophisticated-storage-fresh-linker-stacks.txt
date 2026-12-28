@@ -1,0 +1,213 @@
+# Blank Linkers and ordinary Storage stacks keep their physical remainders.
+# The .2492 delivery order is charged Linker first, linked endpoint second.
+mods target/mods/sophisticated-backpacks.mmc target/mods/sophisticated-storage.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+botstart Binder
+await 25 \[bot\] joined as Binder
+cmd gamemode survival Binder
+cmd tp Binder 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+
+# One blank on the cursor starts a fresh bank from a marked barrel stack.
+cmd item replace entity Binder hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_data={BlankTrial:31}]
+cmd item replace entity Binder hotbar.1 with sophisticatedstorage:copper_barrel[minecraft:custom_data={ShellTrial:31}] 3
+bot inventory-click 36 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 10 expect inventory ok cursor .*ender_linker 1
+cmd item replace entity Binder hotbar.0 with minecraft:stick
+bot expect inventory-within 10 slot 36 minecraft:stick 1
+await 10 expect inventory ok slot 36 .*stick 1
+bot inventory-click 37 right
+await-cmd 12 ^Test passed$ && execute if data entity Binder Inventory[{Slot:1b,id:"sophisticatedstorage:copper_barrel",count:2,components:{"minecraft:custom_data":{ShellTrial:31}}}] unless data entity Binder Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity" if data entity Binder Inventory[{Slot:2b,id:"sophisticatedstorage:copper_barrel",count:1,components:{"minecraft:custom_data":{ShellTrial:31,"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}}}}}]
+cmd item replace entity Binder hotbar.0 with minecraft:air
+bot expect inventory-within 10 slot 36 minecraft:air 0
+await 10 expect inventory ok slot 36 air 0
+bot inventory-click 36 left
+await-cmd 12 ^Test passed$ && execute if data entity Binder Inventory[{Slot:0b,count:1,components:{"minecraft:custom_data":{BlankTrial:31}}}].components."minecraft:custom_data"."moddedmc:data"
+
+# The endpoint is now on the cursor. A stack of three untouched keys gives
+# exactly one separate charged key, without consuming the endpoint or key remainder.
+cmd item replace entity Binder hotbar.3 with sophisticatedcore:ender_linker[minecraft:custom_data={BlankTrial:32}] 3
+cmd item replace entity Binder hotbar.4 with sophisticatedstorage:copper_chest[minecraft:custom_data={ShellTrial:32}]
+bot inventory-click 40 left
+bot expect inventory-within 10 cursor sophisticatedstorage:copper_chest 1
+await 10 expect inventory ok cursor .*copper_chest 1
+cmd item replace entity Binder hotbar.4 with minecraft:stick
+bot expect inventory-within 10 slot 40 minecraft:stick 1
+await 10 expect inventory ok slot 40 .*stick 1
+bot expect inventory-within 10 slot 39 sophisticatedcore:ender_linker 3
+await 10 expect inventory ok slot 39 .*ender_linker 3
+bot inventory-click 39 right
+await-cmd 12 ^Test passed$ && execute if data entity Binder Inventory[{Slot:3b,count:2,components:{"minecraft:custom_data":{BlankTrial:32}}}] unless data entity Binder Inventory[{Slot:3b}].components."minecraft:custom_data"."moddedmc:data" if data entity Binder Inventory[{Slot:5b,count:1,components:{"minecraft:custom_data":{BlankTrial:32}}}].components."minecraft:custom_data"."moddedmc:data"
+cmd item replace entity Binder hotbar.4 with minecraft:air
+bot expect inventory-within 10 slot 40 minecraft:air 0
+await 10 expect inventory ok slot 40 air 0
+bot inventory-click 40 left
+await-cmd 12 ^Test passed$ && execute if data entity Binder Inventory[{Slot:4b,id:"sophisticatedstorage:copper_chest",count:1,components:{"minecraft:custom_data":{ShellTrial:32,"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:2L,Member:2L}}}}}]
+
+# Both original slots remain occupied. The only free inventory cell gets the
+# charged key, and the paid linked endpoint must become one ordinary pickup.
+cmd item replace entity Binder hotbar.6 with sophisticatedcore:ender_linker[minecraft:custom_data={BlankTrial:33}] 3
+cmd item replace entity Binder hotbar.7 with sophisticatedstorage:iron_barrel[minecraft:custom_data={ShellTrial:33}] 2
+cmd give Binder minecraft:cobblestone 1792
+bot expect inventory-within 10 slot 44 minecraft:cobblestone 64
+await 10 expect inventory ok slot 44 cobblestone 64
+cmd item replace entity Binder hotbar.8 with minecraft:air
+bot inventory-click 42 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 3
+await 10 expect inventory ok cursor .*ender_linker 3
+cmd item replace entity Binder hotbar.6 with minecraft:cobblestone 64
+bot expect inventory-within 10 slot 42 minecraft:cobblestone 64
+await 10 expect inventory ok slot 42 .*cobblestone 64
+bot expect inventory-within 10 slot 43 sophisticatedstorage:iron_barrel 2
+await 10 expect inventory ok slot 43 .*iron_barrel 2
+bot expect inventory-within 10 slot 44 minecraft:air 0
+await 10 expect inventory ok slot 44 air 0
+bot expect inventory-within 10 slot 35 minecraft:cobblestone 64
+await 10 expect inventory ok slot 35 cobblestone 64
+bot inventory-click 43 right
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 2
+await 10 expect inventory ok cursor .*ender_linker 2
+await-cmd 12 ^Test passed$ && execute if data entity Binder Inventory[{Slot:7b,id:"sophisticatedstorage:iron_barrel",count:1,components:{"minecraft:custom_data":{ShellTrial:33}}}] unless data entity Binder Inventory[{Slot:7b}].components."minecraft:custom_data"."pumpkin:portable_block_entity" if data entity Binder Inventory[{Slot:8b,count:1,components:{"minecraft:custom_data":{BlankTrial:33}}}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 12 ^Test passed\. Count: 1$ && execute positioned 1028.5 100 1025.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"sophisticatedstorage:iron_barrel",count:1,components:{"minecraft:custom_data":{ShellTrial:33,"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:3L,Member:3L}}}}}}]
+cmd item replace entity Binder hotbar.6 with minecraft:air
+bot expect inventory-within 10 slot 42 minecraft:air 0
+await 10 expect inventory ok slot 42 air 0
+bot inventory-click 42 left
+await-cmd 10 ^Test passed$ && execute if data entity Binder Inventory[{Slot:6b,count:2,components:{"minecraft:custom_data":{BlankTrial:33}}}] unless data entity Binder Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:data"
+bot quit
+stop
+
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart Binder
+await 25 \[bot\] joined as Binder
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1028.5 100 1025.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"sophisticatedstorage:iron_barrel",count:1,components:{"minecraft:custom_data":{ShellTrial:33}}}}]
+cmd item replace entity Binder inventory.0 with minecraft:air
+cmd execute positioned 1028.5 100 1025.5 at @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"sophisticatedstorage:iron_barrel",components:{"minecraft:custom_data":{ShellTrial:33}}}}] run tp Binder ~ ~ ~
+await-cmd 20 ^Test passed$ && execute if data entity Binder Inventory[{Slot:9b,id:"sophisticatedstorage:iron_barrel",count:1,components:{"minecraft:custom_data":{ShellTrial:33,"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:3L,Member:3L}}}}}] positioned 1028.5 100 1025.5 unless entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"sophisticatedstorage:iron_barrel",components:{"minecraft:custom_data":{ShellTrial:33}}}}]
+cmd clear Binder minecraft:cobblestone
+cmd tp Binder 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+bot hotbar 2
+bot place 1028 99 1028 up
+await-cmd 10 ^Test passed$ && execute if data block 1028 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data entity Binder Inventory[{Slot:2b}]
+cmd tp Binder 1029.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1029\.5.*1025\.5
+bot hotbar 4
+bot place 1029 99 1028 up
+await-cmd 10 ^Test passed$ && execute if data block 1029 100 1028 {"sophisticatedstorage:shared_bank":{Group:2L,Member:2L}} unless data entity Binder Inventory[{Slot:4b}]
+cmd tp Binder 1030.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1030\.5.*1025\.5
+bot inventory-click 9 swap-2
+bot expect inventory-within 10 slot 38 sophisticatedstorage:iron_barrel 1
+await 10 expect inventory ok slot 38 .*iron_barrel 1
+bot hotbar 2
+bot place 1030 99 1028 up
+await-cmd 10 ^Test passed$ && execute if data block 1030 100 1028 {"sophisticatedstorage:shared_bank":{Group:3L,Member:3L}} unless data entity Binder Inventory[{Slot:2b}]
+bot quit
+stop
+
+# Spend the first charged Linker normally on one preserved barrel and fill its
+# placed primary with one genuinely moved cargo stack. Neither other fresh
+# bank sees the seven marked ingots, including after another cold boot.
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart Binder
+await 25 \[bot\] joined as Binder
+cmd item replace entity Binder hotbar.2 with minecraft:gold_ingot[minecraft:custom_data={BankTrial:31}] 7
+bot inventory-click 36 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 10 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 37 right
+await-cmd 12 ^Test passed$ && execute if data entity Binder Inventory[{Slot:0b,id:"sophisticatedstorage:copper_barrel",count:1,components:{"minecraft:custom_data":{ShellTrial:31,"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:1L}}}}}] if data entity Binder Inventory[{Slot:1b,id:"sophisticatedstorage:copper_barrel",count:1,components:{"minecraft:custom_data":{ShellTrial:31}}}] unless data entity Binder Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"
+cmd tp Binder 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+bot hotbar 2
+bot use 1028 100 1028 north
+bot expect inventory-within 10 menu 90
+await 10 expect inventory ok menu 90
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
+bot inventory-click 0 swap-2
+bot expect inventory-within 10 slot 0 minecraft:gold_ingot 7
+await 10 expect inventory ok slot 0 .*gold_ingot 7
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd tp Binder 1031.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1031\.5.*1025\.5
+bot hotbar 0
+bot place 1031 99 1028 up
+await-cmd 12 ^Test passed$ && execute if data block 1031 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L}} unless data entity Binder Inventory[{Slot:0b}]
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart Binder
+await 25 \[bot\] joined as Binder
+cmd tp Binder 1029.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1029\.5.*1025\.5
+bot hotbar 2
+bot use 1029 100 1028 north
+bot expect inventory-within 10 menu 90
+await 10 expect inventory ok menu 90
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd tp Binder 1030.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1030\.5.*1025\.5
+bot use 1030 100 1028 north
+bot expect inventory-within 10 menu 90
+await 10 expect inventory ok menu 90
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd tp Binder 1031.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1031\.5.*1025\.5
+bot use 1031 100 1028 north
+bot expect inventory-within 10 menu 90
+await 10 expect inventory ok menu 90
+bot expect inventory-within 10 slot 0 minecraft:gold_ingot 7
+await 10 expect inventory ok slot 0 .*gold_ingot 7
+bot inventory-click 0 swap-2
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+await-cmd 12 ^Test passed$ && execute if data entity Binder Inventory[{Slot:2b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{BankTrial:31}}}]
+cmd tp Binder 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+bot use 1028 100 1028 north
+bot expect inventory-within 10 menu 90
+await 10 expect inventory ok menu 90
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+
+# A retained native container component cannot be interpreted as an empty
+# Storage body and then discarded as payment. Neither input has changed.
+cmd item replace entity Binder hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_data={RefusedTrial:34}] 2
+cmd item replace entity Binder hotbar.4 with sophisticatedstorage:copper_chest[minecraft:container=[{slot:0,item:{id:"minecraft:emerald",count:3}}]]
+bot expect inventory-within 10 slot 36 sophisticatedcore:ender_linker 2
+await 10 expect inventory ok slot 36 .*ender_linker 2
+bot expect inventory-within 10 slot 40 sophisticatedstorage:copper_chest 1
+await 10 expect inventory ok slot 40 .*copper_chest 1
+bot inventory-click 36 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 2
+await 10 expect inventory ok cursor .*ender_linker 2
+bot inventory-click 40 right
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 2
+await 10 expect inventory ok cursor .*ender_linker 2
+bot inventory-click 36 left
+await-cmd 10 ^Test passed$ && execute if data entity Binder Inventory[{Slot:0b,count:2,components:{"minecraft:custom_data":{RefusedTrial:34}}}] unless data entity Binder Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity Binder Inventory[{Slot:4b,id:"sophisticatedstorage:copper_chest",count:1}].components."minecraft:container"
+bot quit
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+stop

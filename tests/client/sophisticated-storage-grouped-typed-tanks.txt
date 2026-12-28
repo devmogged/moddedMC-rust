@@ -1,0 +1,117 @@
+# The stock Survival player pays one marked paint Pitcher into two Taller Tank endpoints.
+properties save-player-data=true
+seed 20261219
+area 1 71 1 16 82 16
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd forceload add 0 0 15 15
+cmd fill 1 62 1 15 74 15 minecraft:smooth_stone
+cmd fill 1 75 1 15 81 15 minecraft:air
+cmd fill 7 76 10 11 76 12 minecraft:smooth_stone
+cmd setworldspawn 8 75 5
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:tank 4
+client hotbar_select {"slot":0}
+client camera {"pos":[8.5,77,10.5],"yaw":180,"pitch":60}
+client look_at {"pos":[8.5,74.999,8.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 8 75 8 sophisticatedstorage:tank
+expect ^Test passed$
+client look_at {"pos":[8.5,75.874,8.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 8 75 8 sophisticatedstorage:tank[form=bottom] if block 8 76 8 sophisticatedstorage:tank[form=top]
+expect ^Test passed$
+client camera {"pos":[10.5,77,10.5],"yaw":180,"pitch":60}
+client look_at {"pos":[10.5,74.999,8.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 10 75 8 sophisticatedstorage:tank
+expect ^Test passed$
+client look_at {"pos":[10.5,75.874,8.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 10 75 8 sophisticatedstorage:tank[form=bottom] if block 10 76 8 sophisticatedstorage:tank[form=top] unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}]
+expect ^Test passed$
+
+cmd setblock 8 75 7 refinedstorage:creative_controller
+cmd setblock 7 75 7 refinedstorage:grid[facing=west]
+cmd setblock 9 75 7 refinedstorage:64b_fluid_storage_block
+cmd item replace entity TestClient hotbar.1 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:5,ColumnInput:121}]
+client hotbar_select {"slot":8}
+client camera {"pos":[5.5,75,7.5],"yaw":-90,"pitch":35}
+client look_at {"pos":[7.01,75.5,7.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,75,7]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=red]: 625 mB"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ColumnInput:121}}}]
+expect ^Test passed$
+client-step 10 close_screen
+cmd setblock 8 76 7 refinedstorage:exporter[facing=south]
+cmd data merge block 8 76 7 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+tick 80
+cmd execute if data block 8 75 8 {tankFluid:{id:"railways:paint",amount:625,components:{Color:"red"}}} unless data block 8 76 8 tankFluid.amount unless data block 9 75 7 refinedstorage_storage_block.fluids[{id:"railways:paint"}]
+expect ^Test passed$
+cmd setblock 8 76 7 minecraft:air
+
+cmd item replace entity TestClient hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_name="Workshop paint bank"]
+client hotbar_select {"slot":0}
+client camera {"pos":[8.5,75,5.5],"yaw":0,"pitch":10}
+client look_at {"pos":[8.5,76.50,8.1]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,76,8]}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" if data block 8 76 8 tankFluid.Member unless data block 8 75 8 tankFluid.amount
+expect ^Test passed$
+client camera {"pos":[10.5,75,5.5],"yaw":0,"pitch":10}
+client look_at {"pos":[10.5,76.50,8.1]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,76,8]}
+client-step 20 use {"ticks":1}
+cmd execute if data block 10 75 8 tankFluid.Member if data block 10 76 8 tankFluid.Member unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}]
+expect ^Test passed$
+cmd setblock 9 76 7 refinedstorage:cable
+client disconnect
+restart
+
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd setblock 10 76 7 refinedstorage:importer[facing=south]
+cmd data merge block 10 76 7 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"blue"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+tick 60
+cmd execute if data block 10 76 8 tankFluid.Member unless data block 9 75 7 refinedstorage_storage_block.fluids[{id:"railways:paint"}]
+expect ^Test passed$
+cmd data merge block 10 76 7 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+tick 80
+cmd execute if data block 9 75 7 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:625L}] unless data block 8 75 8 tankFluid.amount unless data block 10 76 8 tankFluid.amount
+expect ^Test passed$
+client camera {"pos":[5.5,75,7.5],"yaw":-90,"pitch":35}
+client look_at {"pos":[7.01,75.5,7.5]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=red]: 625 mB"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:5,ColumnInput:121}}}] unless data block 9 75 7 refinedstorage_storage_block.fluids[{id:"railways:paint"}]
+expect ^Test passed$
+client-step 10 close_screen
+cmd setblock 8 76 7 refinedstorage:importer[facing=south]
+cmd data merge block 8 76 7 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+tick 60
+cmd execute unless data block 9 75 7 refinedstorage_storage_block.fluids[{id:"railways:paint"}] if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:5,ColumnInput:121}}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

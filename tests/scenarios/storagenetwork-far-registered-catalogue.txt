@@ -1,0 +1,91 @@
+# The local Inventory terminal views the live foreign barrel behind its paid Nether Receiver.
+# A second native endpoint proves the same remote topology works before the red.
+mods target/mods/storagenetwork.mmc target/mods/sophisticated-storage.mmc
+start
+await 30 moddedmc: loaded storagenetwork
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 150 1027 in minecraft:the_nether if loaded 1028 150 1027
+cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd execute in minecraft:the_nether run fill 1024 149 1024 1032 156 1032 minecraft:stone hollow
+cmd setblock 1025 150 1027 storagenetwork:inventory
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1028 150 1027 {Items:[{Slot:7b,id:"minecraft:oak_log",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}]}
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd execute in minecraft:the_nether run setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
+cmd execute in minecraft:the_nether run data merge block 1028 150 1027 {Items:[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{PaidNether:57}}}]}
+cmd execute in minecraft:the_nether run setblock 1026 150 1028 storagenetwork:filter_kabel[south=inventory]
+cmd execute in minecraft:the_nether run data merge block 1026 150 1028 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:lapis_lazuli",count:1}]}}
+cmd execute in minecraft:the_nether run setblock 1026 150 1029 minecraft:barrel
+cmd execute in minecraft:the_nether run item replace block 1026 150 1029 container.0 with minecraft:lapis_lazuli 2
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 150 1025.5
+await 12 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with storagenetwork:receiver
+bot hotbar 0
+bot use 1026 150 1027 north
+await 8 Network Receiver bound to minecraft:overworld
+cmd execute in minecraft:the_nether run tp tester 1025.5 150 1025.5
+await 15 \[bot\] teleported to .*1025\.5.*1025\.5
+bot use 1026 149 1027 up
+await-cmd 10 ^Test passed$ && execute in minecraft:the_nether if data block 1026 150 1027 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027} unless data entity tester Inventory[{id:"storagenetwork:receiver"}]
+cmd execute in minecraft:overworld run tp tester 1025.5 150 1025.5
+await 14 \[bot\] teleported to .*1025\.5.*1025\.5
+wait 2
+bot hotbar 8
+bot use 1025 150 1027 north
+bot expect inventory-within 8 slot 0 minecraft:lapis_lazuli 2
+await 10 expect inventory ok slot 0 lapis_lazuli 2
+bot expect inventory-within 8 slot 1 minecraft:oak_log 6
+await 10 expect inventory ok slot 1 oak_log 6
+# The native Lapis-only cable proves the same connection without accepting
+# the marked logs offered to the other side.
+bot inventory-click 1 right
+bot expect inventory-within 10 cursor minecraft:oak_log 3
+await 12 expect inventory ok cursor oak_log 3
+await-cmd 10 ^Test passed$ && execute in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:3,components:{"minecraft:custom_data":{PaidNether:57}}}]
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 minecraft:air
+await-cmd 10 ^Test passed$ && execute in minecraft:the_nether if block 1027 150 1027 minecraft:air
+bot inventory-click 1 left
+wait 1
+bot expect cursor minecraft:oak_log 3
+await 10 expect inventory ok cursor oak_log 3
+await-cmd 10 ^Test passed$ && execute if data block 1028 150 1027 Items[{Slot:7b,count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,count:3,components:{"minecraft:custom_data":{PaidNether:57}}}]
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+await-cmd 10 ^Test passed$ && execute in minecraft:the_nether if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+wait 1
+bot inventory-click 1 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 10 ^Test passed$ && execute in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{PaidNether:57}}}]
+bot inventory-close
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded storagenetwork
+cmd forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 150 1027 in minecraft:the_nether if loaded 1028 150 1027
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 1025.5 150 1025.5 0 25
+await 12 \[bot\] teleported to .*1025\.5.*1025\.5
+wait 2
+bot hotbar 8
+bot use 1025 150 1027 north
+bot expect inventory-within 10 slot 1 minecraft:oak_log 6
+await 12 expect inventory ok slot 1 oak_log 6
+bot inventory-click 1 shift-left
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 1028 150 1027 Items[{Slot:7b,count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}] in minecraft:the_nether unless data block 1028 150 1027 Items[{id:"minecraft:oak_log"}]
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 12 expect inventory ok slot 1 air 0
+bot inventory-close
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

@@ -8,7 +8,7 @@ import zipfile
 from pathlib import Path
 
 import port_basin
-from port_classfile import builder_call
+from port_classfile import builder_call, straight_line as straight
 from port_crafting import item, opening
 from port_items import FORGE, PROPS, Registrations, method_groups, property_chain, property_updates, registries
 from port_jar import Release, canonical, changed_files, decode, safe_path, sibling_release_path, write_files
@@ -29,8 +29,7 @@ def factories(methods):
             continue
         key = f"{owner}#{name}{desc}"
         if (len(roots) != 1 or not desc.endswith(f")L{ENTRY};") or code[-1] != ("ARETURN",)
-                or any(op[0].startswith(("IF", "GOTO")) or op[0] in ("?", "LOOKUPSWITCH", "TABLESWITCH")
-                       for op in code)):
+                or not straight(code)):
             found[key] = {"review": "conditional or composite registration"}
             continue
         chain = [(i, op[2]) for i, op in calls if i > roots[0] and op[1] == BUILDER]
@@ -283,11 +282,6 @@ BASE_DEFAULTS = dict(density=1000, viscosity=1000, blast_resistance=100.0, tint_
                      tick_delay=5, level_decrease=1, slope_find_distance=4, source_conversion=False)
 
 
-def straight(code):
-    return all(not op[0].startswith(("IF", "GOTO")) and op[0] not in {"?", "SWITCH", "LOOKUPSWITCH", "TABLESWITCH"}
-               for op in code)
-
-
 BUCKET_ACTIONS = {"BUCKET_FILL": "fill", "BUCKET_EMPTY": "empty"}
 VANILLA_SOUNDS = {
     ("net/minecraft/sounds/SoundEvents", name, "Lnet/minecraft/sounds/SoundEvent;"): id
@@ -505,9 +499,8 @@ def property_operator(methods, op):
     return property_updates(body[2:-1], methods, {})
 
 
-def bucket_library(jar, rule):
+def bucket_library(jar, rule, outer=None):
     """Read only the declared, reviewer-pinned nested builder. Never load mod classes."""
-    import hashlib
     from port_items import nested_methods
 
     if not isinstance(rule, dict) or set(rule) not in (set(), {"member", "sha256"},
@@ -518,11 +511,9 @@ def bucket_library(jar, rule):
     if not isinstance(rule["member"], str) or not re.fullmatch(r"META-INF/jarjar/[\w+.-]+\.jar", rule["member"]):
         raise ValueError("invalid nested bucket library name")
     path = sibling_release_path(jar, rule["provider"], rule["provider_sha256"]) if "provider" in rule else jar
-    if "provider" in rule:
-        with open(path, "rb") as f:
-            if hashlib.file_digest(f, "sha256").hexdigest() != rule["provider_sha256"]:
-                raise ValueError("bucket provider release changed")
-    methods = nested_methods(path, rule["member"], BUILDER, expected=rule["sha256"])
+    methods = nested_methods(path, rule["member"], BUILDER, expected=rule["sha256"],
+                             outer=None if "provider" in rule else outer,
+                             outer_sha256=rule.get("provider_sha256"))
     factory = ("LAMBDA", "apply", f"()L{BIFUNCTION};", "CONSTRUCTOR", BUCKET, "<init>",
                f"(Lnet/minecraft/world/level/material/Fluid;L{PROPS};)V")
     delegate = ("INVOKEVIRTUAL", BUILDER, "bucket", f"(L{BIFUNCTION};)L{ITEM_BUILDER};")
@@ -729,8 +720,8 @@ def read_native(jar, expected=None):
 
 
 def select_native_jar(jar, policy, expected):
-    library = bucket_library(jar, policy["bucket_items"]) if "bucket_items" in policy else None
     release, reg, methods = read_native(jar, expected)
+    library = bucket_library(jar, policy["bucket_items"], release) if "bucket_items" in policy else None
     sound_catalog = None
     if policy.get("bucket_sounds", False):
         import port_mob_sounds as voices

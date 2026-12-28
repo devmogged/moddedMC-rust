@@ -422,6 +422,10 @@ fn varasuchus_death_pitch(base: f32, roll: f32) -> f32 {
 fn moving_duration(sound: &str) -> Option<u32> {
     let (species, cue) = sound.strip_prefix("saintsdragons:")?.split_once('_')?;
     Some(match (species, cue) {
+        ("sylvestria", "clawing") => 72,
+        ("sylvestria", "clawing_air") => 27,
+        ("sylvestria", "feather_flare") => 45,
+        ("sylvestria", "feather_flare_air") => 60,
         ("cindervane", "grumble1") => 37,
         ("cindervane", "grumble2") => 27,
         ("cindervane", "grumble3") => 39,

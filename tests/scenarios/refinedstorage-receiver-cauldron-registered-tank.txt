@@ -1,0 +1,116 @@
+# A real Receiver's native cauldrons exchange with a sided registered Tank.
+config-file ../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+config-file ../fixtures/sophisticated-storage-tank-config/tanks.json sophisticated-storage/tanks.json
+mods target/mods/refinedstorage.mmc target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+await-cmd 40 \bRFCAULD_TANK_01$ && execute if loaded 1025 100 1025 in minecraft:the_nether if loaded 1025 100 1025 run say RFCAULD_TANK_01
+cmd fill 1021 99 1021 1030 99 1030 minecraft:stone
+cmd fill 1021 100 1021 1030 105 1030 minecraft:air
+cmd execute in minecraft:the_nether run fill 1020 99 1020 1031 106 1031 minecraft:stone hollow
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd setblock 1026 100 1025 refinedstorage:network_transmitter
+cmd setblock 1025 100 1026 refinedstorage:cable
+cmd setblock 1024 100 1026 refinedstorage:external_storage[facing=west]
+cmd data merge block 1024 100 1026 {refinedstorage_external:{priority:50,allow:0b,insert:1b,extract:1b,signal:0b,filters:[]}}
+cmd execute in minecraft:the_nether run setblock 1023 100 1026 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{MachineDecoy:448}}}]}
+cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 1026 100 1024 refinedstorage:importer[facing=north]
+cmd execute in minecraft:the_nether run setblock 1027 100 1024 refinedstorage:exporter[facing=north]
+cmd execute in minecraft:the_nether run data merge block 1026 100 1024 {refinedstorage_port:{allow:1b,signal:1b,rate:1,filters:[],fluid_filters:[{id:"minecraft:water",amount:1000L},{},{},{},{},{},{},{},{}],fluid_edit:1b}}
+cmd execute in minecraft:the_nether run data merge block 1027 100 1024 {refinedstorage_port:{allow:1b,signal:1b,rate:1,filters:[],fluid_filters:[{id:"minecraft:water",amount:1000L},{},{},{},{},{},{},{},{}],fluid_edit:1b}}
+cmd execute in minecraft:the_nether run setblock 1026 100 1023 minecraft:cauldron
+cmd execute in minecraft:the_nether run setblock 1027 100 1023 minecraft:lava_cauldron
+cmd setblock 1026 100 1023 minecraft:water_cauldron[level=1]
+cmd setblock 1027 100 1023 minecraft:water_cauldron[level=2]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1023.5 100 1029.5 180 25
+await Teleported tester
+wait 0.5
+cmd item replace entity tester hotbar.2 with sophisticatedstorage:tank
+bot hotbar 2
+bot place 1023 99 1026 up
+await-cmd 8 \bRFCAULD_TANK_02$ && execute if block 1023 100 1026 sophisticatedstorage:tank unless data entity tester Inventory[{id:"sophisticatedstorage:tank"}] run say RFCAULD_TANK_02
+cmd data merge block 1023 100 1026 {tankFluid:{id:"minecraft:lava",amount:1000}}
+cmd execute in minecraft:the_nether run tp tester 1025.5 100 1022.5
+await 15 Teleported tester
+wait 1
+cmd item replace entity tester hotbar.0 with refinedstorage:network_card
+bot hotbar 0
+bot use 1025 100 1025 north
+await 8 Network Card bound to 1025, 100, 1025
+cmd execute in minecraft:overworld run tp tester 1026.5 100 1022.5
+await 10 Teleported tester
+wait 1
+bot use 1026 100 1025 north
+await 8 Network Card installed
+await-cmd 8 \bRFCAULD_TANK_03$ && execute if data block 1026 100 1025 refinedstorage_network_transmitter.card unless data entity tester Inventory[{id:"refinedstorage:network_card"}] run say RFCAULD_TANK_03
+cmd execute in minecraft:the_nether run tp tester 1026.5 100 1021.5
+await 10 Teleported tester
+wait 1
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+bot use 1026 100 1023 north
+await-cmd 8 \bRFCAULD_TANK_04$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] in minecraft:the_nether if block 1026 100 1023 minecraft:water_cauldron[level=3] run say RFCAULD_TANK_04
+# A full paid wrong fluid and a cut route each keep the exact physical cauldron.
+cmd execute in minecraft:the_nether run setblock 1026 101 1024 minecraft:redstone_block
+wait 2
+await-cmd 8 \bRFCAULD_TANK_05$ && execute if data block 1023 100 1026 {tankFluid:{id:"minecraft:lava",amount:1000}} in minecraft:the_nether if block 1026 100 1023 minecraft:water_cauldron[level=3] run say RFCAULD_TANK_05
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 minecraft:air
+cmd execute in minecraft:overworld run tp tester 1023.5 100 1028.5 180 25
+await Teleported tester
+wait 0.5
+bot hotbar 0
+bot use 1023 100 1026 south
+await-cmd 8 \bRFCAULD_TANK_06$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:lava_bucket",count:1}] unless data block 1023 100 1026 tankFluid.amount in minecraft:the_nether if block 1026 100 1023 minecraft:water_cauldron[level=3] run say RFCAULD_TANK_06
+cmd data merge block 1023 100 1026 {tankFluid:{id:"minecraft:water",amount:2500}}
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+wait 2
+await-cmd 8 \bRFCAULD_TANK_ROOM$ && execute if data block 1023 100 1026 {tankFluid:{id:"minecraft:water",amount:2500}} in minecraft:the_nether if block 1026 100 1023 minecraft:water_cauldron[level=3] run say RFCAULD_TANK_ROOM
+# Remove the fixture's separately staged water, then pay the actual measured source.
+cmd data remove block 1023 100 1026 tankFluid
+# Exact same selected face plus the real 1,000 mB import.
+await-cmd 12 \bRFCAULD_TANK_07$ && execute if data block 1023 100 1026 {tankFluid:{id:"minecraft:water",amount:1000}} if block 1026 100 1023 minecraft:water_cauldron[level=1] in minecraft:the_nether if block 1026 100 1023 minecraft:cauldron if data block 1023 100 1026 Items[{id:"minecraft:diamond",count:9}] run say RFCAULD_TANK_07
+cmd execute in minecraft:the_nether run setblock 1026 101 1024 minecraft:air
+cmd execute in minecraft:the_nether run setblock 1027 101 1024 minecraft:redstone_block
+wait 2
+await-cmd 8 \bRFCAULD_TANK_08$ && execute if data block 1023 100 1026 {tankFluid:{id:"minecraft:water",amount:1000}} if block 1027 100 1023 minecraft:water_cauldron[level=2] in minecraft:the_nether if block 1027 100 1023 minecraft:lava_cauldron run say RFCAULD_TANK_08
+# Pay a fresh blank at the real opposite Cauldron. Disable extract on the
+# actual External Storage first so that releasing the lava proves sided policy.
+cmd data modify block 1024 100 1026 refinedstorage_external.extract set value 0b
+cmd execute in minecraft:the_nether run tp tester 1027.5 100 1021.5
+await Teleported tester
+wait 0.5
+cmd item replace entity tester hotbar.1 with minecraft:bucket
+bot hotbar 1
+bot use 1027 100 1023 north
+await-cmd 8 \bRFCAULD_TANK_09$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data block 1023 100 1026 {tankFluid:{id:"minecraft:water",amount:1000}} in minecraft:the_nether if block 1027 100 1023 minecraft:cauldron run say RFCAULD_TANK_09
+cmd data modify block 1024 100 1026 refinedstorage_external.extract set value 1b
+await-cmd 12 \bRFCAULD_TANK_10$ && execute unless data block 1023 100 1026 tankFluid.amount if block 1027 100 1023 minecraft:water_cauldron[level=2] in minecraft:the_nether if block 1027 100 1023 minecraft:water_cauldron[level=3] run say RFCAULD_TANK_10
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+await-cmd 30 \bRFCAULD_TANK_11$ && execute if loaded 1023 100 1026 in minecraft:the_nether if loaded 1027 100 1023 run say RFCAULD_TANK_11
+cmd data merge block 1025 100 1025 {stored:90000L}
+await-cmd 8 \bRFCAULD_TANK_12$ && execute unless data block 1023 100 1026 tankFluid.amount if data block 1026 100 1025 refinedstorage_network_transmitter.card in minecraft:the_nether if block 1027 100 1023 minecraft:water_cauldron[level=3] run say RFCAULD_TANK_12
+botstart tester
+await 25 \[bot\] joined as tester
+cmd execute in minecraft:the_nether run tp tester 1027.5 100 1021.5
+await Teleported tester
+wait 0.5
+cmd item replace entity tester hotbar.2 with minecraft:bucket
+bot hotbar 2
+bot use 1027 100 1023 north
+await-cmd 8 \bRFCAULD_TANK_13$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:0b,id:"minecraft:lava_bucket",count:1}] in minecraft:overworld unless data block 1023 100 1026 tankFluid.amount in minecraft:the_nether if data block 1023 100 1026 Items[{id:"minecraft:diamond",count:9}] if block 1027 100 1023 minecraft:cauldron run say RFCAULD_TANK_13
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

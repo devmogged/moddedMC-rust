@@ -1,4 +1,7 @@
 //! A 2.0.2 Gauntlet controls the actual weapon brought in the opposite hand.
+mod mining_progress;
+
+use mining_progress::MiningProgress;
 use std::{
     collections::HashMap,
     num::NonZeroU32,
@@ -23,6 +26,7 @@ use moddedmc_api::{
 
 use crate::abyssal_waves::{read_uuid, uuid_words};
 use crate::dreadbow::nearest_projectile_target;
+use crate::weapon_enchantments::Levels;
 
 pub(crate) const ID: &str = "alexscaves:galena_gauntlet";
 pub(crate) const WEAPON: &str = "alexscaves:magnetic_weapon";
@@ -35,6 +39,7 @@ const STOP_SOUND: &str = "alexscaves:galena_gauntlet_stop";
 const USE: NonZeroU32 = NonZeroU32::new(72_000).unwrap();
 const REACH: f32 = 30.;
 const DOCK: f64 = 1.4;
+const RETURN_GRACE: u32 = 20;
 
 type Compound = HashMap<String, Value>;
 type OwnerKey = (&'static str, [u8; 16]);
@@ -66,6 +71,8 @@ struct Flight {
     velocity: [f64; 3],
     strike: f32,
     cooldown: u8,
+    age: u32,
+    mining: MiningProgress,
     display: Option<i32>,
 }
 
@@ -103,10 +110,13 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     }
     native_entity::require()?.require_player_journaled_spawn()?;
     projectile_world::require_named_actors()?;
-    player_transactions::require_durable_give()?;
+    player_transactions::require_actor_item_return()?;
     equipment::require()?.require_living_hands()?;
     equipment::require()?.require_player_stack_cooldown()?;
     effects::require()?.require_entity_sound()?;
+    effects::require()?.require_block_hit_sound()?;
+    moddedmc_api::block_break_progress::require()?;
+    moddedmc_api::player_block_mining::require_actor_tool()?;
     let stacks = stacks::require()?;
     stacks.require_damage()?;
     stacks.require_extension(StacksExtension::Component)?;
@@ -442,15 +452,40 @@ fn strike(
     let Some(base) = controller.attribute_value("minecraft:attack_damage") else {
         return Step::Keep;
     };
-    let damage = base as f32 + attack_modifiers(&stack);
-    if damage <= 0.
-        || mobs.hurt_from(
-            victim,
-            controller,
-            controller,
-            "minecraft:player_attack",
-            damage,
-        ) != Some(true)
+    let mut damage = base as f32 + attack_modifiers(&stack);
+    let mut fire_ticks = 0;
+    if mobs.health(victim).is_some_and(|(health, _)| health > 0.)
+        && let Some(decoded) = compound(&stack)
+    {
+        let levels = Levels::from_stack(&decoded);
+        let sharpness = levels.level("minecraft:sharpness", u8::MAX);
+        if sharpness > 0 {
+            damage += 0.5 * (f32::from(sharpness) + 1.);
+        }
+        fire_ticks = u32::from(levels.level("minecraft:fire_aspect", u8::MAX)) * 80;
+    }
+    if !damage.is_finite() || damage <= 0. {
+        return Step::Keep;
+    }
+    // The native tick setter does not consult equipped fire-immunity hooks or
+    // protection-based duration. Use the proven unarmored living-target path
+    // only; absent queries or an intrinsically immune target do not ignite.
+    if fire_ticks > 0
+        && victim.fire_immune() == Some(false)
+        && equipment::require()
+            .ok()
+            .and_then(|api| api.living_armor(victim))
+            .is_some_and(|armor| armor.iter().all(|id| id == "minecraft:air"))
+    {
+        let _ = mobs.set_on_fire(victim, fire_ticks);
+    }
+    if mobs.hurt_from(
+        victim,
+        controller,
+        controller,
+        "minecraft:player_attack",
+        damage,
+    ) != Some(true)
     {
         return Step::Keep;
     }
@@ -488,6 +523,7 @@ fn control(
     let reach = REACH + 5. * enchant(gauntlet, RANGE).min(4) as f32;
     let end = std::array::from_fn(|i| eye[i] + aim[i] * f64::from(reach));
     let Some(hit) = world.clip_colliders(eye, end) else {
+        flight.mining.clear(world);
         return Step::Keep;
     };
     let until = if hit.hit { hit.location.0 } else { end };
@@ -519,6 +555,7 @@ fn control(
             })
             .flatten()
     {
+        flight.mining.clear(world);
         return step;
     }
     let idle = if hit.hit {
@@ -527,6 +564,71 @@ fn control(
         std::array::from_fn(|i| eye[i] + aim[i] * f64::from(reach - 20.))
     };
     move_step(world, actor, from, idle, 0.1, flight);
+    let center =
+        [hit.block.x, hit.block.y, hit.block.z].map(|coordinate| f64::from(coordinate) + 0.5);
+    if !hit.hit || len(offset(from, center)) >= 1.5 {
+        flight.mining.clear(world);
+        return Step::Keep;
+    }
+    let stack = cargo.stack();
+    if let Some(worn) = flight
+        .mining
+        .mine(world, owner, actor, hit.block, &stack, haste)
+    {
+        cargo.set_stack(worn);
+        return if cargo.stack.is_empty() {
+            Step::Remove
+        } else {
+            Step::Shape
+        };
+    }
+    if flight.mining.active() {
+        let phase = f64::from(flight.age as f32 * 0.6);
+        flight.strike = (phase.sin() * f64::from(1.2_f32) - f64::from(0.2_f32)).abs() as f32;
+    }
+    Step::Keep
+}
+
+fn return_item(
+    event: &Event<'_>,
+    recipient: Option<Entity<'_>>,
+    cargo: &mut Weapon,
+    expected: &[u8],
+) -> Step {
+    let Ok(api) = player_transactions::require_actor_item_return() else {
+        return Step::Keep;
+    };
+    let stack = cargo.stack();
+    if recipient.is_none() {
+        return if api.retire_to_ground(
+            event.world,
+            event.actor.entity,
+            &event.actor.uuid,
+            expected,
+            &[&stack],
+        ) {
+            Step::Remove
+        } else {
+            Step::Keep
+        };
+    }
+    cargo.set_stack(Vec::new());
+    if cargo.save().is_some_and(|replacement| {
+        api.settle(
+            event.world,
+            event.actor.entity,
+            &event.actor.uuid,
+            recipient,
+            &stack,
+            moddedmc_api::native_entity::PayloadEdit {
+                expected,
+                replacement: &replacement,
+            },
+        )
+    }) {
+        return Step::Remove;
+    }
+    cargo.set_stack(stack);
     Step::Keep
 }
 
@@ -545,25 +647,13 @@ fn settle(
         return Step::Keep;
     };
     let [x, y, z] = view.position;
-    if len(offset(from, view.position)) < DOCK {
-        let (stack, Ok(give)) = (cargo.stack(), player_transactions::require_durable_give()) else {
-            return Step::Keep;
-        };
-        cargo.set_stack(Vec::new());
-        if cargo.save().is_some_and(|replacement| {
-            give.give_actor(
-                event.world,
-                owner,
-                &stack,
-                event.actor.entity,
-                &event.actor.uuid,
-                expected,
-                &replacement,
-            )
-        }) {
-            return Step::Remove;
-        }
-        cargo.set_stack(stack);
+    if len(offset(from, view.position)) < DOCK
+        && matches!(
+            return_item(event, Some(owner), cargo, expected),
+            Step::Remove
+        )
+    {
+        return Step::Remove;
     }
     move_step(
         event.world,
@@ -576,7 +666,8 @@ fn settle(
     Step::Keep
 }
 
-fn forget(world: World<'_>, key: OwnerKey, uuid: [u8; 16], flight: Flight) {
+fn forget(world: World<'_>, key: OwnerKey, uuid: [u8; 16], mut flight: Flight) {
+    flight.mining.clear(world);
     let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
     if active.get(&key) == Some(&uuid) {
         active.remove(&key);
@@ -624,6 +715,7 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
                 .unwrap_or_else(PoisonError::into_inner)
                 .remove(&uuid)
                 .unwrap_or_default();
+            flight.age = flight.age.wrapping_add(1);
             let step = if cargo.stack.is_empty() {
                 Step::Remove
             } else if let (Ok(api), Ok(mobs), Some(from)) = (
@@ -653,12 +745,22 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
                                     from,
                                 ),
                                 None => {
+                                    flight.mining.clear(world);
                                     settle(event, player, from, &mut flight, &mut cargo, &saved)
                                 }
                             }
                         })
                     })
-                    .unwrap_or(Step::Keep);
+                    .unwrap_or_else(|| {
+                        flight.mining.clear(world);
+                        // The released actor gives its controller a short startup grace.
+                        // A loaded paid stack remains intact until its loose return commits.
+                        if flight.age > RETURN_GRACE {
+                            return_item(event, None, &mut cargo, &saved)
+                        } else {
+                            Step::Keep
+                        }
+                    });
                 if !matches!(step, Step::Remove) {
                     visible(world, actor, &mut flight, from, &cargo.stack());
                 }

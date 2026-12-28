@@ -27,7 +27,9 @@ pub(crate) fn load() {
                 }
             },
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                if let Err(error) = std::fs::write(&path, include_str!("../common-defaults.toml")) {
+                if let Err(error) =
+                    std::fs::write(&path, crate::release_settings::STARTUP_DEFAULTS_TOML)
+                {
                     moddedmc_api::warn(&format!(
                         "Additions: cannot write {}: {error}",
                         path.display()
@@ -52,7 +54,8 @@ mod tests {
 
     #[test]
     fn installed_defaults_and_overrides_use_the_same_machine_bindings() {
-        let shipped: Table = toml::from_str(include_str!("../common-defaults.toml")).unwrap();
+        let shipped: Table =
+            toml::from_str(crate::release_settings::STARTUP_DEFAULTS_TOML).unwrap();
         assert_eq!(parse(&shipped), DEFAULT);
         let configured: Table = toml::from_str(
             "[electric_motor]\nmotor_rpm_range = 64\nmotor_capacity = -1\n\

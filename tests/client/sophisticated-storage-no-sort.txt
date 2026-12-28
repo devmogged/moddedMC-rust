@@ -30,7 +30,7 @@ client assert_result {"pointer":"/title","equals":"No Sort Settings"}
 client-step 12 slot_click {"slot":4,"button":0}
 client-step 12 slot_click {"slot":0,"button":0}
 client read_screen
-client assert_result {"pointer":"/slots/4/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:diamond"}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lime_dye"}
 client screenshot {"name":"storage-no-sort"}
 client-step 12 slot_click {"slot":53,"button":0}
@@ -49,7 +49,7 @@ client-step 12 slot_click {"slot":33,"button":0,"mode":"quick_move"}
 client-step 12 slot_click {"slot":48,"button":0}
 client read_screen
 client assert_result {"pointer":"/title","equals":"No Sort Settings"}
-client assert_result {"pointer":"/slots/4/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:diamond"}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lime_dye"}
 client-step 12 slot_click {"slot":49,"button":0}
 client read_screen

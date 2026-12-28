@@ -9,10 +9,7 @@ use fastnbt::{IntArray, Value};
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockMaterial, Content, ContentEvent, State, World},
-    interaction::{
-        BlockUseResult, ItemUse, ItemUsePhase, ItemUseResult, Stack, UseBlock, UseOnBlock,
-        UseResult,
-    },
+    interaction::{BlockUseResult, ItemUse, ItemUseResult, UseBlock, UseOnBlock, UseResult},
     saved_data::{Key, SavedData},
     stacks::ItemDisplay,
 };
@@ -26,14 +23,15 @@ use crate::{
 
 use super::{
     carriage::Train,
-    curve_target,
     graph::TrackEdge,
     graph::TrackNodeLocation,
     math::Vec3,
     runtime,
     save::RailwayData,
     signal, station,
-    targeting::{self, Selection, TargetUse, coords, pos, state_at},
+    targeting::{
+        self, Selection, TargetUse, coords, pos, same_track_window as same_track, state_at,
+    },
 };
 
 pub(crate) const ID: &str = "create:track_observer";
@@ -141,17 +139,6 @@ fn write_claims(world: World<'_>, claims: &Claims) -> bool {
     save.write(&world, key, &bytes)
 }
 
-fn same_track(left: &Selection, right: &Selection) -> bool {
-    if left.dimension != right.dimension || left.target != right.target {
-        return false;
-    }
-    match (left.curve, right.curve) {
-        (None, None) => true,
-        (Some(a), Some(b)) => a.end == b.end && a.segment.abs_diff(b.segment) <= 1,
-        _ => false,
-    }
-}
-
 pub(super) fn claimed(world: World<'_>, content: Content, target: &Selection) -> bool {
     claims(world).is_none_or(|claims| {
         claims.entries.iter().any(|claim| {
@@ -206,73 +193,22 @@ fn forget_claims(world: World<'_>, removed: &HashSet<[i32; 3]>) {
 }
 
 fn available(world: World<'_>, content: Content, target: &Selection) -> bool {
-    (target.curve.is_some()
-        || (!station::claimed(world, target)
-            && !signal::claimed(world, target)
-            && !super::switches::claimed(world, target)
-            && !super::couplers::claimed(world, target)))
+    !station::claimed(world, target)
+        && !signal::claimed(world, target)
+        && !super::switches::claimed(world, target)
+        && !super::couplers::claimed(world, target)
         && !claimed(world, content, target)
 }
 
-fn select_curve(
-    world: World<'_>,
-    content: Content,
-    target: &Selection,
-    stack: &mut Stack<'_>,
-    sneaking: bool,
-) -> bool {
-    let changed = if sneaking && stack.data().is_some() {
-        stack.set_data(&[])
-    } else {
-        available(world, content, target)
-            && fastnbt::to_bytes(target).is_ok_and(|bytes| stack.set_data(&bytes))
-    };
-    if changed {
-        targeting::sound(
-            world,
-            pos(target.target),
-            "minecraft:block.lever.click",
-            if sneaking { 0.5 } else { 1.0 },
-        );
-    }
-    changed
-}
-
 pub(crate) fn use_item(context: &mut ItemUse<'_>, content: Content) -> ItemUseResult {
-    if context.phase != ItemUsePhase::Start || !context.main_hand {
-        return ItemUseResult::Pass;
-    }
-    let Some(player) = context.player else {
-        return ItemUseResult::Pass;
-    };
-    let Some(target) = curve_target::pick(context.world, player, context.creative) else {
-        return ItemUseResult::Pass;
-    };
-    select_curve(
-        context.world,
-        content,
-        &target,
-        &mut context.stack,
-        player.flags() & moddedmc_api::entities::ENTITY_SNEAKING != 0,
-    );
-    ItemUseResult::Handled
+    targeting::use_curve_item(context, |world, target| available(world, content, target))
 }
 
 pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, content: Content) -> UseResult {
-    if let Some(player) = context.player
-        && let Some(target) = curve_target::pick(context.world, player, context.creative)
+    if let Some(result) =
+        targeting::use_curve_on_block(context, |world, target| available(world, content, target))
     {
-        return if select_curve(
-            context.world,
-            content,
-            &target,
-            &mut context.stack,
-            context.sneaking,
-        ) {
-            UseResult::Success
-        } else {
-            UseResult::Fail
-        };
+        return result;
     }
     match targeting::use_target(context, content, |world, selection| {
         available(world, content, selection)
@@ -318,13 +254,6 @@ fn bind(world: World<'_>, position: Pos, binding: &Binding) -> bool {
         return false;
     };
     fields.insert(BINDING.into(), value);
-    if let Some(curve) = binding.target.curve {
-        let key = std::array::from_fn::<_, 3, _>(|axis| curve.end[axis] - coords(position)[axis]);
-        fields.insert(
-            "Bezier".into(),
-            fastnbt::nbt!({"Key": IntArray::new(key.to_vec()), "Segment": i32::from(curve.segment)}),
-        );
-    }
     fastnbt::to_bytes(&fields).is_ok_and(|bytes| world.set_entity(position, &bytes))
 }
 

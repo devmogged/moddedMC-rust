@@ -1,0 +1,30 @@
+{
+  "alexscaves": {
+    "source_jar": "alexscaves-2.0.2.jar",
+    "source_sha256": "131e205ce3eed384d701b336d8a0d4a671108ed56b6eff6014f0e407db2997f0"
+  },
+  "create": {
+    "source_jar": "create-1.21.1-6.0.10.jar",
+    "source_sha256": "ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a"
+  },
+  "create_new_age": {
+    "source_jar": "create-new-age-1.2.0+neoforge-mc1.21.1.jar",
+    "source_sha256": "a217ea21ccc8364e99d86777e519436bc7c94516df9737ad0103047e48a44717"
+  },
+  "createaddition": {
+    "registrate_provider": [
+      "create-1.21.1-6.0.10.jar",
+      "ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a"
+    ],
+    "source_jar": "createaddition-1.7.2.jar",
+    "source_sha256": "71e9c3ac39089e72c1e47a129a44e41eb55efc9534eecfdead8da8fb64313414"
+  },
+  "farmersdelight": {
+    "source_jar": "FarmersDelight-1.21.1-1.3.4.jar",
+    "source_sha256": "139ad7696462c89c03eea463f805abffa552526c5dadaadae221dd9624cb197c"
+  },
+  "legendary_monsters": {
+    "source_jar": "legendary_monsters-2.2.4 MC 1.21.1.jar",
+    "source_sha256": "5a659453d7f439f36a1cdf0cb74eb29cfa98d2b6c693424157e2b67ecb16e136"
+  }
+}

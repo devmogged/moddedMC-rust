@@ -1,27 +1,7 @@
 //! Shared readers for Fabric processing recipes in the effective datapack.
-use moddedmc_api::resources::Resources;
 use serde_json::Value as Json;
-use std::collections::BTreeMap;
 
 pub(crate) const UNITS_PER_MB: u64 = 81;
-
-pub(crate) fn paths(resources: Resources) -> Vec<String> {
-    let mut paths = BTreeMap::new();
-    // The singular native directory wins over the legacy Fabric directory.
-    for directory in ["recipes", "recipe"] {
-        let prefix = format!("{directory}/");
-        for path in resources.list(directory).unwrap_or_default() {
-            let Some((namespace, rest)) = path.split_once(':') else {
-                continue;
-            };
-            let Some(rest) = rest.strip_prefix(&prefix) else {
-                continue;
-            };
-            paths.insert(format!("{namespace}:{rest}"), path);
-        }
-    }
-    paths.into_values().collect()
-}
 
 #[derive(Debug)]
 pub(crate) enum Ingredient {

@@ -1,0 +1,116 @@
+# Loaded paid Galena stacks must return as exact loose items if the owner has no room or leaves.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1055
+await-cmd 35 ^Test passed$ && execute if loaded 1040 150 1040
+cmd fill 1029 149 1034 1055 149 1053 minecraft:smooth_stone
+cmd fill 1029 150 1034 1055 155 1053 minecraft:air
+botstart pickup_witness
+await 25 \[bot\] joined as pickup_witness
+cmd gamemode creative pickup_witness
+cmd tp pickup_witness 1043.5 150 1036.5
+botstart packed_owner
+await 25 \[bot\] joined as packed_owner
+bot physics manual
+cmd gamemode survival packed_owner
+cmd tp packed_owner 1035.5 150 1040.5 -90 0
+await 10 \[bot\] teleported to .*1035\.5.*1040\.5
+cmd item replace entity packed_owner hotbar.0 with alexscaves:galena_gauntlet[minecraft:custom_data={PackedGlove:79}]
+cmd item replace entity packed_owner weapon.offhand with minecraft:iron_sword[minecraft:custom_data={OverflowProof:71},minecraft:damage=4]
+cmd item replace entity packed_owner hotbar.1 with minecraft:stone 64
+cmd item replace entity packed_owner hotbar.2 with minecraft:stone 64
+cmd item replace entity packed_owner hotbar.3 with minecraft:stone 64
+cmd item replace entity packed_owner hotbar.4 with minecraft:stone 64
+cmd item replace entity packed_owner hotbar.5 with minecraft:stone 64
+cmd item replace entity packed_owner hotbar.6 with minecraft:stone 64
+cmd item replace entity packed_owner hotbar.7 with minecraft:stone 64
+cmd item replace entity packed_owner hotbar.8 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.0 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.1 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.2 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.3 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.4 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.5 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.6 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.7 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.8 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.9 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.10 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.11 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.12 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.13 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.14 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.15 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.16 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.17 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.18 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.19 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.20 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.21 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.22 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.23 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.24 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.25 with minecraft:stone 64
+cmd item replace entity packed_owner inventory.26 with minecraft:stone 64
+bot hotbar 0
+bot look -90 0
+bot use-item main
+await-cmd 7 packed-actor-funded$ && execute if data entity packed_owner Inventory[{Slot:0b,components:{"minecraft:damage":1,"minecraft:custom_data":{PackedGlove:79}}}] unless entity @a[name=packed_owner,nbt={equipment:{offhand:{id:"minecraft:iron_sword"}}}] if entity @e[type=alexscaves:magnetic_weapon,x=1030,y=147,z=1039,dx=23,dy=8,dz=3] run say packed-actor-funded
+wait 1.2
+bot release-item
+wait 3
+await-cmd 10 overflow-native-item$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":4,"minecraft:custom_data":{OverflowProof:71}}}}] unless data entity packed_owner Inventory[{id:"minecraft:iron_sword"}] run say overflow-native-item
+# A real compatible stack takes only what fits; the rest is one native loose stack.
+cmd item replace entity packed_owner inventory.26 with alexscaves:scrap_metal[minecraft:custom_data={PartialReturn:73}] 61
+cmd item replace entity packed_owner weapon.offhand with alexscaves:scrap_metal[minecraft:custom_data={PartialReturn:73}] 7
+wait 0.35
+bot use-item main
+await-cmd 8 partial-actor-funded$ && execute if data entity packed_owner Inventory[{Slot:0b,components:{"minecraft:damage":2}}] unless entity @a[name=packed_owner,nbt={equipment:{offhand:{id:"alexscaves:scrap_metal"}}}] if entity @e[type=alexscaves:magnetic_weapon] run say partial-actor-funded
+wait 1.0
+bot release-item
+await-cmd 15 partial-return-paid$ && execute if data entity packed_owner Inventory[{id:"alexscaves:scrap_metal",count:64,components:{"minecraft:custom_data":{PartialReturn:73}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scrap_metal",count:4,components:{"minecraft:custom_data":{PartialReturn:73}}}}] run say partial-return-paid
+botstart away_owner
+await 25 \[bot\] joined as away_owner
+bot physics manual
+cmd gamemode survival away_owner
+cmd tp away_owner 1035.5 150 1048.5 -90 0
+await 10 \[bot\] teleported to .*1035\.5.*1048\.5
+cmd item replace entity away_owner hotbar.0 with alexscaves:galena_gauntlet[minecraft:custom_data={AwayGlove:23}]
+cmd item replace entity away_owner weapon.offhand with alexscaves:scrap_metal[minecraft:custom_data={AwayProof:72}] 7
+bot hotbar 0
+bot look -90 0
+bot use-item main
+await-cmd 7 away-actor-funded$ && execute if data entity away_owner Inventory[{Slot:0b,components:{"minecraft:damage":1,"minecraft:custom_data":{AwayGlove:23}}}] unless entity @a[name=away_owner,nbt={equipment:{offhand:{id:"alexscaves:scrap_metal"}}}] if entity @e[type=alexscaves:magnetic_weapon,x=1030,y=147,z=1047,dx=23,dy=8,dz=3] run say away-actor-funded
+wait 1.2
+await-cmd 12 ^Test passed\. Count: 1$ && execute positioned 1035.5 150 1048.5 if entity @e[type=alexscaves:magnetic_weapon,distance=5..20]
+bot quit
+botselect pickup_witness
+wait 2.5
+await-cmd 10 left-controller-native-item$ && execute positioned 1035.5 150 1048.5 unless entity @a[name=away_owner] if entity @e[type=minecraft:item,distance=4..22,nbt={Item:{id:"alexscaves:scrap_metal",count:7,components:{"minecraft:custom_data":{AwayProof:72}}}}] run say left-controller-native-item
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=alexscaves:magnetic_weapon]
+bot quit
+botselect packed_owner
+bot quit
+stop
+
+start
+botstart pickup_witness
+await 25 \[bot\] joined as pickup_witness
+cmd gamemode survival pickup_witness
+cmd tp pickup_witness 1043.5 150 1036.5
+await-cmd 35 ^Test passed$ && execute if loaded 1040 150 1040
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{OverflowProof:71},"minecraft:damage":4}}}]
+cmd execute at @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{OverflowProof:71},"minecraft:damage":4}}},limit=1] run tp pickup_witness ~ ~ ~
+await-cmd 15 ^Test passed$ && execute if data entity pickup_witness Inventory[{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{OverflowProof:71},"minecraft:damage":4}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{OverflowProof:71},"minecraft:damage":4}}}]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scrap_metal",count:4,components:{"minecraft:custom_data":{PartialReturn:73}}}}]
+cmd execute at @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scrap_metal",count:4,components:{"minecraft:custom_data":{PartialReturn:73}}}},limit=1] run tp pickup_witness ~ ~ ~
+await-cmd 15 ^Test passed$ && execute if data entity pickup_witness Inventory[{id:"alexscaves:scrap_metal",count:4,components:{"minecraft:custom_data":{PartialReturn:73}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scrap_metal",count:4,components:{"minecraft:custom_data":{PartialReturn:73}}}}]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scrap_metal",count:7,components:{"minecraft:custom_data":{AwayProof:72}}}}]
+cmd execute at @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scrap_metal",count:7,components:{"minecraft:custom_data":{AwayProof:72}}}},limit=1] run tp pickup_witness ~ ~ ~
+await-cmd 15 ^Test passed$ && execute if data entity pickup_witness Inventory[{id:"alexscaves:scrap_metal",count:7,components:{"minecraft:custom_data":{AwayProof:72}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scrap_metal",count:7,components:{"minecraft:custom_data":{AwayProof:72}}}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=alexscaves:magnetic_weapon]
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

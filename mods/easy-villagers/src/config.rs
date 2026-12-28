@@ -31,7 +31,11 @@ impl Default for Settings {
             breeding_time: 1200,
             converting_time: 6000,
             farm_speed: 10,
-            crop_blacklist: vec!["#easy_villagers:invalid_farmer_crop".into()],
+            crop_blacklist: crate::release_startup_id_lists::CROP_BLACKLIST
+                .iter()
+                .copied()
+                .map(str::to_owned)
+                .collect(),
             iron_farm_spawn_time: 4800,
             trader_restock_min_time: 1200,
             trader_restock_max_time: 3600,

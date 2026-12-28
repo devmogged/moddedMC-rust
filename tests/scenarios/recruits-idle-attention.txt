@@ -1,0 +1,63 @@
+# -Seed 1799152104185914547
+# AbstractRecruitEntity registers player attention separately from combat.
+# Only the elevated owner can make this guard look upward. Allow the random
+# start window. When the owner requests a 90-degree heading mid-glance,
+# verify both yaw and pitch after 20 measured ticks, then resume following.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1035 1035
+await-cmd 45 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1035 if loaded 1035 101 1020 if loaded 1035 101 1035
+cmd difficulty peaceful
+cmd fill 1020 101 1020 1035 108 1035 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1020 100 1020 1035 100 1035 minecraft:stone
+await-cmd 45 ^Test passed$ && execute if block 1025 100 1025 minecraft:stone
+cmd setblock 1027 101 1025 recruits:recruit_shield_block
+await 20 Changed the block
+botstart alice
+await 20 \[bot\] joined as alice
+bot physics manual
+await 5 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 101 1024.5
+await-cmd 30 ^Test passed && execute if entity @a[name=alice,x=1025.5,y=101,z=1024.5,distance=..1]
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:armorer",level:1}}
+wait 1
+cmd item replace entity alice hotbar.0 with minecraft:emerald 10
+wait 1
+bot hotbar 0
+bot use 1027 101 1025
+await 20 Recruited a recruits:recruit_shieldman for 10 (minecraft:emerald|emeralds)
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit_shieldman"}}},limit=1] add guard
+cmd tp @e[tag=guard,limit=1] 1025.5 101 1025.5
+cmd gamemode creative alice
+cmd setblock 1029 104 1025 minecraft:stone
+cmd tp alice 1029.5 105 1025.5
+await-cmd 10 ^Test passed && execute if entity @a[name=alice,x=1029.5,y=105,z=1025.5,distance=..1]
+await-cmd 100 Villager has the following entity data: -(?:[2-6][0-9])(?:\.[0-9]+)?f$ && data get entity @e[tag=guard,limit=1] Rotation[1]
+await-cmd 15 ^Test passed && execute positioned 1025.5 101 1025.5 if entity @e[tag=guard,distance=..2]
+cmd tick freeze
+await 15 The game is frozen
+bot look 90 0
+await 10 \[bot\] did: look 90 0
+bot cmd recruits face
+await 15 Order face: updated 1/1
+cmd summon minecraft:item 1033.5 101.2 1033.5 {Item:{id:"minecraft:stone",count:1},Age:0s,PickupDelay:2000s,Tags:["clock"]}
+await-cmd 10 has the following entity data: 0s$ && data get entity @e[tag=clock,limit=1] Age
+cmd tick step 20
+await-cmd 15 has the following entity data: 20s$ && data get entity @e[tag=clock,limit=1] Age
+cmd data get entity @e[tag=guard,limit=1] Rotation
+await 10 Villager has the following entity data: \[90(?:\.0+)?f, -?0(?:\.0+)?f\]
+cmd tick unfreeze
+cmd tp alice 1034.5 101 1025.5
+await-cmd 10 Villager has the following entity data: -?0(?:\.\d+)?f$ && data get entity @e[tag=guard,limit=1] Rotation[1]
+bot cmd recruits follow
+await 15 Order follow: updated 1/1
+await-cmd 30 ^Test passed && execute positioned 1034.5 101 1025.5 if entity @e[tag=guard,distance=..3]
+reject-log (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+bot quit
+stop

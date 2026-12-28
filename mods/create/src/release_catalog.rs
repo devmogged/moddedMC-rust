@@ -97,6 +97,7 @@ pub(crate) fn register(
                     crate::weighted_ejector::ID
                         | crate::cart_assembler_rail::ID
                         | crate::schematic::cannon::ID
+                        | crate::schematic::table::ID
                 ) {
                     block.id
                 } else {
@@ -156,8 +157,8 @@ pub(crate) fn register(
         if item.foil {
             components.insert("minecraft:enchantment_glint_override", Value::Byte(1));
         }
-        if let Some(ticks) = crate::release_item_maps::item_fuel(item.id) {
-            components.insert("minecraft:cooking_fuel", nbt!({"burn_time": ticks}));
+        if let Some((key, value)) = crate::release_item_maps::item_fuel_component(item.id) {
+            components.insert(key, value);
         }
         if item.id == "create:extendo_grip" {
             components.insert("minecraft:max_damage", Value::Int(200));
@@ -246,4 +247,62 @@ fn place_copycat_step(context: placement::Context<'_>) -> Option<u32> {
         "create:copycat_step[facing={facing},half={half},waterlogged={}]",
         hit.water_source
     ))
+}
+
+#[cfg(test)]
+mod fuel_default_tests {
+    use super::*;
+    use crate::release_item_maps::{item_fuel, item_fuel_component, item_fuel_defaults};
+
+    #[test]
+    fn generated_fuel_defaults_preserve_create_native_component_values() -> Result<(), &'static str>
+    {
+        for (id, carrier, ticks) in [
+            ("create:blaze_cake", "minecraft:paper", 6400),
+            ("create:cardboard", "minecraft:paper", 1000),
+            ("create:cardboard_boots", "minecraft:paper", 1000),
+            ("create:cardboard_chestplate", "minecraft:paper", 1000),
+            ("create:cardboard_helmet", "minecraft:paper", 1000),
+            ("create:cardboard_leggings", "minecraft:paper", 1000),
+            ("create:cardboard_sword", "minecraft:paper", 1000),
+            ("create:creative_blaze_cake", "minecraft:paper", i32::MAX),
+        ] {
+            assert_eq!(item_fuel(id), Some(ticks));
+            let expected = nbt!({"burn_time": ticks});
+            assert_eq!(
+                item_fuel_component(id),
+                Some(("minecraft:cooking_fuel", expected.clone())),
+            );
+            let bytes = item_fuel_defaults(id, carrier)
+                .map_err(|_| "fuel encode")?
+                .ok_or("fuel absent")?;
+            let actual: Value = fastnbt::from_bytes(&bytes).map_err(|_| "fuel decode")?;
+            assert_eq!(
+                actual,
+                nbt!({"id": carrier, "components": {
+                    "minecraft:cooking_fuel": {"burn_time": ticks}
+                }})
+            );
+            let mut components =
+                HashMap::from([("minecraft:rarity", Value::String("common".into()))]);
+            let (key, value) = item_fuel_component(id).ok_or("fuel component absent")?;
+            components.insert(key, value);
+            assert_eq!(
+                components,
+                HashMap::from([
+                    ("minecraft:rarity", Value::String("common".into())),
+                    ("minecraft:cooking_fuel", expected),
+                ])
+            );
+        }
+        for ordinary in ["create:extendo_grip", "create:blaze_cake_base"] {
+            assert_eq!(item_fuel_component(ordinary), None);
+            assert!(
+                item_fuel_defaults(ordinary, "minecraft:paper")
+                    .map_err(|_| "ordinary encode")?
+                    .is_none()
+            );
+        }
+        Ok(())
+    }
 }

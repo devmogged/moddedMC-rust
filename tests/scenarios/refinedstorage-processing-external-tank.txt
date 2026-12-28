@@ -114,6 +114,6 @@ bot expect inventory-within 8 slot 48 minecraft:barrier 1
 await 8 \[bot\] expect inventory ok slot 48 barrier 1
 bot inventory-click 48 left
 bot inventory-close
-await-cmd 15 ^Test passed$ && execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1250L}] unless data block 0 150 -2 tankFluid unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}]
+await-cmd 15 following block data: 1250L$ && execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1250L}] unless data block 0 150 -2 tankFluid unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] run data get block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].amount
 bot quit
 stop

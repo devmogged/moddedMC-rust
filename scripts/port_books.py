@@ -52,7 +52,36 @@ def chapter(text, links):
     return "\n".join(paragraphs)
 
 
-def select(archive, policy, *, expected=None, optional=False):
+LOCALE = re.compile(r"[a-z]{2,3}(?:_[a-z0-9]{2,8})?")
+MAX_LOCALIZED_BYTES = 12 << 20
+MAX_LOCALES = 32
+
+
+def prose(source):
+    return "\n".join(" ".join(p.split()) for p in source.split("<NEWLINE>") if p.strip())
+
+
+def verified_locale_source(archive, policy, lock):
+    # English is already bound by the generated book digest. Translated companion bytes
+    # are not in that digest, so only the exact independently locked release may supply them.
+    if not isinstance(lock, dict) or lock.get("format") != 1:
+        return None
+    ns = location(policy["id"])[0]
+    mods = lock.get("mods")
+    if not isinstance(mods, list) or not all(isinstance(mod, str) and mod for mod in mods) or ns not in mods:
+        return None
+    book = lock.get("modules", {})
+    if (not isinstance(book, dict) or not isinstance(book.get("book"), dict)
+            or book["book"].get("path") != OUTPUT):
+        return None
+    sha = lock.get("sha256")
+    if not isinstance(sha, str) or not re.fullmatch("[a-f0-9]{64}", sha):
+        return None
+    with Path(archive).open("rb") as stream:
+        return sha if hashlib.file_digest(stream, "sha256").hexdigest() == sha else None
+
+
+def select(archive, policy, *, expected=None, optional=False, localized_sha=None):
     if (not isinstance(policy, dict) or policy.keys() != {"source", "id", "layout", "unlisted", "categories"}
             or policy["layout"] not in ("entities", "chapters")
             or any(not isinstance(policy[k], list) or not all(isinstance(v, str) for v in policy[k])
@@ -64,12 +93,39 @@ def select(archive, policy, *, expected=None, optional=False):
     prefix = f"assets/{namespace}/{folder}/"
     labels = f"assets/{namespace}/lang/en_us.json"
     files = {}
+    localized = localized_sha is not None and policy["layout"] == "entities"
+    localized_files, locale_labels = {}, {}
+    localized_bytes = 0
+    lang_prefix = f"assets/{namespace}/lang/"
 
     def visit(kind, key, raw):
+        nonlocal localized_bytes
+        if localized:
+            if key.startswith(lang_prefix) and key.endswith(".json"):
+                code = key[len(lang_prefix):-5]
+                if code != "en_us" and LOCALE.fullmatch(code):
+                    if len(locale_labels) >= MAX_LOCALES or len(raw) > 1 << 20:
+                        raise ValueError("guide locale label limit exceeded")
+                    locale_labels[code] = raw
+                    localized_bytes += len(raw)
+            elif key.startswith(prefix) and key.endswith(".txt"):
+                code, sep, relative = key[len(prefix):].partition("/")
+                if sep and code != "en_us" and LOCALE.fullmatch(code):
+                    if len(raw) > 65536:
+                        raise ValueError("guide locale page exceeds staging limit")
+                    if code not in localized_files and len(localized_files) >= MAX_LOCALES:
+                        raise ValueError("too many guide locales")
+                    localized_files.setdefault(code, {})[relative] = raw
+                    localized_bytes += len(raw)
+            if localized_bytes > MAX_LOCALIZED_BYTES:
+                raise ValueError("guide locales exceed aggregate staging limit")
+
         if key == labels or key.startswith(prefix) and (key.endswith(".json") or key.startswith(prefix + "en_us/")):
             files[key] = raw
 
     release = Release(archive, visit, normalize=False)
+    if localized and release.sha256 != localized_sha:
+        raise ValueError("locale source changed during book analysis")
     if expected is not None and release.sha256 != expected:
         raise ValueError("release changed during book analysis")
     if optional and not (files.keys() - {labels}):
@@ -119,7 +175,7 @@ def select(archive, policy, *, expected=None, optional=False):
                 previous = button["page"]
                 links.append((target(button.get("linked_page")), translations.get(button["hover_text"])))
         if entities:
-            text[key] = "\n".join(" ".join(p.split()) for p in source.split("<NEWLINE>") if p.strip())
+            text[key] = prose(source)
         else:
             text[key] = chapter(source, links)
         if not (entities and key == "root") and len(links) > 12:
@@ -143,7 +199,32 @@ def select(archive, policy, *, expected=None, optional=False):
     if sorted(entries.keys() - reachable) != sorted(policy["unlisted"]) or any(
             entries[k]["parent"] not in reachable or entries[k]["links"] for k in policy["unlisted"]):
         raise ValueError("review unlisted or unreachable book pages")
-    return dict(id=policy["id"], separate_index=entities, entries=entries, text=text, visuals=sorted(visuals))
+    result = dict(id=policy["id"], separate_index=entities, entries=entries, text=text, visuals=sorted(visuals))
+    if localized:
+        # These optional resources only affect the presentation of verified public page identities.
+        # Neither local prose nor labels can add a menu action, grant access or change its target.
+        if any(key == "locales" or key.startswith("locales/") for key in entries):
+            raise ValueError("book entry conflicts with the localized resource folder")
+        result["locales"] = {}
+        locales = localized_files.keys() | locale_labels.keys()
+        if len(locales) > MAX_LOCALES:
+            raise ValueError("too many distinct guide locales")
+        for locale in sorted(locales):
+            locale_files = localized_files.get(locale, {})
+            words = lang(locale_labels.get(locale, b"{}"), f"{lang_prefix}{locale}.json")
+            rows = {}
+            for key, page in pages.items():
+                raw = locale_files.get(page["text"])
+                title = words.get(page["title"])
+                if isinstance(title, str) and title.strip() and title.isprintable() and len(title) <= 120:
+                    rows[f"{key}.title.bin"] = title
+                if raw:
+                    body = prose(raw.decode("utf-8-sig"))
+                    if body:
+                        rows[f"{key}.0.bin"] = body
+            if rows:
+                result["locales"][locale] = rows
+    return result
 
 
 def module(book):
@@ -168,8 +249,12 @@ def summary(book):
 
 def resources(book):
     folder = "data/" + book["id"].replace(":", "/")
-    return {f"{folder}/{key}.0.bin": base64.b64encode(body.encode()).decode()
+    rows = {f"{folder}/{key}.0.bin": base64.b64encode(body.encode()).decode()
             for key, body in book["text"].items() if body}
+    for locale, files in book.get("locales", {}).items():
+        for key, body in files.items():
+            rows[f"{folder}/locales/{locale}/{key}"] = base64.b64encode(body.encode()).decode()
+    return rows
 
 
 def scenario(book, policy, package, item, research):
@@ -229,7 +314,13 @@ def main():
     try:
         rules = safe_path(args.port / "book-rules.json")
         policy = decode(rules.read_bytes(), rules)[0]
-        book = select(args.archive, policy, optional=args.optional and args.pack)
+        localized_sha = None
+        if args.pack and policy.get("layout") == "entities":
+            lock = args.port / "module-lock.json"
+            if lock.is_file():
+                lock = safe_path(lock)
+                localized_sha = verified_locale_source(args.archive, policy, decode(lock.read_bytes(), lock)[0])
+        book = select(args.archive, policy, optional=args.optional and args.pack, localized_sha=localized_sha)
         if book is None:
             print("{}")
             return 0

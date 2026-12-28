@@ -68,6 +68,14 @@ pub struct StationTable {
     pub context_size: usize,
 }
 
+/// Optional v1 suffix for released, provider-owned extra schedule instruction kinds.
+/// No external callback runs inside the train mutation or wireless network.
+#[repr(C)]
+pub struct InstructionTable {
+    pub base: StationTable,
+    pub enable: unsafe extern "C" fn(abi::Str) -> bool,
+}
+
 #[derive(Clone, Copy)]
 pub struct Conditions(&'static Table);
 
@@ -90,6 +98,18 @@ pub fn require_station() -> Result<Conditions, InterfaceUnavailable> {
 }
 
 impl Conditions {
+    /// Enable one of the provider's implemented release instruction types.
+    /// Old providers and unknown IDs refuse without changing the condition prefix.
+    pub fn enable_instruction(self, id: &str) -> bool {
+        if self.0.size < std::mem::size_of::<InstructionTable>() {
+            return false;
+        }
+        // SAFETY: the immutable provider advertises the complete suffix.
+        let table = unsafe { &*(std::ptr::from_ref(self.0).cast::<InstructionTable>()) };
+        // SAFETY: the registration argument is borrowed for this synchronous call.
+        unsafe { (table.enable)(id.into()) }
+    }
+
     /// Register a unique namespaced condition, display label, item icon ID
     /// and valid default settings during mod registration.
     pub fn register(
@@ -121,6 +141,8 @@ fn station_suffix_preserves_old_context_and_distinguishes_inactive() {
     assert_eq!(size_of::<Table>(), 16);
     assert_eq!(offset_of!(StationTable, context_size), 16);
     assert_eq!(size_of::<StationTable>(), 24);
+    assert_eq!(offset_of!(InstructionTable, enable), 24);
+    assert_eq!(size_of::<InstructionTable>(), 32);
     assert_eq!(size_of::<Context>(), 56);
     assert_eq!(offset_of!(StationContext, ticking), 56);
     assert_eq!(size_of::<StationContext>(), 64);

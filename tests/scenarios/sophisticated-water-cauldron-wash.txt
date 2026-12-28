@@ -1,0 +1,183 @@
+# Exact .2271 Backpack CauldronInteraction and .2257 StorageCauldronInteraction.
+# Real marked dye inputs, actual held archive stock, then painted/material packed ordinary cargo.
+mods target/mods/sophisticated-backpacks.mmc
+mods target/mods/sophisticated-storage.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 0 0 15 15
+await-cmd 25 ^Test passed$ && execute if loaded 5 150 5
+cmd fill 1 149 1 13 149 13 minecraft:smooth_stone
+cmd fill 1 150 1 13 155 13 minecraft:air
+cmd setblock 5 150 5 minecraft:crafting_table
+cmd setblock 8 150 5 minecraft:water_cauldron[level=3]
+cmd setblock 10 150 5 minecraft:water_cauldron[level=3]
+cmd setblock 12 150 5 minecraft:water_cauldron[level=3]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 5.5 150 2.5 0 25
+await 10 \[bot\] teleported to .*5\.5.*2\.5
+cmd item replace entity tester hotbar.0 with minecraft:red_dye[minecraft:custom_data={WashDye:701}] 1
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:backpack[minecraft:custom_data={WashShell:701}] 1
+cmd item replace entity tester hotbar.2 with minecraft:blue_dye[minecraft:custom_data={WashDye:702}] 1
+bot hotbar 8
+bot use 5 150 5 north
+bot expect inventory-within 10 slot 37 minecraft:red_dye 1
+bot inventory-click 1 swap-0
+bot inventory-click 2 swap-1
+bot inventory-click 3 swap-2
+bot expect inventory-within 10 slot 0 sophisticatedbackpacks:backpack 1
+bot inventory-click 0 left
+bot inventory-click 38 left
+bot expect inventory-within 10 slot 38 sophisticatedbackpacks:backpack 1
+bot inventory-close
+await-cmd 15 \bWASH_PACK_DYES_PAID$ && execute if data entity tester Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{WashShell:701,"sophisticatedcore:main_color":-5231066,"sophisticatedcore:accent_color":-12827478}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{WashDye:701}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{WashDye:702}}}] run say WASH_PACK_DYES_PAID
+cmd item replace entity tester hotbar.2 with minecraft:diamond[minecraft:custom_data={WashCargo:701}] 7
+bot hotbar 1
+bot use-item main
+bot expect inventory-within 10 menu 90
+bot inventory-click 83 shift-left
+bot expect inventory-within 10 slot 0 minecraft:diamond 7
+bot inventory-close
+await-cmd 15 \bWASH_PACK_CARGO_PAID$ && execute if data entity tester Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack"}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{components:{"minecraft:custom_data":{WashCargo:701}}}] run say WASH_PACK_CARGO_PAID
+cmd tp tester 8.5 150 2.5 0 25
+await 10 \[bot\] teleported to .*8\.5.*2\.5
+bot hotbar 1
+cmd setblock 7 150 6 minecraft:sculk_sensor[sculk_sensor_phase=inactive,power=0,waterlogged=false]
+await-cmd 8 following block data: 0$ && data get block 7 150 6 last_vibration_frequency
+bot use 8 150 5 north main
+await-cmd 15 \bWASH_PACK_CLEAN$ && execute if block 8 150 5 minecraft:water_cauldron[level=2] if data entity tester Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{WashShell:701,"sophisticatedcore:main_color":-3382982,"sophisticatedcore:accent_color":-10342886},"minecraft:custom_model_data":{colors:[-3382982,-10342886]}}}].components."minecraft:custom_data"."moddedmc:data" run say WASH_PACK_CLEAN
+await-cmd 8 following block data: 11$ && data get block 7 150 6 last_vibration_frequency
+cmd setblock 7 150 6 minecraft:air
+cmd setblock 7 150 6 minecraft:sculk_sensor[sculk_sensor_phase=inactive,power=0,waterlogged=false]
+await-cmd 8 following block data: 0$ && data get block 7 150 6 last_vibration_frequency
+bot use 8 150 5 north main
+wait 1
+await-cmd 10 \bWASH_DEFAULT_PACK_REFUSES$ && execute if block 8 150 5 minecraft:water_cauldron[level=2] if data entity tester Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{WashShell:701,"sophisticatedcore:main_color":-3382982,"sophisticatedcore:accent_color":-10342886}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{WashCargo:701}}}] run say WASH_DEFAULT_PACK_REFUSES
+await-cmd 8 following block data: 0$ && data get block 7 150 6 last_vibration_frequency
+cmd setblock 7 150 6 minecraft:air
+
+# Paint the actual ordinary Barrel with both dyes, then pay real obsidian material.
+cmd tp tester 5.5 150 2.5 0 25
+await 10 \[bot\] teleported to .*5\.5.*2\.5
+cmd item replace entity tester hotbar.0 with minecraft:red_dye 1
+cmd item replace entity tester hotbar.3 with sophisticatedstorage:barrel[minecraft:custom_data={WashShell:702}] 1
+cmd item replace entity tester hotbar.2 with minecraft:blue_dye 1
+bot hotbar 8
+bot use 5 150 5 north
+bot expect inventory-within 10 slot 37 minecraft:red_dye 1
+bot inventory-click 1 swap-0
+bot inventory-click 2 swap-3
+bot inventory-click 3 swap-2
+bot expect inventory-within 10 slot 0 sophisticatedstorage:barrel 1
+bot inventory-click 0 left
+bot inventory-click 40 left
+bot inventory-close
+await-cmd 15 \bWASH_BARREL_DYES_PAID$ && execute if data entity tester Inventory[{Slot:3b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{WashShell:702,"sophisticatedstorage:decoration_tints":[I;11546150,3949738]}}}] unless data entity tester Inventory[{id:"minecraft:red_dye"}] unless data entity tester Inventory[{id:"minecraft:blue_dye"}] run say WASH_BARREL_DYES_PAID
+cmd item replace entity tester hotbar.0 with minecraft:obsidian[minecraft:custom_data={WashMaterial:702}] 1
+bot use 5 150 5 north
+bot expect inventory-within 10 slot 37 minecraft:obsidian 1
+bot inventory-click 4 swap-0
+bot inventory-click 5 swap-3
+bot expect inventory-within 10 slot 0 sophisticatedstorage:barrel 1
+bot inventory-click 0 left
+bot inventory-click 40 left
+bot inventory-close
+await-cmd 15 \bWASH_BARREL_MATERIAL_PAID$ && execute if data entity tester Inventory[{Slot:3b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{WashShell:702,"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:obsidian"},"sophisticatedstorage:decoration_tints":[I;-1,3949738]}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{WashMaterial:702}}}] run say WASH_BARREL_MATERIAL_PAID
+cmd tp tester 5.5 150 7.5 0 25
+await 10 \[bot\] teleported to .*5\.5.*7\.5
+bot hotbar 3
+bot use 5 149 10 up main
+await-cmd 15 \bWASH_BARREL_PLACED$ && execute if block 5 150 10 sophisticatedstorage:barrel if data block 5 150 10 {"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:obsidian"},"sophisticatedstorage:decoration_tints":[I;-1,3949738]} unless data entity tester Inventory[{id:"sophisticatedstorage:barrel"}] run say WASH_BARREL_PLACED
+cmd item replace entity tester hotbar.2 with minecraft:gold_ingot[minecraft:custom_data={WashCargo:702}] 5
+bot hotbar 8
+bot use 5 150 10 north
+bot expect inventory-within 10 menu 72
+bot inventory-click 65 shift-left
+bot expect inventory-within 10 slot 0 minecraft:gold_ingot 5
+bot inventory-close
+await-cmd 15 \bWASH_BARREL_CARGO_PAID$ && execute if data block 5 150 10 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{WashCargo:702}}}]} unless data entity tester Inventory[{components:{"minecraft:custom_data":{WashCargo:702}}}] run say WASH_BARREL_CARGO_PAID
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:packing_tape
+cmd item replace entity tester hotbar.2 with minecraft:iron_axe
+bot hotbar 0
+bot use 5 150 10 north
+await-cmd 15 \bWASH_BARREL_TAPE_PAID$ && execute if data block 5 150 10 {packed:1b} if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:packing_tape",components:{"minecraft:damage":1}}] run say WASH_BARREL_TAPE_PAID
+bot hotbar 2
+bot dig start 5 150 10 north
+wait 3
+bot dig finish
+await-cmd 15 ^Test passed$ && execute if block 5 150 10 minecraft:air
+cmd tp tester 5.5 150 10.5
+await 10 \[bot\] teleported to .*5\.5.*10\.5
+await-cmd 15 \bWASH_PACKED_ORIGINAL$ && execute if data entity tester Inventory[{Slot:3b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:obsidian"},"sophisticatedstorage:decoration_tints":[I;-1,3949738],"pumpkin:portable_block_entity":{Items:[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{WashCargo:702}}}]}}}}] run say WASH_PACKED_ORIGINAL
+cmd tp tester 10.5 150 2.5 0 25
+await 10 \[bot\] teleported to .*10\.5.*2\.5
+bot hotbar 3
+bot use 10 150 5 north main
+await-cmd 15 \bWASH_PACKED_CLEAN$ && execute if block 10 150 5 minecraft:water_cauldron[level=2] if data entity tester Inventory[{Slot:3b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{WashCargo:702}}}]}}}}] unless data entity tester Inventory[{Slot:3b}].components."minecraft:custom_data"."sophisticatedstorage:barrel_materials" unless data entity tester Inventory[{Slot:3b}].components."minecraft:custom_data"."sophisticatedstorage:decoration_tints" unless data entity tester Inventory[{Slot:3b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:barrel_materials" unless data entity tester Inventory[{Slot:3b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:decoration_tints" run say WASH_PACKED_CLEAN
+
+# A fresh ordinary wooden Chest has no wood component. Release washes both
+# painted and already-clean storage, applying its default Acacia fallback.
+cmd item replace entity tester hotbar.0 with minecraft:red_dye 1
+cmd item replace entity tester hotbar.4 with sophisticatedstorage:chest[minecraft:custom_data={WashShell:703}]
+cmd item replace entity tester hotbar.5 with minecraft:blue_dye 1
+cmd tp tester 5.5 150 2.5 0 25
+await 10 \[bot\] teleported to .*5\.5.*2\.5
+bot hotbar 8
+bot use 5 150 5 north
+bot expect inventory-within 10 slot 37 minecraft:red_dye 1
+bot inventory-click 1 swap-0
+bot inventory-click 2 swap-4
+bot inventory-click 3 swap-5
+bot expect inventory-within 10 slot 0 sophisticatedstorage:chest 1
+bot inventory-click 0 left
+bot inventory-click 41 left
+bot inventory-close
+await-cmd 15 \bWASH_CHEST_DYES_PAID$ && execute if data entity tester Inventory[{Slot:4b,id:"sophisticatedstorage:chest",count:1,components:{"minecraft:custom_data":{WashShell:703,"sophisticatedstorage:decoration_tints":[I;11546150,3949738]}}}] unless data entity tester Inventory[{id:"minecraft:red_dye"}] unless data entity tester Inventory[{id:"minecraft:blue_dye"}] run say WASH_CHEST_DYES_PAID
+cmd tp tester 12.5 150 2.5 0 25
+await 10 \[bot\] teleported to .*12\.5.*2\.5
+bot hotbar 4
+bot use 12 150 5 north main
+await-cmd 15 \bWASH_CHEST_ACACIA$ && execute if block 12 150 5 minecraft:water_cauldron[level=2] if data entity tester Inventory[{Slot:4b,id:"sophisticatedstorage:chest",count:1,components:{"minecraft:custom_data":{WashShell:703,"sophisticatedstorage:wood":"acacia"}}}] unless data entity tester Inventory[{Slot:4b}].components."minecraft:custom_data"."sophisticatedstorage:decoration_tints" run say WASH_CHEST_ACACIA
+bot use 12 150 5 north main
+await-cmd 15 \bWASH_PLAIN_STORAGE_LOWERS$ && execute if block 12 150 5 minecraft:water_cauldron[level=1] if data entity tester Inventory[{Slot:4b,id:"sophisticatedstorage:chest",count:1,components:{"minecraft:custom_data":{WashShell:703,"sophisticatedstorage:wood":"acacia"}}}] run say WASH_PLAIN_STORAGE_LOWERS
+bot quit
+stop
+
+start
+cmd forceload add 0 0 15 15
+await-cmd 25 ^Test passed$ && execute if loaded 5 150 5
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 15 \bWASH_COLD_LEVELS$ && execute if block 8 150 5 minecraft:water_cauldron[level=2] if block 10 150 5 minecraft:water_cauldron[level=2] if block 12 150 5 minecraft:water_cauldron[level=1] if data entity tester Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{WashShell:701,"sophisticatedcore:main_color":-3382982,"sophisticatedcore:accent_color":-10342886}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{WashCargo:701}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{WashCargo:702}}}] run say WASH_COLD_LEVELS
+cmd tp tester 3.5 150 3.5 180 -75
+await 10 \[bot\] teleported to .*3\.5.*3\.5
+bot hotbar 1
+bot use-item main
+bot expect inventory-within 10 slot 0 minecraft:diamond 7
+bot inventory-click 0 shift-left
+bot expect inventory-within 10 slot 0 minecraft:air 0
+bot inventory-close
+await-cmd 15 \bWASH_PACK_COLD_CARGO$ && execute if data entity tester Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{WashCargo:701}}}] run say WASH_PACK_COLD_CARGO
+cmd tp tester 5.5 150 7.5 0 25
+await 10 \[bot\] teleported to .*5\.5.*7\.5
+bot hotbar 3
+bot use 5 149 10 up main
+await-cmd 15 \bWASH_BARREL_COLD_RESTORED$ && execute if block 5 150 10 sophisticatedstorage:barrel if data block 5 150 10 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{WashCargo:702}}}]} unless data block 5 150 10 "sophisticatedstorage:barrel_materials" unless data block 5 150 10 "sophisticatedstorage:decoration_tints" unless data entity tester Inventory[{id:"sophisticatedstorage:barrel"}] run say WASH_BARREL_COLD_RESTORED
+bot hotbar 8
+bot use 5 150 10 north
+bot expect inventory-within 10 slot 0 minecraft:gold_ingot 5
+bot inventory-click 0 shift-left
+bot expect inventory-within 10 slot 0 minecraft:air 0
+bot inventory-close
+await-cmd 15 \bWASH_BARREL_COLD_CARGO$ && execute if data entity tester Inventory[{id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{WashCargo:702}}}] unless data block 5 150 10 Items[0] run say WASH_BARREL_COLD_CARGO
+await-cmd 15 ^Found 7 matching item\(s\) on player tester$ && clear tester minecraft:diamond 0
+await-cmd 15 ^Found 5 matching item\(s\) on player tester$ && clear tester minecraft:gold_ingot 0
+cmd tp tester 12.5 150 7.5 0 25
+await 10 \[bot\] teleported to .*12\.5.*7\.5
+bot hotbar 4
+bot use 12 149 10 up main
+await-cmd 15 \bWASH_ACACIA_CHEST_PLACED$ && execute if block 12 150 10 sophisticatedstorage:chest[wood=acacia] unless data entity tester Inventory[{id:"sophisticatedstorage:chest"}] run say WASH_ACACIA_CHEST_PLACED
+bot quit
+stop
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:

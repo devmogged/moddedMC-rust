@@ -38,6 +38,15 @@ final class RenderProbes {
         return field.get(owner);
     }
 
+    static int renderedSurfaces(net.minecraft.resources.Identifier model) throws ReflectiveOperationException {
+        var displays = Class.forName("dev.moddedmc.companion.rig.DisplayRigs");
+        var rigs = (Map<?, ?>) field(displays, null, "rigs");
+        var rig = rigs.get(model);
+        if (rig == null) return 0;
+        var mesh = field(rig.getClass(), rig, "membrane");
+        return mesh == null ? 0 : (Integer) field(mesh.getClass(), mesh, "renderedSurfaces");
+    }
+
     static int itemLayerCount(ItemStackRenderState state) throws ReflectiveOperationException {
         return (Integer) field(ItemStackRenderState.class, state, "activeLayerCount");
     }
@@ -130,6 +139,19 @@ final class RenderProbes {
                 textures.addAll(glintTextures(state.item));
         }
         return textures;
+    }
+
+    static Set<String> displaySprites(Minecraft mc, BlockPos pos, int radius, String model)
+            throws ReflectiveOperationException {
+        var sprites = new TreeSet<String>();
+        for (Entity entity : mc.level.entitiesForRendering()) {
+            if (!(entity instanceof Display.ItemDisplay display) || !matchesDisplayPosition(entity, pos, radius)) continue;
+            var item = display.itemRenderState();
+            if (item == null || !model.equals(String.valueOf(item.itemStack().get(DataComponents.ITEM_MODEL)))) continue;
+            if (mc.getEntityRenderDispatcher().extractEntity(entity, 1f) instanceof ItemDisplayEntityRenderState state)
+                sprites.addAll(itemSprites(state.item));
+        }
+        return sprites;
     }
 
     static Entity entity(Minecraft mc, String uuid, Integer id) {

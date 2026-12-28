@@ -4,13 +4,41 @@
     "sophisticatedstorage"
   ],
   "modules": {
+    "block_defaults": {
+      "path": "src/release_block_defaults.rs",
+      "rules": {
+        "block_defaults-rules.json": "42935f13f1b0d54697e92fe24fc9317afa2e1bc27620d7fbe12c3716ee91bf76"
+      },
+      "sha256": "a8724979ae1888884f0cee95c45c5cf8be943e3b35f436aae4af8ede930fa232"
+    },
+    "machine_owners": {
+      "path": "src/release_machine_owners.rs",
+      "rules": {
+        "machine_owners-rules.json": "9b359f6695e414bcab6c37efca3b920fbc3363d5d9e2878a405d89a2f9aa3fb5"
+      },
+      "sha256": "e156cb198bb4f9b51f6d4d79a121a5b41de86ebaa153f79078b7e92867d10846"
+    },
+    "scalar_components": {
+      "path": "src/release_scalar_components.rs",
+      "rules": {
+        "scalar_components-rules.json": "1245b4c6fe48e62158024137cb5220a23608b1204da811d4372f9c236c65664b"
+      },
+      "sha256": "68d0e41dd7e230296654e4671000e4eef45d598d8a3e0dfb3255fd153b3abdbb"
+    },
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
         "settings-provider.json": "0bc27d7f596d2c1d0fd28e30fb1598dab6c6947d9641494ba195f1fed5688902",
-        "settings-rules.json": "ca5def809250c57a2f26d1560707572f5513c41d98b11d80610af3145abb4335"
+        "settings-rules.json": "7759d1358dd16e6ccafa3466df65eaef129541a6c12a0cb9476780b0963c012b"
       },
-      "sha256": "48a737d92bb4c6ea795201f72346bbab868d8b90bef863fada5715acf01558d0"
+      "sha256": "54fe375a2cfcce2d9e2c9dd3534d1c0aa01208e8b3d726f302bbb940e66290c9"
+    },
+    "startup_id_lists": {
+      "path": "src/release_startup_id_lists.rs",
+      "rules": {
+        "startup_id_lists-rules.json": "fcbf8c80c816a78fa763166c689939052effeef679ee68caa73c6b9827decb90"
+      },
+      "sha256": "7c2a500e5a229138be03423d28ee5df2d56ea6e86a119745cf7f7ff4c30ffb75"
     }
   },
   "package": "sophisticated-storage",

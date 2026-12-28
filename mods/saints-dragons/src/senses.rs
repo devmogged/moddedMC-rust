@@ -159,6 +159,7 @@ impl Vision {
             "ignivorus" => (128.0, 18.0, true),
             "volitans" => (64.0, 12.0, true),
             "varasuchus" | "atroxiia" => (48.0, 8.0, false),
+            "sylvestria" => (48.0, 6.0, false),
             "stegonaut" => (24.0, 6.0, false),
             "nulljaw" => (16.0, 4.0, false),
             _ => (32.0, 6.0, false),
@@ -209,6 +210,18 @@ impl Vision {
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     (0..3).map(|i| a[i] * b[i]).sum()
+}
+
+pub(crate) fn sylvestria_creative_visible(
+    world: World<'_>,
+    mob: Entity<'_>,
+    player: Entity<'_>,
+) -> bool {
+    let (Some(origin), Some(direction), Some(point)) = (eye(mob), forward(mob), eye(player)) else {
+        return false;
+    };
+    Vision::for_species("sylvestria").contains(origin, direction, point, false)
+        && ray_clear(world, mob, origin, point)
 }
 
 fn forward(mob: Entity<'_>) -> Option<[f64; 3]> {
@@ -1938,6 +1951,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     let clip = roost::sleep_clip(mob.id());
     let sleeping = clip.is_some();
     vision_tick(world, mob, name, now, sleeping);
+    if name == "sylvestria" {
+        return;
+    }
     memory(mob.id(), |m| {
         m.decay_disturbance(resting_for_disturbance(clip))
     });
@@ -3043,6 +3059,23 @@ fn catch_intersects(
     margin: [f64; 3],
 ) -> bool {
     (0..3).all(|i| min[i] - margin[i] < rider_max[i] && max[i] + margin[i] > rider_min[i])
+}
+
+/// Snapshot recent observations without retaining the memory lock across
+/// world lookups or the species-specific target checks.
+pub(crate) fn sylvestria_observations(id: i32) -> Vec<([u8; 16], [f64; 3])> {
+    let now = tick_count();
+    memory(id, |m| {
+        m.contacts
+            .iter()
+            .filter(|(_, c)| c.seen != 0 && now.saturating_sub(c.seen) <= 80)
+            .map(|(&uuid, c)| (uuid, c.at))
+            .collect()
+    })
+}
+
+pub(crate) fn sylvestria_projectile(id: i32) -> Option<(u64, [f64; 3])> {
+    memory(id, |m| m.projectile_debug.map(|p| (p.tick, p.origin)))
 }
 
 #[cfg(test)]

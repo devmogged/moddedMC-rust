@@ -5,6 +5,7 @@ import hashlib
 import re
 import zipfile
 
+from port_classfile import class_members
 from port_factory_named_sources import deferred_holders, registrations, sealed_initializer
 from port_factory_crafting_remainders import review as remainder_review
 from port_factory_crafting_results import dependencies as result_dependencies, result_sites, review as result_review
@@ -101,8 +102,7 @@ def resolve(release):
     uses = recipe_sites(release)
     if not uses:
         return []
-    shadows = {v[1] for kind, path in release.hashes if kind == "class"
-               and (v := re.fullmatch(r"META-INF/versions/[0-9]+/(.+)\.class", path))}
+    shadows = class_members(release.hashes).numeric_shadows
     with zipfile.ZipFile(release.source_path) as archive:
         owners = set()
         for member in archive.infolist():

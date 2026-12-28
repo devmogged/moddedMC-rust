@@ -198,7 +198,7 @@ fn collision(event: &Event<'_>, drum: &mut Drum) {
             {
                 bumped = true;
                 // The source uses ambient acid, not a player-attributed hit.
-                target.hurt(ACID_ID, 2.);
+                target.hurt(crate::release_damage_keys::ACID, 2.);
             }
         });
     }

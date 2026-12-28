@@ -1,0 +1,171 @@
+# The original gauge and queue must pay exact registered component-bearing fluids.
+mods target/mods/create.mmc target/mods/railways.mmc target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+start
+await 25 moddedmc: loaded railways
+await 25 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:tank[facing=north]
+botstart alice
+await 20 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1023.5 0 20
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity alice hotbar.0 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:4,TypedGauge:971}]
+cmd item replace entity alice hotbar.1 with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:2,TypedGauge:972}]
+cmd item replace entity alice hotbar.2 with railways:empty_paint_pitcher[minecraft:custom_data={TypedGauge:973}]
+cmd item replace entity alice hotbar.6 with sophisticatedstorage:tank
+bot hotbar 6
+bot place 1025 100 1025 up
+await-cmd 12 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:tank[form=bottom] if block 1025 101 1025 sophisticatedstorage:tank[form=top] unless data entity alice Inventory[{Slot:6b}]
+bot hotbar 8
+bot use 1025 101 1025 north
+bot expect inventory-within 10 slot 16 minecraft:bucket 1
+await 12 expect inventory ok slot 16 bucket 1
+bot inventory-click 45 left
+bot expect inventory-within 10 cursor railways:red_paint_pitcher 1
+await 12 expect inventory ok cursor .*red_paint_pitcher 1
+bot inventory-click 16 left
+await-cmd 12 \bPAINT_GAUGE_CREDIT$ && execute if data block 1025 100 1025 {tankFluid:{id:"railways:paint",amount:500,components:{Color:"red"}}} run say PAINT_GAUGE_CREDIT
+bot expect inventory-within 10 cursor railways:empty_paint_pitcher 1
+await 12 expect inventory ok cursor .*empty_paint_pitcher 1
+bot inventory-click 45 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+bot inventory-click 46 left
+bot expect inventory-within 10 cursor railways:blue_paint_pitcher 1
+await 12 expect inventory ok cursor .*blue_paint_pitcher 1
+bot inventory-click 16 left
+bot expect inventory-within 10 cursor railways:blue_paint_pitcher 1
+await 12 expect inventory ok cursor .*blue_paint_pitcher 1
+bot inventory-click 46 left
+await-cmd 12 \bPAINT_OTHER_COLOR_UNTOUCHED$ && execute if data block 1025 100 1025 {tankFluid:{id:"railways:paint",amount:500,components:{Color:"red"}}} if data entity alice Inventory[{Slot:1b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:2,TypedGauge:972}}}] run say PAINT_OTHER_COLOR_UNTOUCHED
+bot inventory-click 47 left
+bot expect inventory-within 10 cursor railways:empty_paint_pitcher 1
+await 12 expect inventory ok cursor .*empty_paint_pitcher 1
+bot inventory-click 13 left
+bot expect inventory-within 10 slot 13 railways:red_paint_pitcher 1
+await 12 expect inventory ok slot 13 .*red_paint_pitcher 1
+await-cmd 12 \bPAINT_QUEUED_PAYOUT$ && execute unless data block 1025 100 1025 tankFluid if data block 1025 100 1025 tankContainerQueue[{slot:1b,item:{id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,TypedGauge:973}}}}] run say PAINT_QUEUED_PAYOUT
+bot inventory-close
+await 10 did: inventory-close
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+botstart alice
+await 20 \[bot\] joined as alice
+cmd tp alice 1025.5 100 1023.5 0 20
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+bot hotbar 8
+bot use 1025 100 1025 north
+bot expect inventory-within 10 slot 13 railways:red_paint_pitcher 1
+await 12 expect inventory ok slot 13 .*red_paint_pitcher 1
+bot inventory-click 13 left
+bot expect inventory-within 10 cursor railways:red_paint_pitcher 1
+await 12 expect inventory ok cursor .*red_paint_pitcher 1
+bot inventory-click 47 left
+bot inventory-close
+await 10 did: inventory-close
+await-cmd 12 \bPAINT_TYPED_COLD$ && execute if data entity alice Inventory[{Slot:2b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,TypedGauge:973}}}] if data entity alice Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{TypedGauge:971}}}] unless data block 1025 100 1025 tankContainerQueue unless data block 1025 100 1025 tankFluid run say PAINT_TYPED_COLD
+
+# Exercise the *other* queue lane: one red donor credits 250 and pays a
+# separate non-insertable empty result; the wrong blue donor cannot join it.
+cmd item replace entity alice hotbar.7 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:2,TypedGauge:974}]
+bot use 1025 101 1025 north
+bot expect inventory-within 10 slot 16 minecraft:bucket 1
+await 12 expect inventory ok slot 16 bucket 1
+bot inventory-click 52 left
+bot expect inventory-within 10 cursor railways:red_paint_pitcher 1
+await 12 expect inventory ok cursor .*red_paint_pitcher 1
+bot inventory-click 12 left
+bot expect inventory-within 10 slot 14 railways:empty_paint_pitcher 1
+await 12 expect inventory ok slot 14 .*empty_paint_pitcher 1
+await-cmd 12 \bPAINT_DONOR_QUEUE_CREDIT$ && execute if data block 1025 100 1025 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"red"}}} if data block 1025 100 1025 tankContainerQueue[{slot:2b,item:{id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{TypedGauge:974}}}}] run say PAINT_DONOR_QUEUE_CREDIT
+bot inventory-click 46 left
+bot expect inventory-within 10 cursor railways:blue_paint_pitcher 1
+await 12 expect inventory ok cursor .*blue_paint_pitcher 1
+bot inventory-click 12 left
+bot expect inventory-within 10 cursor railways:blue_paint_pitcher 1
+await 12 expect inventory ok cursor .*blue_paint_pitcher 1
+bot inventory-click 46 left
+bot inventory-click 14 left
+bot expect inventory-within 10 cursor railways:empty_paint_pitcher 1
+await 12 expect inventory ok cursor .*empty_paint_pitcher 1
+bot inventory-click 16 left
+bot expect inventory-within 10 cursor railways:red_paint_pitcher 1
+await 12 expect inventory ok cursor .*red_paint_pitcher 1
+bot inventory-click 52 left
+bot inventory-close
+await 10 did: inventory-close
+await-cmd 12 \bPAINT_QUEUE_TURNAROUND$ && execute if data entity alice Inventory[{Slot:7b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:2,TypedGauge:974}}}] unless data block 1025 100 1025 tankContainerQueue unless data block 1025 100 1025 tankFluid run say PAINT_QUEUE_TURNAROUND
+
+# Link that paid column as primary, then deposit through its remote standalone
+# member. The primary processes the real cursor material through its queue.
+cmd item replace entity alice hotbar.4 with sophisticatedcore:ender_linker
+bot hotbar 4
+bot use 1025 101 1025 north
+await-cmd 12 ^Test passed$ && execute if data block 1025 100 1025 tankFluid.Member if data entity alice Inventory[{Slot:4b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+cmd item replace entity alice hotbar.6 with sophisticatedstorage:tank
+cmd tp alice 1028.5 100 1023.5 0 20
+await 10 \[bot\] teleported to .*1028\.5.*1023\.5
+bot hotbar 6
+bot place 1028 99 1025 up
+await-cmd 12 ^Test passed$ && execute if block 1028 100 1025 sophisticatedstorage:tank unless data entity alice Inventory[{Slot:6b}]
+bot hotbar 4
+bot use 1028 100 1025 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1025 tankFluid.Member unless data entity alice Inventory[{Slot:4b}]
+bot hotbar 8
+bot use 1028 100 1025 north
+bot expect inventory-within 10 slot 16 minecraft:bucket 1
+await 12 expect inventory ok slot 16 bucket 1
+bot inventory-click 47 left
+bot expect inventory-within 10 cursor railways:red_paint_pitcher 1
+await 12 expect inventory ok cursor .*red_paint_pitcher 1
+bot inventory-click 16 left
+bot expect inventory-within 10 cursor railways:empty_paint_pitcher 1
+await 12 expect inventory ok cursor .*empty_paint_pitcher 1
+bot inventory-click 47 left
+bot inventory-close
+await 10 did: inventory-close
+cmd tp alice 1025.5 100 1023.5 0 20
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+bot use 1025 101 1025 north
+bot expect inventory-within 10 slot 16 minecraft:glass_bottle 1
+await 12 expect inventory ok slot 16 glass_bottle 1
+bot inventory-click 45 left
+bot expect inventory-within 10 cursor railways:empty_paint_pitcher 1
+await 12 expect inventory ok cursor .*empty_paint_pitcher 1
+bot inventory-click 13 left
+bot expect inventory-within 10 slot 13 railways:red_paint_pitcher 1
+await 12 expect inventory ok slot 13 .*red_paint_pitcher 1
+bot inventory-close
+await 10 did: inventory-close
+await-cmd 12 ^Test passed$ && execute unless data block 1028 100 1025 tankFluid.amount unless data block 1028 100 1025 tankContainerQueue unless data block 1025 100 1025 tankFluid.amount unless data block 1025 100 1025 tankContainerQueue
+bot quit
+stop
+
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart alice
+await 20 \[bot\] joined as alice
+cmd tp alice 1028.5 100 1023.5 0 20
+await 10 \[bot\] teleported to .*1028\.5.*1023\.5
+bot hotbar 8
+bot use 1028 100 1025 north
+bot expect inventory-within 10 slot 13 railways:red_paint_pitcher 1
+await 12 expect inventory ok slot 13 .*red_paint_pitcher 1
+bot inventory-click 13 left
+bot expect inventory-within 10 cursor railways:red_paint_pitcher 1
+await 12 expect inventory ok cursor .*red_paint_pitcher 1
+bot inventory-click 45 left
+bot inventory-close
+await 10 did: inventory-close
+await-cmd 12 \bPAINT_LINKED_COLD$ && execute if data entity alice Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,TypedGauge:971}}}] if data entity alice Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{TypedGauge:973}}}] if data entity alice Inventory[{Slot:1b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:2,TypedGauge:972}}}] unless data block 1028 100 1025 tankFluid.amount unless data block 1028 100 1025 tankContainerQueue run say PAINT_LINKED_COLD
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+bot quit
+stop

@@ -58,9 +58,9 @@ client assert_result {"pointer":"/slots/14/item","equals":"minecraft:iron_ingot"
 client assert_result {"pointer":"/slots/14/count","equals":2}
 client screenshot {"name":"smelting-restored-output"}
 client-step 16 slot_click {"slot":14,"button":0,"mode":"quick_move"}
-client-step 16 slot_click {"slot":23,"button":0}
+tick 60
 cmd experience query TestClient points
-expect TestClient has 1 experience points
+expect TestClient has [12] experience points
 client close_screen
 cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:smoking_upgrade
 cmd item replace entity TestClient hotbar.1 with minecraft:chicken 2

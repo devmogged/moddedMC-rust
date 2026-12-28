@@ -3,6 +3,16 @@ plugins {
 }
 
 repositories {
+    // Loom adds this repository before the normal Minecraft/Maven Central fallbacks.
+    // Keep Fabric's own modules and the installer mirrors used by the pinned loader;
+    // a Fabric Maven timeout must not block unrelated Minecraft library metadata.
+    named('Fabric') {
+        content {
+            includeGroupAndSubgroups('net.fabricmc')
+            includeGroup('org.ow2.asm')
+            includeModule('io.github.llamalad7', 'mixinextras-fabric')
+        }
+    }
     maven {
         url = 'https://maven.blamejared.com'
         content { includeGroup('mezz.jei') }
@@ -20,7 +30,7 @@ repositories {
 dependencies {
     minecraft "com.mojang:minecraft:${minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${loader_version}"
-    compileOnly 'mezz.jei:jei-26.3-fabric-api:31.25.0.136'
+    compileOnly 'mezz.jei:jei-26.4.1-fabric-api:32.5.0.18'
     compileOnly 'maven.modrinth:pf-emi:GMv7pih4'
     compileOnly "com.geckolib:geckolib-fabric-${minecraft_version}:${geckolib_version}"
     testImplementation "com.geckolib:geckolib-fabric-${minecraft_version}:${geckolib_version}"
@@ -31,6 +41,7 @@ dependencies {
         include dependency
     }
 
+    testImplementation "net.fabricmc:fabric-loader-junit:${loader_version}"
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
 }

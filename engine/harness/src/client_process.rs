@@ -16,26 +16,45 @@ const METRIC_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub struct OwnedLauncher {
     child: Child,
+    guarded: bool,
 }
 
 impl OwnedLauncher {
     /// The launcher is a foreground supervisor responsible for its JVM and
     /// must terminate its children if forcibly stopped.
-    pub fn spawn(mut command: Command, log: &Path) -> Result<Self, String> {
+    pub fn spawn(command: Command, log: &Path) -> Result<Self, String> {
+        Self::spawn_with_guard(command, log, false)
+    }
+
+    /// On Linux the internal supervisor watches this pipe even if the harness dies.
+    pub fn spawn_client(command: Command, log: &Path) -> Result<Self, String> {
+        Self::spawn_with_guard(command, log, cfg!(target_os = "linux"))
+    }
+
+    fn spawn_with_guard(mut command: Command, log: &Path, guarded: bool) -> Result<Self, String> {
         let output = OpenOptions::new()
             .create_new(true)
             .write(true)
             .open(log)
             .map_err(|error| format!("opening {}: {error}", log.display()))?;
         command
-            .stdin(Stdio::null())
+            .stdin(if guarded {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .stdout(output.try_clone().map_err(|error| error.to_string())?)
             .stderr(output);
+        #[cfg(target_os = "linux")]
+        if guarded {
+            use std::os::unix::process::CommandExt as _;
+            command.process_group(0);
+        }
         hide_console(&mut command);
         let child = command
             .spawn()
             .map_err(|error| format!("starting launcher: {error}"))?;
-        Ok(Self { child })
+        Ok(Self { child, guarded })
     }
 
     #[must_use]
@@ -61,7 +80,12 @@ impl OwnedLauncher {
     }
 
     pub fn terminate(&mut self) -> Result<(), String> {
-        if self.exited()?.is_none() {
+        if self.guarded {
+            // Closing the only writer requests group teardown. Killing the guard
+            // itself would bypass its subtree cleanup.
+            drop(self.child.stdin.take());
+            self.wait(Duration::from_secs(10))?;
+        } else if self.exited()?.is_none() {
             self.child.kill().map_err(|error| error.to_string())?;
             self.wait(Duration::from_secs(10))?;
         }

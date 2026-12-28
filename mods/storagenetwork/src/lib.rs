@@ -24,8 +24,14 @@ mod picker;
 mod preferences;
 mod process;
 mod receiver;
+mod release_admission;
+mod release_block_strengths;
+mod release_item_catalog;
+mod release_item_stack_limits;
 mod release_layouts;
+mod release_machine_owners;
 mod release_settings;
+mod release_startup_id_lists;
 mod remote;
 mod scheduler;
 mod search;
@@ -55,6 +61,7 @@ use moddedmc_api::{
     text_localization::{self, StackText},
 };
 use preferences::{Listing, Owner, Setting};
+use release_item_stack_limits::native_stack_limit as remote_stack_limit;
 use std::collections::HashMap;
 use std::sync::{
     Arc, LazyLock, Mutex, OnceLock,
@@ -103,7 +110,10 @@ const CRAFTER_PREVIEW: usize = 13;
 /// takes a one-count copy of the carried stack (`SAVE_FILTER_IN` / `SAVE_FILTER_OUT`).
 const PROCESS_INPUT_SET: u64 = 2500;
 const PROCESS_OUTPUT_SET: u64 = PROCESS_INPUT_SET + PROCESS_GHOSTS as u64;
-const PROCESS_GHOSTS: usize = 9;
+const PROCESS_GHOSTS: usize = release_layouts::PROCESS_INPUT_FILTER_SLOTS;
+// The native processing panel's two banks have a fixed three-by-three shape.
+const _: () =
+    assert!(PROCESS_GHOSTS == 9 && release_layouts::PROCESS_OUTPUT_FILTER_SLOTS == PROCESS_GHOSTS);
 const PROCESS_OUTPUT_SLOT: usize = 31;
 const SESSION_TTL: u64 = 20 * 60 * 5;
 
@@ -218,22 +228,17 @@ impl Mod for StorageNetwork {
         cable::register_breaks(registry)?;
         early.content.on_comparator_output(
             registry,
-            &["storagenetwork:master"],
+            &release_machine_owners::MASTER,
             comparator::query,
         )?;
         early.input.register(
             registry,
-            &[
-                "storagenetwork:request",
-                "storagenetwork:request_expanded",
-                "storagenetwork:inventory",
-                "storagenetwork:master",
-                "storagenetwork:collector",
-                exchange::ID,
-            ],
+            &release_machine_owners::HOPPER_NATIVE_IDS,
             receive_hopper,
         )?;
         exchange::register(early.input, registry)?;
+        // Older Hosts remain usable; the passive migration is optional there.
+        let carried_ticks = moddedmc_api::carried_item_ticks::require().ok();
         for (id, label, carrier) in [
             (
                 "storagenetwork:inventory_remote",
@@ -265,26 +270,26 @@ impl Mod for StorageNetwork {
                 "Builder Remote",
                 "minecraft:compass",
             ),
-            (
-                "storagenetwork:speed_upgrade",
-                "Speed Upgrade",
-                "minecraft:repeater",
-            ),
-            (
-                "storagenetwork:stack_upgrade",
-                "Stack Upgrade",
-                "minecraft:repeater",
-            ),
-            (
-                "storagenetwork:operation_upgrade",
-                "Operation Upgrade",
-                "minecraft:repeater",
-            ),
-            (
-                "storagenetwork:stock_upgrade",
-                "Stock Upgrade",
-                "minecraft:repeater",
-            ),
+        ] {
+            let model = format!(
+                "storagenetwork:item/{}",
+                id.strip_prefix("storagenetwork:").unwrap()
+            );
+            let item = Item {
+                id,
+                display_name: label,
+                carrier,
+                model: &model,
+            };
+            early
+                .item_defaults
+                .add_item(registry, &item, &remote_defaults(id)?)?;
+            if let Some(ticks) = carried_ticks {
+                ticks.register::<remote::PassiveTooltip>(registry, id)?;
+            }
+        }
+        release_item_catalog::register(registry, early.items)?;
+        for (id, label, carrier) in [
             (
                 "storagenetwork:single_upgrade",
                 "Single Item Upgrade",
@@ -310,19 +315,15 @@ impl Mod for StorageNetwork {
                 "storagenetwork:item/{}",
                 id.strip_prefix("storagenetwork:").unwrap()
             );
-            let item = Item {
-                id,
-                display_name: label,
-                carrier,
-                model: &model,
-            };
-            if is_remote_item(id) {
-                early
-                    .item_defaults
-                    .add_item(registry, &item, &remote_defaults(id)?)?;
-            } else {
-                early.items.add_item(registry, &item)?;
-            }
+            early.items.add_item(
+                registry,
+                &Item {
+                    id,
+                    display_name: label,
+                    carrier,
+                    model: &model,
+                },
+            )?;
         }
         early.items.add_item(
             registry,
@@ -437,7 +438,7 @@ fn inventory_identity(content: Content, world: World<'_>, target: Pos) -> Pos {
 }
 
 fn graph(api: Runtime, world: World<'_>, origin: Pos) -> Result<Network, topology::Error> {
-    receiver::graph(api, world, origin)
+    receiver::graph(api, world, origin, false)
 }
 
 /// Resolve a bound remote at its master, even when the player and storage
@@ -448,18 +449,28 @@ fn with_remote<R>(
     root: Pos,
     visit: impl FnOnce(World<'_>, &Network) -> Option<R>,
 ) -> Option<R> {
+    with_remote_graph(api, dimension, root, false, visit)
+}
+
+fn with_remote_graph<R>(
+    api: Runtime,
+    dimension: &str,
+    root: Pos,
+    foreign_links: bool,
+    visit: impl FnOnce(World<'_>, &Network) -> Option<R>,
+) -> Option<R> {
     content::loaded_worlds::require()
         .ok()?
         .with_world(dimension, |master| {
             if !is_entry_point(api, master, root, true) {
                 return None;
             }
-            let net = graph(api, master, root).ok()?;
+            let net = receiver::graph(api, master, root, foreign_links).ok()?;
             visit(master, &net)
         })?
 }
 
-fn connect(api: Runtime, world: World<'_>, net: &mut topology::Segment) {
+fn connect(api: Runtime, world: World<'_>, net: &mut topology::Segment, foreign_links: bool) {
     // The cable connection state owns the selected inventory direction.
     // A missing/unloaded selected inventory must not silently reroute
     // operations to another face. Neighbor/load events refresh that state.
@@ -509,6 +520,10 @@ fn connect(api: Runtime, world: World<'_>, net: &mut topology::Segment) {
             // output faces, which may differ from the physical attachment side.
             api.containers.at(world, target, process_faces.0).is_some()
                 || api.containers.at(world, target, process_faces.1).is_some()
+        } else if foreign_links && node.role == Role::Link {
+            // Keep the actual physical Link to an advertised provider. Its
+            // registered stock still needs an explicit, exact snapshot plan.
+            api.containers.has_handler(world, target, face ^ 1)
         } else {
             api.containers.at(world, target, face ^ 1).is_some()
         };
@@ -569,9 +584,18 @@ fn max_stack(api: Runtime, item: &stack::Stack) -> u32 {
         .map_or(64, |info| info.max_count.max(1))
 }
 
+/// The active menu belongs to the viewer even when its root belongs elsewhere.
+struct CatalogueWorlds<'viewer, 'source> {
+    viewer: World<'viewer>,
+    source: World<'source>,
+}
+
 fn show_catalogue(
     player: &Player<'_>,
-    world: World<'_>,
+    CatalogueWorlds {
+        viewer: world,
+        source,
+    }: CatalogueWorlds<'_, '_>,
     site: Pos,
     mut page: search::Page,
     remote: Option<remote::Remote>,
@@ -588,7 +612,7 @@ fn show_catalogue(
         return false;
     }
     let Some((net, (incarnation, block_state))) =
-        remote::network(api, world, site, remote.as_ref(), expected)
+        remote::network(api, source, site, remote.as_ref(), expected, true)
     else {
         return false;
     };
@@ -599,7 +623,7 @@ fn show_catalogue(
     if refresh.is_none() {
         page.shape = panel::Shape::Large.enabled(player);
     }
-    let Some((visible, pages)) = page.load(api, world, &net, sorting, VISIBLE) else {
+    let Some((visible, pages)) = page.load(api, source, &net, sorting, VISIBLE, true) else {
         return false;
     };
     let mut slots = vec![None; MENU_SLOTS];
@@ -652,7 +676,10 @@ fn show_catalogue(
             };
             return show_catalogue(
                 player,
-                world,
+                CatalogueWorlds {
+                    viewer: world,
+                    source,
+                },
                 site,
                 fallback,
                 remote,
@@ -694,7 +721,11 @@ fn show_catalogue(
         &format!(
             "Storage Network {}{} {}/{}",
             sorting.mode.label(),
-            if sorting.descending { "↓" } else { "↑" },
+            if sorting.descending {
+                "Ã¢â€ â€œ"
+            } else {
+                "Ã¢â€ â€˜"
+            },
             page.index + 1,
             pages
         ),
@@ -1146,27 +1177,21 @@ fn indicator(id: &str) -> Option<Vec<u8>> {
 }
 
 fn is_remote_item(id: &str) -> bool {
-    matches!(
-        id,
-        "storagenetwork:inventory_remote"
-            | "storagenetwork:crafting_remote"
-            | "storagenetwork:expanded_remote"
-            | "storagenetwork:collector_remote"
-            | "storagenetwork:picker_remote"
-            | "storagenetwork:builder_remote"
-    )
+    remote_stack_limit(id).is_some()
 }
 
 fn remote_defaults(id: &str) -> Result<Vec<u8>, RegistrationError> {
     use fastnbt::Value;
-    // All six released tools call stacksTo(1); inheriting the compass carrier's
-    // stack size would leave a crafted stack that cannot be bound individually.
+    // Preserve the existing singleton native registration from the exact
+    // released requested operand, without inheriting the compass carrier's cap
+    // or inferring the external Java parent implementation.
+    let limit = remote_stack_limit(id).ok_or(RegistrationError::InvalidDefinition)?;
     fastnbt::to_bytes(&HashMap::from([
         ("id", Value::String("minecraft:compass".into())),
         (
             "components",
             Value::Compound(HashMap::from([
-                ("minecraft:max_stack_size".into(), Value::Int(1)),
+                ("minecraft:max_stack_size".into(), Value::Int(limit)),
                 (
                     "minecraft:lore".into(),
                     Value::List(remote::tooltip_lines(id, None)),
@@ -1175,6 +1200,46 @@ fn remote_defaults(id: &str) -> Result<Vec<u8>, RegistrationError> {
         ),
     ]))
     .map_err(|_| RegistrationError::InvalidDefinition)
+}
+
+#[test]
+fn released_remote_stack_limits_preserve_native_default_components() -> Result<(), &'static str> {
+    use fastnbt::Value;
+    for id in [
+        "storagenetwork:inventory_remote",
+        "storagenetwork:crafting_remote",
+        "storagenetwork:expanded_remote",
+        "storagenetwork:collector_remote",
+        "storagenetwork:picker_remote",
+        "storagenetwork:builder_remote",
+    ] {
+        assert!(is_remote_item(id));
+        let bytes = remote_defaults(id).map_err(|_| "remote defaults")?;
+        let actual: HashMap<String, Value> =
+            fastnbt::from_bytes(&bytes).map_err(|_| "remote default components")?;
+        let expected = HashMap::from([
+            ("id".into(), Value::String("minecraft:compass".into())),
+            (
+                "components".into(),
+                Value::Compound(HashMap::from([
+                    ("minecraft:max_stack_size".into(), Value::Int(1)),
+                    (
+                        "minecraft:lore".into(),
+                        Value::List(remote::tooltip_lines(id, None)),
+                    ),
+                ])),
+            ),
+        ]);
+        assert_eq!(actual, expected);
+    }
+    for id in [
+        "storagenetwork:stack_upgrade",
+        "storagenetwork:receiver",
+        "minecraft:compass",
+    ] {
+        assert!(!is_remote_item(id));
+    }
+    Ok(())
 }
 
 fn opens_remote_menu(id: &str) -> bool {
@@ -1280,15 +1345,7 @@ fn open_remote(
     let opened = if expanded || item.id == "storagenetwork:crafting_remote" {
         craft::open(player, world, root, Some(remote), expanded)
     } else {
-        show_catalogue(
-            player,
-            world,
-            root,
-            search::Page::default(),
-            Some(remote),
-            None,
-            None,
-        )
+        terminal_open::open_remote(player, world, remote).is_some()
     };
     if opened {
         true
@@ -1618,15 +1675,15 @@ fn catalogue_click(ctx: GhostClick<'_>) {
             return;
         };
         apply_action(
-            Action {
-                player: ctx.player,
-                world: ctx.world,
-                inventory: ctx.inventory,
+            Action::click(
+                ctx.player,
+                ctx.world,
+                ctx.inventory,
                 tag,
-                quick_move: ctx.kind == GhostClickKind::QuickMove,
-            },
+                ctx.kind == GhostClickKind::QuickMove,
+            ),
             Some(ctx),
-            false,
+            None,
         );
         return;
     }
@@ -1659,23 +1716,23 @@ fn catalogue_click(ctx: GhostClick<'_>) {
         return;
     }
     apply_action(
-        Action {
-            player: ctx.player,
-            world: ctx.world,
-            inventory: ctx.inventory,
+        Action::click(
+            ctx.player,
+            ctx.world,
+            ctx.inventory,
             tag,
-            quick_move: ctx.kind == GhostClickKind::QuickMove,
-        },
+            ctx.kind == GhostClickKind::QuickMove,
+        ),
         Some(ctx),
-        false,
+        None,
     );
 }
 
 fn action(ctx: Action<'_>) {
-    apply_action(ctx, None, false);
+    apply_action(ctx, None, None);
 }
 
-fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>, serial: bool) {
+fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>, source: Option<World<'_>>) {
     let Some(api) = RUNTIME.get().copied() else {
         return;
     };
@@ -1698,15 +1755,16 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>, serial: bool) {
     {
         return;
     }
-    if !serial
+    if source.is_none()
         && session.filter_id.is_none()
-        && session.remote.is_none()
-        && blocks::kind(api.content, session.block_state)
-            .is_some_and(|(def, _)| def.id == "storagenetwork:inventory")
+        && (session.remote.is_some()
+            || blocks::kind(api.content, session.block_state)
+                .is_some_and(|(def, _)| def.id == "storagenetwork:inventory"))
     {
-        let _ = terminal_open::action(&ctx, session.site, click.as_ref());
+        let _ = terminal_open::action(&ctx, session.site, session.remote.as_ref(), click.as_ref());
         return;
     }
+    let source = source.unwrap_or(ctx.world);
     if let Some(block) = session.filter_id {
         // Lock before reading the incarnation and policy snapshot. Otherwise a
         // simultaneous menu action could change the cable after validation but
@@ -2156,7 +2214,10 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>, serial: bool) {
         };
         let _ = show_catalogue(
             &ctx.player,
-            ctx.world,
+            CatalogueWorlds {
+                viewer: ctx.world,
+                source,
+            },
             session.site,
             session.page,
             session.remote,
@@ -2177,7 +2238,10 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>, serial: bool) {
         session.page.index = 0;
         let _ = show_catalogue(
             &ctx.player,
-            ctx.world,
+            CatalogueWorlds {
+                viewer: ctx.world,
+                source,
+            },
             session.site,
             session.page,
             session.remote,
@@ -2189,10 +2253,11 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>, serial: bool) {
     let Some(click) = click else { return };
     let Some((net, _)) = remote::network(
         api,
-        ctx.world,
+        source,
         session.site,
         session.remote.as_ref(),
         Some(identity),
+        true,
     ) else {
         return;
     };
@@ -2201,6 +2266,7 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>, serial: bool) {
     };
     transfer_catalogue(
         api,
+        source,
         &net,
         kind,
         &click,
@@ -2208,7 +2274,10 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>, serial: bool) {
     );
     let _ = show_catalogue(
         &ctx.player,
-        ctx.world,
+        CatalogueWorlds {
+            viewer: ctx.world,
+            source,
+        },
         session.site,
         session.page,
         session.remote,
@@ -2220,12 +2289,13 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>, serial: bool) {
 /// InsertMessage and RequestMessage use the same rules on every network screen.
 fn transfer_catalogue(
     api: Runtime,
+    source: World<'_>,
     net: &Network,
     kind: MenuKind,
     click: &GhostClick<'_>,
     expected: Option<&stack::Request>,
 ) {
-    let store = live(api, click.world);
+    let store = live(api, source);
     let cursor = click.cursor.unwrap_or_default();
     let menu = (kind, click.inventory);
     let from_player = click.player_slot.is_some();
@@ -2247,7 +2317,7 @@ fn transfer_catalogue(
         } else {
             item.count
         };
-        inventory::deposit(&store, net, &item, limit, |world, credit, _, before| {
+        inventory::terminal_deposit(&store, net, &item, limit, |world, credit, _, before| {
             let Some(source) = item.with_count(before) else {
                 return false;
             };
@@ -2370,10 +2440,19 @@ fn receive_hopper(offer: Offer<'_>) -> u32 {
     let Ok(_guard) = OPERATIONS.try_lock() else {
         return 0;
     };
-    let Ok(net) = graph(api, offer.world, offer.position) else {
+    let exchange_preview = offer.simulate && definition.id == exchange::ID;
+    let Ok(net) = receiver::graph(api, offer.world, offer.position, exchange_preview) else {
         return 0;
     };
     let exclude = topology::neighbor(offer.position, offer.face);
+    if exchange_preview {
+        return u32::from(inventory::terminal_accepts_one(
+            &live(api, offer.world),
+            &net,
+            &original,
+            exclude,
+        ));
+    }
     let Some(remainder) = inventory::insert_links_except(
         &live(api, offer.world),
         &net,
@@ -2613,7 +2692,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     }
     // Reuse the graph snapshot for every due port in the same cable component. One large
     // storage network with 128 ports costs one graph walk instead of 128 full world scans.
-    let mut networks: Vec<Network> = Vec::new();
+    let mut networks: Vec<(bool, Network)> = Vec::new();
     for (site, state) in positions.into_iter().zip(states) {
         if state == content::UNLOADED_STATE {
             continue;
@@ -2649,19 +2728,22 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         if !should_run {
             continue;
         }
-        let graph_index = if let Some(index) = networks
-            .iter()
-            .position(|net| net.local.nodes.contains_key(&site))
-        {
+        // Standard Processing shares the paid linked provider graph. The
+        // vanilla Crafter pattern retains its distinct existing route.
+        let foreign_links = matches!(definition.role, Role::Import | Role::Export)
+            || definition.role == Role::Process && policy.process.crafting_grid.is_empty();
+        let graph_index = if let Some(index) = networks.iter().position(|(quoted, net)| {
+            *quoted == foreign_links && net.local.nodes.contains_key(&site)
+        }) {
             index
         } else {
-            let Ok(net) = graph(api, world, site) else {
+            let Ok(net) = receiver::graph(api, world, site, foreign_links) else {
                 continue;
             };
-            networks.push(net);
+            networks.push((foreign_links, net));
             networks.len() - 1
         };
-        let net = &networks[graph_index];
+        let net = &networks[graph_index].1;
         let Some(port) = net
             .local
             .endpoints
@@ -2674,7 +2756,12 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         let store = live(api, world);
         // A source debit can itself cross the operation threshold. Finish the
         // journaled delivery before testing whether to start another transfer.
-        if policy.process.escrow.is_none() && !inventory::operation_allows(&store, net, &policy) {
+        let operation_allows = if foreign_links {
+            inventory::linked_operation_allows
+        } else {
+            inventory::operation_allows
+        };
+        if policy.process.escrow.is_none() && !operation_allows(&store, net, &policy) {
             continue;
         }
         if port.role == Role::Process {
@@ -2719,8 +2806,14 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 }
                 continue;
             }
-            let moved = process::step(&store, net, port, &policy);
-            if moved > 0 {
+            if process::run_phase(
+                &store,
+                net,
+                port,
+                policy,
+                definition.id,
+                snapshot.incarnation,
+            ) {
                 comparator::mark_root(&net.root);
             }
             continue;
@@ -2738,3 +2831,23 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
 }
 
 moddedmc_api::export_mod!(StorageNetwork);
+
+#[cfg(test)]
+mod native_machine_owner_union_tests {
+    use super::*;
+
+    #[test]
+    fn generated_machine_owner_unions_preserve_native_registration_order() {
+        assert_eq!(
+            release_machine_owners::HOPPER_NATIVE_IDS,
+            [
+                "storagenetwork:request",
+                "storagenetwork:request_expanded",
+                "storagenetwork:inventory",
+                "storagenetwork:master",
+                "storagenetwork:collector",
+                "storagenetwork:exchange",
+            ]
+        );
+    }
+}

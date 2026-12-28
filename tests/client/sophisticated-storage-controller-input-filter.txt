@@ -1,0 +1,146 @@
+# Real Java 26.3: released matching empty input filter ranks and exact paid cold custody.
+seed 2091
+area 0 145 0 15 158 15
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 1 149 1 13 149 13 minecraft:smooth_stone
+cmd fill 1 150 1 13 155 13 minecraft:air
+cmd setblock 4 150 5 sophisticatedstorage:copper_barrel[facing=north]
+cmd setblock 6 150 5 sophisticatedstorage:copper_barrel[facing=north]
+cmd setblock 5 150 6 sophisticatedstorage:copper_barrel[facing=south]
+client join {"timeout_ms":120000}
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:controller[minecraft:custom_data={ControllerFilter:981}]
+client camera {"pos":[5.5,150,2.5],"yaw":0,"pitch":25}
+client look_at {"pos":[5.5,149.99,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,5]}
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+cmd execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data entity TestClient Inventory[{Slot:0b}] run say FILTER_CONTROLLER_PAID
+expect \bFILTER_CONTROLLER_PAID$
+cmd item replace entity TestClient hotbar.0 with minecraft:copper_ingot[minecraft:custom_data={ControllerFilterOffer:982}] 5
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{ControllerFilterOffer:982}}}] run say FILTER_FIRST_OFFER_READY
+expect \bFILTER_FIRST_OFFER_READY$
+client camera {"pos":[5.5,150,2.5],"yaw":0,"pitch":25}
+client look_at {"pos":[5.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{ControllerFilterOffer:982}}}] unless data block 4 150 5 Items[0] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] run say FILTER_EMPTY_UNSELECTED
+expect \bFILTER_EMPTY_UNSELECTED$
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:advanced_filter_upgrade[minecraft:custom_data={ControllerFilter:983,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{ControllerFilterOffer:982}}},"1":{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ControllerFilterOffer:985}}},"2":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ControllerFilterOffer:986}}},"3":{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{ControllerFilterOffer:987}}}}}}]
+client camera {"pos":[6.5,150,2.5],"yaw":0,"pitch":25}
+client look_at {"pos":[6.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,150,5]}
+client hotbar_select {"slot":1}
+client-step 24 use {"ticks":1}
+cmd execute if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",components:{"minecraft:custom_data":{ControllerFilter:983}}}] unless data entity TestClient Inventory[{Slot:1b}] run say FILTER_EAST_UPGRADE_PAID
+expect \bFILTER_EAST_UPGRADE_PAID$
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:advanced_filter_upgrade[minecraft:custom_data={ControllerFilter:989,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ControllerFilterOffer:986}}},"1":{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{ControllerFilterOffer:987}}}}}}]
+client camera {"pos":[5.5,150,9.5],"yaw":180,"pitch":25}
+client look_at {"pos":[5.5,150.55,6.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,6]}
+client hotbar_select {"slot":1}
+client-step 24 use {"ticks":1}
+cmd execute if data block 5 150 6 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",components:{"minecraft:custom_data":{ControllerFilter:989}}}] unless data entity TestClient Inventory[{Slot:1b}] run say FILTER_SOUTH_UPGRADE_PAID
+expect \bFILTER_SOUTH_UPGRADE_PAID$
+cmd item replace entity TestClient hotbar.2 with minecraft:copper_ingot[minecraft:custom_data={ControllerFilterOffer:984}] 2
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:984}}}] run say FILTER_WRONG_OFFER_READY
+expect \bFILTER_WRONG_OFFER_READY$
+client camera {"pos":[5.5,150,2.5],"yaw":0,"pitch":25}
+client look_at {"pos":[5.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client hotbar_select {"slot":2}
+client-step 24 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:984}}}] unless data block 4 150 5 Items[0] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] run say FILTER_WRONG_COMPONENT_STAYS
+expect \bFILTER_WRONG_COMPONENT_STAYS$
+client camera {"pos":[5.5,150,2.5],"yaw":0,"pitch":25}
+client look_at {"pos":[5.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if data block 6 150 5 Items[{id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{ControllerFilterOffer:982}}}] unless data block 4 150 5 Items[0] unless data block 5 150 6 Items[0] run say FILTER_PAID_EMPTY_HAND
+expect \bFILTER_PAID_EMPTY_HAND$
+cmd setblock 5 151 5 minecraft:hopper[facing=down]
+cmd item replace block 5 151 5 container.0 with minecraft:iron_ingot[minecraft:custom_data={ControllerFilterOffer:985}] 2
+tick 100
+cmd execute unless data block 5 151 5 Items[0] if data block 6 150 5 Items[{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:985}}}] if data block 6 150 5 Items[{id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{ControllerFilterOffer:982}}}] unless data block 4 150 5 Items[0] unless data block 5 150 6 Items[0] run say FILTER_NATIVE_RANKED_PAID
+expect \bFILTER_NATIVE_RANKED_PAID$
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond[minecraft:custom_data={ControllerFilterOffer:986}] 3
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{ControllerFilterOffer:986}}}] run say FILTER_TIE_OFFER_READY
+expect \bFILTER_TIE_OFFER_READY$
+client camera {"pos":[5.5,150,2.5],"yaw":0,"pitch":25}
+client look_at {"pos":[5.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client hotbar_select {"slot":3}
+client-step 24 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:3b}] if data block 6 150 5 Items[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{ControllerFilterOffer:986}}}] unless data block 4 150 5 Items[0] unless data block 5 150 6 Items[0] run say FILTER_TIE_HAND_EAST
+expect \bFILTER_TIE_HAND_EAST$
+cmd item replace block 5 151 5 container.0 with minecraft:amethyst_shard[minecraft:custom_data={ControllerFilterOffer:987}] 2
+tick 100
+cmd execute unless data block 5 151 5 Items[0] if data block 6 150 5 Items[{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:987}}}] unless data block 4 150 5 Items[0] unless data block 5 150 6 Items[0] run say FILTER_TIE_NATIVE_EAST
+expect \bFILTER_TIE_NATIVE_EAST$
+cmd item replace block 5 151 5 container.0 with minecraft:gold_ingot[minecraft:custom_data={ControllerFilterOffer:988}] 2
+tick 100
+cmd execute unless data block 5 151 5 Items[0] if data block 4 150 5 Items[{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:988}}}] unless data block 5 150 6 Items[0] run say FILTER_UNMATCHED_AUTO_FALLBACK
+expect \bFILTER_UNMATCHED_AUTO_FALLBACK$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd execute if data block 6 150 5 Items[{id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{ControllerFilterOffer:982}}}] if data block 6 150 5 Items[{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:985}}}] if data block 6 150 5 Items[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{ControllerFilterOffer:986}}}] if data block 6 150 5 Items[{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:987}}}] if data block 4 150 5 Items[{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:988}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:984}}}] unless data block 5 150 6 Items[0] unless data block 5 151 5 Items[0] run say FILTER_COLD_EXACT
+expect \bFILTER_COLD_EXACT$
+client camera {"pos":[6.5,150,2.5],"yaw":0,"pitch":25}
+client look_at {"pos":[6.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,150,5]}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:copper_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client-step 20 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/2/count","equals":3}
+client-step 20 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:amethyst_shard"}
+client assert_result {"pointer":"/slots/3/count","equals":2}
+client-step 20 slot_click {"slot":3,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client close_screen
+client camera {"pos":[4.5,150,2.5],"yaw":0,"pitch":25}
+client look_at {"pos":[4.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,5]}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+cmd execute unless data block 4 150 5 Items[0] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless data block 5 151 5 Items[0] if data entity TestClient Inventory[{id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{ControllerFilterOffer:982}}}] if data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:985}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{ControllerFilterOffer:986}}}] if data entity TestClient Inventory[{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:987}}}] if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:988}}}] if data entity TestClient Inventory[{id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:984}}}] run say FILTER_COLD_NO_COPY
+expect \bFILTER_COLD_NO_COPY$
+client assert_no_render_errors
+client disconnect
+stop

@@ -319,7 +319,12 @@ fn commit(
             }],
             None,
         )
-        .then_some(new_brush)
+        .then(|| {
+            if !simple {
+                crate::barrel_visual::refresh(event.world, position);
+            }
+            new_brush
+        })
 }
 
 #[cfg(test)]

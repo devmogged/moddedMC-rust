@@ -50,7 +50,7 @@ client-step 12 slot_click {"slot":9,"button":0}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Preview template 1"}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
-client assert_result {"pointer":"/slots/1/item","equals":"minecraft:red_stained_glass_pane"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:lime_stained_glass_pane"}
 client-step 12 slot_click {"slot":47,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
@@ -81,7 +81,7 @@ client-step 12 slot_click {"slot":27,"button":0}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Preview: Mining route"}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
-client assert_result {"pointer":"/slots/1/item","equals":"minecraft:red_stained_glass_pane"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:lime_stained_glass_pane"}
 client assert_result {"pointer":"/slots/47/count","equals":0}
 client screenshot {"name":"small-template-clipped-preview"}
 client-step 12 slot_click {"slot":49,"button":0}

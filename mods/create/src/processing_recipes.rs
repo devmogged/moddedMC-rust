@@ -1,3 +1,11 @@
+pub(crate) mod basin_guide;
+pub(crate) mod milling_guide;
+
+fn guide_recipe_id(resource: &str) -> Option<String> {
+    let (namespace, path) = resource.split_once(":recipe/")?;
+    Some(format!("{namespace}:{}", path.strip_suffix(".json")?))
+}
+
 use std::{
     collections::{HashMap, HashSet},
     sync::{Arc, OnceLock, Weak},
@@ -5,7 +13,7 @@ use std::{
 
 use fastnbt::Value;
 use moddedmc_api::{Pos, content::World, multi_entity_cas::Participant, tags::Tags};
-use moddedmc_processing_ingredients::SizedFluidInput;
+use moddedmc_processing_ingredients::{Candidates, RecipeInput, SizedFluidInput};
 use serde::Deserialize;
 use serde_json::Value as Json;
 
@@ -336,10 +344,11 @@ impl Process {
 
 #[derive(Default)]
 pub struct RecipeBook {
-    by_item: HashMap<Process, moddedmc_processing_ingredients::Candidates<Recipe>>,
+    milling_guide: Vec<milling_guide::MillingRow>,
+    by_item: HashMap<Process, Candidates<Recipe>>,
     basin: Vec<RoutedBasinRecipe>,
     basin_inputs: [BasinInputs; 2],
-    filling: Vec<FillingRecipe>,
+    filling: Candidates<FillingRecipe>,
     emptying: Vec<addon_emptying::EmptyingRecipe>,
     assemblies: Vec<Assembly>,
     applications: HashMap<String, Vec<ItemApplication>>,
@@ -356,6 +365,25 @@ struct RoutedBasinRecipe {
 struct BasinInputs {
     by_first_item: HashMap<String, Vec<usize>>,
     fluids_only: Vec<usize>,
+}
+
+impl BasinInputs {
+    fn index_group<'a>(
+        &mut self,
+        rank: usize,
+        group: Option<impl IntoIterator<Item = &'a String>>,
+    ) {
+        let Some(group) = group else {
+            self.fluids_only.push(rank);
+            return;
+        };
+        for item in group {
+            self.by_first_item
+                .entry(item.clone())
+                .or_default()
+                .push(rank);
+        }
+    }
 }
 
 /// The admitted serializer and row in the immutable recipe book. The two
@@ -399,10 +427,14 @@ impl BoundBasinRow {
         }
     }
 
-    fn first_item_group(&self) -> Option<&HashSet<String>> {
+    fn index_first_group(&self, index: &mut BasinInputs, rank: usize) {
         match self {
-            Self::Explicit(recipe) => recipe.items.first(),
-            Self::Ordinary(recipe) => recipe.cells.iter().flatten().next(),
+            Self::Explicit(recipe) => {
+                index.index_group(rank, recipe.items.first().map(RecipeInput::candidate_ids));
+            }
+            Self::Ordinary(recipe) => {
+                index.index_group(rank, recipe.cells.iter().flatten().next());
+            }
         }
     }
 }
@@ -496,7 +528,7 @@ impl BasinProcess {
 struct BasinRecipe {
     id: String,
     minimum_heat: Heat,
-    items: Vec<HashSet<String>>,
+    items: Vec<RecipeInput>,
     fluids: Vec<SizedFluidInput>,
     fluid_results: Vec<FluidStack>,
     recipe: Recipe,
@@ -518,15 +550,17 @@ impl BasinRecipe {
     }
 
     fn consume(&self, basin: &mut Basin) -> bool {
-        self.items
-            .iter()
-            .all(|items| basin.consume(|item| items.contains(item)))
-            && self.fluids.iter().all(|ingredient| {
-                basin.consume_fluid(
-                    |fluid| ingredient.matches_kind(&fluid.id, fluid.components.as_ref()),
-                    ingredient.amount,
-                )
+        self.items.iter().all(|input| {
+            // The released greedy extraction tests the real stack, not just its item ID.
+            basin.consume(|stack| {
+                input.matches_stack(&stack.id, || fastnbt::to_bytes(&stack.nbt()).ok())
             })
+        }) && self.fluids.iter().all(|ingredient| {
+            basin.consume_fluid(
+                |fluid| ingredient.matches_kind(&fluid.id, fluid.components.as_ref()),
+                ingredient.amount,
+            )
+        })
     }
 
     fn store_results(&self, basin: &mut Basin, items: &[Value]) -> bool {
@@ -551,7 +585,6 @@ impl ItemApplication {
 }
 
 struct FillingRecipe {
-    items: HashSet<String>,
     fluid: SizedFluidInput,
     output: Value,
 }
@@ -611,14 +644,16 @@ pub(crate) fn load(
     let mut conversions = Vec::new();
     let mut crushing_tags = Vec::new();
     let mut explicit_ids = HashSet::new();
+    let mut unresolved_order = HashMap::new();
     let tag_api = *TAGS.get()?;
     let mut values = moddedmc_api::resources::item_recipe_tags(tag_api);
+    let mut order =
+        moddedmc_processing_ingredients::pack_item_tag_order(resources, tag_api, *STACKS.get()?);
     for (path, bytes) in resources.recipe_files(include)? {
-        if let Some(path) = path
-            .strip_prefix("minecraft:recipe/")
-            .and_then(|path| path.strip_suffix(".json"))
-        {
-            explicit_ids.insert(format!("minecraft:{path}"));
+        if let Some(id) = guide_recipe_id(&path) {
+            // Explicit resource definitions remain the sole authority for
+            // their recipe ID, including non-vanilla namespaces.
+            explicit_ids.insert(id);
         }
         conversions.extend(crate::addon_recipe_conversion::recipes(&path, &bytes));
         let Ok(raw) = serde_json::from_slice::<RawRecipe>(&bytes) else {
@@ -631,18 +666,21 @@ pub(crate) fn load(
         }
         match raw.recipe_type.as_str() {
             "minecraft:crafting_shaped" | "minecraft:crafting_shapeless" => {
-                if let Some(recipe) = AutomaticCraft::parse(&path, &bytes, &mut values)
+                if let Some(recipe) = AutomaticCraft::parse(&path, &bytes, &mut values, &mut order)
                     && !tag_api.contains(
                         "recipe_serializer",
                         "create:automation_ignore",
                         &recipe.serializer,
                     )
-                    && let Some(route) = automatic_craft_route(&recipe)
                 {
-                    book.basin.push(RoutedBasinRecipe {
-                        process: route,
-                        recipe: BoundBasinRow::Ordinary(Arc::new(recipe)),
-                    });
+                    if let Some(route) = automatic_craft_route(&recipe) {
+                        book.basin.push(RoutedBasinRecipe {
+                            process: route,
+                            recipe: BoundBasinRow::Ordinary(Arc::new(recipe)),
+                        });
+                    } else if recipe.square_compression.is_none() {
+                        unresolved_order.insert(recipe.id.clone(), recipe);
+                    }
                 }
             }
             "create:mixing" => {
@@ -672,19 +710,35 @@ pub(crate) fn load(
             // BUJA combines releases from different loaders. An exact crushing
             // recipe must stay reachable when a recycling tag also covers it.
             "create:crushing" if raw.is_tag_input() => crushing_tags.push(raw),
-            _ => book.add(raw, &mut values),
+            _ => book.add(Some(&path), raw, &mut values),
         }
     }
     for entry in crate::crafter::automation_catalog().into_iter().flatten() {
-        if !explicit_ids.contains(&entry.recipe.id)
-            && let Some(recipe) = AutomaticCraft::vanilla_catalog(entry)
-            && !tag_api.contains(
-                "recipe_serializer",
-                "create:automation_ignore",
-                &recipe.serializer,
-            )
-            && let Some(route) = automatic_craft_route(&recipe)
+        let dynamic = entry.source.as_ref().is_some_and(|source| {
+            source.origin == moddedmc_api::crafting::NativeCraftingCatalogSource::Dynamic
+        });
+        let Some(recipe) = AutomaticCraft::native_catalog(entry) else {
+            continue;
+        };
+        if dynamic {
+            // Only resolve an existing admitted raw ordinary resource with
+            // unknown order; do not broaden native dynamic recipe admission.
+            if !unresolved_order
+                .get(&recipe.id)
+                .is_some_and(|raw| raw.accepts_native_order(&recipe))
+            {
+                continue;
+            }
+        } else if explicit_ids.contains(&recipe.id) {
+            continue;
+        }
+        if !tag_api.contains(
+            "recipe_serializer",
+            "create:automation_ignore",
+            &recipe.serializer,
+        ) && let Some(route) = automatic_craft_route(&recipe)
         {
+            unresolved_order.remove(&recipe.id);
             book.basin.push(RoutedBasinRecipe {
                 process: route,
                 recipe: BoundBasinRow::Ordinary(Arc::new(recipe)),
@@ -692,7 +746,7 @@ pub(crate) fn load(
         }
     }
     for raw in crushing_tags {
-        book.add(raw, &mut values);
+        book.add(None, raw, &mut values);
     }
     let builtin_deploying = book.deploying.len();
     for bytes in conversions {
@@ -701,7 +755,7 @@ pub(crate) fn load(
         };
         match raw.recipe_type.as_str() {
             "create:deploying" => book.add_deploying(raw, &mut values),
-            "create:cutting" => book.add(raw, &mut values),
+            "create:cutting" => book.add(None, raw, &mut values),
             _ => (),
         }
     }
@@ -711,13 +765,18 @@ pub(crate) fn load(
 }
 
 impl RecipeBook {
-    pub(crate) fn mechanical_craft(&self, grid: &[Vec<Option<&str>>]) -> Option<&Value> {
+    pub(crate) fn mechanical_craft(&self, grid: &[Vec<Option<&Value>>]) -> Option<&Value> {
         self.mechanical
             .iter()
             .find_map(|recipe| recipe.matching_result(grid))
     }
 
-    fn add(&mut self, raw: RawRecipe, mut tag_values: impl FnMut(&str) -> Vec<String>) {
+    fn add(
+        &mut self,
+        path: Option<&str>,
+        raw: RawRecipe,
+        mut tag_values: impl FnMut(&str) -> Vec<String>,
+    ) {
         let Some(kind) = Process::from_type(&raw.recipe_type) else {
             return;
         };
@@ -770,6 +829,12 @@ impl RecipeBook {
             chances,
             duration,
         };
+        if kind == Process::Milling
+            && let Some(row) =
+                path.and_then(|path| milling_guide::MillingRow::from_recipe(path, &input, &recipe))
+        {
+            self.milling_guide.push(row);
+        }
         self.by_item.entry(kind).or_default().insert(input, recipe);
     }
 
@@ -781,17 +846,7 @@ impl RecipeBook {
             .sort_by_key(|entry| std::cmp::Reverse(entry.recipe.item_count()));
         for (rank, entry) in self.basin.iter().enumerate() {
             let index = &mut self.basin_inputs[entry.process.index()];
-            if let Some(group) = entry.recipe.first_item_group() {
-                for item in group {
-                    index
-                        .by_first_item
-                        .entry(item.clone())
-                        .or_default()
-                        .push(rank);
-                }
-            } else {
-                index.fluids_only.push(rank);
-            }
+            entry.recipe.index_first_group(index, rank);
         }
     }
 
@@ -832,14 +887,17 @@ impl RecipeBook {
                 fluids.push(fluid);
                 continue;
             }
-            let mut accepted = HashSet::new();
-            if kind == Some("neoforge:block_tag")
+            let accepted = if kind == Some("neoforge:block_tag")
                 && let Some(tag) = tag
             {
-                accepted.extend(tag_api.values("block", tag).unwrap_or_default());
+                RecipeInput::plain(tag_api.values("block", tag).unwrap_or_default())
             } else {
-                read_ingredient(ingredient, tags, &mut accepted);
-            }
+                let Some(input) = crate::release_machine_recipes::recipe_input(ingredient, tags)
+                else {
+                    return;
+                };
+                input
+            };
             if accepted.is_empty() {
                 return;
             }
@@ -945,7 +1003,9 @@ impl RecipeBook {
         // Large dye palettes share very few input groups. Reject impossible
         // matches before cloning the basin, including its saved tank data.
         if let Some(accepted) = recipe.items.first()
-            && !basin.stacks().any(|stack| accepted.contains(&stack.id))
+            && !basin
+                .stacks()
+                .any(|stack| accepted.candidate_ids().binary_search(&stack.id).is_ok())
         {
             return false;
         }
@@ -968,17 +1028,14 @@ impl RecipeBook {
         let Some(fluid) = read_fluid_ingredient(fluid, tag_api) else {
             return;
         };
-        let Some(output) = result.clone().into_nbt() else {
+        let Some(output) = result.clone().into_deterministic_fluid_item_nbt() else {
             return;
         };
-        let mut items = HashSet::new();
-        read_ingredient(item, tags, &mut items);
-        if !items.is_empty() && is_registered_output(&output) {
-            self.filling.push(FillingRecipe {
-                items,
-                fluid,
-                output,
-            });
+        let Some(input) = crate::release_machine_recipes::recipe_input(item, tags) else {
+            return;
+        };
+        if !input.is_empty() && is_registered_fluid_item_output(&output) {
+            self.filling.insert(input, FillingRecipe { fluid, output });
         }
     }
 
@@ -1102,8 +1159,12 @@ impl RecipeBook {
         self.assemblies
             .iter()
             .any(|assembly| matches!(assembly.next(item), Some((Step::Fill(_), _))))
-            || item_id(item)
-                .is_some_and(|id| self.filling.iter().any(|recipe| recipe.items.contains(id)))
+            || item_id(item).is_some_and(|id| {
+                self.filling
+                    .matching(id, || fastnbt::to_bytes(item).ok().map(Into::into))
+                    .next()
+                    .is_some()
+            })
     }
 
     pub fn fill(&self, item: &Value, fluid: &FluidStack) -> Option<(u32, FillingResult<'_>)> {
@@ -1115,18 +1176,19 @@ impl RecipeBook {
             }
         }
         let id = item_id(item)?;
-        self.filling.iter().find_map(|recipe| {
-            (recipe.items.contains(id)
-                && recipe
+        self.filling
+            .matching(id, || fastnbt::to_bytes(item).ok().map(Into::into))
+            .find_map(|recipe| {
+                recipe
                     .fluid
-                    .matches_kind(&fluid.id, fluid.components.as_ref()))
-            .then(|| {
-                (
-                    recipe.fluid.amount,
-                    FillingResult::Item(recipe.output.clone()),
-                )
+                    .matches_kind(&fluid.id, fluid.components.as_ref())
+                    .then(|| {
+                        (
+                            recipe.fluid.amount,
+                            FillingResult::Item(recipe.output.clone()),
+                        )
+                    })
             })
-        })
     }
 
     fn assembly_press(&self, item: &Value) -> Option<Advance<'_>> {
@@ -1266,6 +1328,43 @@ fn is_registered_output(output: &Value) -> bool {
         .is_some_and(|info| info.count > 0)
 }
 
+/// Keep the old plain fluid result admission, but require the current native
+/// codec to preserve every declared item component before accepting a patch.
+pub(super) fn fluid_item_output_matches_host(
+    output: &Value,
+    info: impl FnOnce(&[u8]) -> Option<(u32, u32)>,
+    canonical: impl FnOnce(&[u8]) -> Option<Vec<u8>>,
+) -> bool {
+    let Ok(bytes) = fastnbt::to_bytes(output) else {
+        return false;
+    };
+    let Some((native_count, max_count)) = info(&bytes) else {
+        return false;
+    };
+    if native_count == 0 {
+        return false;
+    }
+    if !matches!(output, Value::Compound(fields) if fields.contains_key("components")) {
+        return true;
+    }
+    use crate::manual_machine_pickup::{same_saved_stack, stack_shape};
+    stack_shape(output)
+        && u32::try_from(count(output)).ok() == Some(native_count)
+        && native_count <= max_count
+        && canonical(&bytes).is_some_and(|native| same_saved_stack(output, &native))
+}
+
+fn is_registered_fluid_item_output(output: &Value) -> bool {
+    let Some(stacks) = STACKS.get() else {
+        return false;
+    };
+    fluid_item_output_matches_host(
+        output,
+        |bytes| stacks.info(bytes).map(|info| (info.count, info.max_count)),
+        |bytes| stacks.damage(bytes, 0),
+    )
+}
+
 fn read_fluid_ingredient(ingredient: &Json, tags: Tags) -> Option<SizedFluidInput> {
     SizedFluidInput::parse(ingredient, |tag| tags.values("fluid", tag))
 }
@@ -1288,21 +1387,22 @@ impl ResultStack {
         self.into_nbt_with_components()
     }
 
+    /// Filling and emptying share the released full item result codec. Admit
+    /// component-bearing outputs in the deterministic branch only; the old plain
+    /// path and its existing behavior are unchanged. The caller still validates
+    /// the actual registered result stack.
+    fn into_deterministic_fluid_item_nbt(self) -> Option<Value> {
+        if self.components.is_some() && self.chance != 1.0 {
+            return None;
+        }
+        self.into_nbt_with_components()
+    }
+
     /// A component-bearing machine output must be a real stack on the current host.
     fn into_processing_nbt(self) -> Option<Value> {
         let patched = self.components.is_some();
         let stack = self.into_nbt_with_components()?;
         (!patched || is_registered_output(&stack)).then_some(stack)
-    }
-
-    fn into_nbt_with_components(self) -> Option<Value> {
-        if !(1..=99).contains(&self.count) || self.amount.is_some() {
-            return None;
-        }
-        let mut stack =
-            crate::release_machine_recipes::result_template(&self.id, self.components.as_ref())?;
-        stack.insert("count".into(), Value::Int(self.count));
-        Some(Value::Compound(stack))
     }
 }
 
@@ -1504,6 +1604,120 @@ mod ingredient_tests {
     }
 
     #[test]
+    fn deterministic_fluid_results_preserve_the_actual_recipe_item_patch() {
+        let samples = [
+            (
+                include_bytes!("../../../tests/fixtures/create-typed-fluid-products/data/typed_products/recipe/filling_marked.json").as_slice(),
+                "minecraft:amethyst_shard",
+                931_i32,
+            ),
+            (
+                include_bytes!("../../../tests/fixtures/create-typed-fluid-products/data/typed_products/recipe/emptying_exact.json").as_slice(),
+                "minecraft:emerald",
+                932_i32,
+            ),
+            (
+                include_bytes!("../../../tests/fixtures/create-typed-fluid-products/data/typed_products/recipe/emptying_selected.json").as_slice(),
+                "minecraft:prismarine_shard",
+                933_i32,
+            ),
+        ];
+        for (body, id, mark) in samples {
+            let raw: RawRecipe = serde_json::from_slice(body).unwrap();
+            let result = raw
+                .results
+                .iter()
+                .find(|result| result.amount.is_none())
+                .unwrap();
+            assert_eq!(result.chance, 1.0);
+            assert!(result.clone().into_nbt().is_none());
+            let expected = fastnbt::nbt!({"id":id, "count":1_i32,
+                "components":{"minecraft:custom_data":{"FluidProduct":mark}}});
+            assert_eq!(
+                result.clone().into_deterministic_fluid_item_nbt(),
+                Some(expected)
+            );
+            let mut uncertain = result.clone();
+            uncertain.chance = 0.5;
+            assert!(uncertain.into_deterministic_fluid_item_nbt().is_none());
+            let mut malformed = result.clone();
+            malformed.count = 0;
+            assert!(malformed.into_deterministic_fluid_item_nbt().is_none());
+        }
+        let plain: ResultStack = serde_json::from_value(serde_json::json!({
+            "id": "minecraft:grass_block",
+            "count": 1
+        }))
+        .unwrap();
+        assert_eq!(
+            plain.clone().into_deterministic_fluid_item_nbt(),
+            plain.into_nbt()
+        );
+    }
+
+    #[test]
+    fn filling_item_admission_requires_the_complete_native_patch() {
+        let raw: RawRecipe = serde_json::from_slice(include_bytes!(
+            "../../../tests/fixtures/create-typed-fluid-products/data/typed_products/recipe/filling_marked.json"
+        ))
+        .unwrap();
+        let output = raw.results[0]
+            .clone()
+            .into_deterministic_fluid_item_nbt()
+            .unwrap();
+        let native = fastnbt::to_bytes(&output).unwrap();
+        let info = |_: &[u8]| Some((1, 64));
+        let same_native = |_: &[u8]| Some(native.clone());
+        let not_called = |_: &[u8]| -> Option<Vec<u8>> {
+            panic!("native roundtrip must not run");
+        };
+        assert!(fluid_item_output_matches_host(&output, info, same_native));
+        assert!(!fluid_item_output_matches_host(
+            &output,
+            |_| Some((2, 64)),
+            not_called
+        ));
+        let oversized = with_count(&output, 2);
+        assert!(!fluid_item_output_matches_host(
+            &oversized,
+            |_| Some((2, 1)),
+            not_called
+        ));
+        assert!(!fluid_item_output_matches_host(
+            &output,
+            |_| None,
+            not_called
+        ));
+        // A recognized transient native component is not written to a saved
+        // stack. Model that actual lossy roundtrip without needing a live Host.
+        let transient: ResultStack = serde_json::from_value(serde_json::json!({
+            "id": "minecraft:amethyst_shard",
+            "count": 1,
+            "components": {"minecraft:creative_slot_lock": {}}
+        }))
+        .unwrap();
+        let transient = transient.into_deterministic_fluid_item_nbt().unwrap();
+        let normalized = fastnbt::nbt!({"id":"minecraft:amethyst_shard", "count":1_i32,
+            "components": {}});
+        let normalized = fastnbt::to_bytes(&normalized).unwrap();
+        assert!(!fluid_item_output_matches_host(&transient, info, |_| {
+            Some(normalized)
+        }));
+        let malformed = fastnbt::nbt!({"id":"minecraft:amethyst_shard", "count":1_i32,
+            "components":"not a compound"});
+        assert!(!fluid_item_output_matches_host(
+            &malformed, info, not_called
+        ));
+        let plain = fastnbt::nbt!({"id":"minecraft:amethyst_shard", "count":1_i32});
+        assert!(fluid_item_output_matches_host(&plain, info, not_called));
+        assert!(!fluid_item_output_matches_host(
+            &plain,
+            |_| Some((0, 64)),
+            not_called
+        ));
+    }
+
+    #[test]
     fn spout_potion_components_require_the_full_potion_value_and_bottle_kind() {
         let raw: RawRecipe = serde_json::from_slice(include_bytes!(
             "../resources/data/create/recipe/filling/glowstone.json"
@@ -1645,5 +1859,49 @@ mod ingredient_tests {
                 "demo:explicit".to_owned(),
             ])
         );
+    }
+}
+
+#[cfg(test)]
+mod generated_native_result_binding_tests {
+    use super::*;
+
+    fn previous(result: ResultStack) -> Option<Value> {
+        if !(1..=99).contains(&result.count) || result.amount.is_some() {
+            return None;
+        }
+        let stack = crate::release_machine_recipes::result_template(
+            &result.id,
+            result.components.as_ref(),
+        )?;
+        moddedmc_processing_results::counted_stack(stack, result.count).map(Value::Compound)
+    }
+
+    #[test]
+    fn generated_item_result_preserves_wrapped_and_flat_native_admission() {
+        for (raw, accepted) in [
+            (r#"{"id":"demo:item"}"#, true),
+            (r#"{"id":"demo:item","count":99,"chance":-1.0}"#, true),
+            (
+                r#"{"item":{"id":"demo:item","count":2,"components":{"minecraft:custom_data":{"Marker":7}}},"chance":0.0}"#,
+                true,
+            ),
+            (
+                r#"{"id":"demo:item","components":null,"amount":null,"unknown":3}"#,
+                true,
+            ),
+            (r#"{"id":"demo:item","count":100}"#, false),
+            (r#"{"id":"demo:item","count":0}"#, false),
+            (r#"{"id":"demo:item","count":1.5}"#, false),
+            (r#"{"id":"demo:item","amount":100}"#, false),
+            (r#"{"id":"demo:item","components":[]}"#, false),
+            (r#"{"id":"minecraft:air"}"#, false),
+        ] {
+            let parsed = serde_json::from_str::<ResultStack>(raw).ok();
+            let expected = parsed.clone().and_then(previous);
+            let actual = parsed.and_then(ResultStack::into_nbt_with_components);
+            assert_eq!(actual, expected, "{raw}");
+            assert_eq!(actual.is_some(), accepted, "{raw}");
+        }
     }
 }

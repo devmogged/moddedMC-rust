@@ -1,0 +1,16 @@
+# A real Survival rider starts a charged beam and leaves only after its
+# first live hit. The committed beam must continue without a target or rider
+# instead of clearing its charge on the next loaded tick.
+mods target/mods/alexscaves.mmc
+start
+steps alexscaves-tremorzilla-terrain
+bot input sneak
+wait 0.35
+bot expect riding none
+await 6 \[bot\] expect riding ok none
+await-cmd 2 entity data: 1000$ && data get entity @e[tag=beam_terrain_mount,limit=1] data."alexscaves:tremorzilla_beam".Charge
+await 7 \[bot\] entity sound: alexscaves:tremorzilla_beam_end
+await-cmd 5 entity data: [1-9][0-9]?$ && data get entity @e[tag=beam_terrain_mount,limit=1] data."alexscaves:tremorzilla_beam".Charge
+await-cmd 4 ^Test passed$ && execute if block 16 157 8 minecraft:stone if block 17 157 9 alexscaves:nuclear_bomb unless entity @e[type=alexscaves:nuclear_bomb]
+reject-log (?i)panicked|\[bot\] error
+stop

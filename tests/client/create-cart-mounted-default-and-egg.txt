@@ -1,0 +1,131 @@
+# Stock Survival loads native Spawn Eggs then ordinary vanilla cargo through the curved Dispenser route.
+seed 20261210
+area -8 149 -6 14 157 28
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 151 -6 14 157 28 minecraft:air
+cmd fill -8 150 -6 14 150 28 minecraft:smooth_stone
+cmd fill -4 151 1 5 151 1 minecraft:rail[shape=east_west]
+cmd fill 6 151 2 6 151 9 minecraft:rail[shape=north_south]
+cmd setblock 6 151 1 minecraft:rail[shape=south_west]
+cmd setblock 2 150 1 minecraft:redstone_block
+cmd setblock 2 151 1 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 4 150 1 minecraft:redstone_block
+cmd setblock 4 151 1 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 6 150 3 minecraft:redstone_block
+cmd setblock 6 151 3 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 6 150 5 minecraft:redstone_block
+cmd setblock 6 151 5 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 6 151 8 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 6 151 9 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 6 151 10 minecraft:stone
+tick 10
+cmd setworldspawn 2 151 2
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with create:cart_assembler 1
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,-0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[0.5,151.05,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,1]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 151 1 create:cart_assembler[shape=east_west,backwards=true]
+expect ^Test passed$
+cmd setblock 0 150 1 minecraft:redstone_block
+cmd setblock 0 152 1 minecraft:slime_block
+cmd setblock 0 153 1 minecraft:dispenser[facing=north,triggered=false]
+cmd item replace entity TestClient hotbar.0 with minecraft:pig_spawn_egg[minecraft:entity_data={id:"minecraft:pig",Tags:["stock_mounted_pig"],NoAI:1b},minecraft:custom_data={StockMountedEgg:112}] 3
+client camera {"pos":[0.5,151,-1.5],"yaw":0,"pitch":-20}
+client look_at {"pos":[0.5,153.5,1.06]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,153,1]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Dispenser"}
+client-step 4 slot_click {"slot":36,"button":0}
+client-step 4 slot_click {"slot":4,"button":0}
+client close_screen
+tick 12
+cmd execute if data block 0 153 1 Items[{Slot:4b,id:"minecraft:pig_spawn_egg",count:3,components:{"minecraft:custom_data":{StockMountedEgg:112}}}]
+expect ^Test passed$
+cmd setblock 0 153 0 minecraft:hopper[facing=down,enabled=false]{Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64}]}
+cmd clone 0 153 0 0 153 0 1 153 0
+cmd clone 0 153 0 0 153 0 2 153 0
+cmd clone 0 153 0 0 153 0 3 153 0
+cmd clone 0 153 0 0 153 0 4 153 0
+cmd clone 0 153 0 0 153 0 5 153 0
+cmd clone 0 153 0 0 153 0 6 153 0
+cmd clone 0 153 0 0 153 0 7 153 2
+cmd clone 0 153 0 0 153 0 7 153 3
+cmd clone 0 153 0 0 153 0 7 153 4
+cmd setblock 2 153 0 minecraft:barrel[facing=up,open=false]
+client camera {"pos":[9.6,151,7.0],"yaw":90,"pitch":0}
+client look_at {"pos":[7.5,153.5,6.5]}
+cmd summon minecraft:minecart -1.5 151.0625 1.5 {Tags:["stock_egg_cart"],Motion:[0.4d,0d,0d]}
+client-step 34 wait_ticks {"ticks":34}
+cmd execute if entity @e[type=minecraft:pig,tag=stock_mounted_pig,x=6.65,y=150,z=-1,dx=10,dy=7,dz=11] if data block 2 153 0 Items[{id:"minecraft:pig_spawn_egg",count:1,components:{"minecraft:custom_data":{StockMountedEgg:112}}}] if data block 7 153 4 Items[{Slot:4b,id:"minecraft:iron_ingot",count:64}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:pig_spawn_egg",components:{"minecraft:custom_data":{StockMountedEgg:112}}}}]
+expect ^Test passed(?:\. Count: 1)?$
+tick 70
+cmd item replace entity TestClient hotbar.1 with minecraft:netherite_sword
+client hotbar_select {"slot":1}
+client camera {"pos":[8.5,151,8.48],"yaw":90,"pitch":30}
+client look_at {"pos":[6.5,151.32,8.48]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 attack {"ticks":1}
+cmd execute unless entity @e[type=minecraft:minecart,tag=stock_egg_cart] if block 6 153 8 minecraft:dispenser[facing=east] if data block 6 153 8 Items[{Slot:4b,id:"minecraft:pig_spawn_egg",count:1,components:{"minecraft:custom_data":{StockMountedEgg:112}}}]
+expect ^Test passed$
+client camera {"pos":[8.5,151,8.5],"yaw":90,"pitch":-20}
+client look_at {"pos":[6.95,153.45,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,153,8]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:pig_spawn_egg"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client-step 4 slot_click {"slot":4,"button":0}
+client-step 4 slot_click {"slot":36,"button":0}
+client close_screen
+cmd clear TestClient minecraft:pig_spawn_egg 0
+expect Found 1 matching item
+
+# A real Dispenser, not a Dropper, sends an ordinary marked item through the
+# same transformed open mouth without demanding a separate mounted registration.
+cmd setblock 6 153 8 minecraft:air
+cmd setblock 6 152 8 minecraft:air
+cmd clone 0 153 0 0 153 0 2 153 0
+cmd setblock 0 152 1 minecraft:slime_block
+cmd setblock 0 153 1 minecraft:dispenser[facing=north,triggered=false]
+cmd item replace entity TestClient hotbar.0 with minecraft:cobblestone[minecraft:custom_data={StockMountedOrdinary:103}] 2
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,3.5],"yaw":180,"pitch":-20}
+client look_at {"pos":[0.5,153.5,1.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,153,1]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Dispenser"}
+client-step 4 slot_click {"slot":36,"button":0}
+client-step 4 slot_click {"slot":4,"button":0}
+client close_screen
+cmd execute if data block 0 153 1 Items[{Slot:4b,id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{StockMountedOrdinary:103}}}]
+expect ^Test passed$
+client camera {"pos":[9.6,151,7.0],"yaw":90,"pitch":0}
+client look_at {"pos":[7.5,153.5,6.5]}
+cmd summon minecraft:minecart -1.5 151.0625 1.5 {Tags:["stock_ordinary_cart"],Motion:[0.4d,0d,0d]}
+client-step 34 wait_ticks {"ticks":34}
+cmd execute if entity @e[type=minecraft:item,x=6.65,y=150,z=1,dx=12,dy=6,dz=11,nbt={Item:{id:"minecraft:cobblestone",count:1,components:{"minecraft:custom_data":{StockMountedOrdinary:103}}}}] if data block 7 153 4 Items[{Slot:4b,id:"minecraft:iron_ingot",count:64}]
+expect ^Test passed(?:\. Count: 1)?$
+tick 70
+client hotbar_select {"slot":1}
+client camera {"pos":[8.5,151,8.48],"yaw":90,"pitch":30}
+client look_at {"pos":[6.5,151.32,8.48]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 attack {"ticks":1}
+cmd execute unless entity @e[type=minecraft:minecart,tag=stock_ordinary_cart] if block 6 153 8 minecraft:dispenser[facing=east] if data block 6 153 8 Items[{Slot:4b,id:"minecraft:cobblestone",count:1,components:{"minecraft:custom_data":{StockMountedOrdinary:103}}}]
+expect ^Test passed$
+stop

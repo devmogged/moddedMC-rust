@@ -1,0 +1,97 @@
+# The released Foxhound uses the Wolf's body-armor mechanics after Quark's
+# own coal taming. Only the released taming roll is made deterministic.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-world/foxhound-tame.json quark/foxhounds.json
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 143 149 143 minecraft:stone
+cmd fill 128 150 128 143 154 143 minecraft:air
+cmd setworldspawn 132 150 130
+botstart tester
+await 22 \[bot\] joined as tester
+bot physics manual
+cmd gamemode survival tester
+cmd tp tester 132.5 150 129.8 0 0
+await 10 \[bot\] teleported to .*132\.5.*129\.8
+cmd summon minecraft:wolf 132.5 150 132.5 {NoAI:1b,PersistenceRequired:1b,Tags:["armored_foxhound"],data:{moddedmc:{mob:"quark:foxhound"}}}
+await 10 \[bot\] entity dimensions wolf
+cmd effect give tester minecraft:fire_resistance 120 0 true
+cmd item replace entity tester hotbar.0 with minecraft:coal 2
+bot hotbar 0
+bot use-entity wolf 132.5 150 132.5 main
+await 8 \[bot\] did: use-entity wolf
+await-cmd 8 ^Test passed$ && execute if data entity @e[tag=armored_foxhound,limit=1] Owner if data entity tester Inventory[{Slot:0b,id:"minecraft:coal",count:1}]
+cmd item replace entity tester weapon.offhand with minecraft:wolf_armor[minecraft:damage=20,minecraft:custom_data={FoxhoundArmor:380}]
+bot use-entity wolf 132.5 150 132.5 off
+await-cmd 8 paid-offhand-wolf-armor$ && execute if data entity @e[tag=armored_foxhound,limit=1] equipment.body.components."minecraft:custom_data"{FoxhoundArmor:380} unless data entity tester Inventory[{id:"minecraft:wolf_armor"}] run say paid-offhand-wolf-armor
+cmd item replace entity tester weapon.offhand with minecraft:armadillo_scute 2
+bot use-entity wolf 132.5 150 132.5 off
+await-cmd 8 paid-one-repair$ && execute if entity @e[tag=armored_foxhound,nbt={Sitting:1b}] if data entity @e[tag=armored_foxhound,limit=1] equipment.body.components{"minecraft:damage":12,"minecraft:custom_data":{FoxhoundArmor:380}} if data entity tester Inventory[{id:"minecraft:armadillo_scute",count:1}] run say paid-one-repair
+cmd damage @e[tag=armored_foxhound,limit=1] 16.25 minecraft:mob_attack at 132.5 150 130.5
+await-cmd 8 armor-paid-seventeen-no-health-loss$ && execute if entity @e[tag=armored_foxhound,nbt={Health:30f}] if data entity @e[tag=armored_foxhound,limit=1] equipment.body.components{"minecraft:damage":29} run say armor-paid-seventeen-no-health-loss
+wait 1.2
+cmd damage @e[tag=armored_foxhound,limit=1] 2 minecraft:magic
+await-cmd 8 tagged-bypass-leaves-armor-intact$ && execute if entity @e[tag=armored_foxhound,nbt={Health:28f}] if data entity @e[tag=armored_foxhound,limit=1] equipment.body.components{"minecraft:damage":29} run say tagged-bypass-leaves-armor-intact
+cmd save-all flush
+await 18 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 22 \[bot\] joined as tester
+bot physics manual
+cmd tp tester 132.5 150 129.8 0 0
+await 10 \[bot\] teleported to .*132\.5.*129\.8
+await-cmd 10 cold-foxhound-still-wears-paid-armor$ && execute if data entity @e[tag=armored_foxhound,limit=1] Owner if data entity @e[tag=armored_foxhound,limit=1] equipment.body.components{"minecraft:damage":29,"minecraft:custom_data":{FoxhoundArmor:380}} run say cold-foxhound-still-wears-paid-armor
+botstart guest
+await-all 35 \[bot\] joined as guest && \[bot\] entity dimensions wolf
+bot physics manual
+cmd gamemode survival guest
+cmd tp guest 134.7 150 132.5 90 0
+await 10 \[bot\] teleported to .*134\.7.*132\.5
+cmd item replace entity guest hotbar.0 with minecraft:shears[minecraft:damage=5]
+bot hotbar 0
+bot use-entity wolf 132.5 150 132.5 main
+await 8 \[bot\] did: use-entity wolf
+await-cmd 8 nonowner-does-not-take-armor$ && execute if data entity @e[tag=armored_foxhound,limit=1] equipment.body.components{"minecraft:custom_data":{FoxhoundArmor:380}} if data entity guest Inventory[{id:"minecraft:shears",components:{"minecraft:damage":5}}] run say nonowner-does-not-take-armor
+bot quit
+botselect tester
+cmd item replace entity tester hotbar.0 with minecraft:shears[minecraft:damage=5]
+bot hotbar 0
+bot use-entity wolf 132.5 150 132.5 main
+await-cmd 8 owner-shears-the-actual-armor$ && execute unless data entity @e[tag=armored_foxhound,limit=1] equipment.body if data entity tester Inventory[{Slot:0b,id:"minecraft:shears",components:{"minecraft:damage":6}}] run say owner-shears-the-actual-armor
+bot physics on
+cmd tp tester 132.5 150 132.5
+await-cmd 12 owner-recovers-original-piece$ && execute if data entity tester Inventory[{id:"minecraft:wolf_armor",count:1,components:{"minecraft:damage":29,"minecraft:custom_data":{FoxhoundArmor:380}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:wolf_armor"}}] run say owner-recovers-original-piece
+cmd tp tester 132.5 150 129.8 0 0
+await 10 \[bot\] teleported to .*132\.5.*129\.8
+cmd item replace entity tester weapon.offhand with minecraft:wolf_armor[minecraft:damage=63,minecraft:custom_data={FoxhoundArmor:381}]
+bot use-entity wolf 132.5 150 132.5 off
+await-cmd 8 ^Test passed$ && execute if data entity @e[tag=armored_foxhound,limit=1] equipment.body.components{"minecraft:damage":63,"minecraft:custom_data":{FoxhoundArmor:381}}
+cmd damage @e[tag=armored_foxhound,limit=1] 15 minecraft:mob_attack at 132.5 150 130.5
+await-cmd 8 breaking-hit-is-also-absorbed$ && execute if entity @e[tag=armored_foxhound,nbt={Health:28f}] unless data entity @e[tag=armored_foxhound,limit=1] equipment.body run say breaking-hit-is-also-absorbed
+wait 1.2
+cmd damage @e[tag=armored_foxhound,limit=1] 3 minecraft:mob_attack at 132.5 150 130.5
+await-cmd 8 unarmored-followup-reaches-health$ && execute if entity @e[tag=armored_foxhound,nbt={Health:25f}] run say unarmored-followup-reaches-health
+# An ordinary pet exercises the same reusable Wolf runtime without Quark's
+# logical payload or coal handling. Setup establishes only ownership.
+cmd summon minecraft:wolf 137.5 150 132.5 {NoAI:1b,PersistenceRequired:1b,Sitting:1b,Tags:["ordinary_armor_control"]}
+cmd data modify entity @e[tag=ordinary_armor_control,limit=1] Owner set from entity tester UUID
+cmd tp tester 137.5 150 129.8 0 0
+await 10 \[bot\] teleported to .*137\.5.*129\.8
+wait 0.5
+bot expect entity minecraft:wolf near 137.5 150 132.5 within 1 count 1
+await 8 \[bot\] expect entity ok minecraft:wolf
+cmd item replace entity tester weapon.offhand with minecraft:wolf_armor[minecraft:damage=20,minecraft:custom_data={WolfArmorControl:382}]
+bot use-entity wolf 137.5 150 132.5 off
+await-cmd 8 vanilla-wolf-uses-same-body-slot$ && execute if data entity @e[tag=ordinary_armor_control,limit=1] equipment.body.components{"minecraft:damage":20,"minecraft:custom_data":{WolfArmorControl:382}} unless data entity tester Inventory[{Slot:-106b,id:"minecraft:wolf_armor"}] run say vanilla-wolf-uses-same-body-slot
+cmd item replace entity tester weapon.offhand with minecraft:armadillo_scute 2
+bot use-entity wolf 137.5 150 132.5 off
+await-cmd 8 vanilla-wolf-uses-same-repair$ && execute if data entity @e[tag=ordinary_armor_control,limit=1] equipment.body.components{"minecraft:damage":12,"minecraft:custom_data":{WolfArmorControl:382}} if data entity tester Inventory[{Slot:-106b,id:"minecraft:armadillo_scute",count:1}] run say vanilla-wolf-uses-same-repair
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

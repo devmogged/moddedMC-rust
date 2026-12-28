@@ -131,8 +131,9 @@ impl Network {
                     segment.links((here != Some(dimension.as_str())).then_some(dimension.as_str())),
                 );
             }
-            // Stable ties keep local storage first, then dimensions by ID.
-            links.sort_by_key(|link| std::cmp::Reverse(link.filter.map_or(0, |f| f.priority)));
+            // NetworkModuleDefault.getSortedConnectableStorage compares the raw
+            // signed numbers ascending. Stable ties keep the local route first.
+            links.sort_by_key(|link| link.filter.map_or(0, |f| f.priority));
         }
         links
     }
@@ -160,8 +161,8 @@ impl Segment {
             })
     }
 
-    /// Higher-priority linked inventories are offered requests and deposits
-    /// first. Stable coordinates break ties across process restarts.
+    /// The released priority is ascending: negative values before plain
+    /// links (zero), then positive values. Stable coordinates break ties.
     pub fn order_endpoints(&mut self) {
         let filters = &self.filters;
         self.endpoints.sort_by(|a, b| {
@@ -170,8 +171,8 @@ impl Segment {
                     .get(&endpoint.cable)
                     .map_or(0, |filter| filter.priority)
             };
-            priority(b)
-                .cmp(&priority(a))
+            priority(a)
+                .cmp(&priority(b))
                 .then_with(|| {
                     (a.cable.x, a.cable.y, a.cable.z).cmp(&(b.cable.x, b.cable.y, b.cable.z))
                 })
@@ -180,7 +181,7 @@ impl Segment {
                 })
         });
         // Several cables may access the same logical inventory (including
-        // opposite halves of one double chest). Keep its best-priority linked
+        // opposite halves of one double chest). Keep its first-ranked linked
         // view, while retaining distinct import/export automation endpoints.
         let mut linked = HashSet::new();
         self.endpoints

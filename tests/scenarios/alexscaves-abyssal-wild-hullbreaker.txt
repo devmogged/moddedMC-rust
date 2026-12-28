@@ -1,0 +1,63 @@
+# Alex's Caves 2.0.2 natural scheduler, with no spawn eggs or spawn commands.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 3392 2368 3471 2447
+await-cmd 55 ^Test passed$ && execute if biome 3424 -32 2400 alexscaves:abyssal_chasm if loaded 3392 -36 2368 if loaded 3455 -36 2431
+cmd fill 3392 -62 2368 3455 -62 2431 minecraft:stone
+cmd fill 3392 -61 2368 3423 -34 2399 minecraft:water
+cmd fill 3392 -61 2400 3423 -34 2431 minecraft:water
+cmd fill 3424 -61 2368 3455 -34 2399 minecraft:water
+cmd fill 3424 -61 2400 3455 -34 2431 minecraft:water
+# Expose two independent surface height columns without draining their water.
+cmd fill 3424 -33 2384 3439 72 2399 minecraft:air
+cmd fill 3424 -33 2400 3439 72 2415 minecraft:air
+cmd fill 3419 -36 2439 3429 -36 2447 minecraft:stone
+cmd fill 3419 -35 2439 3429 -31 2447 minecraft:air
+await-cmd 10 ^Test passed$ && execute if block 3432 -46 2400 minecraft:water[level=0] if block 3446 -52 2400 minecraft:water[level=0]
+botstart diver
+await 22 \[bot\] joined as diver
+bot physics manual
+cmd gamemode survival diver
+cmd item replace entity diver armor.head with alexscaves:diving_helmet
+cmd effect give diver minecraft:water_breathing 120 0 true
+cmd tp diver 3424.5 -35 2443.5
+await 13 \[bot\] teleported to .*3424\.5.*-35\.0.*2443\.5
+cmd tick rate 100
+cmd gamerule minecraft:spawn_mobs true
+await-cmd 35 Test passed && execute if entity @e[type=alexscaves:lanternfish]
+# In this isolated trial, clear the original competing squid before the small
+# underground water cap fills. The surviving target must still spawn natively.
+cmd kill @e[type=minecraft:glow_squid,x=3424,y=-35,z=2443,distance=..110]
+wait 1.4
+cmd kill @e[type=minecraft:glow_squid,x=3424,y=-35,z=2443,distance=..110]
+wait 1.4
+cmd kill @e[type=minecraft:glow_squid,x=3424,y=-35,z=2443,distance=..110]
+wait 1.4
+cmd kill @e[type=minecraft:glow_squid,x=3424,y=-35,z=2443,distance=..110]
+wait 1.4
+cmd kill @e[type=minecraft:glow_squid,x=3424,y=-35,z=2443,distance=..110]
+wait 1.4
+cmd kill @e[type=minecraft:glow_squid,x=3424,y=-35,z=2443,distance=..110]
+wait 1.4
+cmd kill @e[type=minecraft:glow_squid,x=3424,y=-35,z=2443,distance=..110]
+wait 1.4
+cmd kill @e[type=minecraft:glow_squid,x=3424,y=-35,z=2443,distance=..110]
+wait 1.4
+await-cmd 70 following entity data: \[ && data get entity @e[type=alexscaves:hullbreaker,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] Pos
+cmd tag @e[type=alexscaves:hullbreaker,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] add wild_hullbreaker
+await-cmd 6 following entity data: \[I; && data get entity @e[type=alexscaves:hullbreaker,tag=wild_hullbreaker,limit=1] UUID
+cmd execute as @e[tag=wild_hullbreaker,limit=1] run data merge entity @s {PersistenceRequired:1b}
+cmd gamerule minecraft:spawn_mobs false
+cmd tick rate 20
+bot quit
+cmd save-all flush
+await 19 Saved the game
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 3424 -36 2400
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:hullbreaker,tag=wild_hullbreaker]
+reject-log (?i)panicked|\[bot\] error
+stop

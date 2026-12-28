@@ -12,6 +12,13 @@ use uuid::Uuid;
 
 use crate::scenario::{Area, Position};
 
+mod canonical;
+mod light;
+mod portal;
+pub use canonical::{USAGE as CANONICAL_TERRAIN_USAGE, cli as canonical_cli};
+pub use light::compare_lights;
+pub use portal::portal_materials;
+
 const PLAYER_FIELDS: &[&str] = &[
     "Pos",
     "Rotation",
@@ -131,7 +138,7 @@ fn collect_biomes(
         let palette = section
             .get_compound("biomes")
             .ok_or("section with no biomes")?;
-        let (names, indices) = decode_named_palette::<4>(palette, 0, |tag| {
+        let name = |tag: &NbtTag| {
             let NbtTag::String(name) = tag else {
                 return Err("biome palette entries must be registry names".into());
             };
@@ -141,8 +148,25 @@ fn collect_biomes(
             } else {
                 format!("minecraft:{name}")
             })
-        })?;
-        for (index, id) in (&indices).into_iter().enumerate() {
+        };
+        // Java 26.4 saves a biome per block. The middle block of a quart nearly always holds the
+        // quart's own biome; next to a border, the zoom can pick a neighbour.
+        let per_block = palette
+            .get_long_array("data")
+            .is_some_and(|data| data.len() >= 4096 / 64);
+        let (names, indices) = if per_block {
+            let (names, blocks) = decode_named_palette::<16>(palette, 0, name)?;
+            let blocks: Vec<_> = (&blocks).into_iter().collect();
+            let quarts = (0..64).map(|index| {
+                let (x, y, z) = (index & 3, index >> 4, index >> 2 & 3);
+                blocks[(y * 4 + 2) * 256 + (z * 4 + 2) * 16 + x * 4 + 2]
+            });
+            (names, quarts.collect::<Vec<_>>())
+        } else {
+            let (names, quarts) = decode_named_palette::<4>(palette, 0, name)?;
+            (names, (&quarts).into_iter().collect())
+        };
+        for (index, id) in indices.into_iter().enumerate() {
             let quart = [
                 x * 4 + (index & 3) as i32,
                 y + (index >> 4) as i32,
@@ -163,6 +187,15 @@ fn read_region(
     regions: &mut BTreeMap<(i32, i32), AnvilRegion>,
     chunk: Vector2<i32>,
 ) -> Result<Option<NbtCompound>, String> {
+    read_region_chunk(dir, regions, chunk, false)
+}
+
+fn read_region_chunk(
+    dir: &Path,
+    regions: &mut BTreeMap<(i32, i32), AnvilRegion>,
+    chunk: Vector2<i32>,
+    exact: bool,
+) -> Result<Option<NbtCompound>, String> {
     use std::collections::btree_map::Entry;
     let region_pos = region_of(chunk);
     let path = dir.join(AnvilRegion::file_name(region_pos));
@@ -175,13 +208,19 @@ fn read_region(
             entry.insert(AnvilRegion::open(&path, region_pos).map_err(|e| error(&e))?)
         }
     };
-    let Some(raw) = region
-        .read_chunk(region_chunk_index(chunk))
-        .map_err(|e| error(&e))?
-    else {
+    let slot = region_chunk_index(chunk);
+    let record = if exact {
+        region.read_chunk_exact(slot)
+    } else {
+        region.read_chunk(slot)
+    };
+    let Some(raw) = record.map_err(|e| error(&e))? else {
         return Ok(None);
     };
     let nbt = AnvilRegion::decode_chunk(raw).map_err(|e| error(&e))?;
+    if exact && nbt.len() > 16 * 1024 * 1024 {
+        return Err(error(&"oversized decoded chunk for exact comparison"));
+    }
     let mut input = std::io::Cursor::new(&nbt[..]);
     let data = Nbt::read(&mut NbtReadHelperJava::new(&mut input)).map_err(|e| error(&e))?;
     if input.position() != nbt.len() as u64 {

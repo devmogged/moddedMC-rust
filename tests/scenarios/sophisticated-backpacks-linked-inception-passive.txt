@@ -1,0 +1,191 @@
+# Only the physical linked primary runs the ordinary child passive upgrades.
+mods target/mods/sophisticated-backpacks.mmc
+start
+await 25 sophisticated_backpacks ready
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1028 100 1026
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setblock 1028 100 1028 minecraft:crafting_table
+botstart builder
+await 20 \[bot\] joined as builder
+cmd gamemode survival builder
+cmd tp builder 1028.5 100 1026.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1026\.5
+cmd item replace entity builder hotbar.0 with sophisticatedbackpacks:iron_backpack[minecraft:custom_data={SharedParent:940}]
+cmd item replace entity builder hotbar.1 with sophisticatedbackpacks:inception_upgrade[minecraft:custom_data={SharedUpgrade:941}]
+cmd item replace entity builder hotbar.2 with sophisticatedbackpacks:gold_backpack[minecraft:custom_data={SharedChild:942}]
+cmd item replace entity builder hotbar.3 with minecraft:suspicious_stew[minecraft:suspicious_stew_effects=[{id:"minecraft:night_vision",duration:1200}]]
+cmd item replace entity builder hotbar.5 with sophisticatedcore:ender_linker[minecraft:custom_data={SharedKey:944}]
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+await 10 expect inventory ok slot 49 smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 45 minecraft:arrow 1
+await 10 expect inventory ok slot 45 arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 8 slot 0 minecraft:paper 1
+await 10 expect inventory ok slot 0 paper 1
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 47 minecraft:bundle 1
+await 10 expect inventory ok slot 47 bundle 1
+bot inventory-click 83 shift-left
+bot expect inventory-within 8 slot 0 sophisticatedbackpacks:gold_backpack 1
+await 10 expect inventory ok slot 0 .*gold_backpack 1
+bot inventory-click 47 left
+bot expect inventory-within 8 slot 45 minecraft:arrow 1
+await 10 expect inventory ok slot 45 arrow 1
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 47 minecraft:arrow 1
+await 10 expect inventory ok slot 47 arrow 1
+# The ordinary child buys its own two passive upgrades and one actual stew.
+cmd item replace entity builder hotbar.7 with sophisticatedbackpacks:advanced_magnet_upgrade[minecraft:custom_data={PassiveMagnet:970}]
+cmd item replace entity builder hotbar.8 with sophisticatedbackpacks:feeding_upgrade[minecraft:custom_data={PassiveFeed:971}]
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 45 minecraft:arrow 1
+await 10 expect inventory ok slot 45 arrow 1
+bot inventory-click 88 shift-left
+bot expect inventory-within 8 slot 0 minecraft:paper 1
+await 10 expect inventory ok slot 0 paper 1
+bot inventory-click 89 shift-left
+bot expect inventory-within 8 slot 1 minecraft:paper 1
+await 10 expect inventory ok slot 1 paper 1
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+await 10 expect inventory ok slot 49 smithing_table 1
+bot expect inventory-within 8 slot 84 minecraft:suspicious_stew 1
+await 10 expect inventory ok slot 84 suspicious_stew 1
+bot inventory-click 84 shift-left
+bot expect inventory-within 8 slot 0 minecraft:suspicious_stew 1
+await 10 expect inventory ok slot 0 suspicious_stew 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+# The original Core recipe may give a preview before it has actually paid.
+bot hotbar 8
+bot use 1028 100 1028 north
+bot expect inventory-within 8 slot 42 sophisticatedcore:ender_linker 1
+await 10 expect inventory ok slot 42 .*ender_linker 1
+bot inventory-click 42 left
+bot inventory-click 1 left
+bot expect inventory-within 8 slot 1 sophisticatedcore:ender_linker 1
+await 10 expect inventory ok slot 1 .*ender_linker 1
+bot inventory-click 37 left
+bot inventory-click 2 left
+bot expect inventory-within 8 slot 0 sophisticatedcore:ender_linker 1
+await 10 expect inventory ok slot 0 .*ender_linker 1
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor sophisticatedcore:ender_linker 1
+await 10 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 42 left
+bot inventory-click 2 left
+bot inventory-click 37 left
+await-cmd 10 ^Test passed$ && execute if data entity builder Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{SharedKey:944}}}].components."minecraft:custom_data"."moddedmc:data" if data entity builder Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{SharedParent:940}}}].components."minecraft:custom_data"."moddedmc:data"
+# The separately paid, smaller alias opens the physical child of the canonical Iron parent.
+cmd item replace entity builder hotbar.4 with sophisticatedbackpacks:backpack[minecraft:custom_data={SharedAlias:945}]
+bot expect inventory-within 8 slot 42 sophisticatedcore:ender_linker 1
+await 10 expect inventory ok slot 42 .*ender_linker 1
+bot inventory-click 42 left
+bot inventory-click 1 left
+bot expect inventory-within 8 slot 1 sophisticatedcore:ender_linker 1
+await 10 expect inventory ok slot 1 .*ender_linker 1
+bot inventory-click 41 left
+bot inventory-click 2 left
+bot expect inventory-within 8 slot 0 sophisticatedbackpacks:backpack 1
+await 10 expect inventory ok slot 0 .*backpack 1
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor sophisticatedbackpacks:backpack 1
+await 10 expect inventory ok cursor sophisticatedbackpacks:backpack 1
+bot inventory-click 41 left
+await-cmd 10 ^Test passed$ && execute if data entity builder Inventory[{Slot:4b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{SharedAlias:945}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity builder Inventory[{Slot:5b}]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+# Wear the actual paid primary. Positively loaded child, not an injected output.
+bot inventory-click 36 left
+bot expect inventory-within 8 cursor sophisticatedbackpacks:iron_backpack 1
+await 10 expect inventory ok cursor .*iron_backpack 1
+bot inventory-click 6 left
+await-cmd 10 ^Test passed$ && execute if data entity builder Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",components:{"minecraft:custom_data":{SharedParent:940}}}]
+cmd tp builder 1028.5 100 1026.5 0 0
+await 10 \[bot\] teleported to .*1028\.5.*1026\.5
+cmd summon minecraft:item 1031.5 100.25 1026.5 {Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PassiveCargo:972}}},PickupDelay:2000s,NoGravity:1b}
+cmd summon minecraft:item 1031.5 100.25 1025.5 {Item:{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{NeverMove:973}}},PickupDelay:32767s,NoGravity:1b}
+await-cmd 15 ^Test passed\. Count: 1$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PassiveCargo:972}}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{NeverMove:973}}}}]
+# Return the primary temporarily to the hotbar to pause its actual upgrade.
+bot inventory-click 6 left
+bot expect inventory-within 8 cursor sophisticatedbackpacks:iron_backpack 1
+await 10 expect inventory ok cursor .*iron_backpack 1
+bot inventory-click 36 left
+await-cmd 10 ^Test passed$ && execute if data entity builder Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",components:{"minecraft:custom_data":{SharedParent:940}}}] unless data entity builder Inventory[{Slot:102b}]
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+await 10 expect inventory ok slot 49 smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 51 minecraft:lime_dye 1
+await 10 expect inventory ok slot 51 lime_dye 1
+bot inventory-click 51 left
+bot expect inventory-within 8 slot 51 minecraft:gray_dye 1
+await 10 expect inventory ok slot 51 gray_dye 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd difficulty easy
+cmd gamerule minecraft:spawn_mobs false
+cmd effect give builder minecraft:hunger 60 255 true
+await-cmd 8 ^Test passed$ && execute if data entity builder active_effects[{id:"minecraft:hunger"}]
+await-cmd 40 builder has the following entity data: 0$ && data get entity builder foodLevel
+cmd effect clear builder minecraft:hunger
+cmd summon minecraft:item 1031.5 100.25 1026.5 {Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{PausedCargo:974}}},PickupDelay:2000s,NoGravity:1b}
+wait 3
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{PausedCargo:974}}}}] unless data entity builder active_effects[{id:"minecraft:night_vision"}]
+# Restart the paid upgrades on the real primary, not by opening the alias.
+bot use-item main
+bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+await 10 expect inventory ok slot 49 smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 51 minecraft:gray_dye 1
+await 10 expect inventory ok slot 51 gray_dye 1
+bot inventory-click 51 left
+bot expect inventory-within 8 slot 51 minecraft:lime_dye 1
+await 10 expect inventory ok slot 51 lime_dye 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{PausedCargo:974}}}}] if data entity builder active_effects[{id:"minecraft:night_vision"}]
+await-cmd 8 builder has the following entity data: 6$ && data get entity builder foodLevel
+bot quit
+stop
+
+# The independent smaller alias can view the exact single bowl and two ground payouts after cold.
+start
+await 25 sophisticated_backpacks ready
+botstart builder
+await 20 \[bot\] joined as builder
+bot hotbar 4
+bot use-item main
+bot expect inventory-within 8 slot 47 minecraft:bundle 1
+await 10 expect inventory ok slot 47 bundle 1
+bot inventory-click 47 left
+bot expect inventory-within 8 slot 45 minecraft:arrow 1
+await 10 expect inventory ok slot 45 arrow 1
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 0 minecraft:bowl 1
+await 10 expect inventory ok slot 0 bowl 1
+bot expect inventory-within 8 slot 1 minecraft:diamond 3
+await 10 expect inventory ok slot 1 diamond 3
+bot expect inventory-within 8 slot 2 minecraft:amethyst_shard 1
+await 10 expect inventory ok slot 2 amethyst_shard 1
+bot inventory-click 1 left
+bot expect inventory-within 8 cursor minecraft:diamond 3
+await 10 expect inventory ok cursor diamond 3
+bot inventory-click 83 left
+bot inventory-click 2 left
+bot expect inventory-within 8 cursor minecraft:amethyst_shard 1
+await 10 expect inventory ok cursor amethyst_shard 1
+bot inventory-click 84 left
+await-cmd 10 ^Test passed && execute if data entity builder Inventory[{Slot:2b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PassiveCargo:972}}}] if data entity builder Inventory[{Slot:3b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{PausedCargo:974}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{NeverMove:973}}}}]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot quit
+reject-log (?i)panicked|failed to register
+stop

@@ -1,0 +1,118 @@
+# A real stopped alternator powers the Survival player's physically placed Battery through two copper connectors.
+seed 1721
+area 1 147 1 13 157 13
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd forceload add 0 0 15 15
+cmd fill 1 149 1 13 149 13 minecraft:smooth_stone
+cmd fill 1 150 1 13 156 13 minecraft:air
+cmd setworldspawn 6 150 4
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:battery_upgrade[minecraft:custom_data={BatteryTrial:71}]
+client hotbar_select {"slot":0}
+client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 12 slot_click {"slot":49,"button":0}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:redstone"}
+client-step 10 close_screen
+client camera {"pos":[6.5,150,4.7],"yaw":0,"pitch":25}
+# Aim inside the forward half of the top face so the crouched eye ray stays on it.
+client look_at {"pos":[6.5,149.99,7.85]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,149,7]}
+client-step 20 use {"ticks":1,"sneaking":true}
+cmd execute if block 6 150 7 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}]
+expect ^Test passed$
+
+cmd setblock 1 150 7 create:creative_motor[facing=east]
+cmd setblock 2 150 7 createaddition:alternator[facing=east]
+tick 24
+cmd kinetics 1 150 7 256
+tick 120
+cmd createaddition_energy 2 150 7
+expect energy=5000 .*rpm=256
+cmd setblock 1 150 7 minecraft:air
+tick 25
+cmd createaddition_energy 2 150 7
+expect energy=5000 .*rpm=0
+
+bot join WireEngineer
+cmd gamemode survival WireEngineer
+cmd tp WireEngineer 4.5 150 4.7 0 25
+bot WireEngineer await-teleport
+cmd item replace entity WireEngineer hotbar.0 with createaddition:connector 2
+bot WireEngineer hotbar 0
+bot WireEngineer input sneak
+bot WireEngineer use 2 150 7 east
+tick 12
+bot WireEngineer use 6 150 7 west
+tick 12
+bot WireEngineer input none
+cmd createaddition_wire 3 150 7
+expect ^createaddition wire facing=west,mode=pull,
+cmd createaddition_wire 5 150 7
+expect ^createaddition wire facing=east,mode=pull,
+cmd item replace entity WireEngineer hotbar.0 with create:wrench
+cmd execute if data entity WireEngineer Inventory[{Slot:0b,id:"create:wrench",count:1}]
+expect ^Test passed$
+tick 5
+bot WireEngineer use 5 150 7
+tick 12
+cmd createaddition_wire 5 150 7
+expect ^createaddition wire facing=east,mode=push,
+cmd item replace entity WireEngineer hotbar.0 with createaddition:copper_spool 2
+bot WireEngineer use 3 150 7
+tick 13
+bot WireEngineer use 5 150 7
+tick 560
+cmd createaddition_energy 2 150 7
+expect energy=0 .*rpm=0
+cmd createaddition_wire 5 150 7
+expect nodes=1 healthy=true input=0 output=0
+cmd setblock 3 150 7 minecraft:air
+client disconnect
+restart
+
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[6.5,150,4.7],"yaw":0,"pitch":25}
+client hotbar_select {"slot":8}
+cmd item replace entity TestClient hotbar.2 with createaddition:capacitor[minecraft:custom_data={BatteryDonor:72},minecraft:max_stack_size=1]
+cmd item replace entity TestClient hotbar.3 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":3L,BatteryReceiver:73}]
+client look_at {"pos":[6.5,150.40,7.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,150,7]}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 12 slot_click {"slot":49,"button":0}
+client-step 12 slot_click {"slot":10,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:redstone"}
+client-step 12 slot_click {"slot":84,"button":0}
+client-step 12 slot_click {"slot":1,"button":0}
+tick 55
+client-step 12 slot_click {"slot":1,"button":0}
+client-step 12 slot_click {"slot":84,"button":0}
+client-step 12 slot_click {"slot":83,"button":0}
+client-step 12 slot_click {"slot":1,"button":0}
+tick 90
+client-step 12 slot_click {"slot":1,"button":0}
+client-step 12 slot_click {"slot":83,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":1000L,BatteryReceiver:73}}}] if data entity TestClient Inventory[{Slot:2b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{energy:4003,BatteryDonor:72}}}]
+expect ^Test passed$
+client-step 10 close_screen
+client assert_no_render_errors
+client disconnect
+stop

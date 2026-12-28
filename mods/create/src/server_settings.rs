@@ -76,6 +76,62 @@ fn table() -> &'static toml::Table {
     &CONFIG
 }
 
+/// CKinetics values below the release constructor's `contraptions` group.
+pub(crate) struct ContraptionLimits {
+    pub blocks_moved: usize,
+    pub chassis_range: i32,
+    pub piston_poles: i32,
+    pub rope_length: i32,
+    pub coupling_length: i32,
+    pub move_items_to_storage: bool,
+}
+
+/// Earlier native config files used a flat `[kinetics]` key for two options.
+/// A malformed or present nested value never falls through to that legacy key.
+fn nested_or_legacy<T: moddedmc_startup_settings::TomlScalar>(
+    root: &toml::Table,
+    setting: crate::release_settings::StartupScalar<T>,
+) -> T {
+    if setting
+        .table(root)
+        .is_ok_and(|group| group.is_none_or(|group| !group.contains_key(setting.key)))
+    {
+        crate::release_settings::StartupScalar {
+            section: &["kinetics"],
+            ..setting
+        }
+        .or_default(root)
+    } else {
+        setting.or_default(root)
+    }
+}
+
+pub(crate) fn contraption_limits() -> &'static ContraptionLimits {
+    use crate::release_settings::{
+        MAX_BLOCKS_MOVED, MAX_CART_COUPLING_LENGTH, MAX_CHASSIS_RANGE, MAX_PISTON_POLES,
+        MAX_ROPE_LENGTH, MOVE_ITEMS_TO_STORAGE,
+    };
+    static LIMITS: LazyLock<ContraptionLimits> = LazyLock::new(|| {
+        let root = table();
+        ContraptionLimits {
+            blocks_moved: MAX_BLOCKS_MOVED.or_default(root) as usize,
+            chassis_range: MAX_CHASSIS_RANGE.or_default(root),
+            piston_poles: MAX_PISTON_POLES.or_default(root),
+            rope_length: MAX_ROPE_LENGTH.or_default(root),
+            coupling_length: nested_or_legacy(root, MAX_CART_COUPLING_LENGTH),
+            move_items_to_storage: MOVE_ITEMS_TO_STORAGE.or_default(root),
+        }
+    });
+    &LIMITS
+}
+
+pub(crate) fn minecart_contraption_in_containers() -> bool {
+    nested_or_legacy(
+        table(),
+        crate::release_settings::MINECART_CONTRAPTION_IN_CONTAINERS,
+    )
+}
+
 pub(crate) fn backtank_air() -> i32 {
     startup_config().backtank_air
 }
@@ -84,10 +140,26 @@ pub(crate) fn enchanted_backtank_capacity() -> i32 {
     startup_config().enchanted_backtank_capacity
 }
 
+pub(crate) fn max_extendo_grip_actions() -> i32 {
+    startup_config().max_extendo_grip_actions
+}
+
+pub(crate) fn max_potato_cannon_shots() -> i32 {
+    startup_config().max_potato_cannon_shots
+}
+
 fn startup_config() -> &'static crate::release_settings::StartupSettings {
     use crate::release_settings::StartupSettings;
     static CONFIG: LazyLock<StartupSettings> = LazyLock::new(|| StartupSettings::read(table()));
     &CONFIG
+}
+
+pub(crate) fn harvester_crops() -> (bool, bool) {
+    let settings = startup_config();
+    (
+        settings.harvest_partially_grown,
+        settings.harvester_replants,
+    )
 }
 
 pub(crate) fn mechanical_pump_range() -> u32 {
@@ -339,5 +411,40 @@ pipesPlaceFluidSourceBlocks = "invalid"
         let configured = hose_limits(&StartupSettings::read(&raw));
         assert_eq!(configured.bottomless_threshold, Some(200_000));
         assert_eq!(configured.validation_ticks, 196);
+    }
+}
+
+#[cfg(test)]
+mod grouped_tests {
+    use super::nested_or_legacy;
+    use crate::release_settings::MINECART_CONTRAPTION_IN_CONTAINERS;
+
+    #[test]
+    fn released_nested_minecart_switch_precedes_the_old_flat_key() {
+        for (text, expected) in [
+            ("", false),
+            ("kinetics.minecartContraptionInContainers = true", true),
+            (
+                "kinetics.minecartContraptionInContainers = true\n\
+                 kinetics.contraptions.minecartContraptionInContainers = false",
+                false,
+            ),
+            (
+                "kinetics.minecartContraptionInContainers = false\n\
+                 kinetics.contraptions.minecartContraptionInContainers = true",
+                true,
+            ),
+            (
+                "kinetics.minecartContraptionInContainers = true\n\
+                 kinetics.contraptions.minecartContraptionInContainers = 'invalid'",
+                false,
+            ),
+        ] {
+            let root: toml::Table = text.parse().unwrap();
+            assert_eq!(
+                nested_or_legacy(&root, MINECART_CONTRAPTION_IN_CONTAINERS),
+                expected
+            );
+        }
     }
 }

@@ -1,0 +1,121 @@
+# Actual Candy Cavity structure, native natural residents, generated crate loot,
+# paid crafting, and cold player advancement replay. No grants or summoned mobs.
+seed 12345
+area -2528 -40 -1683 -2449 -5 -1601
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty hard
+cmd gamerule minecraft:spawn_mobs true
+cmd gamerule minecraft:respawn_radius 0
+cmd forceload add -2528 -1680 -2449 -1601
+cmd execute positioned -2260 -30 -1464 run locate structure alexscaves:gingerbread_town
+expect alexscaves:gingerbread_town is at \[-2496, ~, -1648\]
+cmd execute if biome -2496 -30 -1648 alexscaves:candy_cavity if block -2501 -15 -1653 alexscaves:gingerbarrel[facing=south]
+expect ^Test passed$
+cmd setworldspawn -2496 -13 -1679
+cmd setblock -2496 -14 -1679 alexscaves:rock_candy_yellow
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd effect give TestClient minecraft:resistance 600 4 true
+cmd effect give TestClient minecraft:invisibility 600 0 true
+cmd effect give TestClient minecraft:night_vision 120 0 true
+cmd tp TestClient -2495.5 -13 -1678.5 0 0
+client wait_position {"pos":[-2495.5,-13,-1678.5],"tolerance":0.15}
+tick 1000
+cmd execute if entity @e[type=alexscaves:gingerbread_man,x=-2496,y=-16,z=-1648,distance=..36]
+expect ^Test passed\. Count: [1-9][0-9]*$
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/walk_on_rock_candy=true,alexscaves:alexscaves/gingerbread_town=false}]
+expect ^Test passed\. Count: 1$
+cmd gamerule minecraft:spawn_mobs false
+cmd tp TestClient -2491.5 -15 -1643.5 0 40
+client wait_position {"pos":[-2491.5,-15,-1643.5],"tolerance":0.2}
+tick 30
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/gingerbread_town=true,alexscaves:alexscaves/gingerbread_crumbs=false}]
+expect ^Test passed\. Count: 1$
+cmd tp TestClient -2490.5 -14 -1642.5 0 75
+client wait_position {"pos":[-2490.5,-14,-1642.5],"tolerance":0.2}
+client look_at {"pos":[-2490.49,-14.04,-1642.48]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2491,-15,-1643]}
+client hotbar_select {"slot":8}
+client-step 15 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Gingerbarrel"}
+cmd execute if data block -2491 -15 -1643 Items[{Slot:4b,id:"alexscaves:gingerbread_crumbs",count:1}] if data block -2491 -15 -1643 Items[{Slot:5b,id:"alexscaves:gingerbread_crumbs",count:1}] if data block -2491 -15 -1643 Items[{Slot:8b,id:"alexscaves:gingerbread_crumbs",count:1}]
+expect ^Test passed$
+client-step 6 slot_click {"slot":4,"button":0,"mode":"pickup"}
+cmd execute unless data entity TestClient Inventory[{id:"alexscaves:gingerbread_crumbs"}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/gingerbread_crumbs=false}]
+expect ^Test passed\. Count: 1$
+client-step 6 slot_click {"slot":36,"button":0,"mode":"pickup"}
+client-step 6 slot_click {"slot":5,"button":0,"mode":"pickup"}
+client-step 6 slot_click {"slot":36,"button":0,"mode":"pickup"}
+client-step 6 slot_click {"slot":8,"button":0,"mode":"pickup"}
+client-step 6 slot_click {"slot":36,"button":0,"mode":"pickup"}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:gingerbread_crumbs",count:3}] unless data block -2491 -15 -1643 Items[{id:"alexscaves:gingerbread_crumbs"}]
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/gingerbread_crumbs=true,alexscaves:alexscaves/confection_oven=false,alexscaves:alexscaves/gingerbread_armor=false}]
+expect ^Test passed\. Count: 1$
+client close_screen
+cmd tp TestClient -2500.5 -14 -1642.5 0 75
+client wait_position {"pos":[-2500.5,-14,-1642.5],"tolerance":0.2}
+client look_at {"pos":[-2500.49,-14.04,-1642.48]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2501,-15,-1643]}
+client-step 15 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Gingerbarrel"}
+cmd execute if data block -2501 -15 -1643 Items[{Slot:3b,id:"alexscaves:gingerbread_crumbs",count:2}]
+expect ^Test passed$
+client-step 6 slot_click {"slot":3,"button":1,"mode":"pickup"}
+client-step 6 slot_click {"slot":36,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:gingerbread_crumbs",count:4}] if data block -2501 -15 -1643 Items[{Slot:3b,id:"alexscaves:gingerbread_crumbs",count:1}]
+expect ^Test passed$
+cmd fill -2497 -14 -1682 -2493 -14 -1678 minecraft:stone
+cmd fill -2497 -13 -1682 -2493 -10 -1678 minecraft:air
+cmd setblock -2496 -13 -1681 minecraft:crafting_table
+cmd tp TestClient -2495.5 -13 -1678.5 180 30
+client wait_position {"pos":[-2495.5,-13,-1678.5],"tolerance":0.15}
+cmd item replace entity TestClient hotbar.1 with alexscaves:radiant_essence
+cmd item replace entity TestClient hotbar.2 with alexscaves:candy_cane 2
+cmd item replace entity TestClient hotbar.3 with minecraft:smoker
+cmd item replace entity TestClient hotbar.4 with minecraft:redstone
+client look_at {"pos":[-2495.5,-12.45,-1680.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2496,-13,-1681]}
+client-step 15 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+# GEG/CSC/GRG is the actual release recipe, with nine paid inputs.
+client-step 6 slot_click {"slot":37,"button":0,"mode":"pickup"}
+client-step 6 slot_click {"slot":1,"button":1,"mode":"pickup"}
+client-step 6 slot_click {"slot":3,"button":1,"mode":"pickup"}
+client-step 6 slot_click {"slot":7,"button":1,"mode":"pickup"}
+client-step 6 slot_click {"slot":9,"button":1,"mode":"pickup"}
+client-step 6 slot_click {"slot":38,"button":0,"mode":"pickup"}
+client-step 6 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client-step 6 slot_click {"slot":39,"button":0,"mode":"pickup"}
+client-step 6 slot_click {"slot":4,"button":1,"mode":"pickup"}
+client-step 6 slot_click {"slot":6,"button":1,"mode":"pickup"}
+client-step 6 slot_click {"slot":40,"button":0,"mode":"pickup"}
+client-step 6 slot_click {"slot":5,"button":0,"mode":"pickup"}
+client-step 6 slot_click {"slot":41,"button":0,"mode":"pickup"}
+client-step 6 slot_click {"slot":8,"button":0,"mode":"pickup"}
+client-step 6 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 6 slot_click {"slot":37,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:confection_oven",count:1}] unless data entity TestClient Inventory[{id:"alexscaves:gingerbread_crumbs"}] unless data entity TestClient Inventory[{id:"alexscaves:radiant_essence"}] unless data entity TestClient Inventory[{id:"alexscaves:candy_cane"}] unless data entity TestClient Inventory[{id:"minecraft:smoker"}] unless data entity TestClient Inventory[{id:"minecraft:redstone"}]
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/walk_on_rock_candy=true,alexscaves:alexscaves/gingerbread_town=true,alexscaves:alexscaves/gingerbread_crumbs=true,alexscaves:alexscaves/confection_oven=true,alexscaves:alexscaves/gingerbread_armor=false}]
+expect ^Test passed\. Count: 1$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/walk_on_rock_candy=true,alexscaves:alexscaves/gingerbread_town=true,alexscaves:alexscaves/gingerbread_crumbs=true,alexscaves:alexscaves/confection_oven=true,alexscaves:alexscaves/gingerbread_armor=false}]
+expect ^Test passed\. Count: 1$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:confection_oven",count:1}] unless data block -2491 -15 -1643 Items[{id:"alexscaves:gingerbread_crumbs"}] if data block -2501 -15 -1643 Items[{Slot:3b,id:"alexscaves:gingerbread_crumbs",count:1}]
+expect ^Test passed$
+client assert_no_render_errors
+stop

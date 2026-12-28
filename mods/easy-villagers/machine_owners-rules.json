@@ -1,0 +1,75 @@
+{
+  "namespace": "easy_villagers",
+  "owner": "de/maxhenkel/easyvillagers/blocks/tileentity/ModTileEntities",
+  "groups": [
+    "TRADER",
+    "AUTO_TRADER",
+    "FARMER",
+    "BREEDER",
+    "CONVERTER",
+    "IRON_FARM",
+    "INCUBATOR",
+    "INVENTORY_VIEWER"
+  ],
+  "registration": "deferred",
+  "capabilities": [
+    {
+      "groups": [
+        "AUTO_TRADER",
+        "BREEDER",
+        "FARMER",
+        "CONVERTER",
+        "INCUBATOR",
+        "IRON_FARM",
+        "INVENTORY_VIEWER"
+      ],
+      "kinds": [
+        "item"
+      ],
+      "listener": "de/maxhenkel/easyvillagers/EasyVillagersMod",
+      "site": [
+        "de/maxhenkel/easyvillagers/blocks/tileentity/ModTileEntities",
+        "onRegisterCapabilities"
+      ]
+    }
+  ],
+  "native_registration_unions": {
+    "AUTOMATION_NATIVE_IDS": [
+      "AUTO_TRADER_ITEM_PORTS",
+      "BREEDER_ITEM_PORTS",
+      "INCUBATOR_ITEM_PORTS",
+      "CONVERTER_ITEM_PORTS",
+      "FARMER_ITEM_PORTS",
+      "IRON_FARM_ITEM_PORTS",
+      "INVENTORY_VIEWER_ITEM_PORTS"
+    ],
+    "ACTIVE_NATIVE_IDS": [
+      "AUTO_TRADER",
+      "BREEDER",
+      "INCUBATOR",
+      "CONVERTER",
+      "TRADER",
+      "FARMER",
+      "IRON_FARM"
+    ],
+    "UTILITY_NATIVE_IDS": [
+      "TRADER",
+      "BREEDER",
+      "INCUBATOR",
+      "CONVERTER",
+      "FARMER",
+      "IRON_FARM",
+      "INVENTORY_VIEWER"
+    ],
+    "ALL_NATIVE_IDS": [
+      "AUTO_TRADER",
+      "TRADER",
+      "BREEDER",
+      "INCUBATOR",
+      "CONVERTER",
+      "FARMER",
+      "IRON_FARM",
+      "INVENTORY_VIEWER"
+    ]
+  }
+}

@@ -650,6 +650,7 @@ fn try_assemble(
         return None;
     }
     if let Some(gantry) = be.gantries.last_mut() {
+        gantry.blocks.detach_seats(world, pos);
         gantry.blocks.detach_glue(world);
     }
     be.dirty = true;

@@ -37,7 +37,7 @@ type GroupKey = (Uuid, Uuid);
 #[derive(Default)]
 struct Brain {
     last_hurt: Option<i32>,
-    next_scan: u64,
+    shulker_poll_cooldown: u8,
     group: Option<(GroupKey, Uuid)>,
     formation_leader: Option<Uuid>,
     bite: Option<Bite>,
@@ -135,6 +135,17 @@ struct Bite {
 }
 
 impl Brain {
+    // NulljawTargetingBehaviour.java:18-37 counts only searches that
+    // reach the shulker branch, after higher-priority targets return.
+    fn poll_shulker(&mut self) -> bool {
+        if self.shulker_poll_cooldown > 0 {
+            self.shulker_poll_cooldown -= 1;
+            return false;
+        }
+        self.shulker_poll_cooldown = 10;
+        true
+    }
+
     fn clear_projectile(&mut self) {
         self.projectile = None;
         self.projectile_track = ProjectileTrack::default();
@@ -279,7 +290,7 @@ pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
     serde_json::json!({
         "ability":brain.bite.map(|_|"bite"),"age":brain.bite.map(|bite| now.saturating_sub(bite.start)),
         "cooldowns":{"bite":brain.ready.saturating_sub(now),"teleport":brain.teleport_ready.saturating_sub(now)},
-        "decision":brain.next_scan.saturating_sub(now),"projectile":brain.projectile,
+        "decision":brain.shulker_poll_cooldown,"projectile":brain.projectile,
         "phase":run.map(|r| format!("{:?}",r.phase))
     })
 }
@@ -863,14 +874,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::senses::set_combat_target(ai, world, mob, None);
         state(|s| leave(s, mob.id()));
     }
-    let now = tick_count();
-    if !brain(mob.id(), |b| {
-        if now < b.next_scan {
-            return false;
-        }
-        b.next_scan = now + 11;
-        true
-    }) {
+    if !brain(mob.id(), Brain::poll_shulker) {
         return false;
     }
     let nearest = near(world, view.position, 16.0, mob.id())
@@ -1505,5 +1509,34 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod shulker_hunt_tests {
+    use super::Brain;
+
+    fn scan_times(opportunities: impl IntoIterator<Item = u64>) -> Vec<u64> {
+        let mut brain = Brain::default();
+        let mut scans = Vec::new();
+        for tick in opportunities {
+            if brain.poll_shulker() {
+                scans.push(tick);
+            }
+        }
+        scans
+    }
+
+    #[test]
+    fn uninterrupted_hunting_skips_ten_polls_between_searches() {
+        assert_eq!(scan_times(0..=33), [0, 11, 22, 33]);
+    }
+
+    #[test]
+    fn interrupted_hunting_preserves_remaining_search_cooldown() {
+        // A retained target interrupts the first cooldown after three polls.
+        // The second interruption begins immediately after another search.
+        let opportunities = (0..=3).chain(100..=107).chain(300..=310);
+        assert_eq!(scan_times(opportunities), [0, 107, 310]);
     }
 }

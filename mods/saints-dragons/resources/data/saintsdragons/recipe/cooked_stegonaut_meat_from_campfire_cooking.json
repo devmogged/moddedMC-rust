@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:campfire_cooking",
+  "category": "food",
+  "ingredient": "saintsdragons:raw_stegonaut_meat",
+  "result": {
+    "id": "saintsdragons:cooked_stegonaut_meat"
+  },
+  "experience": 0.35,
+  "cookingtime": 600
+}

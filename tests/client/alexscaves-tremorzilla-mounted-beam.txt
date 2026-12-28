@@ -1,0 +1,76 @@
+# Play the released rebindable G action from the real mounted Survival
+# client. The charge accumulates while the real adult is loaded. No operator
+# grants energy, fires the beam, changes a victim's health or aims for it.
+seed 12345
+area 8 145 -5 25 170 110
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 0 -16 31 159
+cmd fill 8 149 -5 25 149 111 minecraft:smooth_stone
+cmd fill 8 150 -5 25 166 100 minecraft:air
+cmd fill 9 151 38 23 166 38 minecraft:stone
+cmd fill 18 154 47 23 164 53 minecraft:stone hollow
+cmd setworldspawn 12 150 0
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd summon alexscaves:tremorzilla 15.5 150 0.5 {PersistenceRequired:1b,Tags:["stock_beam"],"moddedmc:PetSitting":1b}
+cmd data modify entity @e[tag=stock_beam,limit=1] "moddedmc:PetOwner" set from entity TestClient UUID
+cmd summon minecraft:iron_golem 15.5 157.5 23.5 {Tags:["stock_beam_open"],NoAI:1b,NoGravity:1b}
+cmd summon minecraft:iron_golem 15.5 157.5 50.5 {Tags:["stock_beam_far_live"],NoAI:1b,NoGravity:1b}
+cmd summon minecraft:iron_golem 19.7 157.5 50.5 {Tags:["stock_beam_wall"],NoAI:1b,NoGravity:1b}
+cmd tp TestClient 12.5 150 0.5 -90 0
+client wait_position {"pos":[12.5,150,0.5],"tolerance":0.3}
+client wait_chunks
+client look_at {"pos":[15.5,151.5,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[type=alexscaves:tremorzilla,tag=stock_beam]
+expect ^Test passed\. Count: 1$
+client look_at {"yaw":0,"pitch":0}
+client bind_key {"mapping":"key.special_ability","key":"key.keyboard.k","expected":"key.keyboard.g"}
+client-step 8 key_press {"mapping":"key.special_ability","ticks":2}
+cmd data get entity @e[tag=stock_beam,limit=1] data."alexscaves:tremorzilla_beam".ServerBeamTrigger
+expect entity data: 0b$
+tick 1000
+cmd data get entity @e[tag=stock_beam,limit=1] data."alexscaves:tremorzilla_beam".Charge
+expect entity data: 1000$
+client-step 8 key_press {"mapping":"key.special_ability","ticks":2}
+cmd data get entity @e[tag=stock_beam,limit=1] data."alexscaves:tremorzilla_beam".ServerBeamTrigger
+expect entity data: 1b$
+tick 90
+cmd data get entity @e[tag=stock_beam_open,limit=1] Health
+expect entity data: 100(?:\.0)?f$
+tick 140
+cmd data get entity @e[tag=stock_beam_open,limit=1] Health
+expect entity data: (?:[1-7][0-9]|80)(?:\.0)?f$
+cmd data get entity @e[tag=stock_beam_far_live,limit=1] Health
+expect entity data: (?:[1-7][0-9]|80)(?:\.0)?f$
+cmd data get entity @e[tag=stock_beam_wall,limit=1] Health
+expect entity data: 100(?:\.0)?f$
+cmd data get entity @e[tag=stock_beam_open,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+expect entity data: 2b?$
+cmd execute unless data entity @e[tag=stock_beam_wall,limit=1] active_effects[{id:"alexscaves:irradiated"}]
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,nbt={Health:20f}] if block 15 157 38 minecraft:stone
+expect ^Test passed$
+client assert_sound {"id":"alexscaves:tremorzilla_beam_start","since_tick":0}
+client screenshot {"name":"survival-tremorzilla-mounted-beam"}
+tick 254
+client assert_sound {"id":"alexscaves:tremorzilla_beam_end","since_tick":0}
+cmd execute if block 15 157 38 minecraft:stone if entity @e[tag=stock_beam_wall,nbt={Health:100f}]
+expect ^Test passed\. Count: 1$
+client-step 8 sneak {"ticks":1}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity @e[tag=stock_beam,limit=1] data."alexscaves:tremorzilla_beam".Charge
+expect entity data: [1-9][0-9]{0,2}$
+client assert_no_render_errors
+stop

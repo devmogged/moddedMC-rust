@@ -1,10 +1,13 @@
-# Package the 0.9.88 Rust port and its approved visual and audio assets in one local .mmc.
+# Package the 1.0.0c Rust port and its approved visual and audio assets in one local .mmc.
 param(
     [Parameter(Mandatory)] [string] $Jar,
-    [string] $OutDir
+    [string] $OutDir,
+    [string] $ReleaseSource,
+    [string] $LegacyClient
 )
 $ErrorActionPreference = 'Stop'
-$assetPack = & "$PSScriptRoot/stage-cindervane-pack.ps1" -Jar $Jar -AllDragons
+if (!$LegacyClient) { $LegacyClient = Join-Path (Split-Path (Resolve-Path -LiteralPath $Jar).Path -Parent) 'minecraft-1.20.1-client.jar' }
+$assetPack = & "$PSScriptRoot/stage-cindervane-pack.ps1" -Jar $Jar -AllDragons -ReleaseSource $ReleaseSource -LegacyClient $LegacyClient
 $serverAssets = @{
     'assets/saintsdragons/geckolib/models/entity/ignivorus/ignivorus.geo.json' = 'data/saintsdragons/collision_rig/geometry'
     'assets/saintsdragons/geckolib/animations/entity/ignivorus/ignivorus.animation.json' = 'data/saintsdragons/collision_rig/animations'

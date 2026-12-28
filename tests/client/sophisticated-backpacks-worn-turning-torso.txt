@@ -1,0 +1,103 @@
+# Use the rendered wearer torso, not the independent head, for exact guest opening.
+seed 2091
+area 1 146 1 15 157 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd setworldspawn 5 150 3
+cmd fill 1 149 1 15 149 15 minecraft:smooth_stone
+cmd fill 1 150 1 15 157 15 minecraft:air
+cmd scoreboard objectives add worn_share dummy
+cmd scoreboard players set worn_ready worn_share 1
+cmd scoreboard players set guest_has_four worn_share 2
+cmd scoreboard players set owner_still_wearing worn_share 3
+bot join Wearer
+cmd tp Wearer 5.5 150 5.5 0 0
+bot Wearer await-teleport
+cmd item replace entity Wearer hotbar.0 with sophisticatedbackpacks:backpack
+cmd item replace entity Wearer hotbar.1 with minecraft:gold_ingot[minecraft:custom_data={WornSharing:81}] 7
+bot Wearer hotbar 0
+bot Wearer use-item main
+tick 20
+bot Wearer expect slot 82 minecraft:gold_ingot 7
+bot Wearer inventory-click 82 left
+tick 6
+bot Wearer inventory-click 0 left
+tick 6
+bot Wearer expect slot 0 minecraft:gold_ingot 7
+bot Wearer inventory-close
+tick 7
+bot Wearer inventory-click 36 left
+tick 6
+bot Wearer inventory-click 6 left
+tick 6
+bot Wearer expect cursor minecraft:air 0
+cmd execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:backpack"}] unless data entity Wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack"}] run scoreboard players get worn_ready worn_share
+expect ^worn_ready has 1 worn_share$
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client camera {"pos":[6.5,150,4],"yaw":0,"pitch":0}
+client wait_chunks
+client look_at {"pos":[5.62,151.15,5.4]}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client close_screen
+# Normal server-confirmed wearer positions trace a short southbound walk.
+# The head then turns east across the body while the torso keeps its movement.
+bot Wearer move 5.5 150 5.62
+tick 3
+bot Wearer move 5.5 150 5.75
+tick 3
+bot Wearer look -80 0
+bot Wearer move 5.5 150 5.89
+tick 3
+client entity_bounds {"entity":{"pos":[5,150,5],"type":"minecraft:player"},"ranges":{"body_yaw":[-47,15],"head_yaw":[-92,-68]}}
+client look_at {"pos":[5.61,151.15,5.72]}
+bot Wearer move 5.5 150 5.99
+client assert_pick {"expected":{"type":"entity"}}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client-step 16 slot_click {"slot":0,"button":1}
+client-step 16 slot_click {"slot":81,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{WornSharing:81}}}] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:backpack"}]
+expect ^Test passed$
+# The look vector would accept this other side, but the actual torso does not.
+client camera {"pos":[4.55,150,7.85],"yaw":180,"pitch":0}
+client look_at {"pos":[5.41,151.15,5.99]}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 14 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+client disconnect
+
+# The same real three in the bag and four in guest custody survive a cold reconnect.
+restart
+bot join Wearer
+cmd tp Wearer 5.5 150 5.5 0 0
+bot Wearer await-teleport
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client camera {"pos":[6.5,150,4],"yaw":0,"pitch":0}
+client look_at {"pos":[5.62,151.15,5.4]}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{WornSharing:81}}}] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:backpack"}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

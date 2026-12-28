@@ -1,0 +1,57 @@
+# Probe all five adult membrane bindings with the packaged release art.
+seed 3783
+area -12 145 -14 12 162 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -10 149 -12 10 149 6 minecraft:smooth_stone
+cmd fill -10 150 -12 10 160 6 minecraft:air
+cmd setblock 5 152 -9 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[5.5,153,-8.5],"yaw":29,"pitch":12}
+cmd summon minecraft:item_display 0.5 151.5 0.5 {Tags:["wing_probe"],transformation:{scale:[0.45f,0.45f,0.45f],translation:[0f,0f,0f],left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f]},item:{id:"minecraft:paper",count:1,components:{"minecraft:item_model":"saintsdragons:cindervane_display"}}}
+client-step 15 wait_ticks {"ticks":15}
+client assert_item_displays {"pos":[0,151,0],"model":"saintsdragons:cindervane_display","count":1,"rig":true,"min_membrane_surfaces":1}
+client screenshot {"name":"membrane-cindervane-a","hide_hud":true}
+client-step 18 wait_ticks {"ticks":18}
+client screenshot {"name":"membrane-cindervane-b","hide_hud":true}
+cmd kill @e[type=minecraft:item_display,tag=wing_probe]
+client-step 4 wait_ticks {"ticks":4}
+cmd summon minecraft:item_display 0.5 151.5 0.5 {Tags:["wing_probe"],transformation:{scale:[0.3f,0.3f,0.3f],translation:[0f,0f,0f],left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f]},item:{id:"minecraft:paper",count:1,components:{"minecraft:item_model":"saintsdragons:ignivorus_display"}}}
+client-step 15 wait_ticks {"ticks":15}
+client assert_item_displays {"pos":[0,151,0],"model":"saintsdragons:ignivorus_display","count":1,"rig":true,"min_membrane_surfaces":1}
+client screenshot {"name":"membrane-ignivorus-a","hide_hud":true}
+client-step 18 wait_ticks {"ticks":18}
+client screenshot {"name":"membrane-ignivorus-b","hide_hud":true}
+cmd kill @e[type=minecraft:item_display,tag=wing_probe]
+client-step 4 wait_ticks {"ticks":4}
+cmd summon minecraft:item_display 0.5 151.5 0.5 {Tags:["wing_probe"],transformation:{scale:[0.4f,0.4f,0.4f],translation:[0f,0f,0f],left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f]},item:{id:"minecraft:paper",count:1,components:{"minecraft:item_model":"saintsdragons:raevyx_display"}}}
+client-step 15 wait_ticks {"ticks":15}
+client assert_item_displays {"pos":[0,151,0],"model":"saintsdragons:raevyx_display","count":1,"rig":true,"min_membrane_surfaces":1}
+client screenshot {"name":"membrane-raevyx-a","hide_hud":true}
+client-step 18 wait_ticks {"ticks":18}
+client screenshot {"name":"membrane-raevyx-b","hide_hud":true}
+cmd kill @e[type=minecraft:item_display,tag=wing_probe]
+client-step 4 wait_ticks {"ticks":4}
+cmd summon minecraft:item_display 0.5 151.5 0.5 {Tags:["wing_probe"],transformation:{scale:[0.5f,0.5f,0.5f],translation:[0f,0f,0f],left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f]},item:{id:"minecraft:paper",count:1,components:{"minecraft:item_model":"saintsdragons:varasuchus_display"}}}
+client-step 15 wait_ticks {"ticks":15}
+client assert_item_displays {"pos":[0,151,0],"model":"saintsdragons:varasuchus_display","count":1,"rig":true,"min_membrane_surfaces":1}
+client screenshot {"name":"membrane-varasuchus-a","hide_hud":true}
+client-step 18 wait_ticks {"ticks":18}
+client screenshot {"name":"membrane-varasuchus-b","hide_hud":true}
+cmd kill @e[type=minecraft:item_display,tag=wing_probe]
+client-step 4 wait_ticks {"ticks":4}
+cmd summon minecraft:item_display 0.5 151.5 0.5 {Tags:["wing_probe"],transformation:{scale:[0.4f,0.4f,0.4f],translation:[0f,0f,0f],left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f]},item:{id:"minecraft:paper",count:1,components:{"minecraft:item_model":"saintsdragons:volitans_display"}}}
+client-step 15 wait_ticks {"ticks":15}
+client assert_item_displays {"pos":[0,151,0],"model":"saintsdragons:volitans_display","count":1,"rig":true,"min_membrane_surfaces":1}
+client screenshot {"name":"membrane-volitans-a","hide_hud":true}
+client-step 18 wait_ticks {"ticks":18}
+client screenshot {"name":"membrane-volitans-b","hide_hud":true}
+cmd kill @e[type=minecraft:item_display,tag=wing_probe]
+client-step 4 wait_ticks {"ticks":4}
+client assert_no_render_errors
+client disconnect
+stop

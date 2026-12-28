@@ -354,6 +354,12 @@ fn spawn(world: World<'_>, owner: Owner, from: [f64; 3], motion: [f64; 3]) -> bo
     }
 }
 
+// ItemSquidGrapple.releaseUsing passes the physical hand to the hook.
+// An offhand grapple mirrors its origin, not its direction of travel.
+fn hook_yaw(head_yaw: f32, right_handed: bool, main_hand: bool) -> f32 {
+    head_yaw + if right_handed == main_hand { 60. } else { -60. }
+}
+
 pub(super) fn item_use(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseResult {
     let (Some(player), Ok(m)) = (ctx.player, mobs::require()) else {
         return ItemUseResult::Handled;
@@ -368,11 +374,12 @@ pub(super) fn item_use(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -
     if ctx.phase != ItemUseStagePhase::Release || player.player_fall_flying() == Some(true) {
         return ItemUseResult::Handled;
     }
-    let (Some(v), Some(body), Some(eye), Some(before)) = (
+    let (Some(v), Some(body), Some(eye), Some(before), Some(right)) = (
         player.view(),
         player.body(),
         player.eye_height(),
         ctx.stack.read(),
+        player.is_right_handed(),
     ) else {
         return ItemUseResult::Handled;
     };
@@ -384,8 +391,7 @@ pub(super) fn item_use(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -
             return ItemUseResult::Handled;
         }
     }
-    // shortcut: the item-use ABI exposes main/offhand but not dominant arm.
-    let rot = f64::from(v.head_yaw + if ctx.main_hand { 60. } else { -60. }).to_radians();
+    let rot = f64::from(hook_yaw(v.head_yaw, right, ctx.main_hand)).to_radians();
     let half = (body.max[0] - body.min[0]) * 0.5;
     let from = add(
         v.position,
@@ -444,6 +450,10 @@ fn defaults() -> Result<Vec<u8>, RegistrationError> {
 
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
+    entities::require()
+        .map_err(missing)?
+        .require_extension(entities::EntitiesExtension::DominantArm)
+        .map_err(missing)?;
     items::require_defaults().map_err(missing)?.add_item(
         reg,
         &Item {
@@ -457,4 +467,17 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     interaction::require()
         .map_err(missing)?
         .item_use_animation(reg, ITEM, USE_TICKS)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hook_yaw;
+
+    #[test]
+    fn hook_origin_follows_the_physical_hand_for_either_dominant_arm() {
+        assert_eq!(hook_yaw(35., true, true), 95.);
+        assert_eq!(hook_yaw(35., true, false), -25.);
+        assert_eq!(hook_yaw(35., false, true), -25.);
+        assert_eq!(hook_yaw(35., false, false), 95.);
+    }
 }

@@ -1,0 +1,109 @@
+# Refined Storage Fabric 3.2.1: a real paid Receiver link automates native water
+# from one Nether Cauldron to an Overworld bank and back into a different one.
+seed 46
+area -8 95 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add -6 -6 6 6
+cmd execute in minecraft:the_nether run forceload add -6 -6 6 6
+tick 40
+cmd fill -5 99 -5 5 99 5 minecraft:stone
+cmd fill -5 100 -5 5 105 5 minecraft:air
+cmd execute in minecraft:the_nether run fill -6 99 -6 6 106 6 minecraft:stone hollow
+cmd setblock 0 100 0 refinedstorage:controller
+cmd data merge block 0 100 0 {stored:90000L}
+cmd setblock 0 100 -1 refinedstorage:64b_fluid_storage_block
+cmd data merge block 0 100 -1 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:63500L}]}}
+cmd setblock 0 100 1 refinedstorage:64b_fluid_storage_block
+cmd data merge block 0 100 1 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:63500L}]}}
+cmd setblock 1 100 0 refinedstorage:network_transmitter
+cmd execute in minecraft:the_nether run setblock 0 100 0 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1 100 0 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 1 100 -1 refinedstorage:importer[facing=north]
+cmd execute in minecraft:the_nether run setblock 2 100 -1 refinedstorage:exporter[facing=north]
+cmd execute in minecraft:the_nether run data merge block 1 100 -1 {refinedstorage_port:{allow:1b,signal:1b,rate:1,filters:[],fluid_filters:[{id:"minecraft:water",amount:1000L},{},{},{},{},{},{},{},{}],fluid_edit:1b}}
+cmd execute in minecraft:the_nether run data merge block 2 100 -1 {refinedstorage_port:{allow:1b,signal:1b,rate:1,filters:[],fluid_filters:[{id:"minecraft:water",amount:1000L},{},{},{},{},{},{},{},{}],fluid_edit:1b}}
+cmd execute in minecraft:the_nether run setblock 1 100 -2 minecraft:cauldron
+cmd execute in minecraft:the_nether run setblock 2 100 -2 minecraft:lava_cauldron
+cmd setblock 1 100 -2 minecraft:water_cauldron[level=1]
+cmd setblock 2 100 -2 minecraft:water_cauldron[level=2]
+cmd setworldspawn 0 100 -3
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute in minecraft:the_nether run tp TestClient 0.5 100 -2.5 0 21
+client wait_position {"pos":[0.5,100,-2.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:network_card
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,100.5,0.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,0]}
+client-step 10 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_network_location.dimension
+expect following entity data: "minecraft:the_nether"
+cmd execute in minecraft:overworld run tp TestClient 3.5 100 0.5 90 21
+client wait_position {"pos":[3.5,100,0.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1.95,100.55,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,100,0]}
+client-step 10 use {"ticks":1}
+cmd execute if data block 1 100 0 refinedstorage_network_transmitter.card unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run tp TestClient 1.5 100 -3.5 0 21
+client wait_position {"pos":[1.5,100,-3.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+client look_at {"pos":[1.08,100.3,-1.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,100,-2]}
+client-step 10 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] in minecraft:the_nether if block 1 100 -2 minecraft:water_cauldron[level=3]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 1 100 0 minecraft:air
+cmd execute in minecraft:the_nether run setblock 1 101 -1 minecraft:redstone_block
+tick 80
+cmd execute unless data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 0 100 1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if block 1 100 -2 minecraft:water_cauldron[level=1] in minecraft:the_nether if block 1 100 -2 minecraft:water_cauldron[level=3]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 1 100 0 refinedstorage:cable
+tick 80
+cmd execute if data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 0 100 1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] in minecraft:the_nether if block 1 100 -2 minecraft:cauldron
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 1 101 -1 minecraft:air
+cmd execute in minecraft:the_nether run setblock 2 101 -1 minecraft:redstone_block
+tick 80
+cmd execute if data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 0 100 1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if block 2 100 -2 minecraft:water_cauldron[level=2] in minecraft:the_nether if block 2 100 -2 minecraft:lava_cauldron
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 1 100 0 minecraft:air
+client look_at {"pos":[2.08,100.3,-1.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,100,-2]}
+client-step 10 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:lava_bucket",count:1}] in minecraft:the_nether if block 2 100 -2 minecraft:cauldron
+expect ^Test passed$
+tick 80
+cmd execute if data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 0 100 1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] in minecraft:the_nether if block 2 100 -2 minecraft:cauldron
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 1 100 0 refinedstorage:cable
+tick 80
+cmd execute unless data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 0 100 1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:63500L}] if data block 0 100 1 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:63500L}] if block 2 100 -2 minecraft:water_cauldron[level=2] in minecraft:the_nether if block 2 100 -2 minecraft:water_cauldron[level=3]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute in minecraft:the_nether run tp TestClient 2.5 100 -3.5 0 21
+client wait_position {"pos":[2.5,100,-3.5],"tolerance":0.35}
+client wait_chunks
+cmd execute if data block 1 100 0 refinedstorage_network_transmitter.card unless data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 0 100 1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if block 1 100 -2 minecraft:water_cauldron[level=1] if block 2 100 -2 minecraft:water_cauldron[level=2] in minecraft:the_nether if block 1 100 -2 minecraft:cauldron if block 2 100 -2 minecraft:water_cauldron[level=3]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.1 with minecraft:bucket
+client hotbar_select {"slot":1}
+client look_at {"pos":[2.08,100.3,-1.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,100,-2]}
+client-step 10 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] in minecraft:the_nether if block 2 100 -2 minecraft:cauldron
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

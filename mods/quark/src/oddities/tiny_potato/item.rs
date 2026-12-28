@@ -52,8 +52,7 @@ pub(super) fn require(transactions: Transactions) -> Result<(), InterfaceUnavail
 
 pub(super) fn register_ground_tick(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
-    host.ground
-        .on_item_tick(reg, ID, f64::INFINITY, tick_ground)
+    crate::release_ground_routes::tiny_potato_drop(host.ground, reg, f64::INFINITY, tick_ground)
 }
 
 fn tick_ground(event: GroundItemTick<'_>) {

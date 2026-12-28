@@ -40,8 +40,7 @@ impl Stack {
         }
         key.remove("count");
         // The native container codec writes an empty patch. Disk samples may omit it.
-        key.entry("components".into())
-            .or_insert_with(|| Value::Compound(Compound::new()));
+        moddedmc_block_components::stack_images::ensure_native_patch(&mut key)?;
         Some(Self {
             raw: raw.to_vec(),
             id,

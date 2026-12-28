@@ -354,6 +354,10 @@ pub(super) struct Displays {
 }
 
 impl Displays {
+    pub(super) fn event_source(&self) -> Option<i32> {
+        self.parts.iter().find_map(ModelDisplay::entity_id)
+    }
+
     pub(super) fn show(
         &mut self,
         world: World<'_>,

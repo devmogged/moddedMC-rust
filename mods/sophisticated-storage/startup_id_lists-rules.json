@@ -1,0 +1,14 @@
+{
+  "owner": "net/p3pp3rf1y/sophisticatedstorage/Config$Server$ShulkerBoxDisallowedItems",
+  "startup_id_lists": {
+    "disallowed_items": {
+      "field": "disallowedItemsList",
+      "key": "disallowedItems",
+      "kind": "id"
+    }
+  },
+  "archive": {
+    "sha256": "a7dfcf7613d6a268c4edee29d9b0ccf53c84fc7c94d983ca034dbe4a8e8b0b49",
+    "file": "sophisticatedstorage-26.3-1.5.137.2257.jar"
+  }
+}

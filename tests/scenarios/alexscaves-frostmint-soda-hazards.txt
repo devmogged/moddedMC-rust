@@ -1,0 +1,45 @@
+# Alex's Caves 2.0.2 Candy Cavity: horizontal Soda consumes an actual
+# Frostmint slab and bursts. The vertical control does not react.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 -16 47 15
+await-cmd 30 ^Test passed$ && execute if loaded 18 220 0 if loaded 34 220 0
+cmd fill 8 219 -6 41 219 6 minecraft:smooth_stone
+cmd fill 8 220 -6 41 230 6 minecraft:air
+botstart witness
+bot physics manual
+await 25 \[bot\] joined as witness
+cmd gamemode spectator witness
+cmd tp witness 24.5 222 2.5
+# Confine the original source to one cell. The neighboring and distant
+# neutral bodies are physical witnesses, not a command-mocked effect.
+cmd setblock 31 219 0 minecraft:bedrock
+cmd setblock 31 220 0 alexscaves:frostmint[type=bottom]
+cmd setblock 31 221 0 alexscaves:purple_soda
+cmd setblock 17 220 0 minecraft:bedrock
+cmd setblock 18 220 -1 minecraft:bedrock
+cmd setblock 18 220 1 minecraft:bedrock
+cmd setblock 18 221 0 minecraft:bedrock
+cmd setblock 18 220 0 alexscaves:purple_soda
+cmd fill 24 220 -2 24 224 2 minecraft:bedrock
+cmd summon minecraft:cow 20.5 220 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["frost_burst_near"]}
+cmd attribute @e[tag=frost_burst_near,limit=1] minecraft:max_health base set 100
+cmd data merge entity @e[tag=frost_burst_near,limit=1] {Health:100f}
+cmd summon minecraft:cow 25.5 220 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["frost_burst_screened"]}
+cmd attribute @e[tag=frost_burst_screened,limit=1] minecraft:max_health base set 60
+cmd data merge entity @e[tag=frost_burst_screened,limit=1] {Health:60f}
+cmd summon minecraft:cow 8.5 220 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["frost_burst_far"]}
+cmd setblock 19 220 1 minecraft:dirt
+cmd setblock 19 220 0 alexscaves:frostmint[type=bottom,waterlogged=false]
+await-cmd 12 ^Test passed$ && execute unless block 19 220 0 alexscaves:frostmint if block 19 220 1 minecraft:air if block 18 220 -1 minecraft:bedrock if block 18 220 0 alexscaves:purple_soda
+await-cmd 5 following entity data: 1[0-9][0-9]$ && data get entity @e[tag=frost_burst_near,limit=1] TicksFrozen
+await-cmd 5 following entity data: [1-9][0-9](?:\.[0-9]+)?f$ && data get entity @e[tag=frost_burst_near,limit=1] Health
+await-cmd 5 following entity data: 59f$ && data get entity @e[tag=frost_burst_screened,limit=1] Health
+await-cmd 5 following entity data: 1[0-9][0-9]$ && data get entity @e[tag=frost_burst_screened,limit=1] TicksFrozen
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[tag=frost_burst_far,nbt={Health:10f}]
+await-cmd 5 ^Test passed$ && execute if block 31 220 0 alexscaves:frostmint[type=bottom]
+reject-log (?i)panicked|failed to register|unknown entity
+bot quit
+stop

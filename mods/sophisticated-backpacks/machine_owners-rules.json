@@ -1,0 +1,38 @@
+{
+  "namespace": "sophisticatedbackpacks",
+  "owner": "net/p3pp3rf1y/sophisticatedbackpacks/init/ModBlocks",
+  "groups": [
+    "BACKPACK_TILE_TYPE"
+  ],
+  "registration": "deferred",
+  "capabilities": [
+    {
+      "groups": [
+        "BACKPACK_TILE_TYPE"
+      ],
+      "kinds": [
+        "item"
+      ],
+      "listener": "net/p3pp3rf1y/sophisticatedbackpacks/SophisticatedBackpacks",
+      "site": [
+        "net/p3pp3rf1y/sophisticatedbackpacks/init/ModBlocks",
+        "registerCapabilities"
+      ],
+      "via": [
+        [
+          "net/p3pp3rf1y/sophisticatedbackpacks/common/CommonEventHandler",
+          "registerHandlers"
+        ],
+        [
+          "net/p3pp3rf1y/sophisticatedbackpacks/init/ModBlocks",
+          "registerHandlers"
+        ]
+      ]
+    }
+  ],
+  "native_block_suffix": "_block",
+  "archive": {
+    "file": "sophisticatedbackpacks-26.3-3.26.24.2271.jar",
+    "sha256": "4ac26e6665c102ed36bbf7812ed7d9bf1bc11087920038817af68d2f3ffe3d2b"
+  }
+}

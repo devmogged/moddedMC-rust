@@ -1,0 +1,56 @@
+# A genuine two-hook rider charges, releases and leaves an actual native Worm.
+# No administrative mount or motion packet substitutes for its input.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 80 80 127 127
+await-cmd 60 ^Test passed$ && execute if loaded 88 156 82 if loaded 116 156 82 if loaded 88 156 118 if loaded 116 156 118
+cmd fill 88 155 82 116 155 118 minecraft:stone
+cmd fill 88 156 82 116 162 118 minecraft:air
+await-cmd 10 ^Test passed$ && execute if block 100 155 95 minecraft:stone if block 100 157 105 minecraft:air
+cmd forceload add 80 112 127 207
+await-cmd 40 ^Test passed$ && execute if loaded 88 156 200 if loaded 116 156 200
+cmd fill 88 154 117 116 156 200 minecraft:stone
+botstart rider
+await 30 \[bot\] joined as rider
+bot physics manual
+cmd gamemode survival rider
+cmd tp rider 100.5 156 95.5 0 0
+await 20 \[bot\] teleported to .*100\.5.*95\.5
+cmd summon alexscaves:gum_worm 100.5 156 111.5 {NoAI:1b,PersistenceRequired:1b,Rotation:[0f,0f],Tags:["controlled"]}
+await-cmd 12 ^Test passed\. Count: 1[5-9]$ && execute if entity @e[type=alexscaves:gum_worm,tag=controlled] if entity @e[type=alexscaves:gum_worm_segment]
+bot physics on
+cmd item replace entity rider hotbar.0 with alexscaves:candy_cane_hook[minecraft:custom_data={RideTool:1}]
+bot hotbar 0
+cmd execute at @e[tag=controlled,limit=1] run tp rider ~-8 ~ ~ -90 0
+await 20 \[bot\] teleported to .*
+bot look -90 0
+bot use-item main
+await-cmd 15 actual-controlled-seat$ && execute as rider on vehicle if entity @s[type=alexscaves:gum_worm_segment] run say actual-controlled-seat
+cmd item replace entity rider weapon.offhand with alexscaves:candy_cane_hook[minecraft:custom_data={RideTool:2}]
+# Let all linked parts catch up to the mounted socket before the second cast.
+wait 0.6
+bot look 190 60
+wait 0.2
+bot use-item off
+await-cmd 15 ^Test passed\. Count: 2$ && execute as rider on vehicle at @s positioned ~ ~2.25 ~ if entity @e[type=alexscaves:candy_cane_hook,distance=..0.9]
+# Resume ordinary simulation before any driven movement, attack or release.
+cmd data merge entity @e[tag=controlled,limit=1] {NoAI:0b}
+await-cmd 5 worm-ai-restored$ && execute if entity @e[tag=controlled] unless entity @e[tag=controlled,nbt={NoAI:1b}] run say worm-ai-restored
+wait 0.4
+cmd execute at @e[tag=controlled,limit=1] run summon minecraft:cow ~0.25 ~0.2 ~0.1 {NoAI:1b,Tags:["bite_target"]}
+bot action alexscaves:gum_worm_bite pressed
+await 8 \[bot\] sound: alexscaves:gum_worm_attack$
+await-cmd 10 paid-mounted-bite$ && execute if entity @e[tag=bite_target] if entity @e[tag=bite_target,nbt={Health:1f}] if data entity rider {Health:20f} run say paid-mounted-bite
+bot input jump
+wait 0.5
+bot input none
+await-cmd 16 paid-worm-leap$ && execute if entity @e[tag=controlled,x=80,y=159,z=117,dx=45,dy=40,dz=90] as rider on vehicle if entity @s[type=alexscaves:gum_worm_segment] run say paid-worm-leap
+await-cmd 8 ^Test passed$ && execute unless data entity rider Inventory[{id:"alexscaves:candy_cane_hook",components:{"minecraft:damage":1}}]
+wait 1.4
+bot input sneak
+await-cmd 18 released-twin-ride$ && execute unless entity @e[type=alexscaves:candy_cane_hook] if data entity rider Inventory[{id:"alexscaves:candy_cane_hook",components:{"minecraft:custom_data":{RideTool:1}}}] if data entity rider Inventory[{id:"alexscaves:candy_cane_hook",components:{"minecraft:custom_data":{RideTool:2}}}] run say released-twin-ride
+bot input none
+bot quit
+stop

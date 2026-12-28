@@ -2,27 +2,39 @@
 //! only owner of battery balances, including batteries inside Inception.
 use super::*;
 use moddedmc_api::{
-    Pos, abi,
+    Pos, abi, multi_entity_cas,
     player_transactions::InventorySnapshot,
     services::{
         self, carried_energy, energy_world,
         item_energy::{self, Energy},
-        stationary_energy::{self, BOTH, Sink, StoreQuote},
+        stationary_energy::{self, BOTH, Sink, StoreQuote, settlement},
     },
 };
 
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     // Create provides the optional stationary capability registry.
     if let Ok(service) = stationary_energy::require() {
-        for (name, _, _, _) in TIERS {
-            let id = format!("{NS}{name}_block");
-            if !service.declare_identified(&id, access, transfer, quote)
-                || !service.declare_extractor(&id, extract_to)
+        let ids: Vec<_> = TIERS
+            .iter()
+            .map(|(name, _, _, _)| format!("{NS}{name}_block"))
+            .collect();
+        let guarded_pairs = settlement::guarded_archive_pair_available();
+        for id in &ids {
+            if !service.declare_identified(id, access, transfer, quote)
+                || !service.declare_extractor(id, extract_to)
+                || (guarded_pairs && !settlement::declare::<PlacedBattery>(id))
             {
                 return Err(RegistrationError::InvalidDefinition);
             }
         }
+        if guarded_pairs {
+            let blocks: Vec<_> = ids.iter().map(String::as_str).collect();
+            if !settlement::group::declare::<PlacedBattery>(&blocks) {
+                return Err(RegistrationError::InvalidDefinition);
+            }
+        }
     }
+
     let services = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
     // SAFETY: this immutable process-lifetime table implements carried energy v1.
     unsafe {
@@ -123,7 +135,7 @@ unsafe extern "C" fn inspect_carried(
     // SAFETY: forwarding the borrowed world and exact carrier image.
     let inspection = unsafe {
         with_carried(raw, player, slot, |_, _, carried| {
-            let batteries = batteries(&carried.store, carried.root);
+            let batteries = carried_batteries(&carried.store, carried.root);
             if batteries.is_empty() {
                 return None;
             }
@@ -172,7 +184,12 @@ unsafe extern "C" fn exchange_item(
             let item = exact_slot(&carried.snapshot, other)?;
             let id = single_item_id(item)?;
             let provider = item_energy::for_item(&id)?;
-            let quote = total(&plan(&carried.store, carried.root, amount, receive)?);
+            let quote = total(&carried_plan(
+                &carried.store,
+                carried.root,
+                amount,
+                receive,
+            )?);
             let (moved, replacement) =
                 provider.transfer(item, i32::try_from(quote).ok()?, !receive, false)?;
             let replacement = replacement?;
@@ -180,7 +197,7 @@ unsafe extern "C" fn exchange_item(
                 return None;
             }
             let moved = i64::from(moved);
-            let edits = plan(&carried.store, carried.root, moved, receive)?;
+            let edits = carried_plan(&carried.store, carried.root, moved, receive)?;
             if total(&edits) != moved || !apply(&mut carried.store, &edits) {
                 return None;
             }
@@ -223,7 +240,7 @@ unsafe extern "C" fn exchange_block(
     // SAFETY: the world, carrier and block preimages live through this call.
     unsafe {
         with_carried(raw, player, carrier, |world, player, mut carried| {
-            let edits = plan(&carried.store, carried.root, amount, receive)?;
+            let edits = carried_plan(&carried.store, carried.root, amount, receive)?;
             if total(&edits) != amount || !apply(&mut carried.store, &edits) {
                 return None;
             }
@@ -275,7 +292,37 @@ unsafe extern "C" fn exchange_block(
     .unwrap_or(0)
 }
 
-fn endpoint(world: World<'_>, store: &Store, pos: Pos) -> Option<(u64, placed_transfer::Session)> {
+#[derive(Clone, Copy)]
+enum PlacedViews {
+    Closed,
+    Live,
+}
+
+fn placed_views_allow(world: World<'_>, store: &Store, root: u64, views: PlacedViews) -> bool {
+    if matches!(views, PlacedViews::Closed) {
+        return store.idle_upgrade_root(root);
+    }
+    // The settled route pays one exact store image even if a friend is
+    // watching a currently placed member. Do not admit stale or held views.
+    store.canonical(root) == root
+        && ACTIVE.try_lock().is_ok_and(|active| {
+            active
+                .values()
+                .map(|view| view.context)
+                .filter(|ctx| store.view_uses_bank(*ctx, root))
+                .all(|ctx| ctx.placed.is_some() && store.live_context(world, ctx))
+        })
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Endpoint {
+    root: u64,
+    carrier: u64,
+    tier: u8,
+    cell: placed_transfer::Session,
+}
+
+fn endpoint(world: World<'_>, store: &Store, pos: Pos, views: PlacedViews) -> Option<Endpoint> {
     let dimension = world.dimension_id()?;
     let observed = world.entity_snapshot(pos)?;
     let cell = placed_transfer::Session {
@@ -290,19 +337,46 @@ fn endpoint(world: World<'_>, store: &Store, pos: Pos) -> Option<(u64, placed_tr
     let (_, tier) = single_bag(&placement.stack)?;
     let root = store.canonical(id);
     (placed_transfer::live_session(world, store, id, tier, cell)
-        && store.idle_upgrade_root(root)
+        && placed_views_allow(world, store, root, views)
         && no_foreign_carrier(world, None, id))
-    .then_some((root, cell))
+    .then_some(Endpoint {
+        root,
+        carrier: id,
+        tier,
+        cell,
+    })
 }
 
 // Java selects the first energy upgrade of each bag. Inception delegates
 // in configured inventory order when contained upgrades are functional.
-fn batteries(store: &Store, root: u64) -> Vec<(u64, usize, BatteryState)> {
+fn batteries(
+    world: World<'_>,
+    store: &Store,
+    port: Endpoint,
+    views: PlacedViews,
+) -> Vec<(u64, usize, BatteryState)> {
+    let routes = inception::placed_routes(
+        store,
+        port.carrier,
+        port.tier,
+        inception::upgrades_enabled(),
+        |child, bank| {
+            placed_views_allow(world, store, bank, views) && no_foreign_carrier(world, None, child)
+        },
+    );
+    batteries_in(store, &routes)
+}
+
+fn carried_batteries(store: &Store, root: u64) -> Vec<(u64, usize, BatteryState)> {
     let members = inception::members(store, root);
     batteries_in(
         store,
         &inception::ordered(store, root, &members, inception::upgrades_enabled()),
     )
+}
+
+fn carried_plan(store: &Store, root: u64, amount: i64, receive: bool) -> Option<Vec<Edit>> {
+    plan_batteries(store, carried_batteries(store, root), amount, receive)
 }
 
 fn batteries_in(store: &Store, members: &[u64]) -> Vec<(u64, usize, BatteryState)> {
@@ -352,10 +426,6 @@ struct Edit {
     before: Vec<u8>,
     after: Vec<u8>,
     moved: u32,
-}
-
-fn plan(store: &Store, root: u64, amount: i64, receive: bool) -> Option<Vec<Edit>> {
-    plan_batteries(store, batteries(store, root), amount, receive)
 }
 
 fn plan_batteries(
@@ -503,10 +573,11 @@ fn access(world: World<'_>, pos: Pos, face: u8) -> u8 {
     let Some(store) = read_shared(world) else {
         return 0;
     };
-    let Some((root, _)) = endpoint(world, &store, pos) else {
+    let views = wire_views();
+    let Some(port) = endpoint(world, &store, pos, views) else {
         return 0;
     };
-    if batteries(&store, root).is_empty() {
+    if batteries(world, &store, port, views).is_empty() {
         0
     } else {
         BOTH
@@ -519,23 +590,161 @@ fn quote(world: World<'_>, pos: Pos, face: u8, receive: bool) -> Option<StoreQuo
     }
     let _lock = STORE_LOCK.lock().ok()?;
     let store = read_shared(world)?;
-    let (root, _) = endpoint(world, &store, pos)?;
-    let batteries = batteries(&store, root);
-    let dimension = world.dimension_id()?;
-    let [x, y, z] = store
-        .placed
-        .iter()
-        .find(|(id, p)| store.canonical(**id) == root && p.dimension == dimension)?
-        .1
-        .position;
+    let views = wire_views();
+    let port = endpoint(world, &store, pos, views)?;
+    let batteries = batteries(world, &store, port, views);
+    let pos = canonical_port(world, &store, port.root)?;
     (!batteries.is_empty()).then(|| StoreQuote {
-        pos: Pos { x, y, z },
+        pos,
         slot: 0,
         available: batteries
             .iter()
             .map(|(_, _, b)| i64::from(b.available(receive)))
             .sum(),
     })
+}
+
+fn canonical_port(world: World<'_>, store: &Store, root: u64) -> Option<Pos> {
+    let dimension = world.dimension_id()?;
+    let [x, y, z] = store
+        .placed
+        .iter()
+        .filter(|(id, p)| store.canonical(**id) == root && p.dimension == dimension)
+        // Quotes and commits decode separate HashMaps. Prefer the physical
+        // primary here, otherwise the oldest same-dimension alias; neither
+        // the load order nor the clicked member changes the store identity.
+        .min_by_key(|(id, _)| (**id != root, **id))?
+        .1
+        .position;
+    Some(Pos { x, y, z })
+}
+
+fn wire_views() -> PlacedViews {
+    if settlement::guarded_archive_pair_available() {
+        PlacedViews::Live
+    } else {
+        PlacedViews::Closed
+    }
+}
+
+/// Lend the placed Battery's exact archive and physical port, not an
+/// independent debit. Create's wire owns a separate archive that the same
+/// existing stationary-energy decision settles at the same time.
+struct PlacedBattery;
+
+struct OfferSite {
+    port: Endpoint,
+    observed: content::EntitySnapshot,
+}
+
+impl OfferSite {
+    fn load(world: World<'_>, store: &Store, request: settlement::Request) -> Option<Self> {
+        if !automation::connects(world, request.port, request.face) || request.store.slot != 0 {
+            return None;
+        }
+        let port = endpoint(world, store, request.port, PlacedViews::Live)?;
+        if canonical_port(world, store, port.root)? != request.store.pos {
+            return None;
+        }
+        let observed = world.entity_snapshot(request.port)?;
+        (observed.state == port.cell.state && observed.incarnation == port.cell.incarnation)
+            .then_some(Self { port, observed })
+    }
+
+    fn plan(
+        &self,
+        world: World<'_>,
+        store: &Store,
+        request: settlement::Request,
+    ) -> Option<Vec<Edit>> {
+        let batteries = batteries(world, store, self.port, PlacedViews::Live);
+        let edits = plan_batteries(store, batteries, request.amount, request.receive)?;
+        (total(&edits) == request.amount).then_some(edits)
+    }
+
+    fn guard(&self, request: settlement::Request) -> multi_entity_cas::Participant<'_> {
+        multi_entity_cas::Participant {
+            position: request.port,
+            expected: &self.observed,
+            replacement: &self.observed.nbt,
+        }
+    }
+}
+
+fn settle_placed_battery(
+    world: World<'_>,
+    commit: impl FnOnce(&mut Store, Key, &[u8]) -> Option<()>,
+) -> Option<()> {
+    let _lock = STORE_LOCK.try_lock().ok()?;
+    let key = *KEY.get()?;
+    let before = HOST.get()?.transfers.read(world, key)??;
+    let mut store = Store::decode(&before)?;
+    commit(&mut store, key, &before)
+}
+
+impl settlement::Provider for PlacedBattery {
+    fn plan(world: World<'_>, request: settlement::Request, decision: settlement::Decision<'_>) {
+        let _ = settle_placed_battery(world, |store, key, before| {
+            let port = OfferSite::load(world, store, request)?;
+            let edits = port.plan(world, store, request)?;
+            if !apply(store, &edits) {
+                return None;
+            }
+            let after = store.encode()?;
+            decision
+                .commit(
+                    &[port.guard(request)],
+                    Some(moddedmc_api::block_output::ArchiveEdit {
+                        key,
+                        expected: Some(before),
+                        replacement: &after,
+                    }),
+                )
+                .then_some(())
+        });
+    }
+}
+
+impl settlement::group::Provider for PlacedBattery {
+    fn plan(
+        world: World<'_>,
+        from: settlement::Request,
+        to: settlement::Request,
+        decision: settlement::group::Decision<'_>,
+    ) {
+        // A composite conductor may reach a second Backpack directly. Both
+        // roots use this same archive; staging a separate replacement for
+        // each side would discard one of the two paid changes.
+        let _ = settle_placed_battery(world, |store, key, before| {
+            let debit = OfferSite::load(world, store, from)?;
+            let credit = OfferSite::load(world, store, to)?;
+            if debit.port.root == credit.port.root {
+                return None;
+            }
+            let debit_edits = debit.plan(world, store, from)?;
+            let credit_edits = credit.plan(world, store, to)?;
+            if debit_edits.iter().any(|left| {
+                credit_edits
+                    .iter()
+                    .any(|right| (left.bag, left.slot) == (right.bag, right.slot))
+            }) || !apply(store, &debit_edits)
+                || !apply(store, &credit_edits)
+            {
+                return None;
+            }
+            let after = store.encode()?;
+            decision
+                .commit(
+                    &[debit.guard(from), credit.guard(to)],
+                    Some(moddedmc_api::block_output::ArchiveEdit {
+                        key,
+                        expected: Some(before),
+                        replacement: &after,
+                    }),
+                )
+                .then_some(())
+        });
+    }
 }
 
 fn transfer(
@@ -555,10 +764,18 @@ fn transfer(
     let Some(mut store) = read(world) else {
         return 0;
     };
-    let Some((root, _)) = endpoint(world, &store, pos) else {
+    // The composite router simulates the receiver before selecting a
+    // guarded pair. A real direct transfer still requires a closed view.
+    let view_policy = if simulate {
+        wire_views()
+    } else {
+        PlacedViews::Closed
+    };
+    let Some(port) = endpoint(world, &store, pos, view_policy) else {
         return 0;
     };
-    let Some(edits) = plan(&store, root, amount, receive) else {
+    let batteries = batteries(world, &store, port, view_policy);
+    let Some(edits) = plan_batteries(&store, batteries, amount, receive) else {
         return 0;
     };
     let accepted = total(&edits);
@@ -576,8 +793,9 @@ fn extract_to(world: World<'_>, pos: Pos, face: u8, amount: i64, sink: Sink<'_>)
     let reservation = (|| {
         let _lock = STORE_LOCK.lock().ok()?;
         let mut store = read(world)?;
-        let identity = endpoint(world, &store, pos)?;
-        let edits = plan(&store, identity.0, amount, false)?;
+        let identity = endpoint(world, &store, pos, PlacedViews::Closed)?;
+        let batteries = batteries(world, &store, identity, PlacedViews::Closed);
+        let edits = plan_batteries(&store, batteries, amount, false)?;
         let reserved = total(&edits);
         (reserved > 0 && apply(&mut store, &edits) && write(world, &store))
             .then_some((identity, edits, reserved))
@@ -593,7 +811,7 @@ fn extract_to(world: World<'_>, pos: Pos, face: u8, amount: i64, sink: Sink<'_>)
         let refunded = (|| {
             let _lock = STORE_LOCK.lock().ok()?;
             let mut store = read(world)?;
-            (endpoint(world, &store, pos) == Some(identity)
+            (endpoint(world, &store, pos, PlacedViews::Closed) == Some(identity)
                 && refund(&mut store, &edits, reserved - accepted)
                 && write(world, &store))
             .then_some(())

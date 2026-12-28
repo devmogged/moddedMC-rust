@@ -1,0 +1,12 @@
+{
+  "archive": {
+    "file": "Steam_Rails-1.7.3+forge-mc1.20.1.jar",
+    "sha256": "0e98b72472ff78464f6e69025bb47f942e7f66a976382fbb87ceff765a8b00cf"
+  },
+  "profiles": {
+    "PAINT_PITCHER": {
+      "item_class": "com/railwayteam/railways/content/palettes/painting/forge/PaintPitcherItemImpl",
+      "getter_class": "com/railwayteam/railways/content/palettes/painting/PaintPitcherItem"
+    }
+  }
+}

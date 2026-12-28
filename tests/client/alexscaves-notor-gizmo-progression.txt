@@ -1,0 +1,91 @@
+# Natural Magnetic Caves hunt supplies four originally crafted Magnetic Lights.
+seed 12345
+area 6992 -33 -2336 7087 -18 -2241
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 6992 -2336 7087 -2241
+tick 45
+cmd execute if biome 7036 -32 -2288 alexscaves:magnetic_caves if loaded 6992 -32 -2336 if loaded 7087 -32 -2241
+expect ^Test passed$
+cmd fill 6992 -33 -2336 7087 -33 -2241 minecraft:stone
+cmd fill 6992 -32 -2336 7039 -28 -2241 minecraft:air
+cmd fill 7040 -32 -2336 7087 -28 -2241 minecraft:air
+cmd fill 6992 -27 -2336 7087 -27 -2241 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 7036.5 -31 -2287.5 0 0
+client wait_position {"pos":[7036.5,-31,-2287.5],"tolerance":0.2}
+client wait_chunks
+cmd tp TestClient 7036.5 -32 -2287.5 0 0
+cmd gamemode creative TestClient
+cmd gamerule minecraft:spawn_mobs true
+tick 300
+tick 300
+tick 300
+cmd execute as @e[type=alexscaves:notor,x=7036.5,y=-32,z=-2287.5,distance=..128] at @s if biome ~ ~ ~ alexscaves:magnetic_caves run tag @s add stock_notor_wild
+cmd execute as @e[tag=stock_notor_wild] run data merge entity @s {PersistenceRequired:1b}
+cmd execute unless entity @e[tag=stock_notor_wild] run kill @e[type=minecraft:bat,x=7036.5,y=-32,z=-2287.5,distance=..128]
+tick 350
+tick 350
+cmd execute as @e[type=alexscaves:notor,x=7036.5,y=-32,z=-2287.5,distance=..128] at @s if biome ~ ~ ~ alexscaves:magnetic_caves run tag @s add stock_notor_wild
+cmd gamerule minecraft:spawn_mobs false
+cmd execute if entity @e[tag=stock_notor_wild]
+expect ^Test passed\. Count: [1-9][0-9]*$
+cmd tag @e[tag=stock_notor_wild,x=7036.5,y=-32,z=-2287.5,sort=nearest,limit=1] add stock_notor_hunt
+cmd attribute @e[tag=stock_notor_hunt,limit=1] minecraft:max_health base get
+expect 6(?:\.0)?$
+cmd data merge entity @e[tag=stock_notor_hunt,limit=1] {PersistenceRequired:1b,DeathLootTableSeed:73L,NoAI:1b,NoGravity:1b}
+cmd fill 7034 -25 -2287 7043 -25 -2278 minecraft:stone
+cmd fill 7034 -24 -2287 7043 -19 -2278 minecraft:air
+cmd tp @e[tag=stock_notor_hunt,limit=1] 7040.5 -24 -2282.5 180 0
+cmd tp TestClient 7040.5 -24 -2284.5 0 0
+client wait_position {"pos":[7040.5,-24,-2284.5],"tolerance":0.2}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:netherite_sword[minecraft:custom_data={GizmoHunt:20}]
+client hotbar_select {"slot":0}
+tick 20
+client look_at {"pos":[7040.5,-23.68,-2282.5]}
+client-step 6 attack {"phase":"tap"}
+tick 20
+cmd execute unless entity @e[tag=stock_notor_hunt] if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:notor_gizmo",count:1}}] if data entity TestClient Inventory[{Slot:0b,components:{"minecraft:damage":1,"minecraft:custom_data":{GizmoHunt:20}}}]
+expect ^Test passed$
+client assert_sound {"id":"alexscaves:notor_death","since_tick":0}
+cmd tp TestClient 7040.5 -24 -2282.5
+client wait_position {"pos":[7040.5,-24,-2282.5],"tolerance":0.2}
+tick 20
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:notor_gizmo",count:1}]
+expect ^Test passed$
+# Use the normal crafting menu, not a /give or automation of the result.
+cmd setblock 7038 -24 -2283 minecraft:crafting_table
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_ingot 1
+client hotbar_select {"slot":3}
+client look_at {"pos":[7038.98,-23.48,-2282.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7038,-24,-2283]}
+client-step 6 use {"phase":"tap"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client slot_click {"slot":38,"button":0}
+client slot_click {"slot":1,"button":0}
+client slot_click {"slot":39,"button":0}
+client slot_click {"slot":4,"button":0}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute unless data entity TestClient Inventory[{id:"alexscaves:notor_gizmo"}] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot"}] if data entity TestClient Inventory[{id:"alexscaves:magnetic_light",count:4}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:magnetic_light",count:4}] unless entity @e[tag=stock_notor_hunt]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

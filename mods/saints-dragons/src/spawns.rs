@@ -73,6 +73,16 @@ const SPAWNS: &[Spawn<'static>] = &[
         location: SpawnLocation::Unrestricted,
         carrier_rules: false,
     },
+    Spawn {
+        kind: crate::barbed_pagif::KIND,
+        biomes: "#saintsdragons:has_barbed_pagif",
+        category: SpawnCategory::WaterAmbient,
+        weight: 2,
+        min_count: 1,
+        max_count: 2,
+        location: SpawnLocation::InWater,
+        carrier_rules: true,
+    },
     // Moop uses vanilla's surface water animal rule, shared with cod.
     Spawn {
         kind: "saintsdragons:moop",
@@ -106,6 +116,8 @@ pub const DRAGONS: &[&str] = &[
     "saintsdragons:volitans",
     "saintsdragons:nulljaw",
     "saintsdragons:atroxiia",
+    "saintsdragons:hakuguma",
+    "saintsdragons:sylvestria",
 ];
 
 /// `DragonSpawnRules`.
@@ -198,6 +210,10 @@ fn check(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool {
         "saintsdragons:mossback" => mossback_ground(world, spawn.position),
         // The cod carrier supplies WaterAnimal.checkSurfaceWaterAnimalSpawnRules.
         "saintsdragons:moop" => true,
+        crate::barbed_pagif::KIND => {
+            spawn.chunk_generation
+                || crate::barbed_pagif::room_for_natural_spawn(world, spawn.position)
+        }
         _ => false,
     }
 }

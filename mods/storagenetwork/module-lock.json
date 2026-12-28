@@ -4,12 +4,47 @@
     "storagenetwork"
   ],
   "modules": {
+    "admission": {
+      "path": "src/release_admission.rs",
+      "rules": {
+        "admission-rules.json": "a1e0229297e5c1a481dd9236882f342d65ded22ed86b4932979b9f1b54d402a4"
+      },
+      "sha256": "b6a280160bb7b5d9b46a1685a404e09f131106f46a0031b97ccaaca4434567fa"
+    },
+    "block_strengths": {
+      "path": "src/release_block_strengths.rs",
+      "rules": {
+        "block_strengths-rules.json": "233a6210e3bb9a46f546f16e6c51ab9484bcacab1bcef9a4ecc3dbb3874af45c"
+      },
+      "sha256": "ac997fb2e71e010e56ba4af8019ba200e453b5efa072cfad05624164ec0eff25"
+    },
+    "catalog": {
+      "path": "src/release_item_catalog.rs",
+      "rules": {
+        "catalog-rules.json": "ee472374b69e5c513097cee3cd93432f6d0649ec240ba16c79ea5a3f599b62d1"
+      },
+      "sha256": "ad89b3039e2f97ec9f1fe0e3ffebe74c2582f1e8eab4d3f25ac5897f453fe95a"
+    },
+    "item_stack_limits": {
+      "path": "src/release_item_stack_limits.rs",
+      "rules": {
+        "item_stack_limits-rules.json": "bd7056c8327ca510219df2b06438b7d5b8568e5826369acb5eed7e39d145a554"
+      },
+      "sha256": "c7f23f3dd74f93da94d162b30f82c1bd35deb82054542f0c07ca90a8742a7d5d"
+    },
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
-        "layouts-rules.json": "136dcc653cfefd39273b5257bd740936fe441a5f8950a80e913d0fdc79841e4b"
+        "layouts-rules.json": "b6f032996188ce7942f27050e084f2202c3a33b010f68b61eec70fea143a7b91"
       },
-      "sha256": "a2682ceec4431190ed19d57c0e9de9b0824b820a60b1d9821530bded32d13cce"
+      "sha256": "e7a3fa7968291584ec1749228eb85ecfb1ff9efa000ae26a42ce60338d159a3b"
+    },
+    "machine_owners": {
+      "path": "src/release_machine_owners.rs",
+      "rules": {
+        "machine_owners-rules.json": "b2c2f6fbd6ad7755a351514f5649acad6a3c9dafec15f52ac64ddb9ffb8dd0b7"
+      },
+      "sha256": "2cb33b89923612d889cc09c7973d1f9236076278e93e5a5b614b2fc7ad4c04ef"
     },
     "settings": {
       "path": "src/release_settings.rs",
@@ -17,6 +52,13 @@
         "settings-rules.json": "b230482b2103d066a2db187b8292e57ffc49a0482f052b3a5ea14aea8f67d04c"
       },
       "sha256": "2cf71c7372d7cc62d8feb5aaa6ef8d96c811ff40d7bff08df722a1ec2b1cd3eb"
+    },
+    "startup_id_lists": {
+      "path": "src/release_startup_id_lists.rs",
+      "rules": {
+        "startup_id_lists-rules.json": "9f84cd26aa7da7174084d6f630292559692e175243f73778a013c8db2f16bc5d"
+      },
+      "sha256": "38532ffcc169cbf79e9afb845e4582f2afe0e7624aa45dff58d5f1cc3ecb0825"
     }
   },
   "package": "storagenetwork",

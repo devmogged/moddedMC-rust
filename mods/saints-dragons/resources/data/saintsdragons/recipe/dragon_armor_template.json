@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "DSD",
+    "DND",
+    "DDD"
+  ],
+  "key": {
+    "D": "saintsdragons:ancient_dragonite_fragment",
+    "S": "minecraft:netherite_upgrade_smithing_template",
+    "N": "minecraft:netherite_ingot"
+  },
+  "result": {
+    "id": "saintsdragons:dragon_armor_template"
+  }
+}

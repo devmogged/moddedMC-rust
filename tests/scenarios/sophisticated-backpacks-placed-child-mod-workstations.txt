@@ -1,0 +1,180 @@
+# A Survival camper uses the ordinary child of a placed Inception parent to pay two real pack recipes.
+mods target/mods/sophisticated-backpacks.mmc
+mods target/mods/alexscaves.mmc
+mods target/mods/farmersdelight.mmc
+start
+expect sophisticated_backpacks ready
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1024 101 1024
+cmd fill 1022 100 1022 1028 100 1029 minecraft:stone
+cmd fill 1022 101 1022 1028 105 1029 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1024.5 101 1026.5 180 25
+await 20 \[bot\] teleported to .*1024\.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:iron_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:inception_upgrade
+cmd item replace entity tester hotbar.2 with sophisticatedbackpacks:iron_backpack
+cmd item replace entity tester hotbar.3 with minecraft:diamond[minecraft:custom_data={CampChild:704}] 3
+cmd item replace entity tester inventory.16 with sophisticatedbackpacks:stonecutter_upgrade[minecraft:custom_data={CampStation:701}]
+cmd item replace entity tester inventory.17 with sophisticatedbackpacks:smithing_upgrade[minecraft:custom_data={CampStation:702}]
+cmd item replace entity tester inventory.18 with alexscaves:scrap_metal[minecraft:custom_data={CampPart:701}] 2
+cmd item replace entity tester inventory.19 with minecraft:netherite_upgrade_smithing_template
+cmd item replace entity tester inventory.20 with farmersdelight:diamond_knife[minecraft:damage=16,minecraft:custom_name="Camp Carver",minecraft:custom_data={CampPart:702}]
+cmd item replace entity tester inventory.21 with minecraft:netherite_ingot
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 menu 90
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 47 minecraft:bundle 1
+bot inventory-click 83 shift-left
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+bot inventory-click 47 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:air 0
+bot inventory-click 84 shift-left
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+bot inventory-close
+await 10 did: inventory-close
+bot input sneak
+await 10 did: input sneak
+bot place 1024 100 1024 up
+await 10 did: place 1024 100 1024 up
+bot input none
+await-cmd 15 ^Test passed$ && execute if block 1024 101 1024 sophisticatedbackpacks:iron_backpack_block unless data entity tester Inventory[{id:"sophisticatedbackpacks:iron_backpack"}]
+bot use 1024 101 1024 south
+bot expect inventory-within 10 slot 47 minecraft:bundle 1
+bot inventory-click 47 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 70 shift-left
+bot expect inventory-within 10 slot 10 minecraft:stonecutter 1
+bot inventory-click 71 shift-left
+bot expect inventory-within 10 slot 11 minecraft:smithing_table 1
+await 10 expect inventory ok slot 11 smithing_table 1
+bot inventory-click 10 left
+bot expect inventory-within 10 slot 1 minecraft:gray_dye 1
+bot inventory-click 72 left
+bot expect inventory-within 10 cursor alexscaves:scrap_metal 2
+await 10 expect inventory ok cursor alexscaves:scrap_metal 2
+bot inventory-click 0 left
+bot expect inventory-within 6 slot 0 alexscaves:scrap_metal 2
+await 10 expect inventory ok slot 0 alexscaves:scrap_metal 2
+bot expect inventory-within 10 slot 3 alexscaves:scrap_metal_plate 2
+await 10 expect inventory ok slot 3 alexscaves:scrap_metal_plate 2
+bot inventory-click 3 left
+bot expect inventory-within 10 slot 2 alexscaves:scrap_metal_plate 2
+await 10 expect inventory ok slot 2 alexscaves:scrap_metal_plate 2
+bot inventory-click 2 left
+bot expect inventory-within 10 cursor alexscaves:scrap_metal_plate 2
+await 10 expect inventory ok cursor alexscaves:scrap_metal_plate 2
+bot expect inventory-within 10 slot 0 alexscaves:scrap_metal 1
+await 10 expect inventory ok slot 0 alexscaves:scrap_metal 1
+bot inventory-click 72 left
+bot expect inventory-within 10 slot 72 alexscaves:scrap_metal_plate 2
+await 10 expect inventory ok slot 72 alexscaves:scrap_metal_plate 2
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 11 minecraft:smithing_table 1
+await 10 expect inventory ok slot 11 smithing_table 1
+bot inventory-click 11 left
+bot expect inventory-within 10 slot 9 minecraft:paper 1
+bot inventory-click 73 left
+bot expect inventory-within 10 cursor minecraft:netherite_upgrade_smithing_template 1
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:netherite_upgrade_smithing_template 1
+await 10 expect inventory ok slot 0 netherite_upgrade_smithing_template 1
+bot inventory-click 74 left
+bot expect inventory-within 10 cursor farmersdelight:diamond_knife 1
+bot inventory-click 1 left
+bot expect inventory-within 10 slot 1 farmersdelight:diamond_knife 1
+await 10 expect inventory ok slot 1 farmersdelight:diamond_knife 1
+bot inventory-click 75 left
+bot expect inventory-within 10 cursor minecraft:netherite_ingot 1
+bot inventory-click 2 left
+bot expect inventory-within 10 slot 4 farmersdelight:netherite_knife 1
+await 10 expect inventory ok slot 4 farmersdelight:netherite_knife 1
+bot inventory-click 4 left
+bot expect inventory-within 10 cursor farmersdelight:netherite_knife 1
+bot expect inventory-within 10 slot 4 minecraft:air 0
+bot inventory-click 74 left
+bot expect inventory-within 10 slot 74 farmersdelight:netherite_knife 1
+await 10 expect inventory ok slot 74 farmersdelight:netherite_knife 1
+bot inventory-close
+await 10 did: inventory-close
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:27b,id:"alexscaves:scrap_metal_plate",count:2}] if data entity tester Inventory[{Slot:29b,id:"farmersdelight:netherite_knife",count:1,components:{"minecraft:damage":16,"minecraft:custom_data":{CampPart:702}}}]
+await-cmd 15 No items were found && clear tester farmersdelight:diamond_knife 0
+await-cmd 15 No items were found && clear tester minecraft:netherite_ingot 0
+await-cmd 15 No items were found && clear tester minecraft:netherite_upgrade_smithing_template 0
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1024 101 1024 if block 1024 101 1024 sophisticatedbackpacks:iron_backpack_block
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1024.5 101 1026.5 180 25
+await 20 \[bot\] teleported to .*1024\.5
+bot hotbar 8
+bot input sneak
+await 10 did: input sneak
+bot use 1024 101 1024 south
+await 10 did: use 1024 101 1024 south
+bot input none
+await-cmd 15 ^Test passed$ && execute if block 1024 101 1024 minecraft:air if data entity tester Inventory[{id:"sophisticatedbackpacks:iron_backpack"}]
+bot expect inventory-within 10 slot 44 sophisticatedbackpacks:iron_backpack 1
+await 10 expect inventory ok slot 44 sophisticatedbackpacks:iron_backpack 1
+# Recovery preserves the released five-tick pickup cooldown.
+wait 0.8
+bot input sneak
+await 10 did: input sneak
+bot place 1025 100 1024 up
+await 10 did: place 1025 100 1024 up
+bot input none
+await-cmd 15 ^Test passed$ && execute if block 1025 101 1024 sophisticatedbackpacks:iron_backpack_block unless data entity tester Inventory[{id:"sophisticatedbackpacks:iron_backpack"}]
+bot use 1025 101 1024 south
+bot expect inventory-within 10 slot 47 minecraft:bundle 1
+bot inventory-click 47 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+bot inventory-click 0 shift-left
+bot expect inventory-within 10 slot 0 minecraft:air 0
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 10 minecraft:stonecutter 1
+bot inventory-click 10 left
+bot expect inventory-within 10 slot 0 alexscaves:scrap_metal 1
+await 10 expect inventory ok slot 0 alexscaves:scrap_metal 1
+bot expect inventory-within 10 slot 2 alexscaves:scrap_metal_plate 2
+await 10 expect inventory ok slot 2 alexscaves:scrap_metal_plate 2
+bot inventory-click 2 left
+bot expect inventory-within 10 cursor alexscaves:scrap_metal_plate 2
+await 10 expect inventory ok cursor alexscaves:scrap_metal_plate 2
+bot expect inventory-within 10 slot 0 minecraft:air 0
+bot expect inventory-within 10 slot 2 minecraft:air 0
+bot inventory-click 72 left
+bot expect inventory-within 10 slot 72 alexscaves:scrap_metal_plate 4
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 11 minecraft:smithing_table 1
+await 10 expect inventory ok slot 11 smithing_table 1
+bot inventory-click 11 left
+bot expect inventory-within 10 slot 9 minecraft:paper 1
+bot expect slot 4 minecraft:air 0
+bot inventory-close
+await 10 did: inventory-close
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CampChild:704}}}] if data entity tester Inventory[{Slot:27b,id:"alexscaves:scrap_metal_plate",count:4}] if data entity tester Inventory[{Slot:29b,id:"farmersdelight:netherite_knife",count:1,components:{"minecraft:damage":16,"minecraft:custom_data":{CampPart:702}}}]
+await-cmd 15 No items were found && clear tester alexscaves:scrap_metal 0
+await-cmd 15 ^Found 1 matching item\(s\) on player tester$ && clear tester farmersdelight:netherite_knife 0
+bot quit
+stop
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:

@@ -1,0 +1,65 @@
+# One exact main or fallback offhand feed, no refeed while laying,
+# and one actual dropped egg per already tame native bird after a cold start.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-parrot-eggs/laying.json quark/parrot-eggs.json
+start
+expect loaded quark
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 28 ^Test passed && execute if loaded 134 150 132
+cmd fill 128 149 128 143 149 143 minecraft:stone
+cmd fill 128 150 128 143 155 143 minecraft:air
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 134.5 150 132.5 0 0
+await 10 \[bot\] teleported to
+cmd summon minecraft:parrot 134.5 150 134.5 {NoAI:1b,Owner:[I;-578668020,-1186318689,-1395204654,-2015160306],Variant:4,Tags:["fed_parrot"]}
+cmd summon minecraft:parrot 138.5 150 134.5 {NoAI:1b,Owner:[I;-578668020,-1186318689,-1395204654,-2015160306],Variant:2,Tags:["fed_parrot"]}
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:parrot,tag=fed_parrot,nbt={Owner:[I;-578668020,-1186318689,-1395204654,-2015160306]}]
+cmd item replace entity tester hotbar.0 with minecraft:beetroot_seeds[minecraft:custom_data={Marker:503}] 2
+bot hotbar 0
+await-cmd 8 two-marked-main-seeds$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:beetroot_seeds",count:2,components:{"minecraft:custom_data":{Marker:503}}}] run say two-marked-main-seeds
+bot expect entity-within 12 minecraft:parrot near 134.5 150 134.5 within 0.3 count 1
+await 15 \[bot\] expect entity ok minecraft:parrot near 134\.5
+bot expect entity-within 12 minecraft:parrot near 138.5 150 134.5 within 0.3 count 1
+await 15 \[bot\] expect entity ok minecraft:parrot near 138\.5
+cmd tick freeze
+bot use-entity parrot 134.5 150 134.5 main
+await 6 \[bot\] did: use-entity parrot
+await-cmd 6 one-paid-main-seed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:beetroot_seeds",count:1,components:{"minecraft:custom_data":{Marker:503}}}] run say one-paid-main-seed
+bot use-entity parrot 134.5 150 134.5 main
+await 6 \[bot\] did: use-entity parrot
+await-cmd 6 still-one-after-refeed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:beetroot_seeds",count:1,components:{"minecraft:custom_data":{Marker:503}}}] run say still-one-after-refeed
+cmd item replace entity tester hotbar.0 with minecraft:stick 1
+cmd item replace entity tester weapon.offhand with minecraft:beetroot_seeds[minecraft:custom_data={Marker:504}] 2
+cmd tp tester 138.5 150 132.5 0 0
+await 10 \[bot\] teleported to
+await-cmd 6 offhand-two-ready$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:beetroot_seeds",count:2,components:{"minecraft:custom_data":{Marker:504}}}] run say offhand-two-ready
+bot use-entity parrot 138.5 150 134.5 off
+await 6 \[bot\] did: use-entity parrot
+await-cmd 6 off-packet-no-payment$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:beetroot_seeds",count:2,components:{"minecraft:custom_data":{Marker:504}}}] run say off-packet-no-payment
+bot use-entity parrot 138.5 150 134.5 main
+await 6 \[bot\] did: use-entity parrot
+await-cmd 6 main-packet-spent-offhand$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:beetroot_seeds",count:1,components:{"minecraft:custom_data":{Marker:504}}}] run say main-packet-spent-offhand
+await-cmd 5 no-eggs-before-loaded-time$ && execute positioned 136.5 150 134.5 unless entity @e[type=minecraft:item,distance=..8] run say no-eggs-before-loaded-time
+bot quit
+cmd save-all flush
+await 30 Saved the game
+stop
+
+start frozen
+cmd forceload add 128 128
+await-cmd 30 ^Test passed && execute if loaded 134 150 132
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:parrot,tag=fed_parrot]
+await-cmd 5 no-eggs-on-load$ && execute positioned 136.5 150 134.5 unless entity @e[type=minecraft:item,distance=..8] run say no-eggs-on-load
+cmd tick step 85
+await-cmd 15 ^Test passed\. Count: 2$ && execute positioned 136.5 150 134.5 if entity @e[type=minecraft:item,distance=..8]
+await-cmd 5 following entity data: "quark:egg_parrot_(red_blue|blue|green|yellow_blue|gray)"$ && execute positioned 134.5 150 134.5 run data get entity @e[type=minecraft:item,sort=nearest,distance=..1.5,limit=1] Item.id
+await-cmd 5 following entity data: "quark:egg_parrot_(red_blue|blue|green|yellow_blue|gray)"$ && execute positioned 138.5 150 134.5 run data get entity @e[type=minecraft:item,sort=nearest,distance=..1.5,limit=1] Item.id
+cmd tick step 16
+wait 1
+await-cmd 6 ^Test passed\. Count: 2$ && execute positioned 136.5 150 134.5 if entity @e[type=minecraft:item,distance=..8]
+reject-log (?i)panicked|\btrapped\b|failed to register|\[bot\] error
+stop

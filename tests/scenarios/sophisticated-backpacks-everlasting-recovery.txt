@@ -1,0 +1,105 @@
+# Survival pays one Everlasting Upgrade and pulls the same marked Backpack out of lava and the void.
+mods target/mods/sophisticated-backpacks.mmc
+start
+await 25 sophisticated_backpacks ready
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 25 ^Test passed$ && execute if loaded 1032 101 1028
+cmd fill 1024 100 1024 1039 100 1039 minecraft:smooth_stone
+cmd fill 1024 101 1024 1039 108 1039 minecraft:air
+cmd fill 1031 101 1027 1033 104 1029 minecraft:stone
+cmd fill 1032 101 1028 1032 104 1028 minecraft:lava
+botstart keeper
+await 25 joined as keeper
+cmd gamemode survival keeper
+cmd tp keeper 1028.5 101 1030.5 180 25
+await 10 teleported to .*1028\.5.*1030\.5
+cmd item replace entity keeper hotbar.0 with sophisticatedbackpacks:diamond_backpack[minecraft:custom_name="Salvage pack",minecraft:custom_data={EverlastingCase:901}]
+cmd item replace entity keeper hotbar.1 with sophisticatedbackpacks:everlasting_upgrade[minecraft:custom_data={EverlastingCase:902}]
+cmd item replace entity keeper hotbar.2 with minecraft:diamond[minecraft:custom_data={EverlastingCase:903}] 3
+cmd item replace entity keeper hotbar.3 with sophisticatedbackpacks:diamond_backpack[minecraft:custom_data={EverlastingCase:904}]
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 menu 90
+await 10 expect inventory ok menu 90
+bot inventory-click 83 shift-left
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 12 expect inventory ok slot 0 diamond 3
+bot inventory-click 49 left
+wait 1
+bot inventory-click 82 shift-left
+await-cmd 12 ^Test passed$ && execute unless data entity keeper Inventory[{id:"sophisticatedbackpacks:everlasting_upgrade"}] unless data entity keeper Inventory[{id:"minecraft:diamond"}]
+bot inventory-close
+await 8 did: inventory-close
+bot drop-item
+await-cmd 12 ^Test passed$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",components:{"minecraft:custom_data":{EverlastingCase:901}}}}] unless data entity keeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:diamond_backpack"}]
+await-cmd 10 Added tag.*everlasting_paid && tag @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",components:{"minecraft:custom_data":{EverlastingCase:901}}}}] add everlasting_paid
+bot hotbar 3
+bot drop-item
+await-cmd 12 ^Test passed$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",components:{"minecraft:custom_data":{EverlastingCase:904}}}}] unless data entity keeper Inventory[{Slot:3b,id:"sophisticatedbackpacks:diamond_backpack"}]
+await-cmd 10 Added tag.*everlasting_plain && tag @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",components:{"minecraft:custom_data":{EverlastingCase:904}}}}] add everlasting_plain
+cmd data merge entity @e[tag=everlasting_plain,limit=1] {Motion:[0d,0d,0d]}
+cmd tp @e[tag=everlasting_plain,limit=1] 1032.5 101.3 1028.5
+cmd data merge entity @e[tag=everlasting_paid,limit=1] {Motion:[0d,0d,0d]}
+cmd tp @e[tag=everlasting_paid,limit=1] 1032.5 101.3 1028.5
+await-cmd 18 \bEVERLASTING_LAVA_RISE$ && execute positioned 1032.5 105.3 1028.5 if entity @e[tag=everlasting_paid,distance=..0.4,nbt={NoGravity:1b}] unless entity @e[tag=everlasting_plain] run say EVERLASTING_LAVA_RISE
+# Keep the same paid entity off the player's inventory until the cold reconnect.
+cmd setblock 1032 104 1028 minecraft:glass
+bot quit
+stop
+
+start
+await 25 sophisticated_backpacks ready
+await-cmd 25 \bEVERLASTING_LAVA_COLD$ && execute positioned 1032.5 105.3 1028.5 if entity @e[tag=everlasting_paid,distance=..0.4,nbt={NoGravity:1b}] unless entity @e[tag=everlasting_plain] run say EVERLASTING_LAVA_COLD
+botstart keeper
+await 25 joined as keeper
+cmd execute at @e[tag=everlasting_paid,limit=1] run tp keeper ~ ~ ~
+await 10 teleported to
+await-cmd 12 ^Test passed$ && execute if data entity keeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingCase:901}}}] unless entity @e[tag=everlasting_paid]
+# Pick up the same paid Backpack from water before exercising void recovery.
+cmd fill 1034 101 1032 1036 104 1034 minecraft:stone
+cmd fill 1035 101 1033 1035 104 1033 minecraft:water
+cmd tp keeper 1028.5 101 1030.5 180 25
+await 10 teleported to .*1028\.5.*1030\.5
+bot hotbar 0
+bot drop-item
+await-cmd 12 ^Test passed$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",components:{"minecraft:custom_data":{EverlastingCase:901}}}}] unless data entity keeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:diamond_backpack"}]
+await-cmd 10 Added tag.*everlasting_water && tag @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",components:{"minecraft:custom_data":{EverlastingCase:901}}}}] add everlasting_water
+cmd data merge entity @e[tag=everlasting_water,limit=1] {Motion:[0d,0d,0d]}
+cmd tp @e[tag=everlasting_water,limit=1] 1035.5 101.3 1033.5
+await-cmd 18 \bEVERLASTING_WATER_RISE$ && execute positioned 1035.5 105.3 1033.5 if entity @e[tag=everlasting_water,distance=..0.4,nbt={NoGravity:1b}] run say EVERLASTING_WATER_RISE
+cmd setblock 1035 104 1033 minecraft:glass
+cmd execute at @e[tag=everlasting_water,limit=1] run tp keeper ~ ~ ~
+await 10 teleported to
+await-cmd 12 ^Test passed$ && execute if data entity keeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingCase:901}}}] unless entity @e[tag=everlasting_water]
+# Drop a new item instance, then put it below native void removal.
+cmd tp keeper 1028.5 101 1030.5 180 25
+await 10 teleported to .*1028\.5.*1030\.5
+bot hotbar 0
+bot drop-item
+await-cmd 12 ^Test passed$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",components:{"minecraft:custom_data":{EverlastingCase:901}}}}] unless data entity keeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:diamond_backpack"}]
+await-cmd 10 Added tag.*everlasting_void && tag @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",components:{"minecraft:custom_data":{EverlastingCase:901}}}}] add everlasting_void
+cmd fill 1035 -64 1030 1037 -55 1032 minecraft:air
+# Start centered in a clear shaft; teleport retains the Survival throw's horizontal speed.
+cmd data merge entity @e[tag=everlasting_void,limit=1] {Motion:[0d,0d,0d]}
+cmd tp @e[tag=everlasting_void,limit=1] 1036.5 -133 1031.5
+await-cmd 22 \bEVERLASTING_VOID_RISE$ && execute positioned 1036.5 -62.7 1031.5 if entity @e[tag=everlasting_void,distance=..1.5,nbt={NoGravity:1b}] run say EVERLASTING_VOID_RISE
+cmd setblock 1036 -64 1031 minecraft:stone
+cmd execute at @e[tag=everlasting_void,limit=1] run tp keeper ~ ~ ~
+await 10 teleported to
+await-cmd 12 ^Test passed$ && execute if data entity keeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingCase:901}}}] unless entity @e[tag=everlasting_void]
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 12 expect inventory ok slot 0 diamond 3
+bot inventory-click 0 swap-6
+await-cmd 12 ^Test passed$ && execute if data entity keeper Inventory[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EverlastingCase:903}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{EverlastingCase:901}}}}]
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 0 sophisticatedbackpacks:everlasting_upgrade 1
+await 12 expect inventory ok slot 0 sophisticatedbackpacks:everlasting_upgrade 1
+bot inventory-click 0 swap-7
+await-cmd 12 ^Test passed$ && execute if data entity keeper Inventory[{Slot:7b,id:"sophisticatedbackpacks:everlasting_upgrade",count:1,components:{"minecraft:custom_data":{EverlastingCase:902}}}]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
+bot quit
+stop

@@ -345,17 +345,16 @@ fn skip_biomes(bytes: &mut &[u8]) -> Result<(), String> {
         0 => {
             var(bytes)?;
         }
-        1..=3 => {
+        1..=8 => {
             for _ in 0..count(bytes, 1 << bits)? {
                 var(bytes)?;
             }
         }
-        4..=16 => {}
         _ => return Err(format!("invalid biome palette width {bits}")),
     }
     if let Some(per_word) = 64usize.checked_div(bits) {
         bytes
-            .read_slice_borrowed(64usize.div_ceil(per_word) * 8)
+            .read_slice_borrowed(4096usize.div_ceil(per_word) * 8)
             .map_err(|error| error.to_string())?;
     }
     Ok(())

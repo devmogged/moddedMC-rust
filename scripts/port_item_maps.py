@@ -2,6 +2,8 @@
 
 import argparse
 import json
+import re
+import struct
 import sys
 import zipfile
 from pathlib import Path
@@ -23,6 +25,11 @@ def scalar(path, value):
             value = value.get("chance")
         if type(value) not in (int, float) or not 0 < value <= 1:
             raise ValueError("expected a positive composting probability")
+        # The source codec and native ABI use floats. A positive JSON number
+        # that rounds to zero is not source-compostable, but the native
+        # registered zero chance would still admit the item at level zero.
+        if struct.unpack(">f", struct.pack(">f", value))[0] == 0:
+            raise ValueError("expected a positive f32 composting probability")
         return float(value)
     if isinstance(value, dict) and value.keys() == {"burn_time"}:
         value = value["burn_time"]
@@ -173,7 +180,7 @@ def fuel_loader(jar_path, namespace, mode):
 
 def released_fuels(release, policy):
     namespace = policy.get("namespace")
-    if (set(policy) - {"namespace","item_fuels","release_fuels","held_above_u16"}
+    if (set(policy) - {"namespace","item_fuels","release_fuels","held_above_u16","admitted_above_u16"}
             or not isinstance(namespace,str) or namespace == "minecraft"):
         raise ValueError("expected fuel policy for a declared mod")
     sources = policy["release_fuels"]
@@ -204,43 +211,136 @@ def released_fuels(release, policy):
         raise ValueError("unknown item fuel authority")
     standalone = policy.get("item_fuels",[])
     held = policy.get("held_above_u16",[])
-    if (not isinstance(held,list) or not isinstance(standalone,list)
-            or any(not isinstance(key,str) for key in [*standalone,*held])
+    admitted = policy.get("admitted_above_u16",[])
+    if (not isinstance(held,list) or not isinstance(standalone,list) or not isinstance(admitted,list)
+            or any(not isinstance(key,str) for key in [*standalone,*held,*admitted])
             or len(standalone)!=len(set(standalone)) or len(held)!=len(set(held))
+            or len(admitted)!=len(set(admitted)) or set(held) & set(admitted)
             or not set(standalone) <= values.keys()):
-        raise ValueError("expected distinct reviewed standalone and held fuels")
-    actual_held = set()
+        raise ValueError("expected distinct reviewed standalone, held and admitted wide fuels")
+    actual_held, actual_admitted = set(), set()
     result = dict(compost={}, item_fuels={}, block_fuels={}, excluded=excluded)
     for key, ticks in sorted(values.items()):
         if (item(key).split(":")[0] != namespace or type(ticks) is not int or not 1 <= ticks <= 2**31-1):
             raise ValueError("invalid owned fuel: " + key)
         if ticks > 65535:
-            actual_held.add(key)
-            continue
+            if key not in admitted:
+                actual_held.add(key)
+                continue
+            actual_admitted.add(key)
         ns, name = key.split(":")
         is_block = ("assets",f"assets/{ns}/blockstates/{name}.json") in release.hashes
         if is_block == (key in standalone):
             raise ValueError("missing or misclassified item/block fuel: " + key)
         result["block_fuels" if is_block else "item_fuels"][key] = ticks
-    if actual_held != set(held) or not (result["item_fuels"] or result["block_fuels"]):
+    if (actual_held != set(held) or actual_admitted != set(admitted)
+            or not (result["item_fuels"] or result["block_fuels"])):
         raise ValueError("review missing, admitted or newly oversized furnace fuel")
     return result
 
 
+def native_item_fuel_default_lines():
+    # Runtime carrier/admission belongs to the caller. This is only the exact
+    # component shape already used by native standalone fuel registration.
+    return [
+        "",
+        "pub(crate) fn item_fuel_component(id: &str) -> Option<(&'static str, fastnbt::Value)> {",
+        "    item_fuel(id).map(|burn_time| {",
+        "        (",
+        '            "minecraft:cooking_fuel",',
+        '            fastnbt::nbt!({"burn_time": burn_time}),',
+        "        )",
+        "    })",
+        "}",
+        "",
+        "pub(crate) fn item_fuel_defaults(",
+        "    id: &str,",
+        "    carrier: &str,",
+        ") -> Result<Option<Vec<u8>>, moddedmc_api::RegistrationError> {",
+        "    let Some((key, value)) = item_fuel_component(id) else {",
+        "        return Ok(None);",
+        "    };",
+        "    let components =",
+        "        fastnbt::Value::Compound(std::collections::HashMap::from([(key.into(), value)]));",
+        "    fastnbt::to_bytes(&std::collections::HashMap::from([",
+        '        ("id", fastnbt::Value::String(carrier.into())),',
+        '        ("components", components),',
+        "    ]))",
+        "    .map(Some)",
+        "    .map_err(|_| moddedmc_api::RegistrationError::InvalidDefinition)",
+        "}",
+    ]
+
+
+def render_locked_native_item_fuel_defaults(raw, before, after):
+    """Append the native fuel wire shape without changing any protected item map operand."""
+    key = "native_item_fuel_defaults"
+    if (not isinstance(before, dict) or not isinstance(after, dict) or key in before
+            or after.get(key) is not True
+            or {name: value for name, value in after.items() if name != key} != before):
+        raise ValueError("retained item fuel render may only append the native defaults binding")
+    namespace = before.get("namespace")
+    selected = before.get("item_fuels")
+    held = before.get("held_above_u16", [])
+    admitted = before.get("admitted_above_u16", [])
+    if (not isinstance(namespace, str) or not isinstance(selected, list) or not selected
+            or not isinstance(held, list) or not isinstance(admitted, list)
+            or any(not isinstance(name, str) or item(name) != name
+                   or not name.startswith(namespace + ":") for name in [*selected, *held, *admitted])
+            or len(selected) != len(set(selected)) or len(held) != len(set(held))
+            or len(admitted) != len(set(admitted)) or set(held) & set(admitted)):
+        raise ValueError("retained item fuel policy lacks exact owned standalone keys")
+    text = raw.decode("utf-8")
+    header = ("// Generated by scripts/port_item_maps.py from the release data maps.\n"
+              "#[rustfmt::skip]\npub fn item_fuel(id: &str) -> Option<i32> {\n"
+              "    match id {\n")
+    end = "        _ => None,\n    }\n}\n"
+    if (not text.startswith(header) or text.count(header) != 1 or text.count(end) != 1
+            or not text.endswith("\n") or "\r" in text
+            or "fn item_fuel_component(" in text or "fn item_fuel_defaults(" in text):
+        raise ValueError("expected exact unbound retained item fuel rows")
+    entries = text[len(header):].split(end, 1)[0]
+    fuels = {}
+    for line in entries.splitlines():
+        row = re.fullmatch(r'        "([a-z0-9_.-]+:[a-z0-9_./-]+)" => Some\(([0-9]+)\),', line)
+        if row is None:
+            raise ValueError("invalid retained item fuel operand")
+        name, ticks = row[1], int(row[2])
+        if name in fuels or not name.startswith(namespace + ":") or not 1 <= ticks <= 2**31 - 1:
+            raise ValueError("invalid retained item fuel operand")
+        fuels[name] = ticks
+    if (not fuels or set(fuels) != set(selected) - set(held)
+            or set(fuels) & set(held)
+            or {name for name, ticks in fuels.items() if ticks > 65535} != set(admitted) & set(fuels)
+            or ("release_fuels" not in before and any(ticks > 32767 for ticks in fuels.values()))):
+        raise ValueError("retained item fuel rows differ from the exact prior admitted standalone keys")
+    return raw + ("\n".join(native_item_fuel_default_lines()) + "\n").encode()
+
+
 def reviewed(release, policy):
+    binding = isinstance(policy, dict) and "native_item_fuel_defaults" in policy
+    if binding:
+        if policy["native_item_fuel_defaults"] is not True:
+            raise ValueError("native item fuel defaults binding must be true")
+        policy = {key: value for key, value in policy.items() if key != "native_item_fuel_defaults"}
     if isinstance(policy,dict) and "release_fuels" in policy:
-        return released_fuels(release, policy)
-    review = []
-    maps = collect(release, (), (), review, policy=policy)
-    if review:
-        first = review[0]
-        raise ValueError(f"{first.get('item', first['path'])}: {first['reason']}")
-    if not any(maps.values()):
-        raise ValueError("no supported item maps")
+        maps = released_fuels(release, policy)
+    else:
+        review = []
+        maps = collect(release, (), (), review, policy=policy)
+        if review:
+            first = review[0]
+            raise ValueError(f"{first.get('item', first['path'])}: {first['reason']}")
+        if not any(maps.values()):
+            raise ValueError("no supported item maps")
+    if binding and not maps["item_fuels"]:
+        raise ValueError("native fuel defaults require reviewed standalone item fuels")
     return maps
 
 
-def module(maps, *, standalone=False):
+def module(maps, *, standalone=False, native_item_fuel_defaults=False):
+    if type(native_item_fuel_defaults) is not bool:
+        raise ValueError("native fuel defaults binding must be Boolean")
     # Generated projects attach standalone fuel directly to their item profiles.
     rows = ["// Generated by scripts/port_item_maps.py from the release data maps."]
     if standalone and maps["item_fuels"]:
@@ -273,6 +373,10 @@ def module(maps, *, standalone=False):
                  "", "pub fn start() -> Result<(), InterfaceUnavailable> {", *needs, "    Ok(())", "}", "",
                  "#[rustfmt::skip]", "pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {",
                  *body, "    Ok(())", "}"]
+    if native_item_fuel_defaults:
+        if not standalone or not maps["item_fuels"]:
+            raise ValueError("native fuel defaults require standalone item fuel rows")
+        rows.extend(native_item_fuel_default_lines())
     return ("\n".join(rows) + "\n").encode()
 
 
@@ -307,9 +411,12 @@ def steps(maps):
                 if kind == "excluded":
                     condition = f'if block {pos} minecraft:furnace[lit=false] if data block {pos} Items[{{Slot:1b,id:"{key}"}}]'
                 else:
-                    # The native 16-bit counter is stored as signed NBT Short.
-                    saved = value if value <= 32767 else value - 65536
-                    condition = f"if data block {pos} {{lit_total_time:{saved}s}} unless data block {pos} Items[{{Slot:1b}}]"
+                    # Keep the legacy unsigned Short image; longer fuels use a full Int.
+                    if value <= 65535:
+                        saved = f"{value if value <= 32767 else value - 65536}s"
+                    else:
+                        saved = str(value)
+                    condition = f"if data block {pos} {{lit_total_time:{saved}}} unless data block {pos} Items[{{Slot:1b}}]"
             checks.extend([label, f"await-cmd 3 ^Test passed$ && execute {condition}"])
         yield from sprint(24)
         yield from checks
@@ -329,10 +436,12 @@ def main(argv=None):
         port = args.port
         if not (port / "Cargo.toml").is_file():
             raise ValueError("expected an existing native port")
-        policy = safe_path(port / "maps-rules.json")
-        maps = reviewed(Release(args.jar), decode(policy.read_bytes(), policy)[0])
+        rule = safe_path(port / "maps-rules.json")
+        policy = decode(rule.read_bytes(), rule)[0]
+        maps = reviewed(Release(args.jar), policy)
         output = safe_path(port / OUTPUT)
-        expected = module(maps, standalone=True)
+        expected = module(maps, standalone=True, native_item_fuel_defaults=(
+            isinstance(policy, dict) and policy.get("native_item_fuel_defaults") is True))
         if args.write and output.exists() and output.read_bytes().replace(b"\r\n", b"\n") != expected:
             raise ValueError("existing item maps differ, use --modules to refresh reviewed files")
         pending = {output: expected} if args.write and not output.exists() else {}

@@ -1,0 +1,99 @@
+# Core refuses disabled same-tier conversions without consuming the marked Chest or shulker shells.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-core-recipe-conditions/chest-conversions.toml sophisticatedcore-local.toml
+start
+await 24 moddedmc: loaded sophisticated-storage
+cmd forceload add 1024 1024
+await-cmd 24 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1024 99 1024 1031 99 1031 minecraft:smooth_stone
+cmd fill 1024 100 1024 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 minecraft:crafting_table
+botstart carpenter
+await 25 \[bot\] joined as carpenter
+cmd gamemode survival carpenter
+cmd tp carpenter 1025.5 100 1027.5 180 24
+await 12 \[bot\] teleported to .*1025\.5.*1027\.5
+await-cmd 8 Unknown recipe && recipe give carpenter sophisticatedstorage:shulker_box_from_chest
+await-cmd 8 Unknown recipe && recipe give carpenter sophisticatedstorage:copper_shulker_box_from_chest
+await-cmd 8 Unknown recipe && recipe give carpenter sophisticatedstorage:iron_shulker_box_from_chest
+await-cmd 8 Unknown recipe && recipe give carpenter sophisticatedstorage:gold_shulker_box_from_chest
+await-cmd 8 Unknown recipe && recipe give carpenter sophisticatedstorage:diamond_shulker_box_from_chest
+await-cmd 8 Unlocked 1 recipe && recipe give carpenter sophisticatedstorage:netherite_shulker_box_from_chest
+cmd item replace entity carpenter hotbar.0 with minecraft:shulker_shell[minecraft:custom_data={PortableRecipe:11}]
+cmd item replace entity carpenter hotbar.1 with sophisticatedstorage:diamond_chest[minecraft:custom_name="Keep my chest",minecraft:custom_data={PortableRecipe:12}]
+cmd item replace entity carpenter hotbar.2 with minecraft:shulker_shell[minecraft:custom_data={PortableRecipe:13}]
+bot use 1025 100 1025 south
+bot expect inventory-within 10 slot 37 minecraft:shulker_shell 1
+await 12 expect inventory ok slot 37 shulker_shell 1
+bot inventory-click 37 left
+bot inventory-click 1 left
+bot inventory-click 38 left
+bot inventory-click 4 left
+bot inventory-click 39 left
+bot inventory-click 7 left
+bot expect inventory-within 10 slot 7 minecraft:shulker_shell 1
+await 12 expect inventory ok slot 7 shulker_shell 1
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 expect inventory ok slot 0 air 0
+bot inventory-click 0 shift-left
+bot inventory-close
+await 12 did: inventory-close
+await-cmd 12 \bDISABLED_CHESTS_REFUNDED$ && execute if data entity carpenter Inventory[{id:"sophisticatedstorage:diamond_chest",count:1,components:{"minecraft:custom_data":{PortableRecipe:12}}}] if data entity carpenter Inventory[{id:"minecraft:shulker_shell",count:1,components:{"minecraft:custom_data":{PortableRecipe:11}}}] if data entity carpenter Inventory[{id:"minecraft:shulker_shell",count:1,components:{"minecraft:custom_data":{PortableRecipe:13}}}] unless data entity carpenter Inventory[{id:"sophisticatedstorage:diamond_shulker_box"}] run say DISABLED_CHESTS_REFUNDED
+
+# Pay to pack and mine the real Netherite Chest. Its configured ingredient gate is still enabled.
+cmd setblock 1027 100 1025 sophisticatedstorage:netherite_chest[facing=south]
+cmd data merge block 1027 100 1025 {CustomName:"Travel reserve",Items:[{Slot:17b,id:"minecraft:emerald",count:8,components:{"minecraft:custom_data":{PortableRecipe:21}}}]}
+cmd item replace entity carpenter hotbar.3 with sophisticatedstorage:packing_tape
+cmd item replace entity carpenter hotbar.4 with minecraft:netherite_axe
+cmd tp carpenter 1027.5 100 1027.5 180 24
+await 12 \[bot\] teleported to .*1027\.5.*1027\.5
+bot hotbar 3
+bot use 1027 100 1025 south
+await-cmd 12 ^Test passed$ && execute if data block 1027 100 1025 {packed:1b} if data entity carpenter Inventory[{Slot:3b,components:{"minecraft:damage":1}}]
+bot hotbar 4
+bot dig start 1027 100 1025 south
+wait 6
+bot dig finish
+await-cmd 12 ^Test passed$ && execute if block 1027 100 1025 minecraft:air
+await-cmd 12 \bPAID_CHEST_DROPPED$ && execute if entity @e[type=minecraft:item,x=1027.5,y=100.5,z=1025.5,distance=..2,nbt={Item:{id:"sophisticatedstorage:netherite_chest",count:1}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] run say PAID_CHEST_DROPPED
+cmd tp @e[type=minecraft:item,x=1027.5,y=100.5,z=1025.5,distance=..2,nbt={Item:{id:"sophisticatedstorage:netherite_chest"}}] carpenter
+await-cmd 12 \bPAID_CHEST_CARRIED$ && execute if data entity carpenter Inventory[{Slot:5b,id:"sophisticatedstorage:netherite_chest",components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{Slot:17b,id:"minecraft:emerald",count:8,components:{"minecraft:custom_data":{PortableRecipe:21}}}]}}}}] run say PAID_CHEST_CARRIED
+cmd tp carpenter 1025.5 100 1027.5 180 24
+await 12 \[bot\] teleported to .*1025\.5.*1027\.5
+bot use 1025 100 1025 south
+bot expect inventory-within 10 slot 42 sophisticatedstorage:netherite_chest 1
+await 12 expect inventory ok slot 42 sophisticatedstorage:netherite_chest 1
+bot inventory-click 37 left
+bot inventory-click 1 left
+bot inventory-click 42 left
+bot inventory-click 4 left
+bot inventory-click 39 left
+bot inventory-click 7 left
+bot expect inventory-within 10 slot 0 sophisticatedstorage:netherite_shulker_box 1
+await 12 expect inventory ok slot 0 sophisticatedstorage:netherite_shulker_box 1
+bot inventory-click 0 shift-left
+bot inventory-close
+await 12 did: inventory-close
+await-cmd 12 \bNEW_SHULKER_PAID$ && execute if data entity carpenter Inventory[{Slot:8b,id:"sophisticatedstorage:netherite_shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{Slot:17b,id:"minecraft:emerald",count:8,components:{"minecraft:custom_data":{PortableRecipe:21}}}]}}}}] unless data entity carpenter Inventory[{id:"sophisticatedstorage:netherite_chest"}] unless data entity carpenter Inventory[{id:"minecraft:shulker_shell"}] run say NEW_SHULKER_PAID
+bot quit
+stop
+start
+await 24 moddedmc: loaded sophisticated-storage
+await-cmd 24 ^Test passed$ && execute if loaded 1025 100 1025
+botstart carpenter
+await 25 \[bot\] joined as carpenter
+cmd tp carpenter 1027.5 100 1027.5 180 24
+await 12 \[bot\] teleported to .*1027\.5.*1027\.5
+bot hotbar 8
+bot place 1027 99 1025 up
+await-cmd 12 ^Test passed$ && execute if block 1027 100 1025 sophisticatedstorage:netherite_shulker_box unless data entity carpenter Inventory[{id:"sophisticatedstorage:netherite_shulker_box"}] unless data block 1027 100 1025 packed if data block 1027 100 1025 {Items:[{Slot:17b,id:"minecraft:emerald",count:8,components:{"minecraft:custom_data":{PortableRecipe:21}}}]}
+bot hotbar 7
+bot use 1027 100 1025 south
+bot expect inventory-within 10 slot 17 minecraft:emerald 8
+await 12 expect inventory ok slot 17 emerald 8
+bot inventory-click 17 shift-left
+await-cmd 12 \bCOLD_PAID$ && execute if data entity carpenter Inventory[{id:"minecraft:emerald",count:8,components:{"minecraft:custom_data":{PortableRecipe:21}}}] unless data block 1027 100 1025 Items[0] run say COLD_PAID
+reject-log (?i)panicked|\[bot\] error:
+bot quit
+stop

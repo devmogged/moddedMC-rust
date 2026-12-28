@@ -1,0 +1,67 @@
+seed 194
+area -12 140 -12 12 180 48
+properties gamemode=creative
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -10 149 -10 10 149 42 minecraft:stone
+cmd fill -8 150 -8 8 169 40 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":3}
+cmd saintsdragons spawn sylvestria 0 150 0
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:sylvestria"}}},limit=1] add syl_mount
+cmd tp @e[tag=syl_mount,limit=1] 0.5 150 0.5 0 0
+cmd item replace entity TestClient weapon.offhand with saintsdragons:creative_dragon_tame_meal
+client-step 6 use {"ticks":1}
+cmd item replace entity TestClient weapon.offhand with minecraft:air
+cmd gamemode survival TestClient
+cmd item replace entity TestClient weapon.mainhand with minecraft:saddle
+client-step 6 use {"ticks":1}
+cmd item replace entity TestClient weapon.mainhand with minecraft:air
+client-step 6 use {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[tag=syl_mount,nbt={data:{moddedmc:{mob:"saintsdragons:sylvestria"}}}]
+expect ^Test passed
+client-step 6 key_press {"mapping":"key.togglePerspective","ticks":1}
+client-step 8 jump {"phase":"hold"}
+cmd execute at @e[tag=syl_mount,limit=1] as @e[type=minecraft:item_display,limit=1,sort=nearest,distance=..7,nbt={item:{id:"saintsdragons:sylvestria_display"}}] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clips".flight
+expect following entity data: ["']animation\.sylvestria\.takeoff["']
+client screenshot {"name":"syl-takeoff","hide_hud":true}
+client-step 4 jump {"phase":"release"}
+client-step 30 wait_ticks {"ticks":25}
+cmd execute if entity @e[tag=syl_mount,limit=1,nbt={OnGround:0b}]
+expect ^Test passed
+cmd execute at @e[tag=syl_mount,limit=1] as @e[type=minecraft:item_display,limit=1,sort=nearest,distance=..7,nbt={item:{id:"saintsdragons:sylvestria_display"}}] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clips".flight
+expect following entity data: ["']animation\.sylvestria\.fly_glide["']
+cmd execute at @e[tag=syl_mount,limit=1] as @e[type=minecraft:item_display,limit=1,sort=nearest,distance=..7,nbt={item:{id:"saintsdragons:sylvestria_display"}}] unless data entity @s item.components."minecraft:custom_data"."moddedmc:rig_clips".movement
+expect ^Test passed
+client screenshot {"name":"syl-hover","hide_hud":true}
+# Let host frames advance while gameplay stays frozen.
+client wait_ticks {"ticks":40}
+client-step 1 wait_ticks {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[tag=syl_mount]
+expect ^Test passed
+cmd execute at @e[tag=syl_mount,limit=1] as @e[type=minecraft:item_display,limit=1,sort=nearest,distance=..7,nbt={item:{id:"saintsdragons:sylvestria_display"}}] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clips".flight
+expect following entity data: ["']animation\.sylvestria\.fly_glide["']
+client-step 4 key_press {"mapping":"key.saintsdragons.descend","phase":"hold"}
+client-step 3 key_press {"mapping":"key.saintsdragons.descend","phase":"release"}
+client-step 5 wait_ticks {"ticks":4}
+cmd execute if entity @e[tag=syl_mount,limit=1,nbt={OnGround:1b}]
+expect ^Test passed
+cmd execute at @e[tag=syl_mount,limit=1] as @e[type=minecraft:item_display,limit=1,sort=nearest,distance=..7,nbt={item:{id:"saintsdragons:sylvestria_display"}}] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clips".movement
+expect following entity data: ["']animation\.sylvestria\.landed["']
+client screenshot {"name":"syl-landed","hide_hud":true}
+client-step 30 wait_ticks {"ticks":25}
+cmd fill -5 150 -5 5 151 5 minecraft:water
+client-step 8 wait_ticks {"ticks":6}
+cmd execute at @e[tag=syl_mount,limit=1] if block ~ ~ ~ minecraft:water
+expect ^Test passed
+cmd execute at @e[tag=syl_mount,limit=1] as @e[type=minecraft:item_display,limit=1,sort=nearest,distance=..7,nbt={item:{id:"saintsdragons:sylvestria_display"}}] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clips".movement
+expect following entity data: ["']animation\.sylvestria\.swim["']
+client screenshot {"name":"syl-swim","hide_hud":true}
+cmd execute as TestClient on vehicle if entity @s[tag=syl_mount]
+expect ^Test passed
+client assert_no_render_errors
+client disconnect
+stop

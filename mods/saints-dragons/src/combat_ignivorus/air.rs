@@ -561,8 +561,7 @@ fn tick_flight(
     let breath_ready = !prey
         && now() >= s.air_major_ready
         && now() >= s.air_cadence_ready
-        && s.ready[Attack::Breath.index()] <= now()
-        && s.can_start_ai_breath();
+        && s.can_start_ai_breath(now());
     let fireball_ready = !prey
         && (s.phase_two || favor)
         && now() >= s.air_major_ready
@@ -1052,7 +1051,6 @@ fn tick_flight(
         match a {
             Attack::Breath => {
                 f.hold_flight(now(), 40);
-                s.breath_air_target = f.target_air;
                 f.phase(Phase::BreathPass);
                 f.next_course = 0;
             }

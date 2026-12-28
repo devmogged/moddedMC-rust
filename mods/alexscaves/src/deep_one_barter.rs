@@ -476,6 +476,9 @@ fn settle(world: World<'_>, pos: Pos, old: &EntitySnapshot, mut nbt: Nbt, now: i
     nbt.insert(reward_slot.into(), Value::Compound(reward));
     let updated = fastnbt::to_bytes(&nbt).ok()?;
     if commit_reward(world, pos, old, &claim, &updated) {
+        api.with_entity_uuid(world, actor_uuid, |_, actor| {
+            crate::deep_one_reputation::reward_witnesses(world, actor);
+        });
         if let Some(active) = abyssal_altar::activation(old.state, true) {
             world.compare_state(pos, old.state, active);
         }

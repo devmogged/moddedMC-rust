@@ -355,13 +355,13 @@ impl Pot {
 }
 
 pub(super) fn start() -> Result<(), InterfaceUnavailable> {
-    crate::CONTENT
-        .get()
-        .ok_or(InterfaceUnavailable {
-            name: "moddedmc:content",
-            version: 1,
-        })?
-        .require_native_block_loot()?;
+    let content = crate::CONTENT.get().ok_or(InterfaceUnavailable {
+        name: "moddedmc:content",
+        version: 1,
+    })?;
+    content.require_native_block_loot()?;
+    content.require_block_material()?;
+    moddedmc_api::block_physics::require()?.require_sound_profile()?;
     interaction::require()?.require_extension(InteractionExtension::BlockItemPlaced)?;
     inventory_menu::require_durable_checkpoint()?;
     inventory_menu::require_before_slots()?;
@@ -426,6 +426,33 @@ pub(super) fn register(
             states: &states,
         },
         Some(crate::place_block),
+    )?;
+    // The dry cauldron and wet slab are physical templates only. The
+    // release's registered material is metal with lantern sounds.
+    content.set_block_material(
+        registry,
+        ID,
+        &moddedmc_api::content::BlockMaterial {
+            template: "minecraft:brewing_stand",
+            hardness: Some(0.5),
+            map_color: Some("metal"),
+        },
+    )?;
+    let physics =
+        moddedmc_api::block_physics::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    physics.set(registry, ID, 0.5, 6.0, false, "minecraft:lantern")?;
+    physics.set_sound_profile(
+        registry,
+        ID,
+        moddedmc_api::block_physics::SoundProfile {
+            break_sound: "minecraft:block.lantern.break",
+            step_sound: "minecraft:block.lantern.step",
+            place_sound: "minecraft:block.lantern.place",
+            hit_sound: "minecraft:block.lantern.hit",
+            fall_sound: "minecraft:block.lantern.fall",
+            volume: 1.0,
+            pitch: 1.0,
+        },
     )?;
     content.allow_sneak_use(registry, ID)?;
     content.on_native_block_loot(registry, pot_drop)?;

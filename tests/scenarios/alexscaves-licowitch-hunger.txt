@@ -1,0 +1,51 @@
+# Alex's Caves 2.0.2: a real native Splash Potion and the resulting Hunger V.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1056 1056 1087 1087
+await-cmd 25 ^Test passed$ && execute if loaded 1064 221 1067 if loaded 1076 221 1067
+cmd fill 1058 220 1058 1085 220 1080 minecraft:stone
+cmd fill 1058 221 1058 1085 229 1080 minecraft:air
+cmd fill 1069 221 1058 1069 226 1080 minecraft:stone
+cmd summon alexscaves:licowitch 1065.5 221 1067.5 {NoAI:1b,PersistenceRequired:1b,Tags:["witch_hunger"]}
+cmd summon minecraft:cow 1073.5 221 1070 {NoAI:1b,PersistenceRequired:1b,Tags:["near_splash"]}
+cmd summon minecraft:cow 1081.5 221 1072 {NoAI:1b,PersistenceRequired:1b,Tags:["outside_splash"]}
+botstart taster
+await 30 \[bot\] joined as taster
+bot physics manual
+cmd gamemode survival taster
+cmd attribute taster minecraft:max_health base set 100
+cmd effect give taster minecraft:instant_health 1 6 true
+cmd tp taster 1073.5 221 1067.5 90 0
+cmd data merge entity @e[tag=witch_hunger,limit=1] {NoAI:0b}
+wait 3
+await-cmd 6 ^Test passed$ && execute unless data entity taster active_effects[{id:"minecraft:hunger"}] unless entity @e[type=minecraft:splash_potion] if block 1069 222 1067 minecraft:stone
+# Even an exposed target is ineligible while it already has ordinary Hunger.
+cmd effect give taster minecraft:hunger 180 0 true
+cmd fill 1069 221 1058 1069 226 1080 minecraft:air
+cmd tp @e[tag=witch_hunger,limit=1] 1066.5 221 1067.5 -90 0
+wait 7
+await-cmd 6 ^Test passed$ && execute if data entity taster active_effects[{id:"minecraft:hunger"}] unless data entity taster active_effects[{id:"minecraft:hunger"}].amplifier unless entity @e[type=minecraft:splash_potion]
+# Stop replacing effects: the same registered actor now has a real unserved target.
+cmd effect clear taster minecraft:hunger
+cmd tp @e[tag=witch_hunger,limit=1] 1066.5 221 1067.5 -90 0
+await-cmd 26 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:splash_potion,nbt={Item:{id:"minecraft:splash_potion",components:{"minecraft:potion_contents":{custom_effects:[{id:"minecraft:hunger",duration:1800}]}}}}]
+await-cmd 14 following entity data: 4b$ && data get entity taster active_effects[{id:"minecraft:hunger"}].amplifier
+await-cmd 8 following entity data: (?:[1-9][0-9]{2}|1[0-7][0-9]{2}|1800)$ && data get entity taster active_effects[{id:"minecraft:hunger"}].duration
+await-cmd 8 ^Test passed$ && execute unless data entity @e[tag=outside_splash,limit=1] active_effects[{id:"minecraft:hunger"}] unless entity @e[type=minecraft:splash_potion]
+cmd data merge entity @e[tag=witch_hunger,limit=1] {NoAI:1b}
+cmd save-all flush
+bot quit
+stop
+
+start
+cmd forceload add 1056 1056 1087 1087
+botstart taster
+await 30 \[bot\] joined as taster
+await-cmd 10 following entity data: 4b$ && data get entity taster active_effects[{id:"minecraft:hunger"}].amplifier
+await-cmd 6 ^Test passed$ && execute unless entity @e[type=minecraft:splash_potion] unless data entity @e[tag=outside_splash,limit=1] active_effects[{id:"minecraft:hunger"}]
+reject-log (?i)panicked|failed to register|unknown entity
+bot quit
+stop

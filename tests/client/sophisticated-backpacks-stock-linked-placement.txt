@@ -1,0 +1,142 @@
+# The Survival peer places ordinary empty bags; the graphical player alone links them and retrieves shared cargo.
+seed 2091
+area 1 148 0 12 156 12
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 1 149 0 12 149 12 minecraft:smooth_stone
+cmd fill 1 150 0 12 156 12 minecraft:air
+cmd setworldspawn 5 150 8
+client join
+client wait_resource_pack
+client wait_chunks
+client wait_position {"pos":[5.5,150,8.5],"tolerance":0.1}
+cmd gamemode survival TestClient
+bot join Builder
+cmd tp Builder 6.5 150 8.5 180 30
+bot Builder await-teleport
+cmd gamemode survival Builder
+cmd item replace entity Builder hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity Builder hotbar.1 with sophisticatedbackpacks:netherite_backpack
+bot Builder hotbar 0
+cmd execute if data entity Builder Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1}]
+expect ^Test passed$
+bot Builder input sneak
+bot Builder place 5 149 6 up
+tick 10
+cmd execute if block 5 150 6 sophisticatedbackpacks:netherite_backpack_block
+expect ^Test passed$
+bot Builder hotbar 1
+bot Builder place 8 149 6 up
+tick 10
+cmd execute if block 8 150 6 sophisticatedbackpacks:netherite_backpack_block
+expect ^Test passed$
+bot Builder input none
+cmd execute unless data entity Builder Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.4 with sophisticatedcore:ender_linker[minecraft:custom_name="Field linker"]
+cmd item replace entity TestClient hotbar.5 with minecraft:diamond[minecraft:custom_data={OwnerMarker:3951}] 3
+cmd item replace entity TestClient hotbar.6 with minecraft:iron_ingot[minecraft:custom_data={RefusalMarker:3952}]
+client hotbar_select {"slot":4}
+client look_at {"pos":[5.5,150.23,6.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,6]}
+client-step 12 use {"ticks":1}
+tick 10
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client look_at {"pos":[8.5,150.23,6.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,6]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 10 slot_click {"slot":87,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client-step 8 close_screen
+client hotbar_select {"slot":4}
+client-step 12 use {"ticks":1}
+tick 10
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 8 close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RefusalMarker:3952}}}]
+expect ^Test passed$
+client hotbar_select {"slot":4}
+client-step 12 use {"ticks":1}
+tick 10
+cmd execute unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.23,6.97]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 10 slot_click {"slot":86,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client-step 8 close_screen
+client look_at {"pos":[8.5,150.23,6.97]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 8 close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{OwnerMarker:3951}}}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}]
+expect ^Test passed$
+# The graphical player physically recovers one real alias, opens it carried,
+# then places that same ID again using one atomic stock sneak-use gesture.
+client hotbar_select {"slot":4}
+cmd execute unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RefusalMarker:3952}}}]
+expect ^Test passed$
+cmd tp TestClient 8.5 150 8.0 180 25
+client wait_position {"pos":[8.5,150,8.0],"tolerance":0.15}
+client look_at {"pos":[8.5,150.62,6.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,6]}
+client-step 16 use {"ticks":1,"sneaking":true}
+tick 10
+cmd execute if block 8 150 6 minecraft:air if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedbackpacks:netherite_backpack",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+# A crouched use into empty air still opens the same carried view.
+client look_at {"pos":[8.5,156,6.5]}
+client-step 18 use {"ticks":1,"sneaking":true}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client-step 12 close_screen
+tick 10
+client look_at {"pos":[8.5,149.99,6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,149,6]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 20 use {"ticks":1,"sneaking":true}
+tick 12
+cmd execute if block 8 150 6 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{Slot:4b,id:"sophisticatedbackpacks:netherite_backpack"}]
+expect ^Test passed$
+client look_at {"pos":[8.5,150.4,6.97]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client-step 12 close_screen
+client hotbar_select {"slot":7}
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[8.5,150,8.0],"yaw":180,"pitch":25}
+client hotbar_select {"slot":4}
+client look_at {"pos":[8.5,150.4,6.97]}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client close_screen
+cmd execute if block 5 150 6 sophisticatedbackpacks:netherite_backpack_block if block 8 150 6 sophisticatedbackpacks:netherite_backpack_block if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{OwnerMarker:3951}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

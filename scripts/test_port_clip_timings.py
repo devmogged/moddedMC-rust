@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import port_clip_timings as clips
+import port_jar
 
 
 LEGACY = "assets/sample/animations/entity/owl.animation.json"
@@ -36,12 +37,47 @@ class ClipTimings(unittest.TestCase):
         return dict(sha256=hashlib.sha256(self.jar.read_bytes()).hexdigest(), namespace="sample",
                     clips={"owl": ["entity/owl", "eat"]})
 
+    def test_duplicate_animation_names_only_outside_the_selection(self):
+        raw = document().replace('"eat":', '"idle":{}, "idle":{"loop":true}, "eat":')
+        self.assertEqual(clips.read(self.jar, self.fixture({LEGACY: raw})), {"owl": 25})
+        profile = self.fixture({LEGACY: raw})
+        profile["clips"]["idle"] = ["entity/owl", "idle"]
+        with self.assertRaisesRegex(ValueError, "duplicate key"):
+            clips.read(self.jar, profile)
+
+    def test_repeated_selected_clip_fields_and_root_keys_are_rejected(self):
+        for raw in (document().replace('"eat":', '"eat":{}, "eat":'),
+                    document().replace('"animations":', '"animations":{}, "animations":'),
+                    document('{"animation_length":1, "bones":{"wing":{}, "wing":{}}}'),
+                    document('{"animation_length":1, "timeline":[{"hit":0, "hit":1}]}')):
+            with self.subTest(raw=raw), self.assertRaisesRegex(ValueError, "duplicate key"):
+                clips.read(self.jar, self.fixture({LEGACY: raw}))
+
     def test_legacy_and_geckolib_exact_resource_distinct_from_juvenile(self):
         for path in (LEGACY, MODERN):
             with self.subTest(path=path):
                 profile = self.fixture({path: document('{"animation_length":1.6667,"loop":false}'),
                                         path.replace("owl.", "baby_owl."): document()})
                 self.assertEqual(clips.read(self.jar, profile), {"owl": 34})
+
+    def test_selected_warm_visit_reuses_verified_metadata_not_other_assets(self):
+        profile = self.fixture({
+            LEGACY: document(),
+            LEGACY.replace("owl.", "baby_owl."): document('{"animation_length":5}'),
+            "assets/sample/models/unused.json": '{"authored_marker":1}',
+        })
+        with port_jar.reuse_release_metadata():
+            port_jar.Release(self.jar, normalize=False)
+            original = zipfile.ZipFile.read
+            visited = []
+
+            def record(archive, name, *args, **kwargs):
+                visited.append(name.filename if isinstance(name, zipfile.ZipInfo) else name)
+                return original(archive, name, *args, **kwargs)
+
+            with patch.object(zipfile.ZipFile, "read", record):
+                self.assertEqual(clips.read(self.jar, profile), {"owl": 25})
+            self.assertEqual(visited, [LEGACY])
 
     def test_fractional_final_tick_never_disappears(self):
         for length, count in [("2", 40), ("1.125", 23), ("1.7083", 35), ("1.250000000000000001", 26)]:

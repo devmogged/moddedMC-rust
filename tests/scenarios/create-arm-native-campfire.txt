@@ -1,0 +1,115 @@
+# Configure the released deposit-only Campfire point without consuming the Arm.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart cook
+await 18 \[bot\] joined as cook
+cmd tp cook 2050.5 100 2015.5
+await 8 \[bot\] teleported to .*2050\.5.*2015\.5
+await-cmd 20 ^Test passed$ && execute if loaded 2048 100 2010 if loaded 2060 100 2015
+cmd fill 2045 100 2008 2060 105 2020 minecraft:air
+cmd fill 2045 99 2008 2060 99 2020 minecraft:smooth_stone
+cmd setblock 2049 99 2012 create:creative_motor[facing=up]
+cmd setblock 2049 100 2012 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2049 100 2013 create:depot
+cmd setblock 2052 100 2013 minecraft:campfire[facing=north,lit=false,signal_fire=false,waterlogged=false]
+cmd setblock 2050 100 2011 minecraft:redstone_block
+await-cmd 12 create:creative_motor.*Speed=16 && kinetics 2049 99 2012
+cmd kinetics 2049 99 2012 128
+await-cmd 12 create:creative_motor.*Speed=128 && kinetics 2049 99 2012
+cmd gamemode survival cook
+cmd item replace entity cook hotbar.0 with create:mechanical_arm
+bot look-at 2049.5 100.80 2013.5
+wait 0.4
+bot use 2049 100 2013 up
+await 8 Take items here
+bot look-at 2052.5 100.44 2013.5
+wait 0.4
+bot use 2052 100 2013 up
+await-cmd 10 ^Test passed$ && execute if data entity cook Inventory[{Slot:0b,id:"create:mechanical_arm",count:1,components:{"minecraft:custom_data":{CreateArm:{points:[{kind:"campfire",take:0b}]}}}}] if block 2052 101 2013 minecraft:air
+# A second ordinary interaction cannot switch a deposit-only point to take.
+wait 0.45
+bot use 2052 100 2013 up
+await-cmd 8 ^Test passed$ && execute if data entity cook Inventory[{Slot:0b,id:"create:mechanical_arm",count:1,components:{"minecraft:custom_data":{CreateArm:{points:[{kind:"campfire",take:0b}]}}}}]
+bot look-at 2050.5 99.97 2012.5
+wait 0.4
+bot use 2050 99 2012 up
+await-cmd 10 ^Test passed$ && execute if block 2050 100 2012 create:mechanical_arm[ceiling=false] if data block 2050 100 2012 Arm.InteractionPoints[{kind:"campfire",take:0b}] unless data entity cook Inventory[{id:"create:mechanical_arm"}]
+await-cmd 12 create:mechanical_arm.*Speed=-128 && kinetics 2050 100 2012
+# An item with no active Campfire recipe never leaves its marked Depot.
+cmd item replace entity cook hotbar.0 with minecraft:paper[minecraft:custom_data={CookInput:17}]
+bot look-at 2049.5 100.80 2013.5
+wait 0.4
+bot use 2049 100 2013 up
+await-cmd 10 ^Test passed$ && execute if data block 2049 100 2013 HeldItem.Item{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{CookInput:17}}}
+cmd setblock 2050 100 2011 minecraft:air
+wait 1.5
+await-cmd 8 ^Test passed$ && execute if data block 2049 100 2013 HeldItem.Item{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{CookInput:17}}} unless data block 2050 100 2012 Arm.HeldItem unless data block 2052 100 2013 Items[0]
+bot use 2049 100 2013 up
+await-cmd 8 ^Test passed$ && execute if data entity cook Inventory[{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{CookInput:17}}}] unless data block 2049 100 2013 HeldItem
+cmd item replace entity cook hotbar.0 with minecraft:beef[minecraft:custom_data={CookInput:18}] 5
+wait 0.4
+bot use 2049 100 2013 up
+await-cmd 32 ^Test passed$ && execute if data block 2052 100 2013 Items[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{CookInput:18}}}] if data block 2052 100 2013 Items[{Slot:1b,id:"minecraft:beef",count:1}] if data block 2052 100 2013 Items[{Slot:2b,id:"minecraft:beef",count:1}] if data block 2052 100 2013 Items[{Slot:3b,id:"minecraft:beef",count:1}] if data block 2049 100 2013 HeldItem.Item{id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{CookInput:18}}} unless data block 2050 100 2012 Arm.HeldItem
+await-cmd 10 has the following block data: 600$ && data get block 2052 100 2013 CookingTotalTimes[0]
+await-cmd 10 has the following block data: 600$ && data get block 2052 100 2013 CookingTotalTimes[3]
+cmd setblock 2050 100 2011 minecraft:redstone_block
+bot quit
+stop
+
+start
+botstart cook
+await 18 \[bot\] joined as cook
+await-cmd 20 ^Test passed$ && execute if block 2052 100 2013 minecraft:campfire[lit=false] if data block 2052 100 2013 Items[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{CookInput:18}}}] if data block 2052 100 2013 Items[{Slot:3b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{CookInput:18}}}] if data block 2049 100 2013 HeldItem.Item{id:"minecraft:beef",count:1}
+cmd item replace entity cook hotbar.0 with minecraft:flint_and_steel
+bot hotbar 0
+bot look-at 2052.5 100.43 2013.5
+wait 0.4
+bot use 2052 100 2013 up
+await-cmd 10 ^Test passed$ && execute if block 2052 100 2013 minecraft:campfire[lit=true]
+cmd tick sprint 625t
+await 65 commands.tick.sprint.report
+await-cmd 12 ^Test passed$ && execute positioned 2052.5 101 2013.5 if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:cooked_beef"}}] unless data block 2052 100 2013 Items[0] if data block 2049 100 2013 HeldItem.Item{id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{CookInput:18}}}
+# Cooked stacks scatter by design. Count the actual native ground output.
+cmd execute positioned 2052.5 101 2013.5 if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:cooked_beef"}}] run tp cook @e[type=minecraft:item,distance=..3,sort=nearest,limit=1,nbt={Item:{id:"minecraft:cooked_beef"}}]
+wait 0.9
+cmd execute positioned 2052.5 101 2013.5 if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:cooked_beef"}}] run tp cook @e[type=minecraft:item,distance=..3,sort=nearest,limit=1,nbt={Item:{id:"minecraft:cooked_beef"}}]
+wait 0.9
+cmd execute positioned 2052.5 101 2013.5 if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:cooked_beef"}}] run tp cook @e[type=minecraft:item,distance=..3,sort=nearest,limit=1,nbt={Item:{id:"minecraft:cooked_beef"}}]
+wait 0.9
+cmd execute positioned 2052.5 101 2013.5 if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:cooked_beef"}}] run tp cook @e[type=minecraft:item,distance=..3,sort=nearest,limit=1,nbt={Item:{id:"minecraft:cooked_beef"}}]
+wait 0.9
+await-cmd 12 ^Test passed$ && execute if data entity cook Inventory[{id:"minecraft:cooked_beef",count:4}] positioned 2052.5 101 2013.5 unless entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:cooked_beef"}}]
+# The same paid behavior on the released Soul Campfire family.
+cmd setblock 2055 99 2012 create:creative_motor[facing=up]
+cmd setblock 2055 100 2012 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2055 100 2013 create:depot
+cmd setblock 2058 100 2013 minecraft:soul_campfire[facing=south,lit=false,signal_fire=false,waterlogged=false]
+await-cmd 12 create:creative_motor.*Speed=16 && kinetics 2055 99 2012
+cmd kinetics 2055 99 2012 128
+await-cmd 12 create:creative_motor.*Speed=128 && kinetics 2055 99 2012
+cmd tp cook 2056.5 100 2015.5
+await 10 \[bot\] teleported to .*2056\.5.*2015\.5
+cmd item replace entity cook hotbar.0 with create:mechanical_arm
+bot look-at 2055.5 100.80 2013.5
+wait 0.4
+bot use 2055 100 2013 up
+await 8 Take items here
+bot look-at 2058.5 100.43 2013.5
+wait 0.4
+bot use 2058 100 2013 up
+await 8 Deposit items here
+bot look-at 2056.5 99.97 2012.5
+wait 0.4
+bot use 2056 99 2012 up
+await-cmd 10 ^Test passed$ && execute if block 2056 100 2012 create:mechanical_arm[ceiling=false] if data block 2056 100 2012 Arm.InteractionPoints[{kind:"campfire",take:0b}]
+await-cmd 12 create:mechanical_arm.*Speed=-128 && kinetics 2056 100 2012
+cmd item replace entity cook hotbar.0 with minecraft:potato
+bot look-at 2055.5 100.80 2013.5
+wait 0.4
+bot use 2055 100 2013 up
+await-cmd 18 ^Test passed$ && execute if data block 2058 100 2013 Items[{Slot:0b,id:"minecraft:potato",count:1}] unless data block 2055 100 2013 HeldItem unless data block 2056 100 2012 Arm.HeldItem unless data entity cook Inventory[{id:"minecraft:potato"}]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

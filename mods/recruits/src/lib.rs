@@ -64,7 +64,7 @@ pub static MOB_HEALTH: OnceLock<MobHealth> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static COMMANDS: OnceLock<Commands> = OnceLock::new();
 
-const ORDERS: [&str; 22] = [
+const ORDERS: [&str; 23] = [
     "status",
     "follow",
     "hold",
@@ -87,6 +87,7 @@ const ORDERS: [&str; 22] = [
     "shields-up",
     "shields-down",
     "disband-keep-team",
+    "clear-target",
 ];
 const GROUP_TAG: u64 = 100;
 const TRANSFER_TAG: u64 = 900;
@@ -263,6 +264,9 @@ impl Mod for Recruits {
                         ("minecraft:max_health", profile.health),
                         ("minecraft:movement_speed", profile.speed),
                         ("minecraft:attack_damage", f64::from(profile.damage)),
+                        // Java requests the attack-speed registry default but sets range explicitly.
+                        ("minecraft:attack_speed", 4.0),
+                        ("minecraft:entity_interaction_range", 0.0),
                         ("minecraft:follow_range", profile.follow_range),
                         (
                             "minecraft:knockback_resistance",

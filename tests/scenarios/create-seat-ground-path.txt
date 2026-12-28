@@ -1,0 +1,55 @@
+# Create 6.0.10: a placed Seat acts like a rail for land navigation without seating this zombie.
+mods target/mods/create.mmc
+config-file ../fixtures/create-seat-mob-policy/server.toml create/server.toml
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 18 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2452.5 101 2449.5 90 0
+await 8 \[bot\] teleported to .*2452\.5.*2449\.5
+await-cmd 20 ^Test passed$ && execute if loaded 2443 100 2448 if loaded 2455 104 2450
+cmd fill 2443 101 2448 2455 104 2450 minecraft:stone
+cmd fill 2444 101 2449 2454 103 2449 minecraft:air
+cmd fill 2443 100 2448 2455 100 2450 minecraft:stone
+# The same vanilla rail also excludes a mob coming from normal floor.
+cmd setblock 2449 101 2449 minecraft:rail[shape=east_west]
+cmd summon minecraft:zombie 2446.5 101 2449.5 {IsBaby:0b,PersistenceRequired:1b,Tags:["seat_vanilla_rail_chaser"]}
+wait 3
+await-cmd 6 ^Test passed$ && execute unless entity @e[tag=seat_vanilla_rail_chaser,x=2450,y=101,z=2449,dx=4,dy=2,dz=0]
+cmd kill @e[tag=seat_vanilla_rail_chaser]
+cmd setblock 2449 101 2449 minecraft:air
+# Put down one of two actual Seats without changing the floor or route.
+cmd item replace entity tester hotbar.0 with create:red_seat 2
+cmd tp tester 2451.5 101 2449.5 90 50
+wait 0.6
+bot use 2449 100 2449 up
+await-cmd 8 ^Test passed$ && execute if block 2449 101 2449 create:red_seat if data entity tester Inventory[{Slot:0b,id:"create:red_seat",count:1}]
+cmd tp tester 2452.5 101 2449.5 90 0
+wait 0.4
+cmd summon minecraft:zombie 2446.5 101 2449.5 {IsBaby:0b,PersistenceRequired:1b,Tags:["seat_path_chaser"]}
+wait 4
+await-cmd 6 ^Test passed$ && execute unless entity @e[tag=seat_path_chaser,x=2450,y=101,z=2449,dx=4,dy=2,dz=0] unless entity @e[type=minecraft:item_display,nbt={data:{"create:seat":{}}}]
+bot quit
+stop
+start
+botstart tester
+await 18 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2452.5 101 2449.5 90 0
+await-cmd 12 ^Test passed$ && execute if block 2449 101 2449 create:red_seat if data entity tester Inventory[{Slot:0b,id:"create:red_seat",count:1}]
+wait 4
+await-cmd 6 ^Test passed$ && execute unless entity @e[tag=seat_path_chaser,x=2450,y=101,z=2449,dx=4,dy=2,dz=0] unless entity @e[type=minecraft:item_display,nbt={data:{"create:seat":{}}}]
+# Dig the paid block, not the floor. Only now can the same living mob reach the player.
+cmd item replace entity tester hotbar.1 with minecraft:shears
+bot hotbar 1
+wait 0.5
+bot dig start 2449 101 2449 east
+wait 2
+bot dig finish
+await-cmd 8 ^Test passed$ && execute if block 2449 101 2449 minecraft:air
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[tag=seat_path_chaser,x=2450,y=101,z=2449,dx=4,dy=2,dz=0]
+reject-log (?i)\bpanicked\b|\btrapped\b|could not save|\[bot\] error:
+bot quit
+stop

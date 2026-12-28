@@ -1,0 +1,68 @@
+# Real stock Survival opens the three release-sourced loot pools. Seeds
+# select the authored reward entries; the modifiers are not test-authored.
+seed 12345
+area 2 147 2 11 159 11
+gamerules deterministic
+properties gamemode=survival
+world-file ../fixtures/ported-loot-rewards/pack.mcmeta datapacks/ported-loot-rewards/pack.mcmeta
+world-file ../fixtures/ported-loot-rewards/data/minecraft/loot_table/chests/bastion_hoglin_stable.json datapacks/ported-loot-rewards/data/minecraft/loot_table/chests/bastion_hoglin_stable.json
+start
+cmd difficulty peaceful
+cmd fill 2 150 2 11 158 11 minecraft:air
+cmd fill 2 149 2 11 149 11 minecraft:smooth_stone
+cmd setblock 4 150 4 minecraft:chest{LootTable:"alexscaves:gameplay/deep_one_knight_barter",LootTableSeed:73L}
+cmd setblock 4 150 7 minecraft:chest{LootTable:"minecraft:chests/bastion_hoglin_stable",LootTableSeed:6L}
+# Include Quark's normal Ancient Tome weight alongside the released base pool.
+cmd setblock 8 150 4 minecraft:chest{LootTable:"quark:misc/monster_box",LootTableSeed:37L}
+cmd setblock 8 150 7 minecraft:chest{LootTable:"quark:misc/monster_box",LootTableSeed:316L}
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[4.5,150,6.5],"yaw":180,"pitch":29}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client-step 12 use {"ticks":3}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+cmd data get block 4 150 4 Items[{id:"minecraft:leather_boots"}].components."minecraft:enchantments"."minecraft:depth_strider"
+expect block data: 1$
+client close_screen
+client camera {"pos":[4.5,150,9.5],"yaw":180,"pitch":29}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,7]}
+client-step 12 use {"ticks":3}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+cmd execute if data block 4 150 7 Items[{id:"minecraft:gilded_blackstone",count:1}]
+expect ^Test passed$
+cmd execute if data block 4 150 7 Items[{id:"farmersdelight:diamond_knife",count:1}].components."minecraft:enchantments"
+expect ^Test passed$
+cmd data get block 4 150 7 Items[{id:"farmersdelight:diamond_knife"}].components."minecraft:damage"
+expect block data: 977$
+client close_screen
+client camera {"pos":[8.5,150,6.5],"yaw":180,"pitch":29}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,4]}
+client-step 12 use {"ticks":3}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+cmd execute if data block 8 150 4 Items[{id:"minecraft:enchanted_book",count:1}].components."minecraft:stored_enchantments"
+expect ^Test passed$
+client close_screen
+client camera {"pos":[8.5,150,9.5],"yaw":180,"pitch":29}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,7]}
+client-step 12 use {"ticks":3}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+cmd data get block 8 150 7 Items[{id:"minecraft:diamond_sword",count:1}].components."minecraft:damage"
+expect block data: 945$
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[4.5,150,6.5],"yaw":180,"pitch":29}
+client wait_chunks
+cmd data get block 4 150 4 Items[{id:"minecraft:leather_boots"}].components."minecraft:enchantments"."minecraft:depth_strider"
+expect block data: 1$
+cmd data get block 4 150 7 Items[{id:"farmersdelight:diamond_knife"}].components."minecraft:damage"
+expect block data: 977$
+cmd data get block 8 150 7 Items[{id:"minecraft:diamond_sword"}].components."minecraft:damage"
+expect block data: 945$
+cmd execute if data block 4 150 7 Items[{id:"farmersdelight:diamond_knife"}].components."minecraft:enchantments" if data block 8 150 4 Items[{id:"minecraft:enchanted_book"}].components."minecraft:stored_enchantments"
+expect ^Test passed$
+client assert_no_render_errors
+stop

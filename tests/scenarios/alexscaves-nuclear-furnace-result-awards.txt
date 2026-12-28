@@ -1,0 +1,85 @@
+# Distinct same-output recipes must award surviving released IDs only on a paid result.
+datapack tests/fixtures/alexscaves-nuclear-furnace-result-awards furnace-awards
+mods target/mods/alexscaves.mmc
+datapack tests/fixtures/alexscaves-nuclear-furnace-xp/early furnace-early
+datapack tests/fixtures/alexscaves-nuclear-furnace-xp/late furnace-late
+start
+cmd datapack disable "file/furnace-late"
+cmd datapack enable "file/furnace-early" last
+stop
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 Test passed && execute if loaded 1039 105 1026 if loaded 1040 105 1027
+cmd fill 1035 104 1024 1045 104 1033 minecraft:smooth_stone
+cmd fill 1035 105 1024 1045 110 1033 minecraft:air
+cmd fill 1039 105 1026 1040 106 1027 alexscaves:nuclear_furnace_component[active=false]
+cmd setblock 1040 106 1027 minecraft:air
+botstart engineer
+await 25 \[bot\] joined as engineer
+bot physics manual
+cmd tp engineer 1040.5 105 1029.5
+await 15 \[bot\] teleported to .*1040\.5.*1029\.5
+cmd gamemode survival engineer
+cmd item replace entity engineer hotbar.0 with alexscaves:nuclear_furnace_component
+bot hotbar 0
+bot look 180 0
+bot use 1040 105 1027 up
+await-cmd 12 Test passed && execute if block 1039 105 1026 alexscaves:nuclear_furnace[facing=south] if block 1040 106 1027 alexscaves:nuclear_furnace_component[active=true]
+await-cmd 8 Found no elements matching && data get entity engineer Inventory[{Slot:0b}].id
+
+# Two original runs are paid to a hopper, not a player.
+cmd setblock 1040 107 1026 minecraft:hopper[facing=down,enabled=true]
+cmd item replace block 1040 107 1026 container.0 with minecraft:potato 2
+await-cmd 12 Test passed && execute if data block 1039 105 1026 Items[{Slot:0b,id:"minecraft:potato",count:2}] unless data block 1040 107 1026 Items[{Slot:0b}]
+cmd setblock 1041 105 1027 minecraft:hopper[facing=west,enabled=true]
+cmd item replace block 1041 105 1027 container.0 with alexscaves:uranium_rod
+cmd setblock 1040 103 1027 minecraft:chest[facing=north]
+cmd setblock 1040 104 1027 minecraft:hopper[facing=down,enabled=true]
+await-cmd 15 Test passed && execute if data block 1040 103 1027 Items[{id:"minecraft:gold_ingot",count:2}] unless data block 1039 105 1026 Items[{Slot:3b}]
+await-cmd 10 Test passed && execute unless entity @e[type=minecraft:experience_orb,x=1040,y=105,z=1027,distance=..12]
+await-cmd 8 following block data: 2$ && data get block 1039 105 1026 RecipesUsed."xp_fixture:paid_potato"
+
+# A distinct recipe pays the same ingot; a later rule reload removes its recipe ID.
+cmd item replace block 1040 107 1026 container.0 with minecraft:carrot
+await-cmd 15 Test passed && execute if data block 1040 103 1027 Items[{id:"minecraft:gold_ingot",count:3}]
+await-cmd 8 following block data: 1$ && data get block 1039 105 1026 RecipesUsed."xp_fixture:retired_carrot"
+await-cmd 8 no-hopper-recipe-credit$ && execute if entity @a[name=engineer,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false}] run say no-hopper-recipe-credit
+# Produce a third active Potato result while the same fuel remains, then change XP by recipe ID.
+cmd setblock 1041 104 1027 minecraft:redstone_block
+await-cmd 10 Test passed && execute if block 1040 104 1027 minecraft:hopper[facing=down,enabled=false]
+cmd item replace block 1040 107 1026 container.0 with minecraft:potato
+await-cmd 15 Test passed && execute if data block 1039 105 1026 Items[{Slot:3b,id:"minecraft:gold_ingot",count:1}]
+await-cmd 8 following block data: 3$ && data get block 1039 105 1026 RecipesUsed."xp_fixture:paid_potato"
+cmd datapack disable "file/furnace-early"
+cmd datapack enable "file/furnace-late" last
+bot quit
+stop
+
+# The saved three completions must pay current 7 XP each, not old 1 XP each.
+start
+await-cmd 30 following block data: 3$ && data get block 1039 105 1026 RecipesUsed."xp_fixture:paid_potato"
+botstart engineer
+await 25 \[bot\] joined as engineer
+bot physics manual
+cmd tp engineer 1039.5 105 1024.5
+await 15 \[bot\] teleported to .*1039\.5.*1024\.5
+bot look 0 0
+bot use 1039 105 1026 north
+wait 1
+bot inventory-click 3 shift-left
+await-cmd 10 Found 1 matching item && clear engineer minecraft:gold_ingot 0
+await-cmd 12 recipe-credit-follows-exact-result$ && execute if entity @a[name=engineer,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false}] run say recipe-credit-follows-exact-result
+await-cmd 8 no-unobserved-ingredient-credit$ && execute if entity @a[name=engineer,advancements={xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] run say no-unobserved-ingredient-credit
+# The advancement inserts its own visible item only after the real click leaves the inventory lock.
+await-cmd 8 Found 1 matching item && clear engineer minecraft:paper 0
+await-cmd 18 following entity data: 21$ && data get entity engineer XpTotal
+await-cmd 8 Found no elements matching && data get block 1039 105 1026 RecipesUsed."xp_fixture:paid_potato"
+bot inventory-click 3 shift-left
+wait 1
+await-cmd 8 Found 1 matching item && clear engineer minecraft:paper 0
+await-cmd 8 following entity data: 21$ && data get entity engineer XpTotal
+await-cmd 8 Test passed && execute if data block 1040 103 1027 Items[{id:"minecraft:gold_ingot",count:3}] unless data block 1039 105 1026 Items[{Slot:3b}]
+reject-log (?i)panicked|failed to register|trapped
+bot quit
+stop

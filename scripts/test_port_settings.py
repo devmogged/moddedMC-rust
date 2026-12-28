@@ -1,9 +1,12 @@
 """Exercise class-file extraction, migration guards and live settings fixtures."""
 
+import io
 import json
 import zipfile
 import unittest
+from contextlib import redirect_stdout
 
+import port_batch
 import port_modules
 import port_settings
 import port_settings_probe
@@ -234,7 +237,206 @@ class StartupBindingTest(unittest.TestCase):
                 port_settings.module(chosen, startup_bindings={"field": bad})
 
 
+class StartupPathsTest(unittest.TestCase):
+    def test_catnip_groups_preserve_order_and_reject_unbound_transitions(self):
+        p = port_settings
+        owner, root = "test/Options", "kinetics"
+        group = p.CATNIP + "$ConfigGroup"
+        declaration = f"(I{p.STRING}[{p.STRING})L{group};"
+        def add(depth, name, field):
+            return [("LOAD", "0"), ("LOAD", "0"), ("INT", str(depth)), ("STRING", name),
+                    ("INT", "0"), ("ARRAY", "java/lang/String"),
+                    ("INVOKEVIRTUAL", owner, "group", declaration),
+                    ("PUTFIELD", owner, field, f"L{group};")]
+
+        plain = ("PUTFIELD", owner, "flat", p.CATNIP_INT)
+        child = ("PUTFIELD", owner, "max", p.CATNIP_INT)
+        deep = ("PUTFIELD", owner, "routed", p.CATNIP_BOOL)
+        sibling = ("PUTFIELD", owner, "move", p.CATNIP_BOOL)
+        code = [("INSTANCE",), plain, *add(1, "first", "first"),
+                child, *add(2, "nested", "inner"), deep,
+                *add(1, "last", "last"), sibling, ("RETURN",)]
+        fields = {op[2]: op[3] for op in code if op[0] == "PUTFIELD"}
+        self.assertEqual(p.catnip_paths(code, owner, root, fields), {
+            "flat": ["kinetics"], "max": ["kinetics", "first"],
+            "routed": ["kinetics", "first", "nested"], "move": ["kinetics", "last"],
+        })
+        for broken in (
+            [("INSTANCE",), *add(2, "jump", "jump"), child],
+            [("INSTANCE",), *add(0, "escape", "escape"), child],
+            [("INSTANCE",), *add(1, "first", "first")[:-1], child],
+            [("INSTANCE",), *add(1, "first", "first"), *add(1, "first", "last"), sibling],
+        ):
+            with self.subTest(broken=broken), self.assertRaises(ValueError):
+                p.catnip_paths(broken, owner, root, fields | {op[2]: op[3] for op in broken if op[0] == "PUTFIELD"})
+
+    def test_reviewed_paths_generate_the_same_bounded_values_in_the_first_boot_template(self):
+        import tomllib
+        def setting(path, default, *, template_only=False):
+            return dict(group=None, keys=path[-1:], types=["bool" if type(default) is bool else "f64"],
+                        defaults=[default], config_path=path, startup=True, startup_reader="toml",
+                        template_only=template_only)
+        chosen = {
+            "geiger": setting(["Reactor", "geigerCounterSounds"], True),
+            "extra": setting(["Motor Extensions", "advanced"], 1.25),
+            "legacy": setting(["releasedUnconsumed"], 1.0, template_only=True),
+        }
+        generated = port_settings.startup_toml(chosen)
+        self.assertEqual(tomllib.loads(generated), {"Reactor": {"geigerCounterSounds": True},
+                         "Motor Extensions": {"advanced": 1.25}, "releasedUnconsumed": 1.0})
+        with self.assertRaises(ValueError):
+            port_settings.startup_toml(chosen | {"duplicate": chosen["geiger"]})
+        with self.assertRaises(ValueError):
+            port_settings.startup_toml(chosen | {"parent": setting(["Reactor"], False)})
+        rust = port_settings.module(chosen, startup_template=True)
+        self.assertIn(b'const STARTUP_DEFAULTS_TOML: &str', rust)
+        self.assertIn(b'releasedUnconsumed', rust)
+        self.assertNotIn(b'const LEGACY:', rust)
+        with self.assertRaisesRegex(ValueError, "ambiguous settings identifier"):
+            port_settings.module({"startupDefaultsToml": chosen["geiger"]}, startup_template=True)
+
+
 class SettingsTest(JavaFixture):
+    def test_plan_drafts_exact_startup_rules_without_adopting_or_replacing_them(self):
+        source = """
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Server {
+    final IntValue maxSlots;
+    final BooleanValue enabled;
+    final DoubleValue gain;
+    Server(Builder b) {
+        b.push("Machine");
+        maxSlots = b.defineInRange("slots", -1, -1, 64);
+        enabled = b.define("toggle", false);
+        gain = b.defineInRange("gain", 1.25, 0.0, 2.0);
+        b.pop();
+    }
+}"""
+        jar, port = self.jar("startup", source), self.root / "prospective"
+        owner = "demo/Server"
+
+        def plan(status):
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(port_batch.main([jar, "--plan", "--port-dir", str(port), "--json"]), status)
+            return json.loads(output.getvalue())["releases"][0]
+
+        row = plan(0)
+        self.assertFalse(port.exists())
+        self.assertFalse(row["generated"])
+        draft = row["settings"]["suggestions"][owner]
+        self.assertEqual(draft, {"owner": owner, "startup_scalars": {
+            "maxSlots": {"path": ["Machine", "slots"], "rule": ["i32", -1, 64]},
+            "enabled": {"path": ["Machine", "toggle"], "rule": ["bool"]},
+            "gain": {"path": ["Machine", "gain"], "rule": ["f64", 0.0, 2.0]},
+        }})
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(port_settings.main([jar, "--draft", owner, "--toml"]), 0)
+        startup = json.loads(output.getvalue())
+        self.assertEqual(startup["startup_bindings"]["max_slots"], {"type": "i32", "source": "maxSlots"})
+        chosen = port_settings.select(port_settings.scan(jar), startup)
+        rust = port_settings.module(chosen, startup_bindings=startup["startup_bindings"], startup_template=True)
+        self.assertIn(b"max_slots: MAX_SLOTS.or_default(root)", rust)
+        self.assertIn(b"slots = -1", rust)
+        self.assertIn(b"toggle = false", rust)
+
+        port.mkdir()
+        rules = port / "settings-rules.json"
+        policy = {"owner": owner, "startup_scalars": {"enabled": {"rule": ["bool"]}}}
+        rules.write_text(json.dumps(policy))
+        pending = plan(1)
+        self.assertEqual(pending["generated"][0]["status"], "missing")
+        self.assertEqual(set(pending["settings"]["suggestions"][owner]["startup_scalars"]), {"gain", "maxSlots"})
+        self.assertEqual(json.loads(rules.read_text()), policy)
+        self.assertFalse((port / port_settings.OUTPUT).exists())
+        rules.write_text(json.dumps({"owner": owner, "startup_scalars": {"enabled": {"rule": [None]}}}))
+        broken = plan(1)
+        self.assertEqual(broken["generated"][0]["status"], "review")
+        self.assertFalse(broken["settings"])
+
+    def test_drafts_keep_collisions_and_computed_defaults_for_review(self):
+        source = """
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Server {
+    final IntValue rowCount, row_count;
+    Server(Builder b) {
+        rowCount = b.defineInRange("rows", 2, 1, 4);
+        row_count = b.defineInRange("columns", 2, 1, 4);
+    }
+}
+class Other {
+    final IntValue ticks;
+    final BooleanValue active;
+    Other(Builder b) {
+        ticks = b.defineInRange("ticks", Math.max(1, 5), 1, 10);
+        active = b.define("active", true);
+    }
+}"""
+        report = port_settings.scan(self.jar("collision", source))
+        drafts = port_settings.drafts(report)
+        self.assertEqual(drafts["suggestions"], {
+            "demo/Other": {"owner": "demo/Other", "values": {"active": ["bool"]}}
+        })
+        self.assertIn("ticks", drafts["review"]["demo/Other"])
+        self.assertIn("ambiguous", str(drafts["review"]["demo/Server"]))
+        with self.assertRaisesRegex(ValueError, "no verified startup paths"):
+            port_settings.toml_draft(report, drafts["suggestions"]["demo/Other"])
+
+    def test_direct_aliases_pin_the_key_when_the_whole_startup_path_is_unproved(self):
+        source = """
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Server {
+    final IntValue count;
+    final DoubleValue speed;
+    final BooleanValue visible, unknown, repeated, duplicate;
+    BooleanValue enabled, changed;
+    Server(Builder b) {
+        b.push("Tuning");
+        count = b.comment("a", "b").defineInRange("machine.item_count", 6, 2, 32);
+        speed = b.defineInRange("Movement Speed Multiplier", 1.5, 0.0, 2.5);
+        visible = b.define("Show Radius", false);
+        enabled = b.define("feature.enabled", true);
+        changed = b.define("feature.changed", true);
+        unknown = b.define("two  spaces", true);
+        repeated = b.define("same key", false);
+        duplicate = b.define("same key", true);
+    }
+    void change() { changed = null; }
+}"""
+        report = port_settings.scan(self.jar("aliased", source))
+        owner = "demo/Server"
+        drafts = port_settings.drafts(report)
+        policy = drafts["suggestions"][owner]
+        self.assertEqual(policy, {"owner": owner, "values": {
+            "count": {"key": "machine.item_count", "rule": ["u32", 2, 32]},
+            "speed": {"key": "Movement Speed Multiplier", "rule": ["f64", 0.0, 2.5]},
+            "visible": {"key": "Show Radius", "rule": ["bool"]},
+        }, "initializers": {"enabled": {"key": "feature.enabled", "rule": ["bool"]}}})
+        self.assertEqual(set(drafts["review"][owner]), {"<startup>", "changed", "unknown", "repeated", "duplicate"})
+        chosen = port_settings.select(report, policy)
+        self.assertEqual(chosen["count"]["defaults"], [6])
+        self.assertEqual(chosen["visible"]["keys"], ["Show Radius"])
+        self.assertIn(b"const SPEED: f64 = 1.5;", port_settings.module(chosen))
+        with self.assertRaisesRegex(ValueError, "reclassified"):
+            port_settings.check_update(chosen, chosen | {"visible": chosen["visible"] | {"keys": ["Hide Radius"]}})
+        with self.assertRaisesRegex(ValueError, "no verified startup paths"):
+            port_settings.toml_draft(report, policy)
+        for rule in (["bool"], {"key": "visible", "rule": ["bool"]}):
+            with self.assertRaisesRegex(ValueError, "exact setting key"):
+                port_settings.select(report, {"owner": owner, "values": {"visible": rule}})
+
+    def test_versioned_settings_refuse_drafts_without_shortening_the_shared_visit(self):
+        path = self.jar("versioned")
+        with zipfile.ZipFile(path, "a") as archive:
+            archive.write(self.root / "demo/Server.class", "META-INF/versions/25/demo/Server.class")
+            archive.writestr("assets/demo/lang/en_us.json", "{}")
+        visited = []
+        _, survey = port_settings.survey(path, lambda kind, name, raw: visited.append(name))
+        self.assertEqual(visited[-1], "assets/demo/lang/en_us.json")
+        self.assertFalse(survey["suggestions"])
+        self.assertIn("version-specific", survey["review"]["<release>"])
+        with self.assertRaisesRegex(ValueError, "version-specific"):
+            port_settings.scan(path)
+
     def test_static_builder_helpers_keep_server_and_client_sinks_separate(self):
         source = """
 import net.neoforged.neoforge.common.ModConfigSpec;
@@ -277,6 +479,13 @@ class Server {
         chosen = port_settings.select(report, scale)["scale"]
         self.assertEqual(chosen["defaults"], [1.25])
         self.assertNotIn("bounds", chosen)
+        draft = port_settings.drafts(report)["suggestions"][owner]
+        self.assertEqual(draft["startup_scalars"]["scale"], scale["startup_scalars"]["scale"])
+        mixed = source.replace("Visuals.enabled", "Presets.enabled").replace(
+            "static IntValue interval;", "static IntValue interval; static BooleanValue enabled;")
+        mixed_report = port_settings.scan(self.jar("mixed", mixed))
+        with self.assertRaisesRegex(ValueError, "separate startup specs"):
+            port_settings.toml_draft(mixed_report, port_settings.drafts(mixed_report)["suggestions"][owner])
         scale["startup_scalars"]["scale"]["rule"] = ["f64", 0.0, 2.0]
         with self.assertRaises(ValueError):
             port_settings.select(report, scale)
@@ -330,8 +539,13 @@ class Redirected extends ConfigBase {
         self.assertNotIn("demo/Redirected", report["owners"])
         recipe = {"owner": owner, "catnip_bools": {"fieldAlias": "gameVisibleKey"}}
         network = {"owner": other_owner, "catnip_bools": {"stopNetworks": "disableStress"}}
+        self.assertEqual(port_settings.drafts(report, recipe)["suggestions"], {
+            owner: {"owner": owner, "catnip_bools": {"muted": "muted"}}, other_owner: network
+        })
         self.assertEqual(set(port_settings.select(report, {"sections": [recipe, network]})),
                          {"gameVisibleKey", "disableStress"})
+        with self.assertRaisesRegex(ValueError, "missing or unsupported scalar"):
+            port_settings.select(report, {"owner": owner, "values": {"fieldAlias": ["bool"]}})
         for bad in ([recipe, recipe], [recipe, {"sections": [network]}],
                     [recipe, {"owner": other_owner, "catnip_bools": {"stopNetworks": "gameVisibleKey"}}]):
             with self.assertRaises(ValueError):
@@ -435,6 +649,45 @@ class Width { Width(Builder b, String label, String key, int n) {} }
         native = port_settings.module(selected)
         self.assertIn(b"const ROW: usize = 8;", native)
         self.assertIn(b"const ADVANCED: (usize, usize, u8) = (16, 4, 5);", native)
+        # The generated native JSON object only projects the exact already selected tuple.
+        group = dict(name="Magnet", mode="serde", copy=True, deny_unknown=False, fields=[
+            dict(key="magnetRange", source="basic", parameter="range"),
+            dict(key="advancedMagnetRange", source="advanced", parameter="range"),
+            dict(key="filterSlots", source="basic", parameter="slots"),
+            dict(key="slotsInRow", source="basic", parameter="width"),
+        ])
+        extended = dict(rules, json_groups=[group])
+        self.assertEqual(port_settings.select(scan, extended), selected)
+        projected = port_settings.module_for_policy(selected, extended)
+        self.assertTrue(projected.startswith(native))
+        self.assertEqual(port_settings.render_locked_json_groups(native, rules, extended), projected)
+        self.assertIn(b"magnet_range: BASIC.2,", projected)
+        self.assertIn(b"advanced_magnet_range: ADVANCED.2,", projected)
+        self.assertIn(b"filter_slots: BASIC.0,", projected)
+        self.assertIn(b"slots_in_row: BASIC.1,", projected)
+        self.assertIn(b"(1..=20).contains(&self.magnet_range)", projected)
+        self.assertIn(b"(1..=6).contains(&self.slots_in_row)", projected)
+
+        for field in (
+            dict(key="magnetRange", source="basic", parameter="missing"),
+            dict(key="magnetRange", source="row", parameter="slots"),
+            dict(key="magnetRange", source="basic"),
+            dict(key="magnetRange", source="basic", parameter="slots", **{"as": "i64"}),
+            dict(key="magnetRange", source="basic", parameter="slots", field="alias"),
+        ):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                port_settings.select(scan, dict(rules, json_groups=[dict(group, fields=[field])]))
+        for bad_output in (
+            native.replace(b"const BASIC: (usize, usize, u8) = (9, 3, 3);",
+                           b"const BASIC: (usize, u8, usize) = (9, 3, 3);"),
+            native.replace(b"const BASIC: (usize, usize, u8) = (9, 3, 3);",
+                           b"const BASIC: (usize, usize, u8) = (9, 3, 21);"),
+            native.replace(b"const BASIC: (usize, usize, u8) = (9, 3, 3);",
+                           b"const BASIC: (usize, usize, u8) = (9, 3, 1 + 2);"),
+            native + b"pub(crate) const BASIC: (usize, usize, u8) = (9, 3, 3);\n",
+        ):
+            with self.subTest(output=bad_output), self.assertRaises(ValueError):
+                port_settings.render_locked_json_groups(bad_output, rules, extended)
         for bad in ("computed", "renamed", "indirect", "mutable", "missing", "row"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 port_settings.select(scan, dict(rules, forwarded={"demo/Layout": dict(layout, fields=[bad])}))
@@ -642,6 +895,461 @@ class Extra {
                     {"demo/Extra": []}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 port_settings.select(report, dict(RULES, additional_values=bad))
+
+    def test_named_json_groups_extend_existing_legacy_settings_without_new_source_rows(self):
+        import subprocess
+        from unittest.mock import patch
+
+        archive = self.jar("json_groups")
+        prior = {"owner": "demo/Server", "values": RULES["values"]}
+        menu = {"name": "Menu", "fields": ["radius"], "copy": False, "deny_unknown": True}
+        behavior = {"name": "Behavior", "fields": ["enabled"], "copy": True, "deny_unknown": False}
+        first = dict(prior, json_groups=[menu])
+        extended = dict(prior, json_groups=[menu, behavior])
+        evidence = port_settings.scan(archive)
+        original = port_settings.select(evidence, prior)
+        selected = port_settings.select(evidence, extended)
+        self.assertEqual(selected, original)
+        old = port_settings.module_for_policy(original, prior)
+        expected = port_settings.module_for_policy(selected, extended)
+        self.assertTrue(expected.startswith(old))
+        self.assertEqual(port_settings.render_locked_json_groups(old, prior, extended), expected)
+        first_output = port_settings.module_for_policy(port_settings.select(evidence, first), first)
+        self.assertEqual(port_settings.render_locked_json_groups(first_output, first, extended), expected)
+        for bad_output in (
+            old.replace(b"const RADIUS: u8 = 3;", b"const RADIUS: u8 = 1 + 2;"),
+            old.replace(b"const RADIUS: u8 = 3;", b"const RADIUS: u16 = 3;"),
+            old.replace(b"const RADIUS: u8 = 3;", b"const RADIUS: u8 = 11;"),
+            old.replace(b"const RADIUS: u8 = 3;", b"const MISSING: u8 = 3;"),
+            old + b"pub(crate) const RADIUS: u8 = 3;\n",
+        ):
+            with self.subTest(literal=bad_output), self.assertRaises(ValueError):
+                port_settings.render_locked_json_groups(bad_output, prior, extended)
+        self.assertIn(b'#[serde(default, rename_all = "camelCase", deny_unknown_fields)]', expected)
+        self.assertIn(b"pub(crate) struct JsonMenu", expected)
+        self.assertIn(b"pub(crate) radius: u8,", expected)
+        self.assertIn(b"radius: RADIUS,", expected)
+        self.assertIn(b"(1..=10).contains(&self.radius)", expected)
+        self.assertIn(b"#[derive(Clone, Copy, serde::Deserialize)]", expected)
+        self.assertIn(b"pub(crate) struct JsonBehavior", expected)
+        self.assertIn(b"enabled: ENABLED,", expected)
+        self.assertEqual(expected.count(b"pub(crate) fn valid("), 1)
+        # Value-backed native readers deliberately retain their different admission rules.
+        direct = dict(name="Object", mode="value_strict", copy=True, deny_unknown=False, fields=[
+            dict(key="radius", source="radius"), dict(key="enabled", source="enabled", field="active")
+        ])
+        lenient = dict(name="Lenient", mode="value_lenient", copy=True, deny_unknown=False, fields=[
+            dict(key="radius", source="radius", **{"as": "i64"}), dict(key="enabled", source="enabled")
+        ])
+        for group in (direct, lenient):
+            extended_reader = dict(prior, json_groups=[group])
+            selected_reader = port_settings.select(evidence, extended_reader)
+            self.assertEqual(selected_reader, original)
+            rendered = port_settings.module_for_policy(selected_reader, extended_reader)
+            self.assertTrue(rendered.startswith(old))
+            self.assertEqual(port_settings.render_locked_json_groups(old, prior, extended_reader), rendered)
+        strict = port_settings.module_for_policy(original, dict(prior, json_groups=[direct]))
+        self.assertIn(b"pub(crate) active: bool,", strict)
+        self.assertIn(b'value.as_bool()?', strict)
+        self.assertIn(b'u8::try_from(value.as_u64()?).ok()?', strict)
+        self.assertIn(b'parsed.valid().then_some(parsed)', strict)
+        permissive = port_settings.module_for_policy(original, dict(prior, json_groups=[lenient]))
+        self.assertIn(b"pub(crate) radius: i64,", permissive)
+        self.assertIn(b"radius: i64::from(RADIUS),", permissive)
+        self.assertIn(b"serde_json::Value::as_i64", permissive)
+        self.assertNotIn(b"fn valid(", permissive)
+        for invalid in (
+            dict(direct, deny_unknown=True),
+            dict(direct, fields=[dict(key="radius", source="radius", field="crate")]),
+            dict(direct, fields=[dict(key="radius", source="radius"), dict(key="other", source="radius")]),
+            dict(lenient, fields=[dict(key="radius", source="radius")]),
+            dict(lenient, fields=[dict(key="enabled", source="enabled", **{"as": "i64"})]),
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                port_settings.select(evidence, dict(prior, json_groups=[invalid]))
+        self.assertEqual(port_modules.check_settings_extension_policies(prior, first), set())
+        self.assertEqual(port_modules.check_settings_extension_policies(first, extended), set())
+        for bad in (
+            [],
+            [dict(menu, name="menu")],
+            [dict(menu, copy=1)],
+            [dict(menu, fields=["radius", "radius"])],
+            [dict(menu, fields=["crate"])],
+            [dict(menu, fields=["missing"])],
+            [menu, dict(behavior, name="Menu")],
+            [menu, dict(behavior, fields=["radius"])],
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                port_settings.select(evidence, dict(prior, json_groups=bad))
+        for before, after in (
+            (first, first),
+            (first, prior),
+            (first, dict(prior, json_groups=[behavior, menu])),
+            (first, dict(prior, json_groups=[dict(menu, copy=True), behavior])),
+            (prior, dict(extended, values={"radius": ["u8", 0, 10], "enabled": ["bool"]})),
+            (prior, dict(extended, provider={"unknown": "other"})),
+        ):
+            with self.subTest(after=after), self.assertRaises(ValueError):
+                port_modules.check_settings_extension_policies(before, after)
+
+        root = (self.root / "tracked_json").resolve()
+        root.mkdir()
+
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+        git("init", "-q")
+        port = root / "mods" / "demo"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname="demo"\n', encoding="utf-8")
+        policy = port / "settings-rules.json"
+        policy.write_text(json.dumps(prior), encoding="utf-8")
+        output = port / port_settings.OUTPUT
+        output.write_bytes(old)
+        entry = {"port": str(port), "jar": archive}
+        with patch.object(port_modules, "ROOT", root):
+            port_modules.refresh([entry], ["settings"], write=True, explicit=True)
+            lock = port / port_modules.LOCK
+            locked = lock.read_bytes()
+            git("add", "mods")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "prior")
+            revision = git("rev-parse", "HEAD")
+            policy.write_bytes(policy.read_bytes() + b"\n")
+            git("add", "mods")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "wrong")
+            wrong = git("rev-parse", "HEAD")
+            policy.write_text(json.dumps(extended), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "exact locked rules"):
+                port_modules.refresh([entry], extend_settings=wrong, write=True)
+            output.write_bytes(old + b"// local edit\n")
+            with self.assertRaisesRegex(ValueError, "exact previous settings output"):
+                port_modules.refresh([entry], extend_settings=revision, write=True)
+            output.write_bytes(old)
+            preview = port_modules.refresh([entry], extend_settings=revision)
+            self.assertTrue(preview[0]["changes"])
+            self.assertEqual(output.read_bytes(), old)
+            self.assertEqual(lock.read_bytes(), locked)
+            port_modules.refresh([entry], extend_settings=revision, write=True)
+            self.assertEqual(output.read_bytes(), expected)
+            actual, previous = json.loads(lock.read_bytes()), json.loads(locked)
+            del actual["modules"]["settings"]
+            del previous["modules"]["settings"]
+            self.assertEqual(actual, previous)
+            self.assertFalse(port_modules.refresh([entry])[0]["changes"])
+
+    def test_render_locked_json_settings_retains_exact_protected_receipts_and_sibling_projection(self):
+        import hashlib
+        import os
+        import subprocess
+        from contextlib import redirect_stderr
+        from unittest.mock import patch
+
+        archive = self.jar("locked_json")
+        before = {"owner": "demo/Server", "values": RULES["values"]}
+        group = {"name": "Menu", "fields": ["radius", "enabled"], "copy": False, "deny_unknown": True}
+        after = dict(before, json_groups=[group])
+        evidence = port_settings.scan(archive)
+        old_output = port_settings.module_for_policy(port_settings.select(evidence, before), before)
+        expected = port_settings.module_for_policy(port_settings.select(evidence, after), after)
+        root = (self.root / "render_only").resolve()
+        root.mkdir()
+
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+        def sha(raw):
+            return hashlib.sha256(raw).hexdigest()
+
+        git("init", "-q")
+        ports, originals = [], []
+        with patch.object(port_modules, "ROOT", root):
+            for name in ("first", "second", "third"):
+                port = root / "mods" / name
+                (port / "src").mkdir(parents=True)
+                (port / "Cargo.toml").write_text(f'[package]\nname="{name}"\n', encoding="utf-8")
+                rule = port / "settings-rules.json"
+                rule.write_text(json.dumps(before), encoding="utf-8")
+                output = port / port_settings.OUTPUT
+                output.write_bytes(old_output)
+                if name == "first":
+                    port_modules.refresh([{"port": str(port), "jar": archive}],
+                                         ["settings"], write=True, explicit=True)
+                    original_lock = json.loads((port / port_modules.LOCK).read_bytes())
+                receipt = dict(original_lock, package=name, modules=dict(original_lock["modules"]))
+                if name == "second":
+                    # A separate known prior retained resource with a projection, not a whole-file digest.
+                    parts = dict(namespace="demo", owner="demo/Parts", groups={
+                        "hat": {"mode": "attachments", "fields": {"hat": "HAT"}}})
+                    (port / "parts-rules.json").write_text(json.dumps(parts), encoding="utf-8")
+                    part_output = port / port_modules.output_path(port, "parts")
+                    part_output.write_bytes(b"// retained native output\n")
+                    relative = "resources/assets/demo/moddedmc/display_parts.json"
+                    asset = port / relative
+                    asset.parent.mkdir(parents=True)
+                    asset.write_bytes(b'{"hat":"demo:hat","unowned":"demo:extra"}\n')
+                    receipt["modules"]["parts"] = port_modules.describe(
+                        port, "parts", part_output.read_bytes(), {relative: asset.read_bytes()}, {relative: {"hat"}}
+                    )
+                    self.assertNotEqual(receipt["modules"]["parts"]["resources"][relative], sha(asset.read_bytes()))
+                lock = port / port_modules.LOCK
+                locked = (json.dumps(receipt, sort_keys=True, indent=2) + "\n").encode()
+                lock.write_bytes(locked)
+                ports.append({"port": str(port)})
+                originals.append((rule, output, lock, locked))
+            git("add", "mods")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "protected prior")
+            revision = git("rev-parse", "HEAD")
+            git("update-ref", "refs/remotes/origin/main", revision)
+
+            first_rule = originals[0][0]
+            first_rule.write_bytes(first_rule.read_bytes() + b"\n")
+            git("add", "mods")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "wrong prior")
+            wrong = git("rev-parse", "HEAD")
+            for rule, _, _, _ in originals:
+                rule.write_text(json.dumps(after), encoding="utf-8")
+            git("add", "mods")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "reviewed bindings")
+            with self.assertRaisesRegex(ValueError, "protected main"):
+                port_modules.render_locked_json_settings(ports, wrong, write=True)
+            git("update-ref", "refs/remotes/origin/main", wrong)
+            with self.assertRaisesRegex(ValueError, "locked digest"):
+                port_modules.render_locked_json_settings(ports, wrong, write=True)
+            git("update-ref", "refs/remotes/origin/main", revision)
+            reviewed = first_rule.read_bytes()
+            first_rule.write_bytes(reviewed + b"\n")
+            with self.assertRaisesRegex(ValueError, "current HEAD tracked rule"):
+                port_modules.render_locked_json_settings(ports, revision, write=True)
+            first_rule.write_bytes(reviewed)
+            if os.name != "nt":
+                old_mode = first_rule.stat().st_mode & 0o777
+                first_rule.chmod(old_mode | 0o100)
+                with self.assertRaisesRegex(ValueError, "non-executable"):
+                    port_modules.render_locked_json_settings(ports, revision, write=True)
+                first_rule.chmod(old_mode)
+
+            # Even an unowned descriptor edit preserving the old projection is not accepted here.
+            original_asset = asset.read_bytes()
+            part_policy = (asset.parents[4] / "parts-rules.json").read_bytes()
+            with self.assertRaisesRegex(ValueError, "projection differs"):
+                port_modules.retained_binding_resource(
+                    "parts", relative, original_asset, "0" * 64, {"parts-rules.json": part_policy}
+                )
+            unexpected = originals[0][0].parent / port_settings.provider.RECEIPT
+            unexpected.write_bytes(b"{}")
+            with self.assertRaisesRegex(ValueError, "policy set changed"):
+                port_modules.render_locked_json_settings(ports, revision, write=True)
+            unexpected.unlink()
+            asset.write_bytes(original_asset.replace(b"demo:extra", b"demo:changed"))
+            self.assertEqual(
+                port_modules.resource_digest(original_asset, {"hat"}),
+                port_modules.resource_digest(asset.read_bytes(), {"hat"}),
+            )
+            with self.assertRaisesRegex(ValueError, "raw bytes changed"):
+                port_modules.render_locked_json_settings(ports, revision, write=True)
+            asset.write_bytes(original_asset)
+            if os.name != "nt":
+                target = root / "same_bytes.json"
+                target.write_bytes(original_asset)
+                asset.unlink()
+                asset.symlink_to(target)
+                with self.assertRaisesRegex(ValueError, "linked or indirect"):
+                    port_modules.render_locked_json_settings(ports, revision, write=True)
+                asset.unlink()
+                asset.write_bytes(original_asset)
+
+            third_output = originals[2][1]
+            third_output.write_bytes(old_output + b"// edited\n")
+            with self.assertRaisesRegex(ValueError, "exact old or complete rendered pair"):
+                port_modules.render_locked_json_settings(ports, revision, write=True)
+            third_output.write_bytes(old_output)
+            for _, output, lock, locked in originals:
+                self.assertEqual(output.read_bytes(), old_output)
+                self.assertEqual(lock.read_bytes(), locked)
+
+            manifest = root / "render.json"
+            manifest.write_text(json.dumps(ports), encoding="utf-8")
+            command = ["--render-locked-json-settings", str(manifest), "--prior-commit", revision, "--json"]
+            with redirect_stdout(io.StringIO()) as preview:
+                self.assertEqual(port_batch.main(command), 1)
+            rows = json.loads(preview.getvalue())
+            self.assertFalse(rows["fresh_archive_verified"])
+            self.assertEqual(len(rows["ports"]), 3)
+            self.assertTrue(all(row["changes"] == [port_settings.OUTPUT, port_modules.LOCK] for row in rows["ports"]))
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                port_batch.main(command + ["--modules"])
+            with self.assertRaisesRegex(ValueError, "port-only"):
+                port_modules.render_locked_json_settings([dict(ports[0], jar="opaque.jar")], revision)
+            with redirect_stdout(io.StringIO()) as result:
+                self.assertEqual(port_batch.main(command + ["--write"]), 0)
+            self.assertFalse(json.loads(result.getvalue())["fresh_archive_verified"])
+            for _, output, lock, locked in originals:
+                self.assertEqual(output.read_bytes(), expected)
+                actual, previous = json.loads(lock.read_bytes()), json.loads(locked)
+                self.assertEqual(actual["modules"]["settings"]["sha256"], sha(expected))
+                del actual["modules"]["settings"]
+                del previous["modules"]["settings"]
+                self.assertEqual(actual, previous)
+            self.assertEqual(asset.read_bytes(), original_asset)
+            with redirect_stdout(io.StringIO()) as matched:
+                self.assertEqual(port_batch.main(command), 0)
+            self.assertTrue(all(not row["changes"] for row in json.loads(matched.getvalue())["ports"]))
+
+            _, output, lock, locked = originals[0]
+            complete_lock = lock.read_bytes()
+            lock.write_bytes(locked)
+            with self.assertRaisesRegex(ValueError, "exact old or complete rendered pair"):
+                port_modules.render_locked_json_settings(ports, revision)
+            lock.write_bytes(complete_lock)
+            # The real original-release JDK path independently produces the same exact output.
+            self.assertFalse(port_modules.refresh([dict(ports[0], jar=archive)])[0]["changes"])
+            self.assertEqual(output.read_bytes(), expected)
+
+    def test_additive_settings_extension_preserves_tracked_rules_and_native_defaults(self):
+        import subprocess
+        from unittest.mock import patch
+
+        source = """
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Server {
+    final IntValue radius;
+    final BooleanValue enabled;
+    final DoubleValue scale;
+    Server(Builder b) {
+        b.push("common");
+        radius = b.defineInRange("radius", 3, 1, 10);
+        enabled = b.define("enabled", true);
+        scale = b.defineInRange("scale", 0.15, 0.0, 1.0);
+        b.pop();
+    }
+}
+class Extra {
+    final IntValue width;
+    Extra(Builder b) {
+        b.push("extra");
+        width = b.defineInRange("width", 5, 1, 64);
+        b.pop();
+    }
+}
+class Third {
+    final BooleanValue visible;
+    Third(Builder b) {
+        b.push("third");
+        visible = b.define("visible", false);
+        b.pop();
+    }
+}
+"""
+        archive = self.jar("additive_startup", source)
+
+        def section(owner, fields):
+            return {"owner": "demo/" + owner, "startup_reader": "toml", "startup_scalars": fields}
+
+        def scalar(section, key, rule):
+            return {"path": [section, key], "rule": rule}
+
+        radius = scalar("common", "radius", ["i32", 1, 10])
+        enabled = scalar("common", "enabled", ["bool"])
+        scale = scalar("common", "scale", ["f64", 0.0, 1.0])
+        first = section("Server", {"radius": radius})
+        second = section("Extra", {"width": scalar("extra", "width", ["i32", 1, 64])})
+        third = section("Third", {"visible": scalar("third", "visible", ["bool"])})
+        flat = section("Server", {"radius": radius, "enabled": enabled, "scale": scale})
+        sections = {"sections": [first, second]}
+        appended = {"sections": [first, second, third]}
+        self.assertEqual(port_modules.check_settings_extension_policies(first, flat), {"enabled", "scale"})
+        self.assertEqual(port_modules.check_settings_extension_policies(sections, appended), {"visible"})
+        for before, after in (
+            (first, first),
+            (first, section("Server", {"enabled": enabled})),
+            (first, section("Server", {"radius": scalar("common", "radius", ["i32", 0, 10]),
+                                       "enabled": enabled})),
+            (first, section("Extra", flat["startup_scalars"])),
+            (first, dict(flat, startup_template=True)),
+            (first, dict(flat, provider={"unknown": "other"})),
+            (first, dict(flat, startup_bindings={})),
+            (first, section("Server", {"radius": radius, "enabled": {"rule": ["bool"]}})),
+            (sections, {"sections": [second, first, third]}),
+            (sections, {"sections": [flat, second, third]}),
+            (sections, {"sections": [first, second, first]}),
+            (sections, {"sections": [first, second, {"owner": "demo/Third",
+                                                   "values": {"visible": ["bool"]}}]}),
+        ):
+            with self.subTest(after=after), self.assertRaises(ValueError):
+                port_modules.check_settings_extension_policies(before, after)
+
+        root = (self.root / "tracked").resolve()
+        root.mkdir()
+
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+        git("init", "-q")
+        evidence = port_settings.scan(archive)
+        records = []
+        entries = []
+        with patch.object(port_modules, "ROOT", root):
+            for name, before, after in (("flat", first, flat), ("sections", sections, appended)):
+                port = root / "mods" / name
+                (port / "src").mkdir(parents=True)
+                (port / "Cargo.toml").write_text('[package]\nname="demo"\n', encoding="utf-8")
+                policy = port / "settings-rules.json"
+                policy.write_text(json.dumps(before), encoding="utf-8")
+                output = port / port_settings.OUTPUT
+                raw = port_settings.module(port_settings.select(evidence, before))
+                output.write_bytes(raw)
+                entry = {"port": str(port), "jar": archive}
+                port_modules.refresh([entry], ["settings"], write=True, explicit=True)
+                locked = (port / port_modules.LOCK).read_bytes()
+                records.append((policy, after, output, raw, locked))
+                entries.append(entry)
+            git("add", "mods")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "prior")
+            revision = git("rev-parse", "HEAD")
+            # A different tracked blob with identical decoded policy is not the locked rule bytes.
+            policy = records[0][0]
+            policy.write_bytes(policy.read_bytes() + b"\n")
+            git("add", "mods")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "wrong")
+            wrong = git("rev-parse", "HEAD")
+            for policy, after, _, _, _ in records:
+                policy.write_text(json.dumps(after), encoding="utf-8")
+
+            with self.assertRaisesRegex(ValueError, "exact locked rules"):
+                port_modules.refresh(entries, extend_settings=wrong, write=True)
+            # Even the unchanged primary and exact old proof cannot bless edited local output.
+            output = records[0][2]
+            raw = records[0][3]
+            output.write_bytes(raw + b"// local edit\n")
+            with self.assertRaisesRegex(ValueError, "exact previous settings output"):
+                port_modules.refresh(entries, extend_settings=revision, write=True)
+            output.write_bytes(raw)
+
+            changed = self.root / "changed_settings.jar"
+            changed.write_bytes((self.root / "additive_startup.jar").read_bytes())
+            with zipfile.ZipFile(changed, "a") as jar:
+                jar.writestr("extra.txt", "altered primary")
+            with self.assertRaisesRegex(ValueError, "unchanged primary release"):
+                port_modules.refresh([dict(entries[0], jar=str(changed))], extend_settings=revision, write=True)
+
+            preview = port_modules.refresh(entries, extend_settings=revision, jobs=3)
+            self.assertTrue(all(row["changes"] for row in preview))
+            for _, _, output, raw, locked in records:
+                self.assertEqual(output.read_bytes(), raw)
+                self.assertEqual((output.parent.parent / port_modules.LOCK).read_bytes(), locked)
+            port_modules.refresh(entries, extend_settings=revision, jobs=3, write=True)
+            for _, after, output, _, previous_lock in records:
+                expected = port_settings.module(port_settings.select(evidence, after))
+                self.assertEqual(output.read_bytes(), expected)
+                actual = json.loads((output.parent.parent / port_modules.LOCK).read_bytes())
+                previous = json.loads(previous_lock)
+                del actual["modules"]["settings"]
+                del previous["modules"]["settings"]
+                self.assertEqual(actual, previous)
+            self.assertIn(b"const ENABLED: StartupScalar<bool>", records[0][2].read_bytes())
+            self.assertIn(b"const SCALE: StartupScalar<f64>", records[0][2].read_bytes())
+            self.assertIn(b"const VISIBLE: StartupScalar<bool>", records[1][2].read_bytes())
+            self.assertTrue(all(not row["changes"] for row in port_modules.refresh(entries, jobs=3)))
 
     def test_release_update_replays_profiles_and_never_shrinks_a_saved_capacity(self):
         old = self.jar("old")

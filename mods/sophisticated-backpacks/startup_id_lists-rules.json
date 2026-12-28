@@ -1,0 +1,21 @@
+{
+  "owner": "net/p3pp3rf1y/sophisticatedbackpacks/Config$Server",
+  "startup_id_lists": {
+    "disallowed_items": {
+      "owner": "net/p3pp3rf1y/sophisticatedbackpacks/Config$Server$DisallowedItems",
+      "field": "disallowedItemsList",
+      "key": "disallowedItems",
+      "kind": "id"
+    },
+    "no_connection_blocks": {
+      "owner": "net/p3pp3rf1y/sophisticatedbackpacks/Config$Server$NoConnectionBlocks",
+      "field": "noConnectionBlocksList",
+      "key": "noConnectionBlocks",
+      "kind": "id"
+    }
+  },
+  "archive": {
+    "sha256": "4ac26e6665c102ed36bbf7812ed7d9bf1bc11087920038817af68d2f3ffe3d2b",
+    "file": "sophisticatedbackpacks-26.3-3.26.24.2271.jar"
+  }
+}

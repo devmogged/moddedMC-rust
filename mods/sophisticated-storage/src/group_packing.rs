@@ -254,11 +254,9 @@ pub(crate) fn finish_upgrade(
     let mut payload = Payload::decode(&item)?;
     // Group recipes do not yet resize the separate canonical bank. Never
     // make a linked shell appear upgraded without moving its real contents.
-    if payload
-        .data
-        .iter()
-        .any(crate::linked_storage::is_pair_primary)
-    {
+    if payload.data.iter().any(|cell| {
+        crate::linked_storage::is_pair_primary(cell) || tanks::linked_marker_shell(cell)
+    }) {
         return None;
     }
     let result = decode_stack(recipe.result)?;
@@ -837,7 +835,22 @@ fn automatic_single_output(
     if let Some(storage) =
         blocks::storage(clicked.state).filter(|storage| storage.family != Family::Shulker)
     {
-        let inventory = Inventory::read_storage(&clicked.nbt, storage)?;
+        let mut inventory = Inventory::read_storage(&clicked.nbt, storage)?;
+        // The initial ordinary placed Infinity route never exports a live
+        // partition as a portable handler. Normal drops recover its real
+        // finite seed(s) and the one physical wrapper, not virtual results.
+        if crate::infinity::has(inventory.entity_data()) {
+            return Some(None);
+        }
+        // Ordinary auxiliary layouts have no portable-compression authority.
+        // An actual valid placed owner uses the existing physical drop path
+        // instead of creating a new unsupported portable bank.
+        if crate::compression::has_mode(inventory.entity_data())
+            && crate::compression::has_placed_auxiliary_upgrades(inventory.entity_data())
+        {
+            inventory.admit_ordinary_auxiliary_layout(storage, &clicked.nbt);
+            return crate::compression::active_inventory(storage, &inventory).then_some(None);
+        }
         if inventory.occupied().next().is_none()
             && !crate::stack_upgrades::has_installed(inventory.entity_data())
         {

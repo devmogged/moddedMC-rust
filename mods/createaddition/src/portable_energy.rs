@@ -1,13 +1,13 @@
 //! Six-facing portable interface. Create owns the moving energy stores.
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    content::{self, Block, Content, Placement, ShapeBox, State, World},
-    services::create_mounted_energy::{self, MountedEnergy},
+    content::{self, Block, Content, ContentEvent, Placement, ShapeBox, State, World},
+    services::create_mounted_energy::{self, BASE_CAA_BEARING_SLOT, MountedEnergy},
     services::stationary_energy::settlement,
 };
 use std::{collections::HashMap, sync::OnceLock};
 
-const ID: &str = "createaddition:portable_energy_interface";
+const ID: &str = crate::release_machine_owners::PORTABLE_ENERGY_INTERFACE[0];
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static MOUNTED: OnceLock<MountedEnergy> = OnceLock::new();
@@ -26,6 +26,17 @@ fn states() -> &'static HashMap<u32, u8> {
 pub(crate) fn handles(state: u32) -> bool {
     states().contains_key(&state)
 }
+pub(crate) fn visual_events(world: World<'_>, events: &[ContentEvent]) {
+    if let Some(owner) = MOUNTED.get() {
+        let docks: Vec<_> = events
+            .iter()
+            .copied()
+            .filter(|event| handles(event.state) || handles(event.previous))
+            .collect();
+        owner.visual_events(world, &docks);
+    }
+}
+
 pub(crate) fn is_interface(world: World<'_>, pos: Pos) -> bool {
     let mut state = [content::UNLOADED_STATE];
     world.read(&[pos], &mut state) && handles(state[0])
@@ -40,6 +51,18 @@ fn transfer_limit_with(amount: i32, receive: bool, settings: &crate::config::Set
         settings.pei_max_output
     })
 }
+fn ordinary_base_input_defaults(settings: &crate::config::Settings) -> bool {
+    let defaults = crate::config::DEFAULT;
+    settings.accumulator_capacity == defaults.accumulator_capacity
+        && settings.accumulator_max_input == defaults.accumulator_max_input
+        && settings.accumulator_max_output == defaults.accumulator_max_output
+        && settings.pei_max_input == defaults.pei_max_input
+}
+
+fn mounted_quote_admitted(slot: u32, settings: &crate::config::Settings) -> bool {
+    slot != BASE_CAA_BEARING_SLOT || ordinary_base_input_defaults(settings)
+}
+
 pub(crate) fn transfer(
     world: World<'_>,
     pos: Pos,
@@ -48,13 +71,25 @@ pub(crate) fn transfer(
     simulate: bool,
 ) -> i32 {
     MOUNTED.get().map_or(0, |m| {
-        m.transfer(
-            world,
-            pos,
-            transfer_limit(amount, receive),
-            receive,
-            simulate,
-        )
+        let amount = transfer_limit(amount, receive);
+        let moved = m.transfer(world, pos, amount, receive, simulate);
+        // Preserve the external owner route first. The new base bearing has
+        // no direct unsourced transfer; only this default-rate simulation
+        // can quote it for StationaryEnergy's existing finite settlement.
+        if moved == 0
+            && receive
+            && simulate
+            && amount > 0
+            && ordinary_base_input_defaults(crate::config::get())
+        {
+            return m
+                .quote(world, pos, true)
+                .filter(|quote| quote.slot == BASE_CAA_BEARING_SLOT)
+                .map_or(0, |quote| {
+                    i32::try_from(quote.available.min(i64::from(amount))).unwrap_or(0)
+                });
+        }
+        moved
     })
 }
 pub(crate) fn quote(
@@ -63,6 +98,9 @@ pub(crate) fn quote(
     receive: bool,
 ) -> Option<moddedmc_api::services::stationary_energy::StoreQuote> {
     let mut quote = MOUNTED.get()?.quote(world, pos, receive)?;
+    if !mounted_quote_admitted(quote.slot, crate::config::get()) {
+        return None;
+    }
     quote.available = quote
         .available
         .min(i64::from(transfer_limit(i32::MAX, receive)));
@@ -70,6 +108,7 @@ pub(crate) fn quote(
 }
 pub(crate) fn settle(request: settlement::Request, decision: settlement::Decision<'_>) {
     if let Some(owner) = MOUNTED.get()
+        && mounted_quote_admitted(request.store.slot, crate::config::get())
         && request.amount <= i64::from(transfer_limit(i32::MAX, request.receive))
     {
         owner.settle(decision);
@@ -133,6 +172,10 @@ pub(crate) fn register(
     reg: &mut Registry<'_>,
     place: content::Place,
 ) -> Result<(), RegistrationError> {
+    // The exact machine owner and independently generated display binding must agree.
+    if ID != crate::release_display_parts::portable_energy_interface::BLOCK {
+        return Err(RegistrationError::InvalidDefinition);
+    }
     let api = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
     let faces = [2u8, 0, 1, 3, 4, 5];
     let props: Vec<_> = faces
@@ -176,12 +219,47 @@ pub(crate) fn register(
             map_color: None,
         },
     )?;
-    if !MOUNTED
-        .get()
-        .ok_or(RegistrationError::InvalidDefinition)?
-        .declare_interface(ID)
+    let mounted = MOUNTED.get().ok_or(RegistrationError::InvalidDefinition)?;
+    if !mounted.declare_interface(ID)
+        || !mounted.declare_collar_profile(
+            ID,
+            crate::release_display_parts::portable_energy_interface::MOTION,
+        )
     {
         return Err(RegistrationError::InvalidDefinition);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod ordinary_base_input_tests {
+    use super::*;
+
+    #[test]
+    fn base_bearing_quote_only_admits_default_receiver_and_source_rates() {
+        let defaults = crate::config::DEFAULT;
+        assert!(mounted_quote_admitted(BASE_CAA_BEARING_SLOT, &defaults));
+        for settings in [
+            crate::config::Settings {
+                accumulator_capacity: 1_000_000,
+                ..defaults
+            },
+            crate::config::Settings {
+                accumulator_max_input: 1_000,
+                ..defaults
+            },
+            crate::config::Settings {
+                accumulator_max_output: 1_000,
+                ..defaults
+            },
+            crate::config::Settings {
+                pei_max_input: 1_000,
+                ..defaults
+            },
+        ] {
+            assert!(!ordinary_base_input_defaults(&settings));
+            assert!(!mounted_quote_admitted(BASE_CAA_BEARING_SLOT, &settings));
+            assert!(mounted_quote_admitted(u32::MAX, &settings));
+        }
+    }
 }

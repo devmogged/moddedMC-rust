@@ -1,0 +1,129 @@
+# A legal but unpayable singleton falls through without editing either linked bank.
+mods target/mods/create.mmc target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+start
+await 30 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1028 100 1028
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setblock 1028 100 1028 sophisticatedstorage:shulker_box[facing=north]
+cmd data merge block 1028 100 1028 {Items:[{Slot:0b,id:"minecraft:cobblestone",count:64},{Slot:1b,id:"minecraft:cobblestone",count:64},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+botstart packer
+await 22 joined as packer
+cmd gamemode survival packer
+cmd tp packer 1028.5 100 1025.5 0 25
+await 10 teleported to .*1028\.5
+cmd item replace entity packer hotbar.0 with sophisticatedcore:ender_linker
+cmd item replace entity packer hotbar.2 with sophisticatedstorage:shulker_box[minecraft:custom_data={FullShell:898}]
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 "sophisticatedstorage:shared_bank" if data entity packer Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+bot inventory-click 36 left
+bot expect inventory-within 8 cursor sophisticatedcore:ender_linker 1
+await 10 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 38 right
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+await-cmd 12 ^Test passed$ && execute if data entity packer Inventory[{Slot:2b,id:"sophisticatedstorage:shulker_box",components:{"minecraft:custom_data":{FullShell:898}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank"
+bot hotbar 8
+bot use 1028 100 1028 north
+bot expect inventory-within 10 slot 0 minecraft:cobblestone 64
+await 12 expect inventory ok slot 0 cobblestone 64
+bot expect inventory-within 10 slot 26 minecraft:cobblestone 64
+await 12 expect inventory ok slot 26 cobblestone 64
+bot inventory-close
+await 10 did: inventory-close
+cmd item replace entity packer hotbar.1 with minecraft:diamond[minecraft:custom_data={FullOffer:899}]
+bot inventory-click 37 left
+bot expect inventory-within 10 cursor minecraft:diamond 1
+await 12 expect inventory ok cursor diamond 1
+bot inventory-click 38 right
+bot expect inventory-within 10 cursor sophisticatedstorage:shulker_box 1
+await 12 expect inventory ok cursor .*shulker_box 1
+await-cmd 8 ^Test passed$ && execute if data entity packer Inventory[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FullOffer:899}}}]
+
+# Return the same two objects to their paid positions, then exercise the inverse gesture.
+bot inventory-click 39 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+bot inventory-click 39 left
+bot expect inventory-within 8 cursor sophisticatedstorage:shulker_box 1
+await 10 expect inventory ok cursor .*shulker_box 1
+bot inventory-click 38 right
+bot expect inventory-within 10 cursor minecraft:diamond 1
+await 12 expect inventory ok cursor diamond 1
+bot inventory-click 37 left
+await-cmd 10 ^Test passed$ && execute if data entity packer Inventory[{Slot:1b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FullOffer:899}}}] if data entity packer Inventory[{Slot:2b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:custom_data":{FullShell:898}}}]
+
+# The Compression quote is a separate provider, with all ordinary gaps full.
+cmd setblock 1034 100 1028 sophisticatedstorage:shulker_box[facing=north]
+cmd data merge block 1034 100 1028 {Items:[{Slot:1b,id:"minecraft:packed_ice",count:2}]}
+cmd tp packer 1034.5 100 1025.5 0 25
+await 10 teleported to .*1034\.5
+cmd item replace entity packer hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={FullPartition:900}]
+bot hotbar 8
+bot use 1034 100 1028 north
+bot expect inventory-within 10 slot 63 sophisticatedstorage:compression_upgrade 1
+await 12 expect inventory ok slot 63 .*compression_upgrade 1
+bot inventory-click 63 shift-left
+await-cmd 12 ^Test passed$ && execute if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FullPartition:900}}}] unless data entity packer Inventory[{Slot:0b}]
+bot inventory-close
+await 10 did: inventory-close
+cmd data merge block 1034 100 1028 {Items:[{Slot:1b,id:"minecraft:packed_ice",count:2},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+cmd item replace entity packer hotbar.0 with sophisticatedcore:ender_linker
+cmd item replace entity packer hotbar.4 with sophisticatedstorage:shulker_box[minecraft:custom_data={FullShell:901}]
+bot hotbar 0
+bot use 1034 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1034 100 1028 "sophisticatedstorage:shared_bank" if data entity packer Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+bot inventory-click 36 left
+bot expect inventory-within 8 cursor sophisticatedcore:ender_linker 1
+await 10 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 40 right
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+await-cmd 12 ^Test passed$ && execute if data entity packer Inventory[{Slot:4b,id:"sophisticatedstorage:shulker_box",components:{"minecraft:custom_data":{FullShell:901}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank"
+bot hotbar 8
+bot use 1034 100 1028 north
+bot expect inventory-within 10 slot 2 minecraft:ice 18
+await 12 expect inventory ok slot 2 ice 18
+bot expect inventory-within 10 slot 26 minecraft:cobblestone 64
+await 12 expect inventory ok slot 26 cobblestone 64
+bot inventory-close
+await 10 did: inventory-close
+cmd item replace entity packer hotbar.5 with minecraft:redstone[minecraft:custom_data={FullPartition:902}]
+bot inventory-click 40 left
+bot expect inventory-within 10 cursor sophisticatedstorage:shulker_box 1
+await 12 expect inventory ok cursor .*shulker_box 1
+bot inventory-click 41 right
+bot expect inventory-within 10 cursor minecraft:redstone 1
+await 12 expect inventory ok cursor redstone 1
+bot inventory-click 40 left
+await-cmd 12 ^Test passed$ && execute if data entity packer Inventory[{Slot:4b,id:"minecraft:redstone",count:1,components:{"minecraft:custom_data":{FullPartition:902}}}] if data entity packer Inventory[{Slot:5b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:custom_data":{FullShell:901}}}]
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded sophisticated-storage
+botstart packer
+await 22 joined as packer
+await-cmd 10 ^Test passed$ && execute if data entity packer Inventory[{Slot:1b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FullOffer:899}}}] if data entity packer Inventory[{Slot:4b,id:"minecraft:redstone",count:1,components:{"minecraft:custom_data":{FullPartition:902}}}]
+bot hotbar 8
+bot use 1034 100 1028 north
+bot expect inventory-within 10 slot 2 minecraft:ice 18
+await 12 expect inventory ok slot 2 ice 18
+bot expect inventory-within 10 slot 26 minecraft:cobblestone 64
+await 12 expect inventory ok slot 26 cobblestone 64
+bot inventory-close
+await 10 did: inventory-close
+cmd tp packer 1028.5 100 1025.5 0 25
+await 10 teleported to .*1028\.5
+bot use 1028 100 1028 north
+bot expect inventory-within 10 slot 0 minecraft:cobblestone 64
+await 12 expect inventory ok slot 0 cobblestone 64
+bot expect inventory-within 10 slot 26 minecraft:cobblestone 64
+await 12 expect inventory ok slot 26 cobblestone 64
+bot inventory-close
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

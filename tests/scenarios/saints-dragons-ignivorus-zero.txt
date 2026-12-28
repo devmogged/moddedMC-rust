@@ -1,0 +1,132 @@
+# Ignivorus 1.0.0c. Only locked has ordinary weight. Only Zero has breeding chance.
+# Seed incubation progress and remaining growth, never the hatchling's appearance.
+mods target/mods/saints-dragons.mmc
+datapack tests/fixtures/saints-ignivorus-zero sd-zero
+start
+cmd datapack enable "file/sd-zero" last
+await 20 Loaded datapack 'sd-zero'
+stop
+
+start
+botstart tester
+await 60 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd tp tester 1031.5 120 1035.5
+await 20 Teleported tester
+cmd forceload add 1024 1024 1055 1039
+await-cmd 60 ^Test passed && execute if loaded 1024 119 1024 if loaded 1055 130 1039
+cmd fill 1024 119 1024 1055 119 1039 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 120 1024 1055 130 1039 minecraft:air
+await 30 Successfully filled|No blocks were filled
+
+# An ordinary spawn must actually resolve the synthetic datapack entry.
+cmd saintsdragons spawn ignivorus 1027 120 1032
+await 20 saintsdragons:ignivorus: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},x=1027.5,y=120,z=1032.5,distance=..3,limit=1] add sd_parent
+await 15 Added tag
+await-cmd 20 has the following entity data: "zzzignitest:locked"$ && data get entity @e[tag=sd_parent,limit=1] data."saintsdragons:appearance".custom_variant
+cmd data merge entity @e[tag=sd_parent,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await 15 Modified entity data|Nothing changed
+cmd tp @e[tag=sd_parent,limit=1] 1027.5 120 1032.5
+cmd tp tester 1027.5 120 1035.5 180 0
+await 20 \[bot\] teleported to Vector3 \{ x: 1027\.5, y: 120\.0, z: 1035\.5 \}
+bot expect entity-within 20 minecraft:ravager near 1027.5 120 1032.5 within 1 count 1
+await 22 \[bot\] expect entity ok minecraft:ravager
+cmd item replace entity tester hotbar.8 with saintsdragons:creative_dragon_tame_meal
+bot hotbar 8
+await-cmd 15 ^Test passed$ && execute if data entity tester {SelectedItemSlot:8}
+bot use-entity ravager 1027.5 120 1032.5 main
+await 15 Dragon tamed
+
+# A nonbreedable variant refuses a real crouch-feed without consuming the beef.
+cmd item replace entity tester hotbar.8 with minecraft:air
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:beef 3
+bot hotbar 0
+await-cmd 15 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+await-cmd 15 Found 3 matching item && clear tester minecraft:beef 0
+bot input sneak
+wait 0.5
+bot use-entity ravager 1027.5 120 1032.5 main
+await 15 Ignivorus cannot breed
+cmd clear tester minecraft:beef 0
+await 15 Found 3 matching item
+cmd execute if entity @e[tag=sd_parent,limit=1] unless data entity @e[tag=sd_parent,limit=1] data."saintsdragons:breeding"
+await 15 ^Test passed
+
+# Same adult, same owner, same hand. A normal variant accepts the feed.
+cmd setvariant @e[tag=sd_parent,limit=1] default
+await 15 Updated Ignivorus\.
+cmd execute if entity @e[tag=sd_parent,nbt={data:{"saintsdragons:appearance":{variant:0b}}}] unless data entity @e[tag=sd_parent,limit=1] data."saintsdragons:appearance".custom_variant
+await 15 ^Test passed
+bot use-entity ravager 1027.5 120 1032.5 main
+await 15 Ignivorus is ready to breed!
+bot input none
+cmd clear tester minecraft:beef 0
+await 15 Found 2 matching item
+cmd data get entity @e[tag=sd_parent,limit=1] data."saintsdragons:breeding".love
+await 15 has the following entity data: [1-9][0-9]{0,2}$
+cmd gamemode creative tester
+
+# Separate incubation pad. Confirm there is no existing candidate hatchling.
+cmd tp tester 1045.5 120 1035.5
+await 20 Teleported tester
+cmd execute unless entity @e[type=minecraft:ravager,x=1045.5,y=120,z=1032.5,distance=..8]
+await 15 ^Test passed
+cmd setblock 1045 120 1032 saintsdragons:ignivorus_egg[hatch=2]
+await-cmd 15 ^Test passed$ && execute if block 1045 120 1032 saintsdragons:ignivorus_egg[hatch=2]
+cmd data merge block 1045 120 1032 {HatchProgress:0.9999d,BabyGender:1b}
+cmd data get block 1045 120 1032 HatchProgress
+await 15 has the following block data: 0\.9999d$
+cmd setblock 1045 119 1032 saintsdragons:ignivorus_incubator_block
+await 20 \[bot\] sound: entity.turtle.egg_hatch
+cmd execute if block 1045 120 1032 minecraft:air
+await 15 ^Test passed$
+cmd execute if entity @e[type=minecraft:ravager,tag=!sd_parent,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},x=1045.5,y=120,z=1032.5,distance=..8]
+await 15 ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:ravager,tag=!sd_parent,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},x=1045.5,y=120,z=1032.5,distance=..8] add sd_zero
+await 15 Added tag
+cmd data get entity @e[tag=sd_zero,limit=1] data."saintsdragons:appearance"
+await 15 has the following entity data: (?=.*female: 1b)(?=.*variant: 2b)
+cmd data get entity @e[tag=sd_zero,limit=1] data."saintsdragons:growth".remaining
+await 15 has the following entity data: 2[0-3][0-9]{3}$
+cmd attribute @e[tag=sd_zero,limit=1] minecraft:scale base get
+await 15 is 0\.275
+bot quit
+stop
+
+# Confirm the original juvenile survives a graceful restart before accelerating growth.
+start
+botstart tester
+await 60 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1045.5 120 1035.5
+await 20 Teleported tester
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:ravager,tag=sd_zero,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}}]
+cmd data get entity @e[tag=sd_zero,limit=1] data."saintsdragons:appearance"
+await 15 has the following entity data: (?=.*female: 1b)(?=.*variant: 2b)
+cmd data get entity @e[tag=sd_zero,limit=1] data."saintsdragons:growth".remaining
+await 15 has the following entity data: [1-9][0-9]{3,4}$
+cmd attribute @e[tag=sd_zero,limit=1] minecraft:scale base get
+await 15 is 0\.275
+cmd data modify entity @e[tag=sd_zero,limit=1] data."saintsdragons:growth".remaining set value 200
+await 15 Modified entity data
+cmd data get entity @e[tag=sd_zero,limit=1] data."saintsdragons:growth".remaining
+await 15 has the following entity data: (?:200|1[0-9]{2})$
+cmd tick sprint 210t
+await 45 \[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 15 is 450(?:\.0+)?$ && attribute @e[tag=sd_zero,limit=1] minecraft:max_health base get
+cmd attribute @e[tag=sd_zero,limit=1] minecraft:scale base get
+await 15 is 1(?:\.0+)?$
+cmd execute if entity @e[tag=sd_zero,limit=1] unless data entity @e[tag=sd_zero,limit=1] data."saintsdragons:growth"
+await 15 ^Test passed
+cmd data get entity @e[tag=sd_zero,limit=1] data."saintsdragons:appearance"
+await 15 has the following entity data: (?=.*female: 1b)(?=.*variant: 2b)
+bot quit
+stop
+reject-log (?i)panicked|failed to register|invalid dragon variant file|\[bot\] error

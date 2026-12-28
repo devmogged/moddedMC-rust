@@ -1,0 +1,239 @@
+# Refined Fabric 3.2.1: a real Receiver antenna must charge the actual Wireless Grid and one physical bucket together.
+seed 46
+area 1020 95 1020 1033 109 1033
+properties gamemode=survival
+properties save-player-data=true
+config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+tick 55
+cmd execute if loaded 1021 99 1021 in minecraft:the_nether if loaded 1021 99 1021 run say RF_WIRELESS_LOADED
+expect RF_WIRELESS_LOADED$
+cmd fill 1021 99 1021 1030 99 1030 minecraft:stone
+cmd fill 1021 100 1021 1030 105 1030 minecraft:air
+cmd execute in minecraft:the_nether run fill 1021 99 1021 1030 99 1030 minecraft:stone
+cmd execute in minecraft:the_nether run fill 1021 100 1021 1030 105 1030 minecraft:air
+cmd execute in minecraft:the_nether run fill 1020 99 1020 1032 106 1032 minecraft:stone hollow
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}},amount:5L}]}}
+cmd setblock 1025 100 1026 refinedstorage:64b_fluid_storage_block
+cmd data merge block 1025 100 1026 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:500L},{id:"minecraft:lava",amount:175L}]}}
+cmd setblock 1026 100 1025 refinedstorage:network_transmitter
+cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 1027 100 1025 refinedstorage:grid[facing=north]
+cmd execute in minecraft:the_nether run setblock 1024 100 1025 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}]}
+cmd setworldspawn 1026 100 1022
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd execute in minecraft:the_nether run tp TestClient 1026.5 100 1023.5 0 21
+client wait_position {"pos":[1026.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:network_card
+client hotbar_select {"slot":0}
+client look_at {"pos":[1025.5,100.5,1025.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1025]}
+client-step 12 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_network_location.dimension
+expect following entity data: "minecraft:the_nether"
+cmd execute in minecraft:overworld run tp TestClient 1026.5 100 1023.5 0 21
+client wait_position {"pos":[1026.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1026.5,100.5,1025.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1025]}
+client-step 12 use {"ticks":1}
+cmd execute if data block 1026 100 1025 refinedstorage_network_transmitter.card unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] run say WIRE_STOCK_CARD
+expect WIRE_STOCK_CARD$
+cmd execute in minecraft:the_nether run setblock 1025 100 1024 minecraft:lava_cauldron
+cmd item replace entity TestClient hotbar.1 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":45L,AnchorMark:4673}]
+client hotbar_select {"slot":1}
+client look_at {"pos":[1025.5,100.5,1025.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1025]}
+client-step 12 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":45L,AnchorMark:4673}}}].components."minecraft:custom_data"."moddedmc:data" run say WIRE_STOCK_BOUND
+expect WIRE_STOCK_BOUND$
+cmd setblock 1025 100 1024 refinedstorage:64b_fluid_storage_block
+cmd data merge block 1025 100 1024 {refinedstorage_storage_policy:{insert_priority:10,extract_priority:10,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b,filters:[]},refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:499L}]}}
+cmd execute in minecraft:the_nether run tp TestClient 1027.5 100 1023.5 0 21
+client wait_position {"pos":[1027.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+tick 35
+client hotbar_select {"slot":8}
+client look_at {"pos":[1027.5,100.5,1025.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1025]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client close_screen
+client hotbar_select {"slot":1}
+cmd execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true] run say WIRE_STOCK_WIRED
+expect WIRE_STOCK_WIRED$
+cmd execute in minecraft:the_nether run setblock 1025 100 1026 refinedstorage:wireless_transmitter[facing=north]
+tick 40
+cmd execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true] run say WIRE_STOCK_ANTENNA
+expect WIRE_STOCK_ANTENNA$
+client look_at {"yaw":0,"pitch":-60}
+client assert_pick {"expected":null}
+client-step 15 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":40L,AnchorMark:4673}}}] run say WIRE_STOCK_OPEN
+expect WIRE_STOCK_OPEN$
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"minecraft:water: 999 mB"}
+cmd item replace entity TestClient weapon.offhand with minecraft:bucket
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":40L,AnchorMark:4673}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket"}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:499L}] if data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] run say RF_WIRELESS_FLUID_SHORT
+expect RF_WIRELESS_FLUID_SHORT$
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.fluids[0].amount set value 500L
+cmd item replace entity TestClient weapon.offhand with minecraft:bucket[minecraft:custom_data={KeepEmpty:4726}]
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",components:{"minecraft:custom_data":{KeepEmpty:4726}}}] if data entity TestClient Inventory[{Slot:1b,components:{"minecraft:custom_data":{"refinedstorage:energy":40L}}}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] run say RF_WIRELESS_MARKED_REFUSED
+expect RF_WIRELESS_MARKED_REFUSED$
+cmd item replace entity TestClient weapon.offhand with minecraft:bucket
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lava_bucket"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":35L,AnchorMark:4673}}}] unless data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket"}] unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:175L}] run say RF_WIRELESS_FLUID_PAID
+expect RF_WIRELESS_FLUID_PAID$
+client-step 12 slot_click {"slot":86,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute in minecraft:the_nether run tp TestClient 1026.5 100 1027.5 180 35
+client wait_position {"pos":[1026.5,100,1027.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.4 with refinedstorage:64b_fluid_storage_block
+client hotbar_select {"slot":4}
+client look_at {"pos":[1026.5,99.98,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,99,1026]}
+client-step 12 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:4b,id:"refinedstorage:64b_fluid_storage_block"}] in minecraft:the_nether if block 1026 100 1026 refinedstorage:64b_fluid_storage_block if block 1027 100 1025 refinedstorage:grid[active=true] run say RF_WF_BOTH_BANK_PLACED
+expect RF_WF_BOTH_BANK_PLACED$
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.fluids set value [{id:"minecraft:water",amount:650L},{id:"minecraft:lava",amount:63350L}]
+cmd data modify block 1025 100 1026 refinedstorage_storage_block.fluids set value [{id:"minecraft:lava",amount:64000L}]
+cmd execute in minecraft:the_nether run data merge block 1026 100 1026 {refinedstorage_storage_policy:{insert_priority:20,extract_priority:20,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b,filters:[]},refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:350L},{id:"minecraft:lava",amount:63650L}]}}
+cmd execute in minecraft:the_nether run tp TestClient 1027.5 100 1023.5 0 21
+client wait_position {"pos":[1027.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.2 with minecraft:bucket
+client hotbar_select {"slot":8}
+client look_at {"pos":[1027.5,100.5,1025.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1025]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:water: 1000 mB"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":35L,AnchorMark:4673}}}] unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] in minecraft:the_nether unless data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] run say RF_WF_BOTH_WIRED_PAID
+expect RF_WF_BOTH_WIRED_PAID$
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":35L,AnchorMark:4673}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:650L}] in minecraft:the_nether if data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:350L}] run say RF_WF_BOTH_WIRED_RETURN
+expect RF_WF_BOTH_WIRED_RETURN$
+client close_screen
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].amount set value 649L
+client hotbar_select {"slot":1}
+client look_at {"yaw":0,"pitch":-60}
+client assert_pick {"expected":null}
+client-step 15 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:water: 999 mB"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":30L,AnchorMark:4673}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:649L}] in minecraft:the_nether if data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:350L}] run say RF_WF_BOTH_WIRELESS_SHORT
+expect RF_WF_BOTH_WIRELESS_SHORT$
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].amount set value 650L
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":25L,AnchorMark:4673}}}] unless data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket"}] unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] in minecraft:the_nether unless data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] run say RF_WF_BOTH_WIRELESS_PAID
+expect RF_WF_BOTH_WIRELESS_PAID$
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].amount set value 63351L
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lava_bucket"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":25L,AnchorMark:4673}}}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:63351L}] in minecraft:the_nether if data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:63650L}] unless data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] run say RF_WF_BOTH_SHORT_CAPACITY
+expect RF_WF_BOTH_SHORT_CAPACITY$
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].amount set value 63350L
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":20L,AnchorMark:4673}}}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:650L}] in minecraft:the_nether if data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:350L}] run say RF_WF_BOTH_CURSOR_RETURN
+expect RF_WF_BOTH_CURSOR_RETURN$
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:water: 1000 mB"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":15L,AnchorMark:4673}}}] unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] in minecraft:the_nether unless data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] run say RF_WF_BOTH_SECOND_TAKE
+expect RF_WF_BOTH_SECOND_TAKE$
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":10L,AnchorMark:4673}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:650L}] in minecraft:the_nether if data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:350L}] run say RF_WF_BOTH_SHIFT_RETURN
+expect RF_WF_BOTH_SHIFT_RETURN$
+cmd execute in minecraft:the_nether run setblock 1025 100 1026 minecraft:air
+tick 35
+client read_screen {"expected_class":null}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":10L,AnchorMark:4673}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:650L}] in minecraft:the_nether if data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:350L}] run say RF_WF_BOTH_CUT
+expect RF_WF_BOTH_CUT$
+cmd execute in minecraft:the_nether run setblock 1025 100 1026 refinedstorage:wireless_transmitter[facing=north]
+client-step 10 key_press {"mapping":"key.swapOffhand","ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":10L,AnchorMark:4673}}}] run say RF_WF_BOTH_COLD_HAND
+expect RF_WF_BOTH_COLD_HAND$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run tp TestClient 1027.5 100 1023.5 0 -60
+client wait_position {"pos":[1027.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+cmd data merge block 1025 100 1025 {stored:90000L}
+tick 40
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":10L,AnchorMark:4673}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:650L}] in minecraft:the_nether if data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:350L}] run say RF_WF_BOTH_COLD
+expect RF_WF_BOTH_COLD$
+client hotbar_select {"slot":8}
+client assert_pick {"expected":null}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:water: 1000 mB"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":0L,AnchorMark:4673}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] in minecraft:the_nether unless data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1026 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:63650L}] if block 1025 100 1024 minecraft:lava_cauldron if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}] run say RF_WF_BOTH_LAST_PAID
+expect RF_WF_BOTH_LAST_PAID$
+client assert_no_render_errors
+client disconnect
+stop

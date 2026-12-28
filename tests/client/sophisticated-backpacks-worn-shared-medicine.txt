@@ -1,0 +1,159 @@
+# A stock guest pays and configures the medicine in an actual worn Inception child.
+seed 2091
+area 1 146 1 15 157 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/sophisticated-backpacks-worn-medicine.json sophisticated-backpacks/alchemy.json
+start
+cmd difficulty normal
+cmd time set noon
+cmd gamerule minecraft:natural_health_regeneration false
+cmd setworldspawn 5 150 3
+cmd fill 1 149 1 15 149 15 minecraft:smooth_stone
+cmd fill 1 150 1 15 157 15 minecraft:air
+bot join Wearer
+cmd tp Wearer 5.5 150 5.5 0 0
+bot Wearer await-teleport
+cmd item replace entity Wearer hotbar.0 with sophisticatedbackpacks:iron_backpack
+cmd item replace entity Wearer hotbar.1 with sophisticatedbackpacks:inception_upgrade
+cmd item replace entity Wearer hotbar.2 with sophisticatedbackpacks:copper_backpack
+cmd item replace entity Wearer hotbar.3 with minecraft:diamond[minecraft:custom_data={WornNested:51}] 7
+cmd item replace entity Wearer hotbar.4 with minecraft:gold_ingot[minecraft:custom_data={WornNested:52}] 3
+bot Wearer hotbar 0
+bot Wearer use-item main
+tick 20
+bot Wearer expect slot 84 minecraft:diamond 7
+bot Wearer inventory-click 49 left
+tick 10
+bot Wearer inventory-click 82 shift-left
+tick 8
+bot Wearer expect slot 0 minecraft:paper 1
+bot Wearer inventory-click 45 left
+tick 10
+bot Wearer expect slot 47 minecraft:bundle 1
+bot Wearer inventory-click 83 shift-left
+tick 8
+bot Wearer inventory-click 85 shift-left
+tick 8
+bot Wearer expect slot 1 minecraft:gold_ingot 3
+bot Wearer inventory-click 47 left
+tick 10
+bot Wearer expect slot 45 minecraft:arrow 1
+bot Wearer inventory-click 0 left
+tick 10
+bot Wearer expect slot 47 minecraft:arrow 1
+bot Wearer inventory-click 84 shift-left
+tick 8
+bot Wearer expect slot 0 minecraft:diamond 7
+bot Wearer inventory-click 47 left
+tick 10
+bot Wearer expect slot 1 minecraft:gold_ingot 3
+bot Wearer inventory-close
+tick 8
+bot Wearer inventory-click 36 left
+tick 8
+bot Wearer inventory-click 6 left
+tick 8
+bot Wearer expect cursor minecraft:air 0
+cmd execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack"}]
+expect ^Test passed$
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+cmd tp TestClient 5.5 150 3.0 0 14
+client wait_position {"pos":[5.5,150,3.0],"tolerance":0.2}
+client wait_chunks
+client look_at {"pos":[5.5,151.12,5.26]}
+client-step 30 wait_ticks {"ticks":30}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:book"}
+client-step 20 slot_click {"slot":47,"button":0}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:advanced_alchemy_upgrade[minecraft:custom_data={BranchMedicine:201}]
+client-step 20 slot_click {"slot":49,"button":0}
+client-step 20 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+cmd execute unless data entity TestClient Inventory[{Slot:1b}]
+expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client-step 20 slot_click {"slot":20,"button":0}
+client-step 20 slot_click {"slot":53,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/49/count","equals":0}
+cmd item replace entity TestClient hotbar.1 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:healing"},minecraft:custom_data={BranchDose:202}]
+cmd item replace entity TestClient hotbar.2 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:healing"},minecraft:custom_data={BranchDose:202}]
+client-step 14 slot_click {"slot":82,"button":0}
+client-step 14 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:potion"}
+client-step 14 slot_click {"slot":82,"button":0}
+client-step 14 slot_click {"slot":18,"button":0}
+client-step 14 slot_click {"slot":18,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/properties/name","equals":"Health below 65%"}
+client-step 14 slot_click {"slot":45,"button":0}
+client-step 14 slot_click {"slot":45,"button":0}
+client-step 14 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:potion"}
+cmd damage TestClient 10 minecraft:generic
+cmd damage Wearer 6 minecraft:generic
+tick 95
+cmd execute if entity @a[name=Wearer,nbt={Health:14.0f}] if entity @a[name=TestClient,nbt={Health:10.0f}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:potion",components:{"minecraft:custom_data":{BranchDose:202}}}]
+expect ^Test passed$
+cmd damage Wearer 2 minecraft:generic
+tick 105
+cmd execute if entity @a[name=Wearer,nbt={Health:16.0f}] if entity @a[name=TestClient,nbt={Health:10.0f}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:potion",components:{"minecraft:custom_data":{BranchDose:202}}}]
+expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+bot join Wearer
+cmd tp Wearer 5.5 150 5.5 0 0
+bot Wearer await-teleport
+cmd tp TestClient 5.5 150 3.0 0 14
+client wait_position {"pos":[5.5,150,3.0],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,151.12,5.26]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client-step 20 slot_click {"slot":47,"button":0}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 14 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client-step 14 slot_click {"slot":49,"button":0}
+client-step 14 slot_click {"slot":20,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/properties/name","equals":"Health below 65%"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:glass_bottle",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:potion",components:{"minecraft:custom_data":{BranchDose:202}}}] unless data entity Wearer Inventory[{id:"minecraft:glass_bottle"}]
+expect ^Test passed$
+client assert_no_render_errors
+client close_screen
+client disconnect
+stop

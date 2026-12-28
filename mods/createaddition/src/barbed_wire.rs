@@ -131,7 +131,7 @@ fn inside(world: World<'_>, _: Pos, state: u32, entity: Entity<'_>) {
             .zip(old)
             .any(|(a, b)| (a - b).abs() > 0.0)
         && entity.hurt(
-            "createaddition:barbed_wire",
+            crate::release_damage_keys::BARBED_WIRE,
             crate::config::get().barbed_wire_damage as f32,
         )
         && let Some(effects) = EFFECTS.get()

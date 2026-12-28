@@ -7,6 +7,8 @@
 mod blocks;
 mod capsule;
 mod config;
+mod release_machine_owners;
+mod release_startup_id_lists;
 mod sound;
 mod station;
 mod trading;
@@ -230,73 +232,36 @@ impl Mod for EasyVillagers {
         runtime.content.on_tick(registry, tick_stations)?;
         runtime.content.on_active_entity_tick_end(
             registry,
-            &[
-                station::BLOCK,
-                utility::BREEDER,
-                utility::INCUBATOR,
-                utility::CONVERTER,
-                utility::TRADER,
-                utility::FARMER,
-                utility::IRON_FARM,
-            ],
+            &release_machine_owners::ACTIVE_NATIVE_IDS,
             tick_active_station,
         )?;
         runtime.content.on_replaced(registry, replaced_station)?;
         runtime
             .content
             .on_content_block_loot(registry, station_loot)?;
-        runtime.input.register(
-            registry,
-            &[
-                station::BLOCK,
-                utility::BLOCKS[0],
-                utility::BLOCKS[1],
-                utility::BLOCKS[2],
-                utility::BLOCKS[3],
-                utility::BLOCKS[4],
-                utility::BLOCKS[5],
-                utility::BLOCKS[6],
-            ],
-            receive_station,
-        )?;
-        runtime.input.register_hopper_transfer(
-            registry,
-            &[
-                station::BLOCK,
-                utility::BLOCKS[0],
-                utility::BLOCKS[1],
-                utility::BLOCKS[2],
-                utility::BLOCKS[3],
-                utility::BLOCKS[4],
-                utility::BLOCKS[5],
-                utility::BLOCKS[6],
-            ],
-            transfer_hopper,
-        )?;
+        use release_machine_owners as ports;
+        let automation_ports = ports::AUTOMATION_NATIVE_IDS;
+        runtime
+            .input
+            .register(registry, &automation_ports, receive_station)?;
+        runtime
+            .input
+            .register_hopper_transfer(registry, &automation_ports, transfer_hopper)?;
         runtime.input.register_hopper_entity_output(
             registry,
-            &[
-                station::BLOCK,
-                utility::BLOCKS[1],
-                utility::BLOCKS[2],
-                utility::BLOCKS[3],
-                utility::BLOCKS[4],
-                utility::BLOCKS[5],
-                utility::BLOCKS[6],
-            ],
+            &automation_ports,
             plan_hopper_entity_output,
         )?;
         runtime.input.register_outputs(
             registry,
-            [
-                (station::BLOCK, 4),
-                (utility::BLOCKS[1], 4),
-                (utility::BLOCKS[2], 4),
-                (utility::BLOCKS[3], 4),
-                (utility::BLOCKS[4], 4),
-                (utility::BLOCKS[5], 4),
-                (utility::BLOCKS[6], 8),
-            ],
+            automation_ports.map(|id| {
+                let slots = if id == ports::INVENTORY_VIEWER_ITEM_PORTS[0] {
+                    8
+                } else {
+                    4
+                };
+                (id, slots)
+            }),
             extract_station,
         )?;
         Ok(())
@@ -328,6 +293,24 @@ fn placed_station(
     publish_station(world, pos, state);
 }
 
+fn loaded_station_state(world: content::World<'_>, pos: Pos) -> Option<u32> {
+    let mut loaded = [content::UNLOADED_STATE];
+    world.read(&[pos], &mut loaded).then_some(loaded[0])
+}
+
+fn matching_station_snapshot(
+    state: u32,
+    current: Option<u32>,
+    read_snapshot: impl FnOnce() -> Option<content::EntitySnapshot>,
+) -> Option<content::EntitySnapshot> {
+    // A stale callback must not request a known foreign lazy entity. The
+    // loaded state and entity snapshot are not one transaction, so recheck.
+    if current != Some(state) {
+        return None;
+    }
+    read_snapshot().filter(|snapshot| snapshot.state == state)
+}
+
 fn publish_station(world: content::World<'_>, pos: Pos, state: u32) {
     let Some(runtime) = RUNTIME.get() else {
         return;
@@ -335,10 +318,9 @@ fn publish_station(world: content::World<'_>, pos: Pos, state: u32) {
     let Some(block) = blocks::lookup(state) else {
         return;
     };
-    let Some(snapshot) = world
-        .entity_snapshot(pos)
-        .filter(|snapshot| snapshot.state == state)
-    else {
+    let current = loaded_station_state(world, pos);
+    let read_snapshot = || world.entity_snapshot(pos);
+    let Some(snapshot) = matching_station_snapshot(state, current, read_snapshot) else {
         return;
     };
     utility::banks::refresh(world, pos, state, snapshot.incarnation);
@@ -731,3 +713,61 @@ fn release(ctx: &mut UseOnBlock<'_>) -> UseResult {
 }
 
 moddedmc_api::export_mod!(EasyVillagers);
+
+#[cfg(test)]
+mod native_machine_owner_union_tests {
+    use super::*;
+
+    #[test]
+    fn generated_machine_owner_unions_preserve_native_registration_order() {
+        assert_eq!(
+            release_machine_owners::AUTOMATION_NATIVE_IDS,
+            [
+                "easy_villagers:auto_trader",
+                "easy_villagers:breeder",
+                "easy_villagers:incubator",
+                "easy_villagers:converter",
+                "easy_villagers:farmer",
+                "easy_villagers:iron_farm",
+                "easy_villagers:inventory_viewer",
+            ]
+        );
+        assert_eq!(
+            release_machine_owners::ACTIVE_NATIVE_IDS,
+            [
+                "easy_villagers:auto_trader",
+                "easy_villagers:breeder",
+                "easy_villagers:incubator",
+                "easy_villagers:converter",
+                "easy_villagers:trader",
+                "easy_villagers:farmer",
+                "easy_villagers:iron_farm",
+            ]
+        );
+        assert_eq!(
+            utility::BLOCKS,
+            [
+                "easy_villagers:trader",
+                "easy_villagers:breeder",
+                "easy_villagers:incubator",
+                "easy_villagers:converter",
+                "easy_villagers:farmer",
+                "easy_villagers:iron_farm",
+                "easy_villagers:inventory_viewer",
+            ]
+        );
+        assert_eq!(
+            release_machine_owners::ALL_NATIVE_IDS,
+            [
+                "easy_villagers:auto_trader",
+                "easy_villagers:trader",
+                "easy_villagers:breeder",
+                "easy_villagers:incubator",
+                "easy_villagers:converter",
+                "easy_villagers:farmer",
+                "easy_villagers:iron_farm",
+                "easy_villagers:inventory_viewer",
+            ]
+        );
+    }
+}

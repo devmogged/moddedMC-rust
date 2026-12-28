@@ -18,7 +18,7 @@ use super::{carriage::Train, driving};
 
 const MIN_SPEED: f64 = 0.35_f32 as f64;
 const RECENT_CONTACT_TICKS: u64 = 3;
-const DAMAGE: &str = "create:run_over";
+const DAMAGE: &str = crate::release_damage_keys::RUN_OVER;
 static MONSTERS: OnceLock<MonsterCategory> = OnceLock::new();
 
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {

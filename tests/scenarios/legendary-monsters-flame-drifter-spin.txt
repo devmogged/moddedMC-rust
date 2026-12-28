@@ -1,0 +1,38 @@
+# Released spin window is frames 21–49. Observe the real spin cue, then
+# sample a single 13-damage, non-igniting contact without forcing a goal.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+steps legendary-monsters-drifter-arena
+cmd kill @e[type=minecraft:blaze,tag=!drifter]
+await-cmd 20 isolated && execute unless entity @e[type=minecraft:blaze,tag=!drifter] run say isolated
+cmd attribute @e[tag=drifter,limit=1] minecraft:movement_speed base set 0
+cmd tp watcher 1025.5 160 1021.5
+await 20 \[bot\] teleported to .*1025\.5.*1021\.5
+cmd tick freeze
+await 10 The game is frozen
+cmd fill 1023 159 1023 1030 164 1027 minecraft:glass hollow
+cmd tp @e[tag=drifter,limit=1] 1024.75 160 1025.5
+cmd summon minecraft:iron_golem 1027.5 160 1025.5 {NoAI:1b,Tags:["spin_inside"]}
+cmd effect give @e[tag=spin_inside] minecraft:resistance 300 4 true
+cmd summon minecraft:cow 1032.5 160 1025.5 {NoAI:1b,Tags:["spin_outside"]}
+await-cmd 8 following entity data: 100f$ && data get entity @e[tag=spin_inside,limit=1] Health
+await-cmd 8 following entity data: 10f$ && data get entity @e[tag=spin_outside,limit=1] Health
+cmd tick unfreeze
+await 70 \[bot\] sound: entity[.]player[.]attack[.]sweep
+cmd tick freeze
+await 10 The game is frozen
+cmd tp @e[tag=drifter,limit=1] 1024.75 160 1025.5
+cmd tp @e[tag=spin_inside,limit=1] 1027.5 160 1025.5
+await-cmd 8 following entity data: 100f$ && data get entity @e[tag=spin_inside,limit=1] Health
+cmd effect clear @e[tag=spin_inside] minecraft:resistance
+# A shielded-by-resistance hit still starts ordinary hurt immunity.
+# Allow one complete damage interval with the same active sweep.
+cmd tick sprint 12t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: 87f$ && data get entity @e[tag=spin_inside,limit=1] Health
+await-cmd 8 following entity data: 10f$ && data get entity @e[tag=spin_outside,limit=1] Health
+await-cmd 8 following entity data: (?:0|-[0-9]+)s$ && data get entity @e[tag=spin_inside,limit=1] Fire
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|Unknown item|BlockOutOfReach

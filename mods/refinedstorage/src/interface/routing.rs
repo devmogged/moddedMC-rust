@@ -49,7 +49,7 @@ fn routes<'a>(
         Reverse(match route {
             Route::Digital(t) if insert => t.policy.insert_priority,
             Route::Digital(t) => t.policy.extract_priority,
-            Route::External(_, policy) => policy.priority,
+            Route::External(_, policy) => policy.priority(insert),
         })
     });
     routes
@@ -159,7 +159,7 @@ impl Exchange<'_> {
                 return Some(false);
             }
             let resource = &fluid.resource;
-            if !resource.components.is_empty() || !policy.allows_fluid(resource) {
+            if !resource.components.is_empty() || !policy.permits_fluid(resource, delta.insert) {
                 return Some(false);
             }
             let Ok(handlers) = fluid_handlers::require() else {
@@ -252,15 +252,19 @@ pub(super) fn work(
         before,
         state,
     };
-    let mut targets = storage_policy::targets(api, world, net, false)?;
-    let external = transfer::external_connections(world, net);
+    let mut insert_targets = storage_policy::targets(api, world, net, true)?;
+    let mut extract_targets = storage_policy::targets(api, world, net, false)?;
+    let external_insert = transfer::external_connections(world, net, true);
+    let external_extract = transfer::external_connections(world, net, false);
     // InterfaceExternalStorageProviderImpl refuses another externally exposed
     // Interface as the actor, even if it is not the destination itself.
-    if targets.iter().any(|target| target.site == site) {
-        targets.retain(|target| !target.is_interface());
+    for targets in [&mut insert_targets, &mut extract_targets] {
+        if targets.iter().any(|target| target.site == site) {
+            targets.retain(|target| !target.is_interface());
+        }
     }
-    let imports = routes(&targets, &external, true);
-    let exports = routes(&targets, &external, false);
+    let imports = routes(&insert_targets, &external_insert, true);
+    let exports = routes(&extract_targets, &external_extract, false);
     for slot in 0..FILTER_SLOTS {
         let Some(initial) = exchange.state.work(slot) else {
             continue;

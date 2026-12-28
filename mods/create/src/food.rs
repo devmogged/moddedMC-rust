@@ -6,6 +6,8 @@ use moddedmc_api::{
     items::{self, Item, ItemDefaults},
 };
 
+use crate::release_drink_timing::BUILDERS_TEA;
+
 static DEFAULTS: OnceLock<ItemDefaults> = OnceLock::new();
 
 const FOODS: [(&str, &str, i32, f32); 5] = [
@@ -30,6 +32,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     let defaults = DEFAULTS.get().ok_or(RegistrationError::InvalidDefinition)?;
     for (path, display_name, nutrition, modifier) in FOODS {
         let tea = path == "builders_tea";
+        let (ticks, animation) = if tea { BUILDERS_TEA } else { (32, "eat") };
         let food = Value::Compound(HashMap::from([
             ("nutrition".into(), Value::Int(nutrition)),
             (
@@ -41,12 +44,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         let mut use_data = HashMap::from([
             (
                 "consume_seconds".into(),
-                Value::Float(if tea { 2.1 } else { 1.6 }),
+                Value::Float(f32::from(ticks) / 20.0),
             ),
-            (
-                "animation".into(),
-                Value::String(if tea { "drink" } else { "eat" }.into()),
-            ),
+            ("animation".into(), Value::String(animation.into())),
             ("has_consume_particles".into(), Value::Byte(i8::from(!tea))),
         ]);
         let mut components = HashMap::from([("minecraft:food".into(), food)]);

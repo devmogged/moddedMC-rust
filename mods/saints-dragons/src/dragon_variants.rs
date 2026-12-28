@@ -1,6 +1,6 @@
 //! Saint's Dragons variant definitions and weighted spawn selection.
 use moddedmc_api::{abi::Pos, content::World};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
     sync::{LazyLock, Mutex, PoisonError},
@@ -9,12 +9,16 @@ use std::{
 const DEFAULT: &str = "saintsdragons:default";
 pub(crate) type Registry = BTreeMap<String, Vec<Variant>>;
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct Variant {
     #[serde(default)]
     pub(crate) id: String,
     name: String,
     weight: i32,
+    #[serde(default = "default_breedable")]
+    breedable: bool,
+    #[serde(default)]
+    breeding_chance: f64,
     #[serde(default)]
     allowed_biomes: Biomes,
     #[serde(default)]
@@ -23,7 +27,16 @@ pub(crate) struct Variant {
     altitude: Altitude,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+fn default_breedable() -> bool {
+    true
+}
+
+// The port has no trusted Ivory authorization ledger.
+pub(crate) fn protected(species: &str, id: &str) -> bool {
+    species == "ignivorus" && id == "saintsdragons:ivory"
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 struct Biomes {
     #[serde(default)]
     biome: Vec<String>,
@@ -55,7 +68,7 @@ impl Biomes {
     }
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default)]
 struct Altitude {
     min: i32,
@@ -88,6 +101,7 @@ pub(crate) static DEFAULTS: LazyLock<Registry> = LazyLock::new(|| {
     bundled!(
         "atroxiia",
         "cindervane",
+        "hakuguma",
         "ignivorus",
         "nulljaw",
         "raevyx",
@@ -101,7 +115,9 @@ pub(crate) static DEFAULTS: LazyLock<Registry> = LazyLock::new(|| {
         let entries = file
             .variants
             .into_iter()
-            .map(|entry| parse_variant("saintsdragons", entry).expect("bundled dragon variant"))
+            .map(|entry| {
+                parse_variant("saintsdragons", entry, &[]).expect("bundled dragon variant")
+            })
             .collect();
         (id.to_owned(), entries)
     })
@@ -125,17 +141,29 @@ fn resource_id(namespace: &str, value: &str) -> Option<String> {
     Some(format!("{namespace}:{path}"))
 }
 
-fn parse_variant(namespace: &str, value: serde_json::Value) -> Option<Variant> {
-    let explicit = value.get("id").is_some();
+fn parse_variant(
+    namespace: &str,
+    mut value: serde_json::Value,
+    previous: &[Variant],
+) -> Option<Variant> {
+    let id = match value.get("id") {
+        Some(id) => resource_id("minecraft", id.as_str()?)?,
+        None => resource_id(namespace, value.get("name")?.as_str()?)?,
+    };
+    // DragonVariantReloadListener preserves omitted fields on an existing ID.
+    if let Some(old) = previous.iter().find(|entry| entry.id == id) {
+        let mut merged = serde_json::to_value(old).ok()?;
+        merged.as_object_mut()?.append(value.as_object_mut()?);
+        value = merged;
+    }
     let mut variant: Variant = serde_json::from_value(value).ok()?;
-    if variant.name.trim().is_empty() || variant.weight < 0 {
+    if variant.name.trim().is_empty()
+        || variant.weight < 0
+        || !(0.0..=1.0).contains(&variant.breeding_chance)
+    {
         return None;
     }
-    variant.id = if explicit {
-        resource_id("minecraft", &variant.id)?
-    } else {
-        resource_id(namespace, &variant.name)?
-    };
+    variant.id = id;
     for restriction in [&mut variant.allowed_biomes, &mut variant.banned_biomes] {
         for id in restriction.biome.iter_mut().chain(&mut restriction.tag) {
             *id = resource_id("minecraft", id)?;
@@ -164,12 +192,15 @@ fn overlay(registry: &mut Registry, id: &str, bytes: &[u8]) -> Option<()> {
         }
     };
     for value in file.variants {
-        let variant = parse_variant(namespace, value)?;
+        let previous = registry.get(&dragon).map_or(&[][..], Vec::as_slice);
+        let variant = parse_variant(namespace, value, previous)?;
         let entries = registry.entry(dragon.clone()).or_insert_with(|| {
             vec![Variant {
                 id: DEFAULT.to_owned(),
                 name: "default".to_owned(),
                 weight: 100,
+                breedable: true,
+                breeding_chance: 0.0,
                 allowed_biomes: Biomes::default(),
                 banned_biomes: Biomes::default(),
                 altitude: Altitude::default(),
@@ -236,6 +267,52 @@ pub(crate) fn spawn(species: &str, world: World<'_>, pos: Pos) -> String {
     })
 }
 
+fn breedable_in(registry: &Registry, species: &str, id: &str) -> bool {
+    registry
+        .get(&format!("saintsdragons:{species}"))
+        .and_then(|entries| entries.iter().find(|entry| entry.id == id))
+        .is_none_or(|entry| entry.breedable)
+}
+
+pub(crate) fn breedable(species: &str, id: &str) -> bool {
+    with_registry(|registry| breedable_in(registry, species, id))
+}
+
+fn choose_breeding<'a>(
+    registry: &'a Registry,
+    species: &str,
+    roll: impl FnOnce() -> f64,
+) -> Option<&'a str> {
+    let entries = registry.get(&format!("saintsdragons:{species}"))?;
+    let mut candidates = entries
+        .iter()
+        .filter(|v| v.breeding_chance > 0.0)
+        .peekable();
+    candidates.peek()?;
+    let mut ticket = roll();
+    for variant in candidates {
+        ticket -= variant.breeding_chance;
+        if ticket < 0.0 {
+            return Some(if protected(species, &variant.id) {
+                DEFAULT
+            } else {
+                &variant.id
+            });
+        }
+    }
+    None
+}
+
+pub(crate) fn breeding_variant(species: &str) -> Option<String> {
+    with_registry(|registry| {
+        choose_breeding(registry, species, || {
+            const RANGE: u64 = 1 << 53;
+            crate::ai::random(RANGE) as f64 / RANGE as f64
+        })
+        .map(str::to_owned)
+    })
+}
+
 pub(crate) fn next_variant(species: &str, current: &str) -> Option<String> {
     with_registry(|registry| next_variant_in(registry, species, current).map(str::to_owned))
 }
@@ -251,6 +328,7 @@ fn command_variant_in(registry: &Registry, species: &str, name: &str) -> Option<
         .iter()
         .rev()
         .find(|variant| variant.name == name || variant.id == name)
+        .filter(|variant| !protected(species, &variant.id))
         .map(|variant| variant.id.clone())
 }
 
@@ -260,6 +338,7 @@ fn next_variant_in<'a>(registry: &'a Registry, species: &str, current: &str) -> 
         .iter()
         .filter(|variant| variant.id == DEFAULT)
         .chain(entries.iter().filter(|variant| variant.id != DEFAULT))
+        .filter(|variant| !protected(species, &variant.id))
         .collect();
     let next = cycle
         .iter()
@@ -308,6 +387,82 @@ pub(crate) fn choose<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ignivorus_breeding_boundary_and_parent_eligibility() {
+        let registry = &*DEFAULTS;
+        let species = "ignivorus";
+        let zero = "saintsdragons:zero";
+        let ivory = "saintsdragons:ivory";
+        for roll in [0.0, 0.009999999999] {
+            assert_eq!(choose_breeding(registry, species, || roll), Some(zero));
+        }
+        for roll in [0.01, 0.5, 0.999999999999] {
+            assert_eq!(choose_breeding(registry, species, || roll), None);
+        }
+        assert!(breedable_in(registry, species, zero));
+        assert!(!breedable_in(registry, species, ivory));
+        assert_eq!(command_variant_in(registry, species, "ivory"), None);
+        assert_eq!(command_variant_in(registry, species, ivory), None);
+        assert_eq!(next_variant_in(registry, species, zero), Some(DEFAULT));
+        assert_eq!(
+            next_variant_in(registry, species, "saintsdragons:crimson"),
+            Some(zero)
+        );
+        for ticket in 0..100 {
+            let expected = if ticket < 95 {
+                DEFAULT
+            } else {
+                "saintsdragons:crimson"
+            };
+            assert_eq!(
+                choose(
+                    registry,
+                    species,
+                    64,
+                    |_| Some(false),
+                    |total| {
+                        assert_eq!(total, 100);
+                        ticket
+                    }
+                ),
+                expected
+            );
+        }
+        assert_eq!(choose_breeding(registry, "stegonaut", || panic!()), None);
+    }
+
+    #[test]
+    fn breeding_overlays_preserve_defaults_and_use_one_cumulative_roll() {
+        let mut registry = DEFAULTS.clone();
+        let file = "qa:dragon_variants/ignivorus.json";
+        let input = br#"{"variants":[
+          {"id":"saintsdragons:zero","weight":0},
+          {"id":"saintsdragons:ivory","name":"renamed"},
+          {"name":"extra","weight":0,"breeding_chance":0.25,"breedable":false}
+        ]}"#;
+        assert_eq!(overlay(&mut registry, file, input), Some(()));
+        assert_eq!(
+            choose_breeding(&registry, "ignivorus", || 0.0),
+            Some("saintsdragons:zero")
+        );
+        assert_eq!(
+            choose_breeding(&registry, "ignivorus", || 0.125),
+            Some("qa:extra")
+        );
+        assert_eq!(choose_breeding(&registry, "ignivorus", || 0.5), None);
+        assert!(!breedable_in(&registry, "ignivorus", "qa:extra"));
+        assert!(!breedable_in(&registry, "ignivorus", "saintsdragons:ivory"));
+        assert_eq!(command_variant_in(&registry, "ignivorus", "renamed"), None);
+        let invalid = br#"{"variants":[{"id":"saintsdragons:zero","breeding_chance":1.1}]}"#;
+        assert_eq!(overlay(&mut registry, file, invalid), None);
+        let protected = br#"{"variants":[{"id":"saintsdragons:ivory","breeding_chance":1}]}"#;
+        assert_eq!(overlay(&mut registry, file, protected), Some(()));
+        assert_eq!(
+            choose_breeding(&registry, "ignivorus", || 0.5),
+            Some(DEFAULT)
+        );
+    }
 
     #[test]
     fn datapack_weights_respect_biome_tags_altitude_and_bans() {
@@ -438,5 +593,33 @@ mod tests {
             command(&cache, "night_gold").as_deref(),
             Some("saintsdragons:night_gold")
         );
+    }
+}
+
+#[cfg(test)]
+mod hakuguma_tests {
+    use super::*;
+    #[test]
+    fn release_weights_and_custom_id() {
+        let id = "saintsdragons:hakuguma_kintsugi";
+        for i in 0..100 {
+            let chosen = choose(
+                &DEFAULTS,
+                "hakuguma",
+                64,
+                |_| None,
+                |total| {
+                    assert_eq!(total, 100);
+                    i
+                },
+            );
+            assert_eq!(chosen, if i < 95 { DEFAULT } else { id });
+        }
+        assert_eq!(
+            command_variant_in(&DEFAULTS, "hakuguma", "kintsugi").as_deref(),
+            Some(id)
+        );
+        assert_eq!(next_variant_in(&DEFAULTS, "hakuguma", DEFAULT), Some(id));
+        assert_eq!(next_variant_in(&DEFAULTS, "hakuguma", id), Some(DEFAULT));
     }
 }

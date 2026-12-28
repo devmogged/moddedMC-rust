@@ -58,7 +58,8 @@ fn hawk_sting_tick(world: World<'_>, victim: Entity<'_>, effect: effects::Effect
     let Ok(mobs) = mobs::require() else {
         return true;
     };
-    if victim.is_arthropod() != Some(true) {
+    let kind = super::mob_type::logical_kind(mobs, victim);
+    if !super::mob_type::arthropod(kind, victim) {
         if mobs.health(victim).is_some_and(|(hp, max)| hp > max * 0.5) {
             victim.hurt("minecraft:magic", 1.);
         }
@@ -664,7 +665,8 @@ fn hawk_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     ..Default::default()
                 };
             }
-            let arthropod = target.is_arthropod() == Some(true);
+            let kind = super::mob_type::logical_kind(mobs, target);
+            let arthropod = super::mob_type::arthropod(kind, target);
             let distance = (0..3)
                 .map(|i| (other.position[i] - view.position[i]).powi(2))
                 .sum::<f64>()
@@ -2569,11 +2571,9 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
                 })
         }
         SERPENT => {
-            if super::random(40) != 0
-                || tags::require().is_ok_and(|tags| {
-                    tags.contains("worldgen/biome", "forge:no_default_monsters", check.biome)
-                })
-            {
+            if tags::require().is_ok_and(|tags| {
+                tags.contains("worldgen/biome", "forge:no_default_monsters", check.biome)
+            }) {
                 return false;
             }
             // The release checks for air above the lava column. Limit the

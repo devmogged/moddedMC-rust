@@ -1,0 +1,68 @@
+# Actual paid adult Atlatitan and real input. No command grants meter credit
+# or moves an existing terrain actor. The ordinary world grief rule is off.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 3584 3488 3647 3535
+await-cmd 30 ^Test passed$ && execute if loaded 3614 201 3502 if loaded 3630 205 3502
+cmd fill 3596 200 3488 3634 200 3520 minecraft:stone
+cmd fill 3596 201 3488 3634 215 3520 minecraft:air
+cmd setblock 3626 205 3502 minecraft:oak_log[axis=z]
+cmd setblock 3627 205 3502 minecraft:quartz_block
+cmd setblock 3628 205 3502 minecraft:obsidian
+cmd setblock 3625 205 3502 minecraft:bedrock
+cmd setblock 3630 205 3502 minecraft:oak_log[axis=z]
+botstart rider
+await 22 \[bot\] joined as rider
+bot physics manual
+cmd gamemode spectator rider
+cmd tp rider 3611.3 201 3502.5 -90 0
+await 14 \[bot\] teleported to .*3611\.3.*3502\.5
+cmd summon alexscaves:atlatitan 3614.5 201 3502.5 {Tags:["paid_stomp_adult"],PersistenceRequired:1b}
+cmd gamemode survival rider
+cmd item replace entity rider hotbar.0 with alexscaves:serene_salad[minecraft:custom_data={StompPaidRide:1}]
+bot hotbar 0
+bot expect entity-within 8 minecraft:ravager near 3614.5 201 3502.5 within 2 count 1
+await 12 \[bot\] did: expect entity-within 8 minecraft:ravager
+cmd tick freeze
+bot use-entity minecraft:ravager 3614.5 201 3502.5 main
+await 10 \[bot\] did: use-entity minecraft:ravager
+await-cmd 8 paid-stomp-window$ && execute unless data entity rider Inventory[{id:"alexscaves:serene_salad",components:{"minecraft:custom_data":{StompPaidRide:1}}}] if data entity @e[tag=paid_stomp_adult,limit=1] data."alexscaves:atlatitan_rideable_time" run say paid-stomp-window
+bot use-entity minecraft:ravager 3614.5 201 3502.5 main
+await 10 \[bot\] did: use-entity minecraft:ravager
+wait 0.45
+bot expect riding minecraft:ravager
+await 8 \[bot\] expect riding ok minecraft:ravager
+bot look -90 0
+bot action alexscaves:tremorzilla_beam pressed
+cmd tick step 50
+wait 2.8
+await-cmd 8 ^Test passed$ && execute if block 3626 205 3502 minecraft:oak_log[axis=z] unless entity @e[type=alexscaves:crushed_block]
+cmd tick unfreeze
+cmd tick sprint 420t
+await 35 commands.tick.sprint.report
+cmd tick freeze
+bot action alexscaves:tremorzilla_beam pressed
+cmd tick step 20
+wait 1.2
+await-cmd 8 ^Test passed$ && execute if block 3626 205 3502 minecraft:oak_log[axis=z] if block 3627 205 3502 minecraft:quartz_block
+cmd tick step 12
+await 20 \[bot\] (?:entity )?sound: alexscaves:atlatitan_stomp
+await-cmd 8 ^Test passed$ && execute if block 3626 205 3502 minecraft:air if block 3627 205 3502 minecraft:air if block 3628 205 3502 minecraft:obsidian if block 3625 205 3502 minecraft:bedrock if block 3630 205 3502 minecraft:oak_log[axis=z]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:crushed_block] if entity @a[name=rider,advancements={alexscaves:alexscaves/atlatitan_stomp=true}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_log"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:quartz_block"}}]
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+start
+await-cmd 28 ^Test passed$ && execute if loaded 3626 201 3502 if loaded 3627 201 3502
+await-cmd 20 ^Test passed$ && execute unless entity @e[type=alexscaves:crushed_block] if block 3626 205 3502 minecraft:air if block 3627 205 3502 minecraft:air if block 3625 205 3502 minecraft:bedrock if block 3628 205 3502 minecraft:obsidian if block 3630 205 3502 minecraft:oak_log[axis=z]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3626,y=201,z=3502,distance=..3,nbt={Item:{id:"minecraft:oak_log",count:1}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3627,y=201,z=3502,distance=..3,nbt={Item:{id:"minecraft:quartz_block",count:1}}]
+reject-log (?i)panicked|\[bot\] error
+stop

@@ -1,0 +1,166 @@
+# Builder supplies the camp; a distinct Survival visitor pays the exact released matrices.
+seed 2229
+area 1 148 0 12 156 12
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 1 149 0 12 149 12 minecraft:smooth_stone
+cmd fill 1 150 0 12 156 12 minecraft:air
+cmd setworldspawn 5 150 8
+bot join Builder
+cmd tp Builder 6.5 150 8.5 180 30
+bot Builder await-teleport
+cmd gamemode survival Builder
+cmd item replace entity Builder hotbar.0 with sophisticatedbackpacks:iron_backpack
+cmd item replace entity Builder hotbar.1 with sophisticatedbackpacks:inception_upgrade[minecraft:custom_data={CampParent:5}]
+cmd item replace entity Builder hotbar.2 with sophisticatedbackpacks:iron_backpack
+cmd item replace entity Builder hotbar.3 with minecraft:diamond[minecraft:custom_data={CampChild:704}] 3
+bot Builder hotbar 0
+bot Builder use-item main
+tick 20
+bot Builder inventory-click 49 left
+tick 14
+bot Builder inventory-click 82 shift-left
+tick 14
+bot Builder inventory-click 45 left
+tick 14
+bot Builder inventory-click 83 shift-left
+tick 14
+bot Builder inventory-click 47 left
+tick 14
+bot Builder inventory-click 0 left
+tick 14
+bot Builder inventory-click 84 shift-left
+tick 14
+bot Builder expect slot 0 minecraft:diamond 3
+bot Builder inventory-close
+tick 12
+bot Builder input sneak
+bot Builder place 5 149 6 up
+tick 15
+bot Builder input none
+cmd execute if block 5 150 6 sophisticatedbackpacks:iron_backpack_block unless data entity Builder Inventory[{id:"sophisticatedbackpacks:iron_backpack"}]
+expect ^Test passed$
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 5.5 150 8.5 180 25
+client wait_position {"pos":[5.5,150,8.5],"tolerance":0.15}
+cmd item replace entity TestClient inventory.16 with sophisticatedbackpacks:crafting_upgrade[minecraft:custom_data={CampStation:705}]
+cmd item replace entity TestClient inventory.18 with alexscaves:pewen_sap[minecraft:custom_data={CampPart:705}] 10
+cmd item replace entity TestClient inventory.19 with farmersdelight:straw[minecraft:custom_data={CampPart:706}] 5
+cmd item replace entity TestClient inventory.20 with create:andesite_alloy[minecraft:custom_data={CampPart:707}] 3
+cmd item replace entity TestClient inventory.21 with create:andesite_alloy[minecraft:custom_data={"moddedmc:data":{OpaqueMaterial:708}}]
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.23,6.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,6]}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client-step 12 slot_click {"slot":47,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client-step 12 slot_click {"slot":49,"button":0}
+client-step 12 slot_click {"slot":70,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:crafting_table"}
+client-step 12 slot_click {"slot":10,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:gray_dye"}
+# An archive-bearing version of the same material is not paid.
+client-step 12 slot_click {"slot":75,"button":0}
+client-step 12 slot_click {"slot":0,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":75,"button":0}
+# Pewen Sap pays the actual Amber recipe; one input remains.
+client-step 12 slot_click {"slot":72,"button":0}
+client-step 12 slot_click {"slot":0,"button":1}
+client-step 12 slot_click {"slot":1,"button":1}
+client-step 12 slot_click {"slot":2,"button":1}
+client-step 12 slot_click {"slot":9,"button":1}
+client-step 12 slot_click {"slot":10,"button":1}
+client-step 12 slot_click {"slot":11,"button":1}
+client-step 12 slot_click {"slot":18,"button":1}
+client-step 12 slot_click {"slot":19,"button":1}
+client-step 12 slot_click {"slot":20,"button":1}
+client-step 12 slot_click {"slot":72,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/72/count","equals":1}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client-step 12 slot_click {"slot":13,"button":0}
+client-step 12 slot_click {"slot":85,"button":0}
+# Straw pays the actual Canvas recipe; one input remains.
+client-step 12 slot_click {"slot":73,"button":0}
+client-step 12 slot_click {"slot":0,"button":1}
+client-step 12 slot_click {"slot":1,"button":1}
+client-step 12 slot_click {"slot":9,"button":1}
+client-step 12 slot_click {"slot":10,"button":1}
+client-step 12 slot_click {"slot":73,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/73/count","equals":1}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client-step 12 slot_click {"slot":13,"button":0}
+client-step 12 slot_click {"slot":86,"button":0}
+# Andesite Alloy pays the actual Shaft recipe; one input remains.
+client-step 12 slot_click {"slot":74,"button":0}
+client-step 12 slot_click {"slot":0,"button":1}
+client-step 12 slot_click {"slot":9,"button":1}
+client-step 12 slot_click {"slot":74,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/74/count","equals":1}
+client assert_result {"pointer":"/slots/13/count","equals":8}
+client-step 12 slot_click {"slot":13,"button":0}
+client-step 12 slot_click {"slot":87,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:amber",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"farmersdelight:canvas",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"create:shaft",count:8}] if data entity TestClient Inventory[{id:"alexscaves:pewen_sap",count:1,components:{"minecraft:custom_data":{CampPart:705}}}] if data entity TestClient Inventory[{id:"farmersdelight:straw",count:1,components:{"minecraft:custom_data":{CampPart:706}}}] if data entity TestClient Inventory[{id:"create:andesite_alloy",count:1,components:{"minecraft:custom_data":{CampPart:707}}}] if data entity TestClient Inventory[{id:"create:andesite_alloy",count:1,components:{"minecraft:custom_data":{"moddedmc:data":{OpaqueMaterial:708}}}}] unless data entity Builder Inventory[{id:"alexscaves:amber"}] unless data entity Builder Inventory[{id:"farmersdelight:canvas"}] unless data entity Builder Inventory[{id:"create:shaft"}]
+expect ^Test passed$
+client close_screen
+client disconnect
+restart
+bot join Builder
+cmd tp Builder 6.5 150 8.5 180 25
+bot Builder await-teleport
+cmd gamemode survival Builder
+bot Builder hotbar 8
+bot Builder input sneak
+bot Builder use 5 150 6 south
+tick 20
+cmd execute if block 5 150 6 minecraft:air if data entity Builder Inventory[{Slot:8b,id:"sophisticatedbackpacks:iron_backpack"}]
+expect ^Test passed$
+bot Builder place 7 149 6 up
+tick 15
+bot Builder input none
+cmd execute if block 7 150 6 sophisticatedbackpacks:iron_backpack_block unless data entity Builder Inventory[{id:"sophisticatedbackpacks:iron_backpack"}]
+expect ^Test passed$
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 7.5 150 8.5 180 25
+client wait_position {"pos":[7.5,150,8.5],"tolerance":0.15}
+client hotbar_select {"slot":8}
+client look_at {"pos":[7.5,150.23,6.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,150,6]}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client-step 18 slot_click {"slot":47,"button":0}
+client-step 18 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client-step 18 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:amber",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"farmersdelight:canvas",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"create:shaft",count:8}] if data entity TestClient Inventory[{id:"alexscaves:pewen_sap",count:1,components:{"minecraft:custom_data":{CampPart:705}}}] if data entity TestClient Inventory[{id:"farmersdelight:straw",count:1,components:{"minecraft:custom_data":{CampPart:706}}}] if data entity TestClient Inventory[{id:"create:andesite_alloy",count:1,components:{"minecraft:custom_data":{CampPart:707}}}] if data entity TestClient Inventory[{id:"create:andesite_alloy",count:1,components:{"minecraft:custom_data":{"moddedmc:data":{OpaqueMaterial:708}}}}] unless data entity Builder Inventory[{id:"alexscaves:amber"}] unless data entity Builder Inventory[{id:"farmersdelight:canvas"}] unless data entity Builder Inventory[{id:"create:shaft"}]
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CampChild:704}}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

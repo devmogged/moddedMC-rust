@@ -1,0 +1,199 @@
+# Stock Java 26.3: actual paid far native peer and near graphical player hit ordinary cows.
+# The wounded real Lux roar removes only nearby genuine attacker memory, not the far control.
+# Native released memory discriminator verified separately; boss wound/requested sitting state
+# are explicit fixture premises, not a natural tame/visual pose or full terrain/art claim.
+seed 12345
+area 1009 148 1009 1070 171 1070
+properties gamemode=spectator
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1008 1008 1071 1071
+cmd forceload add 1120 1024 1151 1055
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+bot join LuxFarmer
+bot LuxFarmer physics manual
+cmd tp LuxFarmer 1135.5 150 1042.5 0 0
+bot LuxFarmer await-teleport
+cmd tp TestClient 1032.5 150 1042.5 0 0
+client wait_position {"pos":[1032.5,150,1042.5],"tolerance":0.25}
+cmd execute if loaded 1008 150 1008 if loaded 1008 150 1024 if loaded 1008 150 1040 if loaded 1008 150 1056 if loaded 1024 150 1008 if loaded 1024 150 1024 if loaded 1024 150 1040 if loaded 1024 150 1056 if loaded 1040 150 1008 if loaded 1040 150 1024 if loaded 1040 150 1040 if loaded 1040 150 1056 if loaded 1056 150 1008 if loaded 1056 150 1024 if loaded 1056 150 1040 if loaded 1056 150 1056 if loaded 1120 150 1024 if loaded 1120 150 1040 if loaded 1136 150 1024 if loaded 1136 150 1040 run say lux-memory-arenas-loaded
+expect lux-memory-arenas-loaded$
+cmd fill 1009 149 1009 1070 149 1070 minecraft:smooth_stone
+cmd fill 1009 150 1009 1070 156 1070 minecraft:air
+cmd fill 1026 157 1026 1062 169 1062 minecraft:air
+cmd fill 1127 149 1035 1145 149 1053 minecraft:smooth_stone
+cmd fill 1127 150 1035 1145 154 1053 minecraft:air
+client look_at {"pos":[1032.5,149.99,1044.5]}
+client wait_chunks
+cmd summon alexscaves:luxtructosaurus 1040.5 150 1040.5 {Health:149f,NoAI:1b,PersistenceRequired:1b,Tags:["lux_memory_boss"]}
+cmd attribute @e[tag=lux_memory_boss,limit=1] minecraft:movement_speed base set 0
+cmd summon minecraft:cow 1032.5 150 1044.5 {Health:10f,NoAI:1b,PersistenceRequired:1b,Tags:["lux_memory_near"]}
+cmd summon minecraft:cow 1135.5 150 1044.5 {Health:10f,NoAI:1b,PersistenceRequired:1b,Tags:["lux_memory_far"]}
+cmd attribute @e[tag=lux_memory_near,limit=1] minecraft:knockback_resistance base set 1
+cmd attribute @e[tag=lux_memory_far,limit=1] minecraft:knockback_resistance base set 1
+cmd execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_memory_boss,nbt={Health:149f,NoAI:1b},limit=1] if entity @e[type=minecraft:cow,tag=lux_memory_near,nbt={Health:10f,NoAI:1b},limit=1] if entity @e[type=minecraft:cow,tag=lux_memory_far,nbt={Health:10f,NoAI:1b},limit=1] if block 1032 149 1044 minecraft:smooth_stone if block 1135 149 1044 minecraft:smooth_stone unless data entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] last_hurt_by_mob run say lux-memory-real-source-and-paid-bodies
+expect lux-memory-real-source-and-paid-bodies$
+cmd data get entity @e[tag=lux_memory_boss,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd gamemode survival LuxFarmer
+cmd tp LuxFarmer 1135.5 150 1042.5 0 0
+bot LuxFarmer await-teleport
+cmd item replace entity LuxFarmer weapon.mainhand with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={LuxMemoryBlade:991}]
+bot LuxFarmer hotbar 0
+cmd data get entity LuxFarmer UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd gamemode survival TestClient
+cmd tp TestClient 1032.5 150 1042.5 0 0
+client wait_position {"pos":[1032.5,150,1042.5],"tolerance":0.25}
+client wait_chunks
+cmd attribute TestClient minecraft:max_health base set 300
+cmd attribute TestClient minecraft:knockback_resistance base set 1
+cmd effect give TestClient minecraft:instant_health 1 8 true
+cmd item replace entity TestClient weapon.mainhand with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={LuxMemoryBlade:992}]
+client hotbar_select {"slot":0}
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+# Keep the exact original 40 pre-payment game ticks; 5 server ticks synchronize the physical selected hand.
+client-step 5 wait_ticks {"ticks":3}
+tick 35
+bot LuxFarmer expect entity minecraft:cow near 1135.5 150 1044.5 within 0.3 count 1
+cmd execute if entity @a[name=LuxFarmer,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity LuxFarmer Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{LuxMemoryBlade:991}}}] if entity @e[type=minecraft:cow,tag=lux_memory_far,nbt={Health:10f},limit=1] run say lux-memory-far-real-selected-payer
+expect lux-memory-far-real-selected-payer$
+client entity_bounds {"entity":{"pos":[1032.5,150,1044.5],"type":"minecraft:cow"},"expected":{"carrier_type":"minecraft:cow","logical_type":"minecraft:cow","pickable":true},"ranges":{"health":[10,10]},"timeout_ms":20000}
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{LuxMemoryBlade:992}}}] if entity @e[type=minecraft:cow,tag=lux_memory_near,nbt={Health:10f},limit=1] run say lux-memory-near-real-selected-payer
+expect lux-memory-near-real-selected-payer$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+bot LuxFarmer attack minecraft:cow 1135.5 150 1044.5
+tick 2
+cmd execute if entity @a[name=LuxFarmer,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity LuxFarmer Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{LuxMemoryBlade:991}}}] if entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] if entity @a[name=LuxFarmer,gamemode=survival,limit=1] unless entity @e[tag=lux_memory_far,nbt={Health:10f}] if data entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] last_hurt_by_mob run say lux-memory-far-actual-hit-paid
+expect lux-memory-far-actual-hit-paid$
+cmd data get entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] Health
+expect following entity data: (?:[1-9](?:\.\d+)?)f$
+cmd data get entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client look_at {"pos":[1032.5,150.85,1044.5]}
+client assert_pick {"expected":{"type":"entity","face":null},"ranges":{"distance":[1,2.5]}}
+client-step 3 attack {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{LuxMemoryBlade:992}}}] if entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] if entity @a[name=TestClient,gamemode=survival,limit=1] unless entity @e[tag=lux_memory_near,nbt={Health:10f}] if data entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] last_hurt_by_mob run say lux-memory-near-actual-hit-paid
+expect lux-memory-near-actual-hit-paid$
+cmd data get entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] Health
+expect following entity data: (?:[1-9](?:\.\d+)?)f$
+cmd data get entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client entity_bounds {"entity":{"pos":[1032.5,150,1044.5],"type":"minecraft:cow"},"expected":{"carrier_type":"minecraft:cow","logical_type":"minecraft:cow","pickable":true},"ranges":{"health":[1,9]},"timeout_ms":20000}
+# Independent real standing wild controls and known sitting/resistant premises.
+cmd summon minecraft:cow 1035.5 150 1039.5 {PersistenceRequired:1b,Tags:["lux_memory_flee_cow"]}
+cmd attribute @e[tag=lux_memory_flee_cow,limit=1] minecraft:movement_speed base set 0.35
+cmd summon minecraft:pig 1045.5 150 1039.5 {PersistenceRequired:1b,Tags:["lux_memory_flee_pig"]}
+cmd attribute @e[tag=lux_memory_flee_pig,limit=1] minecraft:movement_speed base set 0.35
+cmd summon minecraft:wolf 1048.5 150 1035.5 {Sitting:1b,PersistenceRequired:1b,Tags:["lux_memory_sitting"]}
+cmd data modify entity @e[tag=lux_memory_sitting,limit=1] Owner set from entity TestClient UUID
+cmd summon alexscaves:tremorsaurus 1052.5 150 1035.5 {NoAI:1b,PersistenceRequired:1b,Tags:["lux_memory_resistant"]}
+cmd execute if entity @e[type=minecraft:cow,tag=lux_memory_flee_cow,x=1035.5,y=150,z=1039.5,distance=..0.25] if entity @e[type=minecraft:pig,tag=lux_memory_flee_pig,x=1045.5,y=150,z=1039.5,distance=..0.25] if entity @e[type=minecraft:wolf,tag=lux_memory_sitting,nbt={Sitting:1b},limit=1] if entity @e[type=alexscaves:tremorsaurus,tag=lux_memory_resistant,limit=1] if data entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] last_hurt_by_mob run say lux-memory-real-roar-controls
+expect lux-memory-real-roar-controls$
+cmd data get entity @e[tag=lux_memory_sitting,limit=1] Owner
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=lux_memory_sitting,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=lux_memory_flee_cow,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=lux_memory_flee_pig,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=lux_memory_resistant,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1046.5 150 1051.5 148 0
+client wait_position {"pos":[1046.5,150,1051.5],"tolerance":0.25}
+client wait_chunks
+client look_at {"pos":[1040.5,153.5,1040.5]}
+cmd data merge entity @e[tag=lux_memory_boss,limit=1] {NoAI:0b}
+cmd data get entity TestClient Health
+expect following entity data: 300f$
+cmd execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_memory_boss,nbt={Health:149f},limit=1] unless data entity @e[tag=lux_memory_boss,limit=1] NoAI if entity @a[name=TestClient,gamemode=survival,x=1046.5,y=150,z=1051.5,distance=..0.3] if data entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] last_hurt_by_mob run say lux-memory-real-wounded-boss-active
+expect lux-memory-real-wounded-boss-active$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 82
+client assert_sound {"id":"alexscaves:luxtructosaurus_roar","since_tick":0}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute positioned 1040.5 150 1040.5 if entity @e[type=minecraft:cow,tag=lux_memory_flee_cow,distance=9..] if entity @e[type=minecraft:pig,tag=lux_memory_flee_pig,distance=9..] positioned 1048.5 150 1035.5 if entity @e[type=minecraft:wolf,tag=lux_memory_sitting,nbt={Sitting:1b},distance=..1] positioned 1052.5 150 1035.5 if entity @e[type=alexscaves:tremorsaurus,tag=lux_memory_resistant,distance=..1] run say lux-memory-actual-independent-fear-and-controls
+expect lux-memory-actual-independent-fear-and-controls$
+# Released discriminant: the actual nearby ordinary Cow loses its genuine recent attacker.
+# Far naturally hit Cow remains outside the release 64x20x64 fear expansion.
+cmd execute unless data entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] last_hurt_by_mob if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{LuxMemoryBlade:992}}}] if entity @a[name=LuxFarmer,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity LuxFarmer Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{LuxMemoryBlade:991}}}] if entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] if entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] run say lux-memory-release-near-cleared-far-real-attacker-remains
+expect lux-memory-release-near-cleared-far-real-attacker-remains$
+cmd execute unless data entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] last_hurt_by_mob run say lux-memory-release-near-no-native-attacker
+expect lux-memory-release-near-no-native-attacker$
+cmd data get entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] Health
+expect following entity data: (?:[1-9](?:\.\d+)?)f$
+cmd data get entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] Health
+expect following entity data: (?:[1-9](?:\.\d+)?)f$
+cmd data get entity @e[tag=lux_memory_flee_cow,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[tag=lux_memory_flee_pig,limit=1] Pos
+expect following entity data: \[.*d\]$
+client disconnect
+restart
+cmd forceload add 1008 1008 1071 1071
+cmd forceload add 1120 1024 1151 1055
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client wait_chunks
+bot join LuxFarmer
+bot LuxFarmer physics manual
+cmd execute if loaded 1008 150 1008 if loaded 1008 150 1024 if loaded 1008 150 1040 if loaded 1008 150 1056 if loaded 1024 150 1008 if loaded 1024 150 1024 if loaded 1024 150 1040 if loaded 1024 150 1056 if loaded 1040 150 1008 if loaded 1040 150 1024 if loaded 1040 150 1040 if loaded 1040 150 1056 if loaded 1056 150 1008 if loaded 1056 150 1024 if loaded 1056 150 1040 if loaded 1056 150 1056 if loaded 1120 150 1024 if loaded 1120 150 1040 if loaded 1136 150 1024 if loaded 1136 150 1040 run say lux-memory-cold-arenas-loaded
+expect lux-memory-cold-arenas-loaded$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{LuxMemoryBlade:992}}}] if entity @a[name=LuxFarmer,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity LuxFarmer Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{LuxMemoryBlade:991}}}] if entity @e[type=alexscaves:luxtructosaurus,tag=lux_memory_boss,limit=1] if entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] if entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] if entity @e[type=minecraft:cow,tag=lux_memory_flee_cow,limit=1] if entity @e[type=minecraft:pig,tag=lux_memory_flee_pig,limit=1] if entity @e[type=minecraft:wolf,tag=lux_memory_sitting,nbt={Sitting:1b},limit=1] if entity @e[type=alexscaves:tremorsaurus,tag=lux_memory_resistant,limit=1] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxMemoryBlade:991}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LuxMemoryBlade:992}}}}] run say lux-memory-cold-real-payers-and-original-bodies
+expect lux-memory-cold-real-payers-and-original-bodies$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity LuxFarmer UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=lux_memory_boss,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=lux_memory_sitting,limit=1] Owner
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=lux_memory_sitting,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=lux_memory_flee_cow,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=lux_memory_flee_pig,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=lux_memory_resistant,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] Health
+expect following entity data: (?:[1-9](?:\.\d+)?)f$
+cmd data get entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] Health
+expect following entity data: (?:[1-9](?:\.\d+)?)f$
+cmd execute unless data entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] last_hurt_by_mob run say lux-memory-release-cold-near-no-native-attacker
+expect lux-memory-release-cold-near-no-native-attacker$
+cmd data get entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute unless data entity @e[type=minecraft:cow,tag=lux_memory_near,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:cow,tag=lux_memory_far,limit=1] last_hurt_by_mob run say lux-memory-release-cold-paid-far-history-near-cleared
+expect lux-memory-release-cold-paid-far-history-near-cleared$
+client assert_no_render_errors
+client disconnect
+stop

@@ -1,0 +1,53 @@
+# Use the exact fixture and separately listed Alex's Mobs package in -ModsDirectory.
+# Explicit catalog visibility does not change native item identity or command access.
+mods target/mods/alexs-mobs.mmc
+mods target/mods/abi_creative_visibility.mmc
+start
+expect moddedmc: loaded alexs-mobs
+expect moddedmc: loaded abi_creative_visibility
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+# Leave the actual local HTTP pack listener available for the separate receipt.
+wait 10
+cmd item replace entity tester hotbar.0 with abi_creative_visibility:visible
+await-cmd 5 ^Found 1 matching item\(s\) on player tester$ && clear tester abi_creative_visibility:visible 0
+cmd item replace entity tester hotbar.0 with abi_creative_visibility:hidden
+await-cmd 5 ^Found 1 matching item\(s\) on player tester$ && clear tester abi_creative_visibility:hidden 0
+cmd item replace entity tester hotbar.0 with alexsmobs:dimensional_carver
+await-cmd 5 ^Found 1 matching item\(s\) on player tester$ && clear tester alexsmobs:dimensional_carver 0
+cmd item replace entity tester hotbar.0 with alexsmobs:dimensional_carver_shard_0
+await-cmd 5 ^Found 1 matching item\(s\) on player tester$ && clear tester alexsmobs:dimensional_carver_shard_0 0
+cmd item replace entity tester hotbar.0 with alexsmobs:dimensional_carver_shard_1
+await-cmd 5 ^Found 1 matching item\(s\) on player tester$ && clear tester alexsmobs:dimensional_carver_shard_1 0
+cmd item replace entity tester hotbar.0 with alexsmobs:dimensional_carver_shard_2
+await-cmd 5 ^Found 1 matching item\(s\) on player tester$ && clear tester alexsmobs:dimensional_carver_shard_2 0
+cmd item replace entity tester hotbar.0 with alexsmobs:dimensional_carver_shard_3
+await-cmd 5 ^Found 1 matching item\(s\) on player tester$ && clear tester alexsmobs:dimensional_carver_shard_3 0
+cmd item replace entity tester hotbar.0 with alexsmobs:dimensional_carver_shard_4
+await-cmd 5 ^Found 1 matching item\(s\) on player tester$ && clear tester alexsmobs:dimensional_carver_shard_4 0
+cmd item replace entity tester hotbar.0 with alexsmobs:dimensional_carver_shard_5
+await-cmd 5 ^Found 1 matching item\(s\) on player tester$ && clear tester alexsmobs:dimensional_carver_shard_5 0
+cmd item replace entity tester hotbar.0 with alexsmobs:dimensional_carver_shard_6
+await-cmd 5 ^Found 1 matching item\(s\) on player tester$ && clear tester alexsmobs:dimensional_carver_shard_6 0
+cmd item replace entity tester hotbar.0 with alexsmobs:dimensional_carver_shard_7
+await-cmd 5 ^Found 1 matching item\(s\) on player tester$ && clear tester alexsmobs:dimensional_carver_shard_7 0
+cmd item replace entity tester hotbar.0 with alexsmobs:dimensional_carver_shard_8
+await-cmd 5 ^Found 1 matching item\(s\) on player tester$ && clear tester alexsmobs:dimensional_carver_shard_8 0
+cmd item replace entity tester hotbar.0 with alexsmobs:dimensional_carver_shard_9
+await-cmd 5 ^Found 1 matching item\(s\) on player tester$ && clear tester alexsmobs:dimensional_carver_shard_9 0
+cmd item replace entity tester hotbar.0 with alexsmobs:dimensional_carver_shard_10
+await-cmd 5 ^Found 1 matching item\(s\) on player tester$ && clear tester alexsmobs:dimensional_carver_shard_10 0
+cmd item replace entity tester hotbar.0 with alexsmobs:falconry_glove_inventory
+await-cmd 5 ^Found 1 matching item\(s\) on player tester$ && clear tester alexsmobs:falconry_glove_inventory 0
+cmd item replace entity tester hotbar.0 with alexsmobs:falconry_glove_hand
+await-cmd 5 ^Found 1 matching item\(s\) on player tester$ && clear tester alexsmobs:falconry_glove_hand 0
+cmd item replace entity tester hotbar.0 with alexsmobs:tab_icon
+await-cmd 5 ^Found 1 matching item\(s\) on player tester$ && clear tester alexsmobs:tab_icon 0
+cmd item replace entity tester hotbar.0 with alexsmobs:falconry_glove
+await-cmd 5 ^Found 1 matching item\(s\) on player tester$ && clear tester alexsmobs:falconry_glove 0
+cmd item replace entity tester hotbar.0 with alexsmobs:animal_dictionary
+await-cmd 5 ^Found 1 matching item\(s\) on player tester$ && clear tester alexsmobs:animal_dictionary 0
+bot quit
+stop
+reject-log (?i)panic|panicked|\[bot\] error:|Unknown item

@@ -1,0 +1,12 @@
+{
+  "bindings": {
+    "beholder": "com/github/alexmodguy/alexscaves/server/block/BeholderBlock",
+    "bone_worms": "com/github/alexmodguy/alexscaves/server/block/BoneWormsBlock",
+    "candy_cane": "com/github/alexmodguy/alexscaves/server/block/SmallCandyCaneBlock",
+    "forsaken_idol": "com/github/alexmodguy/alexscaves/server/block/ForsakenIdolBlock",
+    "moth_ball": "com/github/alexmodguy/alexscaves/server/block/MothBallBlock",
+    "mussel": "com/github/alexmodguy/alexscaves/server/block/MusselBlock",
+    "sprinkles": "com/github/alexmodguy/alexscaves/server/block/SprinklesBlock",
+    "sulfur_bud": "com/github/alexmodguy/alexscaves/server/block/SulfurBudBlock"
+  }
+}

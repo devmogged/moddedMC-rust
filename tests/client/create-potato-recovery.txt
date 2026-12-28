@@ -1,0 +1,120 @@
+# A stock Survival player pays for a three-shot volley and recovers one marked berry after reconnect.
+# The explicit high-level component guarantees the released chance without a flaky random check.
+seed 20261223
+area 0 147 0 16 158 20
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 1 150 1 15 158 20 minecraft:air
+cmd fill 1 149 1 15 149 20 minecraft:smooth_stone
+cmd fill 1 150 16 15 157 16 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:potato_cannon[minecraft:enchantments={"create:potato_recovery":7}]
+cmd item replace entity TestClient hotbar.1 with minecraft:sweet_berries[minecraft:custom_data={Recovery:97}] 2
+client camera {"pos":[8.5,150,4.5],"yaw":0,"pitch":0}
+client hotbar_select {"slot":0}
+client-step 2 use {"ticks":1}
+tick 3
+cmd data get entity TestClient Inventory[{Slot:1b}].count
+expect data: 1$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect data: 1$
+cmd execute if entity @e[type=minecraft:interaction]
+expect ^Test passed\. Count: 3$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 28
+cmd execute unless entity @e[type=minecraft:interaction]
+expect ^Test passed$
+cmd execute positioned 8.5 152 16 if entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:sweet_berries",count:1,components:{"minecraft:custom_data":{Recovery:97}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute positioned 8.5 152 16 at @e[type=minecraft:item,distance=..6,limit=1] run tp TestClient ~ ~ ~
+tick 25
+cmd data get entity TestClient Inventory[{Slot:1b}].count
+expect data: 2$
+cmd execute positioned 8.5 152 16 unless entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:sweet_berries",components:{"minecraft:custom_data":{Recovery:97}}}}]
+expect ^Test passed$
+# Keep the first marked volley and cannon. A separate unenchanted cannon
+# now fires one marked Stew from the actual offhand and returns only the bowl.
+client camera {"pos":[8.5,150,4.5],"yaw":0,"pitch":0}
+cmd item replace entity TestClient hotbar.2 with create:potato_cannon[minecraft:custom_data={FallbackCannon:98}]
+cmd item replace entity TestClient weapon.offhand with minecraft:suspicious_stew[minecraft:custom_data={FallbackStew:99}] 1
+client hotbar_select {"slot":2}
+# Read-only real server receipt after local key selection; no new gesture or server game step.
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient SelectedItemSlot
+expect ^TestClient has the following entity data: [0-8]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient equipment.offhand
+expect ^(?:TestClient has the following entity data: \{.*\}|Can't get equipment\.offhand; tag doesn't exist|Found no elements matching equipment(?:\.offhand)?)$
+cmd data get entity TestClient SelectedItemSlot
+expect ^TestClient has the following entity data: [0-8]$
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:0b,id:"create:potato_cannon",components:{"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:sweet_berries",count:2,components:{"minecraft:custom_data":{Recovery:97}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:potato_cannon",count:1,components:{"minecraft:custom_data":{FallbackCannon:98}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:enchantments" if data entity TestClient equipment.offhand{id:"minecraft:suspicious_stew",count:1,components:{"minecraft:custom_data":{FallbackStew:99}}} unless data entity TestClient Inventory[{id:"minecraft:bowl"}] run say FallbackOffer
+expect ^.*\bFallbackOffer$
+client-step 2 use {"ticks":1}
+# FallbackTapObserved: read the real native actor/custody and exact frozen clock only.
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient SelectedItemSlot
+expect ^TestClient has the following entity data: [0-8]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient equipment.offhand
+expect ^(?:TestClient has the following entity data: \{.*\}|Can't get equipment\.offhand; tag doesn't exist|Found no elements matching equipment(?:\.offhand)?)$
+cmd execute if entity @e[type=minecraft:interaction]
+expect ^(?:Test passed\. Count: [1-9][0-9]*|Test failed)$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}]
+expect ^(?:Test passed\. Count: [1-9][0-9]*|Test failed)$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:suspicious_stew",components:{"minecraft:custom_data":{FallbackStew:99}}}}]
+expect ^(?:Test passed\. Count: [1-9][0-9]*|Test failed)$
+tick 28
+# FallbackAfterFlightObserved: read the real native actor/custody and exact frozen clock only.
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient SelectedItemSlot
+expect ^TestClient has the following entity data: [0-8]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient equipment.offhand
+expect ^(?:TestClient has the following entity data: \{.*\}|Can't get equipment\.offhand; tag doesn't exist|Found no elements matching equipment(?:\.offhand)?)$
+cmd execute if entity @e[type=minecraft:interaction]
+expect ^(?:Test passed\. Count: [1-9][0-9]*|Test failed)$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}]
+expect ^(?:Test passed\. Count: [1-9][0-9]*|Test failed)$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:suspicious_stew",components:{"minecraft:custom_data":{FallbackStew:99}}}}]
+expect ^(?:Test passed\. Count: [1-9][0-9]*|Test failed)$
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:potato_cannon",components:{"minecraft:damage":1,"minecraft:custom_data":{FallbackCannon:98}}}] unless data entity TestClient Inventory[{id:"minecraft:suspicious_stew",components:{"minecraft:custom_data":{FallbackStew:99}}}] unless entity @e[type=minecraft:interaction] run say FallbackDebit
+expect ^.*\bFallbackDebit$
+cmd execute positioned 8.5 152 16 if entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:bowl",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute positioned 8.5 152 16 unless entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:suspicious_stew",components:{"minecraft:custom_data":{FallbackStew:99}}}}]
+expect ^Test passed$
+cmd execute positioned 8.5 152 16 at @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:bowl",count:1}},limit=1] run tp TestClient ~ ~ ~
+tick 25
+cmd clear TestClient minecraft:bowl 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd execute positioned 8.5 152 16 unless entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:suspicious_stew"}}] if data entity TestClient Inventory[{Slot:0b,id:"create:potato_cannon",components:{"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:sweet_berries",count:2,components:{"minecraft:custom_data":{Recovery:97}}}] run say FallbackPaidOnce
+expect ^.*\bFallbackPaidOnce$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd clear TestClient minecraft:bowl 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd execute positioned 8.5 152 16 unless entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:suspicious_stew"}}] unless entity @e[type=minecraft:interaction] if data entity TestClient Inventory[{Slot:0b,id:"create:potato_cannon",components:{"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:sweet_berries",count:2,components:{"minecraft:custom_data":{Recovery:97}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:potato_cannon",components:{"minecraft:damage":1,"minecraft:custom_data":{FallbackCannon:98}}}] unless data entity TestClient Inventory[{id:"minecraft:suspicious_stew",components:{"minecraft:custom_data":{FallbackStew:99}}}] run say FallbackColdOnce
+expect ^.*\bFallbackColdOnce$
+client assert_no_render_errors
+client disconnect
+stop

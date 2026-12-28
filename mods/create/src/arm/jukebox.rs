@@ -1,10 +1,10 @@
 //! The released top-face Arm point for a native, one-record Jukebox.
-use std::{collections::HashMap, sync::OnceLock};
+use std::sync::OnceLock;
 
 use fastnbt::Value;
 use moddedmc_api::{Pos, containers, content::World, multi_entity_cas::Participant};
 
-use super::{Arm, Context, count, with_count};
+use super::{Arm, Context, count, paid_hand, with_count};
 
 pub(super) fn matches(state: u32) -> bool {
     static STATES: OnceLock<[Option<u32>; 2]> = OnceLock::new();
@@ -52,31 +52,11 @@ fn compare(
     next: &Arm,
 ) -> bool {
     let world = setup.world;
-    let (Some(state), Some(snapshot), Ok(api)) = (
+    let (Some(state), Some((snapshot, replacement)), Ok(api)) = (
         world.block_state(target),
-        world.entity_snapshot(setup.pos),
+        paid_hand(setup, expected_hand, next),
         containers::require_jukebox(),
     ) else {
-        return false;
-    };
-    let (Ok(mut replacement), Ok(arm)) = (
-        fastnbt::from_bytes::<HashMap<String, Value>>(&snapshot.nbt),
-        fastnbt::to_value(next),
-    ) else {
-        return false;
-    };
-    let Some(Value::Compound(saved_arm)) = replacement.get("Arm") else {
-        return false;
-    };
-    // Refuse a record transfer if the live hand has not reached the world
-    // image yet, or a different item was saved while this move was pending.
-    if saved_arm.get("HeldItem") != expected_hand {
-        return false;
-    }
-    // Change exactly the saved hand and route phase, leaving the native block
-    // envelope and other saved Create data intact until the normal end-of-tick flush.
-    replacement.insert("Arm".into(), arm);
-    let Ok(replacement) = fastnbt::to_bytes(&replacement) else {
         return false;
     };
     api.compare(

@@ -28,20 +28,86 @@ pub static PROJECTILE_WORLD: abi::ProjectileWorldV1 = abi::ProjectileWorldV1 {
     spawn_ownerless_controlled: crate::entities::spawn_ownerless_controlled,
 };
 
-pub static PROJECTILE_CONTEXT: abi::ProjectileWorldV2 = abi::ProjectileWorldV2 {
-    base: abi::ProjectileWorldV1 {
-        size: size_of::<abi::ProjectileWorldV2>(),
-        register_dispense: crate::content::register_dispense,
-        prime_tnt,
-        spawn_ownerless_controlled: crate::entities::spawn_ownerless_controlled,
-    },
-    spawn_controlled_arrow: crate::entities::spawn_controlled_arrow,
-    arrow_stacks,
-    arrow_post_hurt,
-    block_impact,
-    firework_payload,
-    clear_piercing,
+pub static PROJECTILE_CONTEXT: abi::ProjectileWorldV2 =
+    projectile_context(size_of::<abi::ProjectileWorldV2>());
+
+pub static NATIVE_ARROWS: abi::ProjectileWorldV3 =
+    native_arrows(size_of::<abi::ProjectileWorldV3>());
+
+pub static NATIVE_SPLASH: abi::ProjectileWorldV4 =
+    native_splash(size_of::<abi::ProjectileWorldV4>());
+
+pub static PROJECTILE_CELLS: abi::ProjectileWorldV5 = abi::ProjectileWorldV5 {
+    base: native_splash(size_of::<abi::ProjectileWorldV5>()),
+    cell_contact,
 };
+
+const fn native_splash(size: usize) -> abi::ProjectileWorldV4 {
+    abi::ProjectileWorldV4 {
+        base: native_arrows(size),
+        throw_splash: crate::entities::throw_native_splash,
+    }
+}
+
+unsafe extern "C" fn cell_contact(
+    raw_world: WorldRef,
+    raw_projectile: abi::EntityRef,
+    position: abi::Pos,
+    out: *mut abi::ProjectileCellContact,
+) -> bool {
+    if out.is_null() {
+        return false;
+    }
+    // SAFETY: the world and projectile are borrowed through this call.
+    let (Some(world), Some(projectile)) = (unsafe { crate::content::world(raw_world) }, unsafe {
+        crate::content::entity(raw_projectile)
+    }) else {
+        return false;
+    };
+    let actor = projectile.get_entity();
+    let position = crate::content::block_pos(position);
+    // Every native projectile owns a projectile context, even if its shooter
+    // is absent. A burning player or other non-projectile is not a contact.
+    if actor.is_removed()
+        || projectile.get_projectile_owner().is_none()
+        || !ptr::eq(world, &raw const **actor.world.load())
+        || !world.is_loaded(&position)
+    {
+        return false;
+    }
+    let contact = abi::ProjectileCellContact {
+        burning: actor.is_on_fire(),
+        may_interact: pumpkin_core::entity::projectile::may_interact(projectile, world, &position),
+    };
+    // SAFETY: the caller supplied a writable output through this call.
+    unsafe { out.write(contact) };
+    true
+}
+
+const fn native_arrows(size: usize) -> abi::ProjectileWorldV3 {
+    abi::ProjectileWorldV3 {
+        base: projectile_context(size),
+        arrow_ammo_kind: crate::entities::native_arrow_ammo_kind,
+        spawn_native_arrow: crate::entities::spawn_native_arrow,
+    }
+}
+
+const fn projectile_context(size: usize) -> abi::ProjectileWorldV2 {
+    abi::ProjectileWorldV2 {
+        base: abi::ProjectileWorldV1 {
+            size,
+            register_dispense: crate::content::register_dispense,
+            prime_tnt,
+            spawn_ownerless_controlled: crate::entities::spawn_ownerless_controlled,
+        },
+        spawn_controlled_arrow: crate::entities::spawn_controlled_arrow,
+        arrow_stacks,
+        arrow_post_hurt,
+        block_impact,
+        firework_payload,
+        clear_piercing,
+    }
+}
 
 pub static ACTOR_CONTACT: abi::ActorProjectileContactV1 = abi::ActorProjectileContactV1 {
     size: size_of::<abi::ActorProjectileContactV1>(),

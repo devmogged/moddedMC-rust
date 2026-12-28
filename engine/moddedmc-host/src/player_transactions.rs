@@ -13,7 +13,7 @@ use crate::saved_data::{self, ExternalCheckpoint, TransferOutcome};
 use moddedmc_api::abi::{self, EntityRef, Str, WorldRef};
 use pumpkin_core::entity::{Entity, player::Player};
 use pumpkin_core::{
-    entity::{EntityBase, interaction::InteractionEntity},
+    entity::{EntityBase, decoration::display::ItemDisplayEntity, interaction::InteractionEntity},
     world::{BlockCellChange, BlockCellSnapshot, World},
 };
 use pumpkin_data::{
@@ -34,11 +34,25 @@ use pumpkin_protocol::{
 use pumpkin_util::math::position::BlockPos;
 use uuid::Uuid;
 
+mod armor_stand;
 pub mod custody;
+mod food;
+pub mod linked_managed_slots;
 pub mod managed_mob;
 pub mod menu_cells;
 pub mod mob_replacement;
+mod mounted_hand;
+pub mod paid_crafting;
+mod pair_slots;
+mod pickup;
 pub mod portable_cart;
+mod travel;
+
+pub use armor_stand::armor_stand_chest_swap;
+pub use food::{finish_food_archive, finish_placed_food};
+pub use pair_slots::{CROSS_WORLD_PAIR_SLOTS, PAIR_SLOTS};
+pub use pickup::register_transfer_hooks;
+pub use travel::{TravelArrival, TravelHandChange, read_arrival_slots};
 
 #[derive(Clone, Copy)]
 pub enum PickupHook {
@@ -73,151 +87,79 @@ pub fn pickup_owner(world: WorldRef, entity: EntityRef) -> Option<&'static str> 
 }
 static BLOCK_PICK: crate::native::HookList<BlockPickHook> = crate::native::HookList::new();
 
-pub static PAIR_SLOTS: abi::PlayerPairSlotsV1 = abi::PlayerPairSlotsV1 {
-    size: size_of::<abi::PlayerPairSlotsV1>(),
-    compare: compare_pair_slots,
+pub static PLAYER_SLOT_OUTPUTS: abi::PlayerSlotOutputsV1 = abi::PlayerSlotOutputsV1 {
+    size: size_of::<abi::PlayerSlotOutputsV1>(),
+    replace: replace_player_slot_outputs,
 };
 
-pub static CROSS_WORLD_PAIR_SLOTS: abi::CrossWorldPlayerPairSlotsV1 =
-    abi::CrossWorldPlayerPairSlotsV1 {
-        size: size_of::<abi::CrossWorldPlayerPairSlotsV1>(),
-        compare: compare_cross_world_pair_slots,
-    };
-
-unsafe extern "C" fn compare_pair_slots(
-    world: WorldRef,
-    first: EntityRef,
-    first_slot: *const abi::PlayerSlotEdit,
-    second: EntityRef,
-    second_slot: *const abi::PlayerSlotEdit,
+unsafe extern "C" fn replace_player_slot_outputs(
+    raw: WorldRef,
+    actor: EntityRef,
+    slot: *const abi::PlayerSlotEdit,
+    drops: *const abi::GroundItemDrop,
+    count: usize,
 ) -> bool {
-    // SAFETY: the v1 caller borrows both players in this one world.
-    unsafe { compare_cross_world_pair_slots(world, first, first_slot, world, second, second_slot) }
-}
-
-unsafe extern "C" fn compare_cross_world_pair_slots(
-    world: WorldRef,
-    first: EntityRef,
-    first_slot: *const abi::PlayerSlotEdit,
-    other: WorldRef,
-    second: EntityRef,
-    second_slot: *const abi::PlayerSlotEdit,
-) -> bool {
-    // SAFETY: both entity and world handles and slot descriptors are borrowed.
-    let (Some(world), Some(first), Some(first_slot), Some(other), Some(second), Some(second_slot)) =
-        (unsafe {
-            (
-                crate::content::world(world),
-                crate::content::entity(first).and_then(EntityBase::get_player),
-                first_slot.as_ref(),
-                crate::content::world(other),
-                crate::content::entity(second).and_then(EntityBase::get_player),
-                second_slot.as_ref(),
-            )
-        })
-    else {
-        return false;
-    };
-    let (Some(first_edits), Some(second_edits)) = (
-        parse_edits(std::slice::from_ref(first_slot), false),
-        parse_edits(std::slice::from_ref(second_slot), false),
-    ) else {
-        return false;
-    };
-    if first.gameprofile.id == second.gameprofile.id
-        || !can_compare_pair_slot(world, first)
-        || !can_compare_pair_slot(other, second)
-        || !same_pair_save(world, other)
+    if !(1..=abi::MAX_BLOCK_BREAK_DROPS).contains(&count)
+        || drops.is_null()
+        || saved_data::external_checkpoint().is_some()
     {
         return false;
     }
-    let ((first, first_edits), (second, second_edits)) =
-        if first.gameprofile.id < second.gameprofile.id {
-            ((first, first_edits), (second, second_edits))
-        } else {
-            ((second, second_edits), (first, first_edits))
-        };
-    let Some(server) = world.server.upgrade() else {
+    // SAFETY: all handles and descriptors are borrowed during the bounded call.
+    let (Some(world), Some(player), Some(slot)) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(actor).and_then(EntityBase::get_player),
+            slot.as_ref(),
+        )
+    }) else {
         return false;
     };
-    let storage = &server.player_data_storage;
-    let path = saved_data::world_save_path(world);
-    storage
-        .with_transfer_save(first, |first_save| {
-            storage.with_transfer_save(second, |second_save| {
-                let first_prepared = prepare(first.inventory(), &first_edits)?;
-                let second_prepared = prepare(second.inventory(), &second_edits)?;
-                let (first_checkpoint, first_marker) = direct_player_checkpoint(
-                    first,
-                    &first_prepared,
-                    first_save,
-                    &first_edits,
-                    path.clone(),
-                )?;
-                let (second_checkpoint, second_marker) = direct_player_checkpoint(
-                    second,
-                    &second_prepared,
-                    second_save,
-                    &second_edits,
-                    path.clone(),
-                )?;
-                let stages = [first_checkpoint, second_checkpoint];
-                let mut edits = Vec::with_capacity(stages.len());
-                for stage in stages {
-                    if storage
-                        .save_menu_preimage(&stage.player, stage.before_order, stage.before_nbt)
-                        .is_err()
-                    {
-                        return None;
-                    }
-                    edits.push(TransferEdit {
-                        target: Target::Player(stage.player),
-                        before: Some(stage.before),
-                        after: Some(stage.after),
-                    });
-                }
-                let transfer = Transfer {
-                    id: Uuid::new_v4(),
-                    edits,
-                };
-                match saved_data::commit_transfer(
-                    &path,
-                    &transfer,
-                    &mut menu_checkpoint::transfer::player::PlayerStorage(storage),
-                ) {
-                    TransferOutcome::Rejected(_) => return None,
-                    TransferOutcome::CommittedPending(_) => {
-                        saved_data::fail_stop("paired player slots require recovery")
-                    }
-                    TransferOutcome::Applied => {}
-                }
-                first.menu_checkpoint.store(first_marker);
-                second.menu_checkpoint.store(second_marker);
-                first_prepared.commit(&first_edits);
-                second_prepared.commit(&second_edits);
-                Some(())
-            })
-        })
-        .map(|()| {
-            sync_slot_edits(first, first_edits);
-            sync_slot_edits(second, second_edits);
-        })
-        .is_some()
+    if crate::interaction::has_staged_hand_use(player) {
+        return false;
+    }
+    // SAFETY: the caller borrows count initialized descriptors.
+    let drops = unsafe { std::slice::from_raw_parts(drops, count) };
+    settle_player_slot_outputs(world, player, slot, drops).is_some()
 }
 
-fn same_pair_save(world: &World, other: &World) -> bool {
-    std::ptr::eq(world, other)
-        || (world.server.ptr_eq(&other.server)
-            && saved_data::world_save_path(world) == saved_data::world_save_path(other))
-}
-
-fn can_compare_pair_slot(world: &World, player: &Player) -> bool {
-    std::ptr::eq(world, player.world().as_ref())
-        && world
-            .get_player_by_uuid(player.gameprofile.id)
-            .is_some_and(|live| std::ptr::eq(live.as_ref(), player))
-        && player.living_entity.is_alive()
-        && !crate::interaction::has_staged_hand_use(player)
+fn settle_player_slot_outputs(
+    world: &World,
+    player: &Player,
+    slot: &abi::PlayerSlotEdit,
+    drops: &[abi::GroundItemDrop],
+) -> Option<()> {
+    // Exact recursive native images are required; unknown fields must not be
+    // silently stripped before the durable player/output comparison.
+    crate::stacks::read_exact_stack(slot.expected)?;
+    if slot.replacement.len != 0 {
+        crate::stacks::read_exact_stack(slot.replacement)?;
+    }
+    let edits = parse_edits(std::slice::from_ref(slot), true)?;
+    let edit = edits.first()?;
+    if edit.expected.is_empty() || same(&edit.expected, &edit.replacement) {
+        return None;
+    }
+    spawn_from_player(
+        world,
+        player,
+        &edits,
+        || {
+            let at = player.get_entity().pos.load();
+            let position = abi::Vec3([at.x, at.y, at.z]);
+            drops
+                .iter()
+                .map(|drop| {
+                    let stack = crate::stacks::read_exact_stack(drop.stack)?;
+                    let plan =
+                        crate::stacks::item_publication(world, position, drop.motion, stack)?;
+                    publication(&plan)
+                })
+                .collect()
+        },
+        None,
+        None,
+    )
 }
 
 pub static TRANSFER_HOOKS: abi::ItemTransferHooksV1Journaled = abi::ItemTransferHooksV1Journaled {
@@ -414,7 +356,7 @@ unsafe extern "C" fn foreign_player_clear(
                     let image = Image::from_nbt(id, &save.nbt)?;
                     prepared.matches_image(&image).then_some(image)
                 });
-            if !image.as_ref().is_some_and(&scan) {
+            if !image.as_ref().is_some_and(scan) {
                 return false;
             }
         }
@@ -663,6 +605,7 @@ pub fn death_claim_transfer(
         selected: before.selected,
         slots: vec![ItemStack::EMPTY.clone(); 41],
         cursor: before.cursor.clone(),
+        paid_grid: before.paid_grid.clone(),
     };
     let mut transfer = Transfer {
         id: Uuid::new_v4(),
@@ -755,12 +698,12 @@ pub struct ArchivePair {
     pub after: Vec<u8>,
     pub cursor: ItemStack,
     pub slot: ItemStack,
-    pub output: Option<ItemStack>,
+    pub outputs: [Option<ItemStack>; 2],
 }
 
 pub struct SecondaryArchiveCommit {
-    /// Any added equipment view not already synchronized by the original click.
-    pub delivery_equipment_slot: Option<usize>,
+    /// Added equipment projections not already synchronized by the native click.
+    pub delivery_equipment_slots: Vec<usize>,
 }
 
 /// The fork lends the actual, checked ordinary inventory gesture with its cursor/save locked.
@@ -777,28 +720,45 @@ pub fn settle_secondary_pair(
 ) -> Option<SecondaryArchiveCommit> {
     let cursor = Some((press.cursor.clone(), pair.cursor));
     let clicked = Edit::new(press.physical_slot, press.clicked.clone(), pair.slot);
-    let (slots, publications, delivery_equipment_slot) = if let Some(output) = &pair.output {
-        let mut projected = Image::from_nbt(player.gameprofile.id, &press.save.nbt)?;
-        let slot = projected.slots.get_mut(clicked.slot)?;
-        if !same(slot, &clicked.expected) {
-            return None;
-        }
-        // In the released gesture the source participants pay before ordinary add/drop.
-        // A singleton payer in this physical slot can therefore free its own destination.
-        *slot = clicked.replacement.clone();
-        let (mut edits, publications) = plan_give(world, player, &projected, output, true)?;
-        let delivery_equipment_slot = edits.first().map(|edit| edit.slot).filter(|&slot| {
-            slot != clicked.slot && (slot < 9 || slot == PlayerInventory::OFF_HAND_SLOT)
-        });
-        if let Some(filled) = edits.iter_mut().find(|edit| edit.slot == clicked.slot) {
-            filled.expected = clicked.expected;
+    let (slots, publications, delivery_equipment_slots) =
+        if pair.outputs.iter().any(Option::is_some) {
+            let mut projected = Image::from_nbt(player.gameprofile.id, &press.save.nbt)?;
+            let slot = projected.slots.get_mut(clicked.slot)?;
+            if !same(slot, &clicked.expected) {
+                return None;
+            }
+            // In the released gesture the source participants pay before ordinary add/drop.
+            // A singleton payer in this physical slot can therefore free its own destination.
+            *slot = clicked.replacement.clone();
+            let mut publications = Vec::new();
+            let mut edits = give_batch(
+                &projected,
+                pair.outputs.iter().flatten(),
+                |output, remaining| {
+                    publications.push(player_drop(
+                        world,
+                        player,
+                        output.copy_with_count(remaining),
+                    )?);
+                    Some(())
+                },
+            )?;
+            let delivery_equipment_slots = edits
+                .iter()
+                .map(|edit| edit.slot)
+                .filter(|&slot| {
+                    slot != clicked.slot && (slot < 9 || slot == PlayerInventory::OFF_HAND_SLOT)
+                })
+                .collect();
+            if let Some(filled) = edits.iter_mut().find(|edit| edit.slot == clicked.slot) {
+                filled.expected = clicked.expected;
+            } else {
+                edits.push(clicked);
+            }
+            (edits, publications, delivery_equipment_slots)
         } else {
-            edits.push(clicked);
-        }
-        (edits, publications, delivery_equipment_slot)
-    } else {
-        (vec![clicked], Vec::new(), None)
-    };
+            (vec![clicked], Vec::new(), Vec::new())
+        };
     commit_archive_items(
         world,
         player,
@@ -818,7 +778,7 @@ pub fn settle_secondary_pair(
         None,
     )?;
     Some(SecondaryArchiveCommit {
-        delivery_equipment_slot,
+        delivery_equipment_slots,
     })
 }
 
@@ -1755,26 +1715,6 @@ unsafe extern "C" fn on_block_pick_journaled(
     abi::code::OK
 }
 
-pub fn register_transfer_hooks(
-    owner: &'static str,
-    pickup: Option<PickupHook>,
-    pick: Option<abi::BlockPickFn>,
-    journaled_pick: Option<abi::JournaledBlockPickFn>,
-) {
-    if let Some(callback) = pickup {
-        PICKUP.push((owner, callback));
-        let _ = pumpkin_core::entity::item::install_item_pickup_hook(dispatch_pickup);
-    }
-    if let Some(callback) = pick {
-        BLOCK_PICK.push(BlockPickHook::Legacy(callback));
-        let _ = pumpkin_core::net::java::play::pick_item::install_block_pick_hook(dispatch_pick);
-    }
-    if let Some(callback) = journaled_pick {
-        BLOCK_PICK.push(BlockPickHook::Journaled(callback));
-        let _ = pumpkin_core::net::java::play::pick_item::install_block_pick_hook(dispatch_pick);
-    }
-}
-
 fn pickup_stack_image(stack: &ItemStack) -> Option<Vec<u8>> {
     Some(
         pumpkin_nbt::Nbt::from(stack.to_nbt()?)
@@ -1844,262 +1784,6 @@ pub fn journaled_pickup_transfer(
         },
         source,
     ))
-}
-
-fn journaled_pickup(
-    item: &pumpkin_core::entity::item::ItemEntity,
-    player: &Player,
-    key: u64,
-    expected: &[u8],
-) -> Option<()> {
-    let owner = saved_data::output_archive_key(key)?;
-    let base = item.get_entity();
-    let world = player.world();
-    let server = world.server.upgrade()?;
-    let root = &world.level.level_folder.root_folder;
-    let path = saved_data::world_save_path(&world);
-    let destination = saved_data::pickup_archive_image(&path, &owner)?;
-    let gate = world.try_entity_checkpoint()?;
-    let mutation = base.try_checkpoint_mutation()?;
-    let id = base.entity_uuid;
-    let pos = base.chunk_pos.load();
-    if base.is_removed()
-        || base.get_vehicle().is_some()
-        || item.get_pickup_delay() != 0
-        || !std::ptr::eq(world.as_ref(), base.world.load().as_ref())
-    {
-        return None;
-    }
-    for candidate in server
-        .worlds
-        .load()
-        .iter()
-        .filter(|candidate| candidate.level.level_folder.root_folder == *root)
-    {
-        let (live, dormant) = candidate.entity_uuid_locations(id)?;
-        if !dormant.is_empty()
-            || if std::ptr::eq(world.as_ref(), candidate.as_ref()) {
-                live.as_slice() != [pos]
-            } else {
-                !live.is_empty()
-            }
-        {
-            return None;
-        }
-    }
-    menu_checkpoint::transfer::block::wait(&server, world.flush_entity_checkpoint(&gate, pos))
-        .ok()?;
-    let record = world.checkpointed_entity_record(&gate, pos, id)?;
-    let dimension = menu_checkpoint::dimension_key(&world)?;
-    let (transfer, source) =
-        journaled_pickup_transfer(&dimension, id, &record, owner, expected, &destination)?;
-    let mut live = item.get_item_stack().try_lock().ok()?;
-    if pickup_stack_image(&live)?.as_slice() != expected {
-        return None;
-    }
-    let mut storage = LiveEntityStorage {
-        server: &server,
-        world: &world,
-        gate: &gate,
-        pos,
-        id,
-        dimension,
-    };
-    complete_archive(saved_data::commit_persisted_archive_transfer(
-        &path,
-        &transfer,
-        &mut storage,
-    ))?;
-    *live = ItemStack::EMPTY.clone();
-    drop(live);
-    drop(mutation);
-    item.finish_transfer_pickup(player, &source, 0);
-    drop(gate);
-    Some(())
-}
-
-fn dispatch_pickup(
-    item: &pumpkin_core::entity::item::ItemEntity,
-    player: &std::sync::Arc<pumpkin_core::entity::player::Player>,
-) -> bool {
-    let Some(callbacks) = PICKUP.snapshot() else {
-        return false;
-    };
-    let world = player.world();
-    let live_player = player.as_ref();
-    let player: &dyn EntityBase = live_player;
-    let entity: &dyn EntityBase = item;
-    for &(owner, callback) in callbacks.iter() {
-        let Some(nbt) = item
-            .get_item_stack()
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .to_nbt()
-        else {
-            return false;
-        };
-        let bytes = pumpkin_nbt::Nbt::from(nbt).write_canonical();
-        let handled = match callback {
-            PickupHook::Legacy(callback) => {
-                let active = ActivePickup {
-                    owner,
-                    world: Arc::as_ptr(&world).cast(),
-                    entity: (&raw const entity).cast(),
-                };
-                let previous = ACTIVE_PICKUP.replace(Some(active));
-                // SAFETY: all borrowed handles and stack bytes remain live during dispatch.
-                let result = unsafe {
-                    callback(
-                        active.world,
-                        (&raw const player).cast(),
-                        active.entity,
-                        Str::new(&bytes),
-                    )
-                };
-                ACTIVE_PICKUP.set(previous);
-                result
-            }
-            PickupHook::Journaled(callback) => {
-                // SAFETY: borrowed handles and stack bytes remain live during dispatch.
-                let key = unsafe {
-                    callback(
-                        std::sync::Arc::as_ptr(&world).cast(),
-                        (&raw const player).cast(),
-                        Str::new(&bytes),
-                    )
-                };
-                key != 0 && journaled_pickup(item, live_player, key, &bytes).is_some()
-            }
-        };
-        if handled {
-            return true;
-        }
-        // A committed debit must not fall through to vanilla even if a mod
-        // panics after commit or another contact changed the source.
-        if item.get_entity().is_removed()
-            || item
-                .get_item_stack()
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .to_nbt()
-                .is_none_or(|current| pumpkin_nbt::Nbt::from(current).write_canonical() != bytes)
-        {
-            return true;
-        }
-    }
-    false
-}
-
-fn dispatch_pick(
-    player: &std::sync::Arc<pumpkin_core::entity::player::Player>,
-    stack: &ItemStack,
-) -> bool {
-    let Some(callbacks) = BLOCK_PICK.snapshot() else {
-        return false;
-    };
-    let Some(nbt) = stack.to_nbt() else {
-        return false;
-    };
-    let bytes = pumpkin_nbt::Nbt::from(nbt).write_canonical();
-    let world = player.world();
-    let player: &dyn EntityBase = player.as_ref();
-    let raw_world = std::sync::Arc::as_ptr(&world).cast();
-    let raw_player = (&raw const player).cast();
-    for &callback in callbacks.iter() {
-        match callback {
-            BlockPickHook::Legacy(callback) => {
-                // SAFETY: all borrowed handles and stack bytes remain live during dispatch.
-                if unsafe { callback(raw_world, raw_player, Str::new(&bytes)) } {
-                    return true;
-                }
-            }
-            BlockPickHook::Journaled(callback) => {
-                let mut context = BlockPickContext {
-                    world: raw_world,
-                    player: raw_player,
-                    picked_stack: &bytes,
-                    attempted: false,
-                    committed: false,
-                };
-                // SAFETY: context, handles and stack bytes remain live for this synchronous callback.
-                let _handled = unsafe {
-                    callback(
-                        raw_world,
-                        raw_player,
-                        Str::new(&bytes),
-                        (&raw mut context).cast(),
-                        commit_block_pick,
-                    )
-                };
-                // A durable decision suppresses vanilla even if the mod panics
-                // or returns false after the host has committed it.
-                if context.committed {
-                    return true;
-                }
-            }
-        }
-    }
-    false
-}
-
-struct BlockPickContext<'a> {
-    world: WorldRef,
-    player: EntityRef,
-    picked_stack: &'a [u8],
-    attempted: bool,
-    committed: bool,
-}
-
-unsafe extern "C" fn commit_block_pick(
-    raw: *mut std::ffi::c_void,
-    edit: *const abi::ArchiveItemEdit,
-) -> bool {
-    // SAFETY: the dispatcher supplies this stack context for the active callback.
-    let Some(context) = (unsafe { raw.cast::<BlockPickContext<'_>>().as_mut() }) else {
-        return false;
-    };
-    if context.attempted {
-        return false;
-    }
-    context.attempted = true;
-    // SAFETY: the plan is borrowed only for this synchronous commit call.
-    let Some(edit) = (unsafe { edit.as_ref() }) else {
-        return false;
-    };
-    if !edit.expected_present
-        || !(-1..=8).contains(&edit.selected)
-        || edit.selected < 0
-        || !(0..=8).contains(&edit.selected_after)
-        || !edit.cursor.is_null()
-        || !edit.item.is_null()
-        || edit.slot_count == 0
-        || edit.slot_count > 36
-        || edit.slots.is_null()
-    {
-        return false;
-    }
-    // SAFETY: the bounded, nonempty slot array is borrowed for this call.
-    let slots = unsafe { std::slice::from_raw_parts(edit.slots, edit.slot_count) };
-    if slots.iter().any(|slot| slot.slot >= 36) {
-        return false;
-    }
-    let destination = edit.selected_after as u32;
-    let Some(target) = slots.iter().find(|slot| slot.slot == destination) else {
-        return false;
-    };
-    let (Some(before), Some(after), Some(picked)) = (
-        parse_stack(target.expected),
-        parse_stack(target.replacement),
-        parse_stack(Str::new(context.picked_stack)),
-    ) else {
-        return false;
-    };
-    if same(&before, &after) || !same(&after, &picked) {
-        return false;
-    }
-    let committed = compare_archive_impl(context.world, context.player, edit, None, false);
-    context.committed = committed;
-    committed
 }
 
 pub static TRANSACTIONS: abi::PlayerItemTransactionV1 = abi::PlayerItemTransactionV1 {
@@ -2173,6 +1857,12 @@ pub static ATOMIC_GIVE_V5: abi::AtomicGiveV5 = abi::AtomicGiveV5 {
     give_mob_or_drop,
 };
 
+pub static ACTOR_ITEM_RETURN: abi::ActorItemReturnV1 = abi::ActorItemReturnV1 {
+    size: size_of::<abi::ActorItemReturnV1>(),
+    settle: settle_actor_item,
+    retire_to_ground: retire_actor_to_ground,
+};
+
 pub static ACTOR_TRANSACTIONS: abi::ActorTransactionV1 = abi::ActorTransactionV1 {
     size: size_of::<abi::ActorTransactionV1>(),
     compare: compare_actor,
@@ -2206,339 +1896,6 @@ impl Edit {
             slot,
             expected,
             replacement,
-        }
-    }
-}
-
-/// A validated held-stack edit used by the guarded player teleport commit.
-pub struct TravelHandChange {
-    main_hand: bool,
-    expected: ItemStack,
-    replacement: ItemStack,
-}
-
-impl TravelHandChange {
-    pub fn read(input: &abi::TravelHandEdit) -> Option<Self> {
-        let expected = parse_stack(input.expected)?;
-        let replacement = parse_stack(input.replacement)?;
-        if expected.is_empty()
-            || (!replacement.is_empty()
-                && replacement.item_count > replacement.get_max_stack_size())
-        {
-            return None;
-        }
-        Some(Self {
-            main_hand: input.main_hand,
-            expected,
-            replacement,
-        })
-    }
-
-    pub fn commit(self, player: &Player) -> Option<(usize, ItemStack)> {
-        if crate::interaction::has_staged_hand_use(player) {
-            return None;
-        }
-        let inventory = player.inventory();
-        let _selection = inventory.try_selection_gate()?;
-        let slot = if self.main_hand {
-            usize::from(inventory.get_selected_slot())
-        } else {
-            PlayerInventory::OFF_HAND_SLOT
-        };
-        let edit = [Edit {
-            slot,
-            expected: self.expected,
-            replacement: self.replacement,
-        }];
-        prepare(inventory, &edit)?.commit(&edit);
-        let [edit] = edit;
-        Some((slot, edit.replacement))
-    }
-}
-
-pub struct TravelArrival {
-    pub position: [f64; 3],
-    pub yaw: f32,
-    pub pitch: f32,
-    pub expected_points: i32,
-    pub cost: i32,
-    pub vitals: abi::TravelVitalCosts,
-}
-
-struct VitalDebit {
-    before: menu_checkpoint::transfer::player::Vitals,
-    after: menu_checkpoint::transfer::player::Vitals,
-}
-
-impl VitalDebit {
-    fn prepare(saved: &NbtCompound, costs: abi::TravelVitalCosts) -> Option<Self> {
-        let before = menu_checkpoint::transfer::player::Vitals::read(saved)?;
-        let health = before.health - costs.health;
-        let food = before.food.checked_sub(u8::try_from(costs.food).ok()?)?;
-        (health > 0.0).then_some(Self {
-            before,
-            after: menu_checkpoint::transfer::player::Vitals { health, food },
-        })
-    }
-
-    fn commit(self, player: &Player, publish: impl FnOnce() -> bool) -> bool {
-        // A lethal hit cannot change the health preimage across the journal decision.
-        let Some(_mutation) = player.get_entity().try_checkpoint_mutation() else {
-            return false;
-        };
-        let living = &player.living_entity;
-        if living.health.load().to_bits() != self.before.health.to_bits() {
-            return false;
-        }
-        player
-            .hunger_manager
-            .compare_food_level_with(self.before.food, self.after.food, || {
-                if !publish() {
-                    return false;
-                }
-                living.health.store(self.after.health);
-                player.get_entity().set_synced_data(
-                    pumpkin_data::tracked_data::living_entity::DATA_HEALTH_ID,
-                    self.after.health,
-                );
-                true
-            })
-    }
-}
-
-impl TravelArrival {
-    pub fn valid(&self) -> bool {
-        self.cost >= 0
-            && self.expected_points >= self.cost
-            && self
-                .position
-                .iter()
-                .all(|value| value.is_finite() && value.abs() < 30_000_000.0)
-            && self.yaw.is_finite()
-            && self.pitch.is_finite()
-    }
-
-    /// Journal the exact player arrival while the engine owns the transfer fence.
-    #[allow(clippy::too_many_arguments)]
-    #[expect(
-        clippy::too_many_lines,
-        reason = "the player, location and costs share one save fence"
-    )]
-    pub fn settle(
-        self,
-        player: &Player,
-        source: &World,
-        destination: &World,
-        hand: Option<TravelHandChange>,
-        cell: Option<&menu_checkpoint::transfer::block::ContentEntitySettlement>,
-        archives: Vec<TransferEdit>,
-        mut edits: Vec<Edit>,
-        followers: &[(i32, Uuid)],
-        publish: &mut dyn FnMut(),
-    ) -> bool {
-        use menu_checkpoint::transfer::player::{
-            arrival_image, experience_image, write_experience,
-        };
-        use menu_checkpoint::transfer::{Target, Transfer};
-
-        if crate::interaction::has_staged_hand_use(player) {
-            return false;
-        }
-        let Some(server) = source.server.upgrade() else {
-            return false;
-        };
-        let storage = &server.player_data_storage;
-        if storage.save_root().is_none_or(|root| {
-            root != source.level.level_folder.root_folder
-                || root != destination.level.level_folder.root_folder
-        }) {
-            return false;
-        }
-        let id = player.gameprofile.id;
-        let inventory = player.inventory();
-        let include_vitals = self.vitals != abi::TravelVitalCosts::default();
-        storage
-            .with_transfer_save(player, |save| {
-                let vitals = if include_vitals {
-                    Some(VitalDebit::prepare(&save.nbt, self.vitals)?)
-                } else {
-                    None
-                };
-                if let Some(hand) = hand {
-                    let slot = if hand.main_hand {
-                        usize::from(inventory.get_selected_slot())
-                    } else {
-                        PlayerInventory::OFF_HAND_SLOT
-                    };
-                    if edits.iter().any(|edit| edit.slot == slot) {
-                        return None;
-                    }
-                    edits.push(Edit {
-                        slot,
-                        expected: hand.expected,
-                        replacement: hand.replacement,
-                    });
-                }
-                let edits = edits.as_slice();
-                let prepared = prepare(inventory, edits)?;
-                let mut image = Image::from_nbt(id, &save.nbt)?;
-                if !prepared.matches_image(&image)
-                    || menu_checkpoint::metadata(&save.nbt)? != save.predecessor
-                {
-                    return None;
-                }
-                let balance = i32::from_le_bytes(experience_image(&save.nbt)?.try_into().ok()?);
-                if self.cost != 0 && balance != self.expected_points {
-                    return None;
-                }
-                let before = arrival_image(id, &save.nbt, include_vitals)?;
-                player_slot_images(&mut image, edits, None)?;
-                let mut after = save.nbt.clone();
-                image.write_nbt(&mut after)?;
-                let metadata = menu_checkpoint::metadata(&after)?;
-                after.put_string("Dimension", destination.dimension.minecraft_name.to_owned());
-                after.put_list(
-                    "Pos",
-                    self.position.into_iter().map(NbtTag::Double).collect(),
-                );
-                after.put_list(
-                    "Rotation",
-                    [self.yaw, self.pitch.clamp(-90.0, 90.0)]
-                        .into_iter()
-                        .map(NbtTag::Float)
-                        .collect(),
-                );
-                if self.cost != 0 {
-                    write_experience(&mut after, self.expected_points - self.cost)?;
-                }
-                let target = vitals.as_ref().map_or(Target::PlayerArrival(id), |vitals| {
-                    vitals.after.write(&mut after);
-                    Target::PlayerArrivalVitals(id)
-                });
-                let mut edits_and_arrival = vec![menu_checkpoint::transfer::Edit {
-                    target,
-                    before: Some(before),
-                    after: Some(arrival_image(id, &after, include_vitals)?),
-                }];
-                edits_and_arrival.extend(archives);
-                let transfer = Transfer {
-                    id: Uuid::new_v4(),
-                    edits: edits_and_arrival,
-                };
-                let commit = || {
-                    if !persist_arrival(
-                        &self,
-                        player,
-                        destination,
-                        storage,
-                        save,
-                        transfer,
-                        cell,
-                        followers,
-                    ) {
-                        return false;
-                    }
-                    player.menu_checkpoint.store(metadata);
-                    prepared.commit(edits);
-                    true
-                };
-                let commit = || match vitals {
-                    Some(vitals) => vitals.commit(player, commit),
-                    None => commit(),
-                };
-                let committed = if self.cost == 0 {
-                    player.with_experience_balance(balance, commit)
-                } else {
-                    player.compare_experience_balance_with(balance, -self.cost, commit)
-                };
-                if !committed {
-                    return None;
-                }
-                publish();
-                Some(())
-            })
-            .map(|()| {
-                sync_slot_edits(player, edits);
-                if include_vitals {
-                    player.send_health();
-                }
-            })
-            .is_some()
-    }
-}
-
-pub fn read_arrival_slots(edits: &[abi::PlayerSlotEdit]) -> Option<Vec<Edit>> {
-    parse_edits(edits, true)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn persist_arrival(
-    arrival: &TravelArrival,
-    player: &Player,
-    destination: &World,
-    storage: &pumpkin_core::data::player_server::ServerPlayerData,
-    save: &MenuSave<'_>,
-    mut transfer: menu_checkpoint::transfer::Transfer,
-    cell: Option<&menu_checkpoint::transfer::block::ContentEntitySettlement>,
-    followers: &[(i32, Uuid)],
-) -> bool {
-    if storage
-        .save_menu_preimage(&player.gameprofile.id, save.before_order, save.nbt.clone())
-        .is_err()
-    {
-        return false;
-    }
-    let source = player.world();
-    if !followers.is_empty() {
-        let Some(server) = source.server.upgrade() else {
-            return false;
-        };
-        let worlds = server.worlds.load();
-        let Some(destination) = worlds
-            .iter()
-            .find(|world| std::ptr::eq(world.as_ref(), destination))
-        else {
-            return false;
-        };
-        let [x, y, z] = arrival.position;
-        let position = pumpkin_util::math::vector3::Vector3::new(x, y, z);
-        return source.settle_entity_arrivals(
-            destination,
-            followers,
-            position,
-            (arrival.yaw, arrival.pitch),
-            |trees| {
-                menu_checkpoint::transfer::entity_tree::settle_with(trees, cell, &mut transfer)
-                    .is_some()
-            },
-        );
-    }
-    let path = saved_data::world_save_path(&source);
-    if let Some(cell) = cell {
-        return menu_checkpoint::transfer::block::with_mixed_content(
-            &source,
-            &[],
-            std::slice::from_ref(cell),
-            |_, _, _, _, edits, mut adapter| {
-                let mut transfer = transfer;
-                transfer.edits.extend(edits);
-                arrival_committed(saved_data::commit_transfer(&path, &transfer, &mut adapter))
-            },
-        );
-    }
-    arrival_committed(saved_data::commit_transfer(
-        &path,
-        &transfer,
-        &mut menu_checkpoint::transfer::player::PlayerStorage(storage),
-    ))
-}
-
-fn arrival_committed(outcome: TransferOutcome) -> bool {
-    match outcome {
-        TransferOutcome::Applied => true,
-        TransferOutcome::Rejected(_) => false,
-        TransferOutcome::CommittedPending(_) => {
-            saved_data::fail_stop("player arrival requires recovery")
         }
     }
 }
@@ -2797,6 +2154,120 @@ pub fn commit_with_publications(
     )
 }
 
+/// Only the screen's private native proposal is returned; no separate cargo
+/// archive is saved. The wrapper projects its real ordered grid/cargo/cursor
+/// and publishes deferred effects after this successful durable decision.
+pub struct WornCargoCommit {
+    pub player: pumpkin_inventory::native_menu::PlayerSnapshot,
+    pub grid: Vec<ItemStack>,
+    pub cargo: Vec<ItemStack>,
+    pub cursor: ItemStack,
+    pub effects: Vec<pumpkin_inventory::screen_handler::SlotClickEffect>,
+    pub exited: bool,
+}
+
+pub fn commit_worn_cargo_trial(
+    player: &Player,
+    save: &MenuSave<'_>,
+    before: &menu_checkpoint::WornCargoBefore<'_>,
+    proposal: pumpkin_inventory::native_menu::WornCargoProposal,
+) -> Option<WornCargoCommit> {
+    use pumpkin_inventory::{
+        crafting::recipe_provider::RecipeProvider, native_menu::WornCargoProposal,
+    };
+    let WornCargoProposal {
+        player: projected,
+        grid,
+        cargo,
+        cursor,
+        effects,
+        crafts,
+    } = proposal;
+    let world = player.world();
+    let server = world.server.upgrade()?;
+    // Ordinary native selection packets otherwise update the atomic hotbar
+    // index between the snapshot check and the durable player write.
+    // Use the existing exact native selection gate (save -> selection ->
+    // equipment/main), just as other guarded physical player transfers do.
+    let _selection = player.inventory().try_selection_gate()?;
+    let mut committed = None;
+    let published = projected.commit_with_inventory_event_edit(
+        player.inventory(),
+        before.player,
+        player,
+        |after_player| {
+            let Some(result) = (|| {
+                let mut after = menu_checkpoint::WornCargoAfter {
+                    player: after_player, grid: &grid, cargo: &cargo,
+                    cursor: &cursor, effects: &effects, crafts: &crafts,
+                };
+                let prepared = menu_checkpoint::prepare_worn_cargo(player, save, before, &mut after)?;
+                // Keep the exact live native handler pointer through the
+                // durable acceptance. This runs under that screen's lock;
+                // try-lock avoids deadlocking a concurrent closing packet.
+                let exact_view = before.active_view?;
+                let active = player.current_screen_handler.try_lock().ok()?;
+                if !Arc::ptr_eq(exact_view, &active) {
+                    return None;
+                }
+                let _gate = world.try_entity_checkpoint()?;
+                // The native tag admission came from the acknowledged exact
+                // loaded generation. Refuse a reload racing the private
+                // proposal before any real player or cargo publication.
+                if before.tag_generation == 0
+                    || server.datapack_manager.generation() != before.tag_generation
+                    || before.recipe_revision.is_none()
+                    || server.recipe_manager.recipe_revision() != before.recipe_revision
+                    || player.get_entity().is_removed() || !player.living_entity.is_alive()
+                    || player.is_creative() || player.is_spectator()
+                    || !std::ptr::eq(world.as_ref(), player.world().as_ref())
+                    || *server.player_data_storage.save_root()? != world.level.level_folder.root_folder
+                {
+                    return None;
+                }
+                if let Some((next, nbt)) = prepared.after {
+                    if !prepared.drops.is_empty()
+                        && server.plugin_manager.has_handlers::<pumpkin_core::plugin::api::events::entity::item_spawn::ItemSpawnEvent>()
+                    {
+                        return None;
+                    }
+                    let flushed = server.player_data_storage.save_menu_preimage(
+                        &player.gameprofile.id, save.before_order, save.nbt.clone(),
+                    ).ok()?;
+                    if Image::from_nbt(player.gameprofile.id, &flushed)?.encode()? != prepared.before {
+                        return None;
+                    }
+                    let outputs = prepared.drops.iter().map(publication).collect::<Option<Vec<_>>>()?;
+                    let transfer = player_spawn_transfer(player.gameprofile.id, prepared.before, next, outputs);
+                    let metadata = menu_checkpoint::metadata(&nbt)?;
+                    let mut storage = menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage);
+                    complete_archive(commit_with_publications(
+                        &saved_data::world_save_path(&world), &transfer, &world, &server, &mut storage,
+                    ))?;
+                    player.menu_checkpoint.store(metadata);
+                }
+                Some((after.player.clone(), prepared.exited))
+            })() else {
+                return false;
+            };
+            committed = Some(result);
+            true
+        },
+    );
+    if !published {
+        return None;
+    }
+    let (player, exited) = committed?;
+    Some(WornCargoCommit {
+        player,
+        grid,
+        cargo,
+        cursor,
+        effects,
+        exited,
+    })
+}
+
 pub fn publication(plan: &DropPlan) -> Option<TransferEdit> {
     Some(TransferEdit {
         target: Target::Publication(plan.id()?),
@@ -2976,17 +2447,177 @@ pub unsafe extern "C" fn spawn_journaled(
         .is_some()
 }
 
-fn prepare_journaled_actor(
-    settings: &abi::NativeEntitySpawn,
-) -> Option<(
+/// Take off one live mod-owned actor with the exact native terrain cells as
+/// its only material source. No vanilla or content block entity is eligible.
+pub unsafe extern "C" fn capture_terrain(
+    raw_source: EntityRef,
+    settings: *const abi::NativeEntitySpawn,
+    cells: *const abi::NativeTerrainCell,
+    count: usize,
+    require_mob_griefing: bool,
+) -> bool {
+    use pumpkin_core::plugin::api::events::entity::entity_change_block::EntityChangeBlockEvent;
+
+    if cells.is_null() || !(1..=abi::MAX_NATIVE_TERRAIN_CAPTURE_CELLS).contains(&count) {
+        return false;
+    }
+    // SAFETY: the host call borrows three validated descriptors for its duration.
+    let (Some(source), Some(settings), cells) = (unsafe {
+        (
+            crate::content::entity(raw_source),
+            settings.as_ref(),
+            std::slice::from_raw_parts(cells, count),
+        )
+    }) else {
+        return false;
+    };
+    if !crate::content::in_world_tick(settings.world) {
+        return false;
+    }
+    let Some(source_kind) = crate::mobs::registered_kind(source) else {
+        return false;
+    };
+    if source_kind.split_once(':').map(|(namespace, _)| namespace)
+        != crate::native_entity::kind_owner(settings.kind).map(|kind| {
+            kind.split_once(':')
+                .map_or(kind, |(namespace, _)| namespace)
+        })
+    {
+        return false;
+    }
+
+    let Some((world, server, publication)) = prepare_journaled_actor_with_capture(settings, true)
+    else {
+        return false;
+    };
+    let actor = source.get_entity();
+    if !actor.is_alive()
+        || !Arc::ptr_eq(&world, &actor.world.load())
+        || (require_mob_griefing && !world.level_info.load().game_rules.mob_griefing)
+    {
+        return false;
+    }
+
+    let origin = actor.block_pos.load();
+    let mut plan = Vec::with_capacity(cells.len());
+    for cell in cells {
+        let position = crate::content::block_pos(cell.position);
+        let Some(expected) = BlockStateId::from_runtime_id(cell.state) else {
+            return false;
+        };
+        if !world.is_in_build_limit(position)
+            || position.0.x.abs_diff(origin.0.x) > 32
+            || position.0.z.abs_diff(origin.0.z) > 32
+            || world.get_block_state_id_if_loaded(&position) != Some(expected)
+            || !crate::lock(&world.worldborder).contains_block(position.0.x, position.0.z)
+        {
+            return false;
+        }
+        let Some(cell) = menu_checkpoint::transfer::block::terrain_capture_cell(position, expected)
+        else {
+            return false;
+        };
+        let event = server.plugin_manager.fire_blocking(
+            &server,
+            EntityChangeBlockEvent::new(actor.entity_id, position, "minecraft:air".to_owned()),
+        );
+        if event.cancelled {
+            return false;
+        }
+        plan.push(cell);
+    }
+    let Some(gate) = world.try_entity_checkpoint() else {
+        return false;
+    };
+    // Cell snapshots are checked again under the same fences used by
+    // settlement. A protection callback must not invalidate the donor actor.
+    if !actor.is_alive()
+        || !Arc::ptr_eq(&world, &actor.world.load())
+        || (require_mob_griefing && !world.level_info.load().game_rules.mob_griefing)
+    {
+        return false;
+    }
+    let Ok(changes) =
+        menu_checkpoint::transfer::block::settle_terrain_capture(&world, &gate, &plan, publication)
+    else {
+        return false;
+    };
+    drop(gate);
+    for change in changes {
+        change.publish(&world);
+    }
+    true
+}
+
+/// Finish one already-paid terrain actor using actual vanilla item loot
+/// tables for the stored states, resolved against the native landing world.
+pub unsafe extern "C" fn settle_terrain_loot(
+    raw: WorldRef,
+    raw_actor: EntityRef,
+    uuid: *const [u8; 16],
+    expected: Str,
+    cells: *const abi::NativeTerrainCell,
+    count: usize,
+) -> bool {
+    if !crate::content::in_world_tick(raw)
+        || expected.len == 0
+        || expected.len > abi::MAX_ENTITY_DATA_BYTES
+        || expected.ptr.is_null()
+        || count > abi::MAX_NATIVE_TERRAIN_CAPTURE_CELLS
+        || (count != 0 && cells.is_null())
+    {
+        return false;
+    }
+    // SAFETY: native_actor_source checks the borrowed live actor, source UUID and world.
+    let Some((world, actor)) = (unsafe { actor_item_source(raw, raw_actor, uuid) }) else {
+        return false;
+    };
+    let cells = if count == 0 {
+        &[]
+    } else {
+        // SAFETY: the bounded cell descriptors are borrowed for this call.
+        unsafe { std::slice::from_raw_parts(cells, count) }
+    };
+    let origin = actor.block_pos.load();
+    let plan = cells
+        .iter()
+        .map(|entry| {
+            let position = crate::content::block_pos(entry.position);
+            let state = BlockStateId::from_runtime_id(entry.state)?;
+            menu_checkpoint::transfer::block::terrain_capture_cell(position, state)?;
+            (position.0.x.abs_diff(origin.0.x) <= 32
+                && position.0.z.abs_diff(origin.0.z) <= 32
+                && world.get_block_state_id_if_loaded(&position).is_some()
+                && crate::lock(&world.worldborder).contains_block(position.0.x, position.0.z))
+            .then_some((position, state))
+        })
+        .collect::<Option<Vec<_>>>();
+    // SAFETY: the validated exact payload remains borrowed for the call.
+    let expected = unsafe { expected.bytes() };
+    plan.is_some_and(|plan| crate::entities::journal_terrain_loot(world, actor, expected, &plan))
+}
+
+type PreparedActorPublication = (
     std::sync::Arc<World>,
     std::sync::Arc<pumpkin_core::server::Server>,
     TransferEdit,
-)> {
+);
+
+fn prepare_journaled_actor(settings: &abi::NativeEntitySpawn) -> Option<PreparedActorPublication> {
+    prepare_journaled_actor_with_capture(settings, false)
+}
+
+fn prepare_journaled_actor_with_capture(
+    settings: &abi::NativeEntitySpawn,
+    capture: bool,
+) -> Option<PreparedActorPublication> {
     if settings.data.len == 0 || saved_data::external_checkpoint().is_some() {
         return None;
     }
     let (world, carrier) = crate::native_entity::prepare_spawn(settings)?;
+    if capture {
+        crate::native_entity::mark_terrain_capture(&carrier.entity);
+    }
     let server = world.server.upgrade()?;
     if server
         .plugin_manager
@@ -3684,6 +3315,110 @@ fn player_drop(world: &World, player: &Player, stack: ItemStack) -> Option<Trans
     publication(&DropPlan { dimension, record })
 }
 
+/// Reuse the physical hand + exact cell decision for ordinary wet growth and
+/// native positioned drops. The caller cannot choose a second destination.
+pub fn settle_growth(
+    world: &World,
+    player: &Player,
+    slot: usize,
+    pos: BlockPos,
+    at: pumpkin_util::math::vector3::Vector3<f64>,
+    edit: &abi::UseRayGrowth,
+) -> bool {
+    if !matches!(
+        crate::interaction::transaction_hand(player),
+        Ok(crate::interaction::TransactionAccess::Live)
+    ) {
+        return false;
+    }
+    let Some(hand_stack) = rewarded_growth_stack(player, slot, edit.expected_hand) else {
+        return false;
+    };
+    let cell = abi::OutputCellEdit {
+        position: abi::Pos {
+            x: pos.0.x,
+            y: pos.0.y,
+            z: pos.0.z,
+        },
+        state: edit.state,
+        replacement_state: edit.replacement_state,
+        incarnation: 0,
+        expected: abi::Str::new(&[]),
+        replacement: abi::Str::new(&[]),
+    };
+    let Some(cell) = menu_checkpoint::transfer::block::decode_growth_cell(world, player, &cell)
+    else {
+        return false;
+    };
+    let drops = if edit.output.len == 0 {
+        Vec::new()
+    } else {
+        let Some(drop) =
+            parse_stack(edit.output).and_then(|stack| growth_drop(world, player, at, stack))
+        else {
+            return false;
+        };
+        vec![drop]
+    };
+    settle_player_cells_with_access(
+        world,
+        player,
+        vec![hand_stack],
+        PlayerCellPlan::Growth(cell, drops),
+        None,
+        &crate::interaction::TransactionAccess::PinnedRay(slot),
+    )
+}
+
+fn rewarded_growth_stack(player: &Player, slot: usize, raw: Str) -> Option<Edit> {
+    let expected = parse_stack(raw)?;
+    if expected.is_empty() || expected.item_count > expected.get_max_stack_size() {
+        return None;
+    }
+    let replacement = if player.is_creative() {
+        expected.clone()
+    } else {
+        expected.copy_with_count(expected.item_count - 1)
+    };
+    Some(Edit {
+        slot,
+        expected,
+        replacement,
+    })
+}
+
+fn growth_drop(
+    world: &World,
+    player: &Player,
+    at: pumpkin_util::math::vector3::Vector3<f64>,
+    stack: ItemStack,
+) -> Option<TransferEdit> {
+    use pumpkin_core::{
+        entity::item::ItemEntity,
+        plugin::api::events::entity::{entity_spawn::EntitySpawnEvent, item_spawn::ItemSpawnEvent},
+    };
+    let server = world.server.upgrade()?;
+    if stack.is_empty()
+        || stack.item_count > stack.get_max_stack_size()
+        || server.plugin_manager.has_handlers::<EntitySpawnEvent>()
+        || server.plugin_manager.has_handlers::<ItemSpawnEvent>()
+    {
+        return None;
+    }
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let entity = Entity::from_uuid(
+        Uuid::new_v4(),
+        player.world(),
+        at,
+        &pumpkin_data::entity::EntityType::ITEM,
+    );
+    let entity = ItemEntity::new(entity, stack);
+    let mut record = NbtCompound::new();
+    entity.write_nbt(&mut record);
+    record.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
+    publication(&DropPlan { dimension, record })
+}
+
 #[test]
 fn ordinary_exchange_debits_before_insertion_and_preserves_exact_preimages()
 -> Result<(), &'static str> {
@@ -3697,6 +3432,7 @@ fn ordinary_exchange_debits_before_insertion_and_preserves_exact_preimages()
         selected: 5,
         slots: vec![ItemStack::new(64, &Item::STONE); 41],
         cursor: ItemStack::EMPTY.clone(),
+        paid_grid: Vec::new(),
     };
     image.slots[5] = bottle.clone();
     assert!(plan_ordinary_hand_exchange(&mut image, 4, &bottle, &output, false).is_none());
@@ -3882,329 +3618,6 @@ unsafe fn durable_give_archive(
     sync_give(player, result)
 }
 
-/// Project hunger and saturation with the native eating rules.
-fn food_balance(level: u8, saturation: f32, nutrition: u8, saturation_added: f32) -> (u8, f32) {
-    let level = level.saturating_add(nutrition).min(20);
-    (
-        level,
-        (saturation + saturation_added).clamp(0.0, f32::from(level)),
-    )
-}
-
-unsafe extern "C" fn food_archive_record(ctx: *mut std::ffi::c_void, key: u64, value: Str) {
-    // SAFETY: the planner receives the pointer to this synchronous output.
-    let result = unsafe { &mut *ctx.cast::<Option<Vec<u8>>>() };
-    if key == 0 && (1..=abi::MAX_SAVED_DATA_BYTES).contains(&value.len) && !value.ptr.is_null() {
-        // SAFETY: the nonempty bounded bytes live for this call.
-        *result = Some(unsafe { value.bytes() }.to_vec());
-    }
-}
-
-enum FoodSource {
-    Archive(TransferEdit),
-    Placed(menu_checkpoint::transfer::block::ConsumableSource),
-}
-
-pub unsafe extern "C" fn finish_food_archive(
-    raw: WorldRef,
-    player: EntityRef,
-    food: Str,
-    key: u64,
-    expected: Str,
-    context: *mut std::ffi::c_void,
-    plan: abi::FoodArchivePlanFn,
-) -> i32 {
-    // SAFETY: the world, player and food are borrowed for this call.
-    let (Some(world), Some(player), Some(stack)) = (
-        unsafe { crate::content::world(raw) },
-        unsafe { crate::content::entity(player) }.and_then(EntityBase::get_player),
-        parse_stack(food),
-    ) else {
-        return 0;
-    };
-    if expected.len == 0
-        || expected.len > abi::MAX_SAVED_DATA_BYTES
-        || expected.ptr.is_null()
-        || context.is_null()
-    {
-        return -2;
-    }
-    finish_food(world, player, &stack, |remainder| {
-        let bytes = remainder
-            .to_nbt()
-            .map_or_default(|nbt| pumpkin_nbt::Nbt::from(nbt).write_canonical());
-        let mut replacement = None::<Vec<u8>>;
-        let sink = abi::Sink {
-            ctx: (&raw mut replacement).cast(),
-            put: food_archive_record,
-        };
-        // SAFETY: the planner context and remainder are valid until it returns.
-        let result = unsafe { plan(context, Str::new(&bytes), sink) };
-        let replacement = replacement.filter(|_| matches!(result, 1 | 2))?;
-        let archive = crate::block_output::archive_edit(&abi::OutputArchiveEdit {
-            key,
-            expected_present: true,
-            expected,
-            replacement: Str::new(&replacement),
-        })?;
-        Some((FoodSource::Archive(archive), result == 2))
-    })
-}
-
-pub fn finish_placed_food(
-    world: &World,
-    player: &Player,
-    stack: &ItemStack,
-    source: menu_checkpoint::transfer::block::ConsumableSource,
-) -> bool {
-    finish_food(world, player, stack, |remainder| {
-        (!remainder.is_empty()).then_some((FoodSource::Placed(source), true))
-    }) == 1
-}
-
-fn finish_food(
-    world: &World,
-    player: &Player,
-    stack: &ItemStack,
-    plan: impl FnOnce(&ItemStack) -> Option<(FoodSource, bool)>,
-) -> i32 {
-    use pumpkin_core::entity::living::LivingEntity;
-    use pumpkin_data::data_component_impl::{
-        ConsumableImpl, FoodImpl, OminousBottleAmplifierImpl, PotionContentsImpl,
-        SuspiciousStewEffectsImpl,
-    };
-
-    let (Some(food), Some(consumable)) = (
-        stack.get_data_component::<FoodImpl>(),
-        stack.get_data_component::<ConsumableImpl>(),
-    ) else {
-        return 0;
-    };
-    let Ok(nutrition) = u8::try_from(food.nutrition) else {
-        return 0;
-    };
-    if stack.item_count != 1
-        || nutrition == 0
-        || !food.saturation.is_finite()
-        || food.saturation < 0.0
-        || player.is_spectator()
-        || !player.living_entity.is_alive()
-        || !player.can_eat(food.can_always_eat)
-    {
-        return 0;
-    }
-    let pending = (!consumable.effects.is_empty()
-        || stack.get_data_component::<PotionContentsImpl>().is_some()
-        || stack
-            .get_data_component::<OminousBottleAmplifierImpl>()
-            .is_some()
-        || stack
-            .get_data_component::<SuspiciousStewEffectsImpl>()
-            .is_some())
-    .then_some(stack);
-    if crate::interaction::has_staged_hand_use(player)
-        || saved_data::external_checkpoint().is_some()
-        || player.get_entity().is_removed()
-        || !std::ptr::eq(world, player.world().as_ref())
-    {
-        return -2;
-    }
-    let prepared = if pending.is_some() {
-        let Some(prepared) = player.living_entity.prepare_consumption(player, stack) else {
-            return -1;
-        };
-        Some(prepared)
-    } else {
-        None
-    };
-    let creative = player.is_creative();
-    let remainder = LivingEntity::detached_use_remainder(stack, creative);
-    let Some((source, give)) = plan(&remainder) else {
-        return -2;
-    };
-    let Some((edits, feedback)) = commit_food(
-        world,
-        player,
-        source,
-        (nutrition, food.saturation, food.can_always_eat),
-        (give && !remainder.is_empty()).then_some(&remainder),
-        prepared,
-        creative,
-    ) else {
-        return -2;
-    };
-    sync_give(player, Some(edits));
-    player.send_health();
-    if let Some(feedback) = feedback {
-        player
-            .living_entity
-            .publish_consumption_feedback(player, feedback);
-    }
-    player
-        .living_entity
-        .publish_checkpointed_food(player, stack);
-    1
-}
-
-#[expect(
-    clippy::too_many_lines,
-    reason = "compare and publish all participants under the same fences"
-)]
-fn commit_food(
-    world: &World,
-    player: &Player,
-    source: FoodSource,
-    nutrition: (u8, f32, bool),
-    remainder: Option<&ItemStack>,
-    consumption: Option<pumpkin_core::entity::living::PreparedConsumption>,
-    creative: bool,
-) -> Option<(
-    Vec<Edit>,
-    Option<pumpkin_core::entity::living::ConsumptionFeedback>,
-)> {
-    use crate::menu_checkpoint::transfer::player::{
-        PlayerStorage, food_image, meal_image, vitals_image, write_vitals_image,
-    };
-    use pumpkin_core::data::player_server::PENDING_FOOD_EFFECTS;
-
-    let server = world.server.upgrade()?;
-    let storage = &server.player_data_storage;
-    if storage.save_root()? != world.level.level_folder.root_folder {
-        return None;
-    }
-    let id = player.gameprofile.id;
-    let (nutrition, saturation_modifier, always_edible) = nutrition;
-    storage.with_transfer_save(player, |save| {
-        let mut image = Image::from_nbt(id, &save.nbt)?;
-        let (edits, publications) = match remainder {
-            Some(stack) => plan_give(world, player, &image, stack, true)?,
-            None => (Vec::new(), Vec::new()),
-        };
-        let gate = if publications.is_empty() && matches!(source, FoodSource::Archive(_)) {
-            None
-        } else {
-            Some(world.try_entity_checkpoint()?)
-        };
-        let effects_checkpoint = player.try_food_effects_checkpoint()?;
-        if effects_checkpoint.is_some() || save.nbt.get(PENDING_FOOD_EFFECTS).is_some() {
-            return None;
-        }
-        let settle = |living: Option<(
-            &pumpkin_nbt::compound::NbtCompound,
-            &pumpkin_nbt::compound::NbtCompound,
-        )>| {
-            let prepared = prepare(player.inventory(), &edits)?;
-            if !prepared.matches_image(&image)
-                || menu_checkpoint::metadata(&save.nbt)? != save.predecessor
-                || !player.living_entity.is_alive()
-                || player.is_creative() != creative
-                || !player.can_eat(always_edible)
-                || player.get_entity().is_removed()
-                || !std::ptr::eq(world, player.world().as_ref())
-            {
-                return None;
-            }
-            let level = player.hunger_manager.level.load();
-            let saturation = player.hunger_manager.saturation.load();
-            if save.nbt.get_int("foodLevel")? != i32::from(level)
-                || save.nbt.get_float("foodSaturationLevel")?.to_bits() != saturation.to_bits()
-            {
-                return None;
-            }
-            let (next_level, next_saturation) =
-                food_balance(level, saturation, nutrition, saturation_modifier);
-            let image_for = if living.is_some() {
-                meal_image
-            } else {
-                food_image
-            };
-            let before = image_for(id, &save.nbt)?;
-            let mut nbt = save.nbt.clone();
-            apply_archive_slot_edits(&mut image, &edits)?;
-            image.revision = image.revision.checked_add(1)?;
-            image.write_nbt(&mut nbt)?;
-            nbt.put_int("foodLevel", i32::from(next_level));
-            nbt.put_float("foodSaturationLevel", next_saturation);
-            if let Some((before, after)) = living {
-                if vitals_image(&save.nbt) != vitals_image(before)
-                    || before
-                        .get("Pos")
-                        .is_some_and(|position| save.nbt.get("Pos") != Some(position))
-                {
-                    return None;
-                }
-                write_vitals_image(&mut nbt, &vitals_image(after));
-                for key in ["Pos", "fall_distance"] {
-                    if let Some(value) = after.get(key) {
-                        nbt.put(key, value.clone());
-                    }
-                }
-                if after.get_bool("moddedmc:dismount") == Some(true) {
-                    nbt.child_tags.remove("RootVehicle");
-                }
-            }
-            let after = image_for(id, &nbt)?;
-            let metadata = menu_checkpoint::metadata(&nbt)?;
-            let persisted = storage
-                .save_menu_preimage(&id, save.before_order, save.nbt.clone())
-                .ok()?;
-            if image_for(id, &persisted)? != before {
-                return None;
-            }
-            let commit = |mut participants: Vec<TransferEdit>, target: &mut dyn Storage| {
-                participants.push(TransferEdit {
-                    target: if living.is_some() {
-                        Target::PlayerMeal(id)
-                    } else {
-                        Target::PlayerFood(id)
-                    },
-                    before: Some(before),
-                    after: Some(after),
-                });
-                participants.extend(publications);
-                let transfer = Transfer {
-                    id: Uuid::new_v4(),
-                    edits: participants,
-                };
-                complete_archive(commit_with_publications(
-                    &saved_data::world_save_path(world),
-                    &transfer,
-                    world,
-                    &server,
-                    target,
-                ))
-                .is_some()
-            };
-            match source {
-                FoodSource::Archive(archive) => commit(vec![archive], &mut PlayerStorage(storage)),
-                FoodSource::Placed(source) => {
-                    source.with_fenced(world, gate.as_ref()?, |_, participants, target| {
-                        commit(participants, target)
-                    })
-                }
-            }
-            .then_some(())?;
-            player.menu_checkpoint.store(metadata);
-            prepared.commit(&edits);
-            player.hunger_manager.set_level(next_level);
-            player.hunger_manager.set_saturation(next_saturation);
-            Some(())
-        };
-        if let Some(consumption) = consumption {
-            let feedback = player.living_entity.with_consumption_checkpoint(
-                player,
-                consumption,
-                |before, after, _| settle(Some((before, after))).is_some(),
-            )?;
-            Some((edits, Some(feedback)))
-        } else {
-            let _mutation = player.get_entity().try_checkpoint_mutation()?;
-            settle(None)?;
-            Some((edits, None))
-        }
-    })
-}
-
 unsafe extern "C" fn atomic_give_actor(
     raw: WorldRef,
     player: EntityRef,
@@ -4293,6 +3706,228 @@ unsafe fn durable_give_actor(
             Some(edits)
         });
     sync_give(player, result)
+}
+
+unsafe extern "C" fn settle_actor_item(
+    raw: WorldRef,
+    raw_actor: EntityRef,
+    uuid: *const [u8; 16],
+    raw_recipient: EntityRef,
+    source: Str,
+    payload: *const abi::ActorPayloadEdit,
+) -> bool {
+    // SAFETY: both the source handles and payload are borrowed for this call.
+    let (Some((world, actor)), Some(payload)) =
+        (unsafe { (actor_item_source(raw, raw_actor, uuid), payload.as_ref()) })
+    else {
+        return false;
+    };
+    let (Some(before), Some(after), Some(stack)) = (
+        payload_tag(payload.expected),
+        payload_tag(payload.replacement),
+        parse_stack(source),
+    ) else {
+        return false;
+    };
+    if before == after || payload.expected.len == 0 || stack.is_empty() {
+        return false;
+    }
+    if raw_recipient.is_null() {
+        return commit_actor_item_return(world, actor, (before, after), &stack, None).is_some();
+    }
+    // SAFETY: this is the non-null borrowed recipient supplied by the mod.
+    let Some(player) =
+        (unsafe { crate::content::entity(raw_recipient) }).and_then(EntityBase::get_player)
+    else {
+        return false;
+    };
+    if !std::ptr::eq(world, player.world().as_ref())
+        || player.get_entity().is_removed()
+        || !player.get_entity().is_alive()
+        || crate::interaction::has_staged_hand_use(player)
+    {
+        return false;
+    }
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    let result = server
+        .player_data_storage
+        .with_transfer_save(player, |save| {
+            commit_actor_item_return(world, actor, (before, after), &stack, Some((player, save)))
+        });
+    sync_give(player, result)
+}
+
+unsafe fn actor_item_source<'a>(
+    raw: WorldRef,
+    raw_actor: EntityRef,
+    raw_uuid: *const [u8; 16],
+) -> Option<(&'a World, &'a Entity)> {
+    // SAFETY: the caller lends the world, native actor and UUID through its operation.
+    let (world, actor, uuid) = unsafe {
+        (
+            crate::content::world(raw)?,
+            crate::content::entity(raw_actor)?
+                .cast_any()
+                .downcast_ref::<InteractionEntity>()?,
+            raw_uuid.as_ref()?,
+        )
+    };
+    let actor = &actor.entity;
+    (*uuid != [0; 16]
+        && actor.entity_uuid.as_bytes() == uuid
+        && !actor.is_removed()
+        && std::ptr::eq(world, actor.world.load().as_ref())
+        && saved_data::external_checkpoint().is_none())
+    .then_some((world, actor))
+}
+
+unsafe extern "C" fn retire_actor_to_ground(
+    raw: WorldRef,
+    actor: EntityRef,
+    uuid: *const [u8; 16],
+    expected: Str,
+    sources: *const Str,
+    count: usize,
+) -> bool {
+    if expected.len == 0
+        || expected.len > abi::MAX_ENTITY_DATA_BYTES
+        || expected.ptr.is_null()
+        || !(1..=abi::MAX_BLOCK_BREAK_DROPS).contains(&count)
+        || sources.is_null()
+    {
+        return false;
+    }
+    // SAFETY: the source handles and bounded stack array are borrowed for this call.
+    let Some((world, actor)) = (unsafe { actor_item_source(raw, actor, uuid) }) else {
+        return false;
+    };
+    // SAFETY: the bounded payload and source descriptors are borrowed for this call.
+    let (expected, sources) =
+        unsafe { (expected.bytes(), std::slice::from_raw_parts(sources, count)) };
+    let stacks = sources
+        .iter()
+        .map(|source| {
+            if source.len == 0 || source.len > abi::MAX_STACK_BYTES || source.ptr.is_null() {
+                return None;
+            }
+            // SAFETY: the source's borrowed length and pointer were just validated.
+            Some(unsafe { source.bytes() }.to_vec())
+        })
+        .collect::<Option<Vec<_>>>();
+    stacks.is_some_and(|stacks| {
+        crate::entities::journal_actor_item_drops(world, actor, expected, stacks)
+    })
+}
+
+fn actor_return_publication(
+    world: &World,
+    at: abi::Vec3,
+    stack: ItemStack,
+) -> Option<TransferEdit> {
+    publication(&crate::stacks::ordinary_item_publication(world, at, stack)?)
+}
+
+fn commit_actor_item_return(
+    world: &World,
+    actor: &Entity,
+    payload: (NbtTag, NbtTag),
+    stack: &ItemStack,
+    recipient: Option<(&Player, &MenuSave<'_>)>,
+) -> Option<Vec<Edit>> {
+    let (player, save, edits, remaining) = if let Some((player, save)) = recipient {
+        let image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
+        let (edits, remaining) = give_split(&image, stack)?;
+        (Some(player), Some(save), edits, remaining)
+    } else {
+        (None, None, Vec::new(), stack.item_count)
+    };
+    let output = if remaining == 0 {
+        Vec::new()
+    } else {
+        let at = actor.pos.load();
+        vec![actor_return_publication(
+            world,
+            abi::Vec3([at.x, at.y, at.z]),
+            stack.copy_with_count(remaining),
+        )?]
+    };
+    durable_actor_compare(
+        world,
+        actor,
+        PayloadKind::Actor,
+        player,
+        &edits,
+        Some(payload),
+        Vec::new(),
+        save,
+        None,
+        None,
+        output,
+    )?;
+    Some(edits)
+}
+
+/// Settlement of a previously paid live-mob output; no inventory or mod archive participant.
+pub unsafe extern "C" fn drop_paid_mob_stack(
+    raw: WorldRef,
+    raw_mob: EntityRef,
+    uuid: *const [u8; 16],
+    raw_payload: *const abi::ActorPayloadEdit,
+    source: Str,
+    height: f32,
+) -> bool {
+    if !(0.0..=4.0).contains(&height) || saved_data::external_checkpoint().is_some() {
+        return false;
+    }
+    // SAFETY: the caller borrows the world, mob, UUID and edit for this operation.
+    let (Some(world), Some(mob), Some(uuid), Some(payload)) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(raw_mob),
+            uuid.as_ref(),
+            raw_payload.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let actor = mob.get_entity();
+    let (Some(kind), Some(living), Some(before), Some(after)) = (
+        crate::mobs::registered_kind(mob),
+        mob.get_living_entity(),
+        payload_tag(payload.expected),
+        payload_tag(payload.replacement),
+    ) else {
+        return false;
+    };
+    if actor.entity_uuid.as_bytes() != uuid || before == after || payload.expected.len == 0 {
+        return false;
+    }
+    let pos = actor.pos.load();
+    let guard = managed_mob::Admission::new(kind, living, pos);
+    let mut at = pos;
+    at.y += f64::from(height);
+    let Some(output) = crate::block_output::ground_drop_plans(world, at, &[source])
+        .and_then(|mut plans| plans.pop())
+        .and_then(|plan| publication(&plan))
+    else {
+        return false;
+    };
+    durable_actor_compare(
+        world,
+        actor,
+        PayloadKind::ManagedMob(guard),
+        None,
+        &[],
+        Some((before, after)),
+        Vec::new(),
+        None,
+        None,
+        None,
+        vec![output],
+    )
+    .is_some()
 }
 
 unsafe extern "C" fn give_mob_or_drop(
@@ -4495,8 +4130,10 @@ pub fn transfer_menu<const REMOTE: bool>(
     target: crate::containers::MenuTarget<'_>,
     device: Option<&abi::PlayerSlotEdit>,
 ) -> bool {
+    let linked_device = target.charged_cells().is_some();
     if crate::interaction::has_staged_hand_use(player)
         || (menu.is_none() && !matches!(player_end, crate::containers::PlayerEnd::Inventory))
+        || (linked_device && (device.is_none() || menu.is_none()))
     {
         return false;
     }
@@ -4553,7 +4190,10 @@ pub fn transfer_player_bucket(
 ) -> bool {
     use crate::containers::{MenuTarget, PlayerEnd};
     matches!(end, PlayerEnd::PlayerBucket { .. })
-        && matches!(target, MenuTarget::Bucket(..) | MenuTarget::Cells(_))
+        && matches!(
+            target,
+            MenuTarget::Bucket(..) | MenuTarget::Cells(_) | MenuTarget::LinkedProvider { .. }
+        )
         && !crate::interaction::has_staged_hand_use(player)
         && !player.is_spectator()
         && player.living_entity.is_alive()
@@ -4591,22 +4231,103 @@ fn prepare_transfer_slots<'a>(
     .then_some(prepared)
 }
 
-fn authorized_menu_transfer_view(
+fn authorized_linked_bucket_view(
     player: &Player,
     menu: (u64, u64),
     player_end: &crate::containers::PlayerEnd,
     target: &crate::containers::MenuTarget<'_>,
 ) -> Option<crate::inventory_menu::ScreenView> {
     use crate::containers::{MenuTarget, PlayerEnd};
-    if let PlayerEnd::LinkedCarriedBucket { quick } = player_end {
-        let MenuTarget::Cells(cells) = target else {
-            return None;
+    if let PlayerEnd::LinkedBucketResult { quick, carried } = player_end {
+        let charged = matches!(
+            target,
+            MenuTarget::LinkedDeviceCohort { .. } | MenuTarget::LinkedDeviceSplit { .. }
+        );
+        return crate::inventory_menu::linked_bucket_result_view(
+            player,
+            menu,
+            *quick,
+            charged,
+            |owner| {
+                let owned = |cell: &menu_checkpoint::transfer::block::ContentEntitySettlement| {
+                    crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
+                };
+                match target {
+                    MenuTarget::Cells(cells) => cells.iter().all(owned),
+                    MenuTarget::LinkedRegisteredBucket {
+                        local,
+                        remote,
+                        payer,
+                    } => payer.owner != owner && local.iter().chain(*remote).all(owned),
+                    MenuTarget::LinkedDeviceCohort { local, remote }
+                    | MenuTarget::LinkedDeviceSplit { local, remote }
+                    | MenuTarget::LinkedBucketCohort { local, remote }
+                        if *carried =>
+                    {
+                        local.iter().chain(*remote).all(owned)
+                    }
+                    _ => false,
+                }
+            },
+        );
+    }
+    if let PlayerEnd::LinkedCarriedDeposit { slot, filled } = *player_end {
+        let (local, remote, charged) = match target {
+            MenuTarget::Cells(cells) => ([].as_slice(), *cells, false),
+            MenuTarget::LinkedDeviceCohort { local, remote }
+            | MenuTarget::LinkedDeviceSplit { local, remote } => (*local, *remote, true),
+            MenuTarget::LinkedBucketCohort { local, remote } => (*local, *remote, false),
+            _ => return None,
         };
-        return crate::inventory_menu::linked_bucket_result_view(player, menu, *quick, |owner| {
-            cells.iter().all(|cell| {
-                crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
-            })
-        });
+        return crate::inventory_menu::linked_bucket_deposit_view(
+            player,
+            menu,
+            slot,
+            filled,
+            charged,
+            |owner| {
+                local.iter().chain(remote).all(|cell| {
+                    crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
+                })
+            },
+        );
+    }
+    None
+}
+
+fn authorized_menu_transfer_view(
+    player: &Player,
+    menu: (u64, u64),
+    source: &ItemStack,
+    player_end: &crate::containers::PlayerEnd,
+    target: &crate::containers::MenuTarget<'_>,
+) -> Option<crate::inventory_menu::ScreenView> {
+    use crate::containers::{MenuTarget, PlayerEnd};
+    if matches!(
+        player_end,
+        PlayerEnd::LinkedBucketResult { .. } | PlayerEnd::LinkedCarriedDeposit { .. }
+    ) {
+        return authorized_linked_bucket_view(player, menu, player_end, target);
+    }
+    if let PlayerEnd::LinkedFluidContainer { slot, fill, .. } = player_end {
+        let (cells, provider) = match target {
+            MenuTarget::Cells(cells) => (*cells, None),
+            MenuTarget::LinkedProvider { owned, group } => (*owned, Some(group.owner)),
+            _ => return None,
+        };
+        return crate::inventory_menu::linked_fluid_container_view(
+            player,
+            menu,
+            *slot,
+            source.item,
+            *fill,
+            |owner| {
+                provider != Some(owner)
+                    && cells.iter().all(|cell| {
+                        crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
+                    })
+            },
+        );
     }
     if let MenuTarget::Bucket(_, cells) = target {
         return crate::inventory_menu::bucket_result_view(
@@ -4615,6 +4336,35 @@ fn authorized_menu_transfer_view(
             matches!(player_end, crate::containers::PlayerEnd::ExactInventory),
             |owner| {
                 cells.iter().all(|cell| {
+                    crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
+                })
+            },
+        );
+    }
+    let owned_gesture_cells = match target {
+        MenuTarget::RelayedCatalogue { local, transit } => Some((*local, *transit)),
+        MenuTarget::LinkedItemPair { local, remote } => Some((*local, *remote)),
+        _ => target.charged_cells(),
+    };
+    if let Some((local, remote)) = owned_gesture_cells {
+        use crate::inventory_menu::CatalogueDeviceGesture::{
+            Cursor, CursorInsert, QuickPlayer, QuickResult,
+        };
+        let gesture = match *player_end {
+            PlayerEnd::Cursor => Cursor,
+            PlayerEnd::ExactInventory => QuickResult,
+            PlayerEnd::Deposit { slot: None, .. } => CursorInsert,
+            PlayerEnd::Deposit {
+                slot: Some(slot), ..
+            } => QuickPlayer(slot),
+            _ => return None,
+        };
+        return crate::inventory_menu::linked_catalogue_device_view(
+            player,
+            menu,
+            gesture,
+            |owner| {
+                local.iter().chain(remote).all(|cell| {
                     crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
                 })
             },
@@ -4643,15 +4393,76 @@ fn inventory_transfer_actor_current(
     destination: &World,
     remote: bool,
     player_end: &crate::containers::PlayerEnd,
+    requires_active_survival: bool,
 ) -> bool {
     std::ptr::eq(destination, player.world().as_ref())
         && !player.get_entity().is_removed()
-        && (!matches!(
-            player_end,
-            crate::containers::PlayerEnd::LinkedCarriedBucket { .. }
-        ) || (remote
-            && player.gamemode.load() == pumpkin_util::GameMode::Survival
-            && player.living_entity.is_alive()))
+        && (!(requires_active_survival
+            || matches!(
+                player_end,
+                crate::containers::PlayerEnd::LinkedBucketResult { .. }
+                    | crate::containers::PlayerEnd::LinkedCarriedDeposit { .. }
+                    | crate::containers::PlayerEnd::LinkedFluidContainer { .. }
+            ))
+            || (remote
+                && player.gamemode.load() == pumpkin_util::GameMode::Survival
+                && player.living_entity.is_alive()))
+}
+
+fn commit_inventory_transfer(
+    path: &std::path::Path,
+    transfer: &Transfer,
+    world: &World,
+    server: &pumpkin_core::server::Server,
+    storage: &mut dyn Storage,
+) -> bool {
+    let outcome = if transfer
+        .edits
+        .iter()
+        .any(|edit| matches!(edit.target, Target::Archive(_)))
+    {
+        saved_data::commit_persisted_archive_transfer(
+            path,
+            transfer,
+            &mut PublicationStorage {
+                world,
+                server,
+                edits: &transfer.edits,
+                inner: storage,
+            },
+        )
+    } else {
+        commit_with_publications(path, transfer, world, server, storage)
+    };
+    match outcome {
+        TransferOutcome::Rejected(_) => false,
+        TransferOutcome::Applied => true,
+        TransferOutcome::CommittedPending(_) => {
+            saved_data::fail_stop("catalogue transfer requires recovery")
+        }
+    }
+}
+
+type InventoryGates<'a> = (
+    tokio::sync::MutexGuard<'a, ()>,
+    Option<tokio::sync::MutexGuard<'a, ()>>,
+);
+
+// The two nonblocking entity checkpoints must both be admitted before any
+// durable player image or provider edit is prepared. A failed second gate
+// drops the first guard without leaving an already paid local prefix.
+fn inventory_gates<'a>(
+    source: &'a World,
+    destination: &'a World,
+    remote: bool,
+) -> Option<InventoryGates<'a>> {
+    let source_gate = source.try_entity_checkpoint()?;
+    let destination_gate = if remote {
+        Some(destination.try_entity_checkpoint()?)
+    } else {
+        None
+    };
+    Some((source_gate, destination_gate))
 }
 
 fn settle_inventory<const REMOTE: bool>(
@@ -4667,6 +4478,12 @@ fn settle_inventory<const REMOTE: bool>(
     let Some((server, destination, remote)) = withdrawal_worlds::<REMOTE>(world, player) else {
         return false;
     };
+    let requires_active_survival = target.charged_cells().is_some()
+        || matches!(
+            target,
+            crate::containers::MenuTarget::RelayedCatalogue { .. }
+        );
+    let ordinary_pair = matches!(target, crate::containers::MenuTarget::LinkedItemPair { .. });
     // A block use lends a detached hand. Compare it before committing and
     // mirror the debit so the caller cannot restore the pre-transfer stack.
     let Ok(staged @ (TransactionAccess::Live | TransactionAccess::Block(_))) =
@@ -4675,7 +4492,8 @@ fn settle_inventory<const REMOTE: bool>(
         return false;
     };
     let view = menu.and_then(|(menu, cursor)| {
-        authorized_menu_transfer_view(player, menu, player_end, &target).map(|view| (view, cursor))
+        authorized_menu_transfer_view(player, menu, moved, player_end, &target)
+            .map(|view| (view, cursor))
     });
     if menu.is_some() && view.is_none() {
         return false;
@@ -4684,7 +4502,14 @@ fn settle_inventory<const REMOTE: bool>(
         .player_data_storage
         .with_transfer_cursor(player, |save, live_cursor, _| {
             if *server.player_data_storage.save_root()? != world.level.level_folder.root_folder
-                || !inventory_transfer_actor_current(player, &destination, remote, player_end)
+                || !inventory_transfer_actor_current(
+                    player,
+                    &destination,
+                    remote,
+                    player_end,
+                    requires_active_survival,
+                )
+                || ordinary_pair && (player.is_spectator() || !player.living_entity.is_alive())
             {
                 return None;
             }
@@ -4694,12 +4519,7 @@ fn settle_inventory<const REMOTE: bool>(
             {
                 return None;
             }
-            let gate = world.try_entity_checkpoint()?;
-            let _destination_gate = if remote {
-                Some(destination.try_entity_checkpoint()?)
-            } else {
-                None
-            };
+            let (gate, destination_gate) = inventory_gates(world, &destination, remote)?;
             let id = player.gameprofile.id;
             let mut image = Image::from_nbt(id, &save.nbt)?;
             if !same(live_cursor, &image.cursor)
@@ -4730,29 +4550,15 @@ fn settle_inventory<const REMOTE: bool>(
                 return None;
             }
 
-            let path = saved_data::world_save_path(world);
-            let storage =
-                menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage);
-            let committed = crate::containers::settle_menu_transfer(
+            if !commit_catalogue_peer(
                 world,
                 &server,
                 &gate,
+                (&destination, destination_gate.as_ref()),
                 target,
-                storage,
-                |cells, storage| {
-                    let mut transfer = player_block_transfer(id, before, after, None);
-                    transfer.edits.extend(cells);
-                    transfer.edits.extend(publications);
-                    match commit_with_publications(&path, &transfer, world, &server, storage) {
-                        TransferOutcome::Rejected(_) => false,
-                        TransferOutcome::Applied => true,
-                        TransferOutcome::CommittedPending(_) => {
-                            saved_data::fail_stop("catalogue transfer requires recovery")
-                        }
-                    }
-                },
-            );
-            if !committed {
+                player_block_transfer(id, before, after, None),
+                publications,
+            ) {
                 return None;
             }
             player.menu_checkpoint.store(metadata);
@@ -4764,6 +4570,214 @@ fn settle_inventory<const REMOTE: bool>(
             Some(slots)
         });
     sync_give(player, result)
+}
+
+type WorldFence<'a, 'g> = (&'a World, Option<&'a tokio::sync::MutexGuard<'g, ()>>);
+
+struct SplitCatalogueStorage<'a> {
+    local_dimension: &'a str,
+    remote_dimension: &'a str,
+    local: &'a mut dyn Storage,
+    remote: &'a mut dyn Storage,
+}
+
+impl SplitCatalogueStorage<'_> {
+    fn for_target(&mut self, target: &Target) -> Result<&mut dyn Storage, ReplayError> {
+        if matches!(target, Target::Player(_)) {
+            return Ok(&mut *self.local);
+        }
+        let Target::Cell { dimension, .. } = target else {
+            return Err(ReplayError::Unavailable);
+        };
+        if dimension == self.local_dimension {
+            Ok(&mut *self.local)
+        } else if dimension == self.remote_dimension {
+            Ok(&mut *self.remote)
+        } else {
+            Err(ReplayError::Unavailable)
+        }
+    }
+}
+
+impl Storage for SplitCatalogueStorage<'_> {
+    fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+        self.for_target(target)?.read(target)
+    }
+
+    fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
+        self.for_target(&edit.target)?.apply(edit)
+    }
+
+    fn finish(&mut self) -> Result<(), ReplayError> {
+        let local = self.local.finish();
+        local.and(self.remote.finish())
+    }
+}
+
+fn catalogue_split_cells(
+    cells: &[menu_checkpoint::transfer::block::ContentEntitySettlement],
+) -> menu_checkpoint::transfer::block::MixedDestination<'_> {
+    use menu_checkpoint::transfer::block::MixedDestination;
+    if cells
+        .iter()
+        .all(|cell| cell.expected.entity.as_ref() == Some(&cell.replacement))
+    {
+        MixedDestination::GuardedEntities(cells)
+    } else {
+        MixedDestination::Entities(cells)
+    }
+}
+
+fn commit_split_catalogue(
+    (remote, remote_gate): (&World, &tokio::sync::MutexGuard<'_, ()>),
+    (local, local_gate): WorldFence<'_, '_>,
+    local_cells: menu_checkpoint::transfer::block::MixedDestination<'_>,
+    remote_cells: menu_checkpoint::transfer::block::MixedDestination<'_>,
+    mut transfer: Transfer,
+) -> bool {
+    use menu_checkpoint::transfer::block::with_fenced_destination;
+    let Some(local_gate) = local_gate else {
+        return false;
+    };
+    with_fenced_destination(
+        local,
+        local_gate,
+        &[],
+        local_cells,
+        |server, local_dimension, _, _, here, local_storage| {
+            with_fenced_destination(
+                remote,
+                remote_gate,
+                &[],
+                remote_cells,
+                |_, remote_dimension, _, _, there, remote_storage| {
+                    if local_dimension == remote_dimension {
+                        return false;
+                    }
+                    transfer.edits.extend(here);
+                    transfer.edits.extend(there);
+                    commit_inventory_transfer(
+                        &saved_data::world_save_path(remote),
+                        &transfer,
+                        remote,
+                        server,
+                        &mut SplitCatalogueStorage {
+                            local_dimension,
+                            remote_dimension,
+                            local: local_storage,
+                            remote: remote_storage,
+                        },
+                    )
+                },
+            )
+            .is_some_and(|(paid, changes)| {
+                debug_assert!(changes.is_empty());
+                paid
+            })
+        },
+    )
+    .is_some_and(|(paid, changes)| {
+        debug_assert!(changes.is_empty());
+        paid
+    })
+}
+
+fn commit_catalogue_peer(
+    world: &World,
+    server: &pumpkin_core::server::Server,
+    gate: &tokio::sync::MutexGuard<'_, ()>,
+    destination: WorldFence<'_, '_>,
+    target: crate::containers::MenuTarget<'_>,
+    mut transfer: Transfer,
+    publications: Vec<TransferEdit>,
+) -> bool {
+    use crate::containers::MenuTarget;
+    use menu_checkpoint::transfer::block::{MixedDestination, with_fenced_destination};
+    let split = match &target {
+        MenuTarget::RelayedCatalogue { local, transit } => Some((
+            MixedDestination::Entities(local),
+            MixedDestination::GuardedEntities(transit),
+        )),
+        MenuTarget::LinkedBucketCohort { local, remote } => Some((
+            MixedDestination::Entities(local),
+            MixedDestination::Entities(remote),
+        )),
+        MenuTarget::LinkedItemPair { local, remote } => {
+            Some((catalogue_split_cells(local), catalogue_split_cells(remote)))
+        }
+        MenuTarget::LinkedDeviceSplit { local, remote } => {
+            // The v18 boundary requires exactly two unchanged cells on each side.
+            let peer = if remote.len() == 2 {
+                MixedDestination::GuardedEntities(remote)
+            } else {
+                MixedDestination::Entities(remote)
+            };
+            Some((MixedDestination::Entities(local), peer))
+        }
+        _ => None,
+    };
+    if let Some((local, remote)) = split {
+        return publications.is_empty()
+            && commit_split_catalogue((world, gate), destination, local, remote, transfer);
+    }
+    let path = saved_data::world_save_path(world);
+    let player_data = menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage);
+    let local_guards = match &target {
+        crate::containers::MenuTarget::LinkedDeviceCohort { local, .. }
+        | crate::containers::MenuTarget::LinkedRegisteredBucket { local, .. } => Some(*local),
+        _ => None,
+    };
+    let settle = || {
+        crate::containers::settle_menu_transfer(
+            world,
+            server,
+            gate,
+            target,
+            player_data,
+            |cells, storage| {
+                transfer.edits.extend(cells);
+                transfer.edits.extend(publications);
+                commit_inventory_transfer(&path, &transfer, world, server, storage)
+            },
+        )
+    };
+    let Some(local) = local_guards else {
+        return settle();
+    };
+    let (destination, Some(gate)) = destination else {
+        return false;
+    };
+    with_fenced_destination(
+        destination,
+        gate,
+        &[],
+        MixedDestination::GuardedEntities(local),
+        |_, _, _, _, _, _| settle(),
+    )
+    .is_some_and(|(paid, changes)| {
+        debug_assert!(changes.is_empty());
+        paid
+    })
+}
+
+fn replace_linked_paid_container(
+    image: &Image,
+    slot: Option<usize>,
+    expected: &ItemStack,
+    replacement: &ItemStack,
+) -> Option<(Vec<Edit>, Vec<TransferEdit>, ItemStack)> {
+    if let Some(slot) = slot {
+        if !image.cursor.is_empty() || !same(image.slots.get(slot)?, expected) {
+            return None;
+        }
+        Some((
+            vec![Edit::new(slot, expected.clone(), replacement.clone())],
+            Vec::new(),
+            image.cursor.clone(),
+        ))
+    } else {
+        same(&image.cursor, expected).then(|| (Vec::new(), Vec::new(), replacement.clone()))
+    }
 }
 
 fn plan_menu_transfer(
@@ -4784,10 +4798,19 @@ fn plan_menu_transfer(
             let (slots, publications) = plan_player_bucket(world, player, image, moved, *carried)?;
             Some((slots, publications, image.cursor.clone()))
         }
-        PlayerEnd::LinkedCarriedBucket { quick } => {
-            let (slots, cursor) = plan_linked_carried_bucket(image, moved, *quick)?;
+        PlayerEnd::LinkedBucketResult { quick, carried } => {
+            let (slots, cursor) = plan_linked_bucket_result(image, moved, *quick, *carried)?;
             Some((slots, Vec::new(), cursor))
         }
+        PlayerEnd::LinkedCarriedDeposit { slot, .. } => replace_linked_paid_container(
+            image,
+            *slot,
+            moved,
+            &ItemStack::new(1, &pumpkin_data::item::Item::BUCKET),
+        ),
+        PlayerEnd::LinkedFluidContainer {
+            slot, replacement, ..
+        } => replace_linked_paid_container(image, *slot, moved, replacement),
         PlayerEnd::Cursor => Some((
             Vec::new(),
             Vec::new(),
@@ -4828,10 +4851,11 @@ fn plan_menu_transfer(
     }
 }
 
-fn plan_linked_carried_bucket(
+fn plan_linked_bucket_result(
     image: &Image,
     output: &ItemStack,
     quick: bool,
+    carried: bool,
 ) -> Option<(Vec<Edit>, ItemStack)> {
     if !image.cursor.is_empty() || output.item_count != 1 {
         return None;
@@ -4843,7 +4867,22 @@ fn plan_linked_carried_bucket(
             image.slots.get(slot).is_some_and(|stack| {
                 !stack.is_empty() && stack.are_items_and_components_equal(&plain)
             })
-        })?;
+        });
+    if payer.is_some() != carried {
+        return None;
+    }
+    let Some(payer) = payer else {
+        if !quick {
+            return Some((Vec::new(), output.clone()));
+        }
+        let target = image.slots[..PlayerInventory::MAIN_SIZE]
+            .iter()
+            .position(ItemStack::is_empty)?;
+        return Some((
+            vec![Edit::new(target, ItemStack::EMPTY.clone(), output.clone())],
+            image.cursor.clone(),
+        ));
+    };
     let expected = image.slots.get(payer)?;
     let remaining = expected.item_count.checked_sub(1)?;
     let remainder = if remaining == 0 {
@@ -4903,6 +4942,7 @@ fn plan_player_bucket(
                 selected: image.selected,
                 slots: image.slots.clone(),
                 cursor: image.cursor.clone(),
+                paid_grid: image.paid_grid.clone(),
             };
             let (edits, remaining) =
                 plan_ordinary_hand_exchange(&mut trial, slot, expected, output, false)?;
@@ -5126,28 +5166,47 @@ fn payload_tag(bytes: Str) -> Option<NbtTag> {
 enum PayloadKind<'a> {
     Actor,
     ActorRider(&'a RiderEdit<'a>),
+    SeatedActor(&'a RiderEdit<'a>),
+    MountedHand(&'a mounted_hand::Witness),
     Mob,
     ManagedMob(managed_mob::Admission<'a>),
     ReplaceVillager(managed_mob::Admission<'a>, &'a Entity, &'a NbtCompound),
     RemoveRoot(&'a NbtCompound),
 }
 
-impl PayloadKind<'_> {
+impl<'a> PayloadKind<'a> {
     const fn keys(self) -> (&'static str, &'static str) {
         match self {
-            Self::Actor | Self::ActorRider(_) => ("native_actor", "native_actor_data"),
-            Self::Mob | Self::ManagedMob(_) | Self::ReplaceVillager(..) | Self::RemoveRoot(_) => {
-                ("mob", "state")
+            Self::Actor | Self::ActorRider(_) | Self::SeatedActor(_) => {
+                ("native_actor", "native_actor_data")
             }
+            Self::Mob
+            | Self::MountedHand(_)
+            | Self::ManagedMob(_)
+            | Self::ReplaceVillager(..)
+            | Self::RemoveRoot(_) => ("mob", "state"),
         }
     }
 
     const fn registered_kind(self) -> Option<&'static str> {
         match self {
+            Self::MountedHand(witness) => Some(witness.kind),
             Self::ManagedMob(admission) | Self::ReplaceVillager(admission, ..) => {
                 Some(admission.kind)
             }
-            Self::Actor | Self::ActorRider(_) | Self::Mob | Self::RemoveRoot(_) => None,
+            Self::Actor
+            | Self::ActorRider(_)
+            | Self::SeatedActor(_)
+            | Self::Mob
+            | Self::RemoveRoot(_) => None,
+        }
+    }
+
+    const fn rider(self) -> Option<(&'a RiderEdit<'a>, Self)> {
+        match self {
+            Self::ActorRider(edit) => Some((edit, Self::Mob)),
+            Self::SeatedActor(edit) => Some((edit, Self::Actor)),
+            _ => None,
         }
     }
 }
@@ -5287,6 +5346,18 @@ fn actor_matches(
 ) -> bool {
     if matches!(kind, PayloadKind::RemoveRoot(_)) {
         return payload.is_none() && edits.is_empty();
+    }
+    if matches!(kind, PayloadKind::SeatedActor(_)) {
+        // The display is the persisted root, not an actor or an inventory
+        // provider. It opts into this exact bound-hand leaf operation only.
+        return payload.is_none()
+            && edits.is_empty()
+            && saved
+                .get_compound("moddedmc:stationary_seat")
+                .is_some_and(|seat| {
+                    seat.get_string("support_tag").is_some()
+                        && seat.get_bool("allow_actor_pickup") == Some(true)
+                });
     }
     actor_matches_payload(saved, kind.keys(), kind.registered_kind(), payload, edits)
 }
@@ -5775,21 +5846,25 @@ fn durable_actor_compare(
 ) -> Option<()> {
     let server = world.server.upgrade()?;
     let gate = world.try_entity_checkpoint()?;
-    let _mutation = actor.try_checkpoint_mutation()?;
-    if actor.is_removed()
-        || !std::ptr::eq(world, actor.world.load().as_ref())
-        || actor.get_vehicle().is_some()
+    let owner = match kind {
+        PayloadKind::MountedHand(witness) => witness.root(),
+        _ => actor,
+    };
+    let _mutation = owner.try_checkpoint_mutation()?;
+    if owner.is_removed()
+        || !std::ptr::eq(world, owner.world.load().as_ref())
+        || owner.get_vehicle().is_some()
         || matches!(kind, PayloadKind::ManagedMob(guard) | PayloadKind::ReplaceVillager(guard, ..)
             if !guard.matches(actor))
     {
         return None;
     }
-    let riders = serialized_passengers(actor)?;
+    let riders = serialized_passengers(owner)?;
     let _rider_mutations = riders
         .iter()
         .map(|(_, rider)| rider.get_entity().try_checkpoint_mutation())
         .collect::<Option<Vec<_>>>()?;
-    let current_riders = serialized_passengers(actor)?;
+    let current_riders = serialized_passengers(owner)?;
     if riders.len() != current_riders.len()
         || !riders.iter().zip(&current_riders).all(
             |((parent, rider), (current_parent, current))| {
@@ -5799,9 +5874,14 @@ fn durable_actor_compare(
     {
         return None;
     }
-    let id = actor.entity_uuid;
-    let pos = actor.chunk_pos.load();
-    let rider = if let PayloadKind::ActorRider(edit) = kind {
+    if let PayloadKind::MountedHand(witness) = kind
+        && !witness.unchanged(world)
+    {
+        return None;
+    }
+    let id = owner.entity_uuid;
+    let pos = owner.chunk_pos.load();
+    let rider = if let Some((edit, rider_kind)) = kind.rider() {
         let rider = edit.rider;
         if !riders
             .iter()
@@ -5818,7 +5898,7 @@ fn durable_actor_compare(
         {
             return None;
         }
-        Some(edit)
+        Some((edit, rider_kind))
     } else {
         None
     };
@@ -5829,20 +5909,31 @@ fn durable_actor_compare(
         .iter()
         .filter(|candidate| candidate.level.level_folder.root_folder == *root)
     {
-        let (live, dormant) = candidate.entity_uuid_locations(id)?;
-        if !dormant.is_empty()
-            || if std::ptr::eq(world, candidate.as_ref()) {
-                live.as_slice() != [pos]
-            } else {
-                !live.is_empty()
+        let unique = |entity: &Entity| -> Option<()> {
+            let (live, dormant) = candidate.entity_uuid_locations(entity.entity_uuid)?;
+            (dormant.is_empty()
+                && if std::ptr::eq(world, candidate.as_ref()) {
+                    live.as_slice() == [entity.chunk_pos.load()]
+                } else {
+                    live.is_empty()
+                })
+            .then_some(())
+        };
+        unique(owner)?;
+        if matches!(kind, PayloadKind::MountedHand(_)) {
+            for (_, object) in &riders {
+                unique(object.get_entity())?;
             }
-        {
-            return None;
         }
     }
     menu_checkpoint::transfer::block::wait(&server, world.flush_entity_checkpoint(&gate, pos))
         .ok()?;
     let record = world.checkpointed_entity_record(&gate, pos, id)?;
+    let mounted_leaf = if let PayloadKind::MountedHand(witness) = kind {
+        Some(witness.leaf_path(world, &record)?)
+    } else {
+        None
+    };
     let secondary = match kind {
         PayloadKind::ReplaceVillager(_, source, expected) => {
             let mutation = source.try_checkpoint_mutation()?;
@@ -5898,18 +5989,13 @@ fn durable_actor_compare(
         &edits,
         || actor.is_removed(),
     )?;
-    let rider_state = if let Some(edit) = rider {
+    let rider_state = if let Some((edit, rider_kind)) = rider {
         let current = edit.rider.custom_data().try_lock().ok()?;
-        if !actor_matches(&current, PayloadKind::Mob, Some(&edit.state), &[]) {
+        if !actor_matches(&current, rider_kind, Some(&edit.state), &[]) {
             return None;
         }
         let mut next = current.clone();
-        commit_actor(
-            &mut next,
-            PayloadKind::Mob,
-            Some(edit.state.clone()),
-            Vec::new(),
-        );
+        commit_actor(&mut next, rider_kind, Some(edit.state.clone()), Vec::new());
         Some((edit.rider.entity_uuid, current, next))
     } else {
         None
@@ -5922,6 +6008,7 @@ fn durable_actor_compare(
         id: Uuid::new_v4(),
         edits: Vec::new(),
     };
+    let retire = matches!(kind, PayloadKind::RemoveRoot(_));
     if let PayloadKind::RemoveRoot(expected) = kind {
         if *expected != record || record.get("Passengers").is_some() {
             return None;
@@ -5932,7 +6019,9 @@ fn durable_actor_compare(
             after: None,
         });
     } else {
-        let mut after_record = if let Some((id, current, next)) = &rider_state {
+        let mut after_record = if let Some(leaf) = &mounted_leaf {
+            mounted_hand::edit_record(&record, leaf, actor.entity_uuid, &saved, &replacement)?
+        } else if let Some((id, current, next)) = &rider_state {
             mounted_record_after(&record, (&saved, &replacement), (*id, current, next))?
         } else {
             actor_record_after(&record, &saved, &replacement)?
@@ -5993,7 +6082,7 @@ fn durable_actor_compare(
         if external_call {
             saved_data::acknowledge_external_checkpoint();
         }
-        if matches!(kind, PayloadKind::RemoveRoot(_)) {
+        if retire {
             actor
                 .removed
                 .store(true, std::sync::atomic::Ordering::Release);
@@ -6578,6 +6667,7 @@ fn extend_hand_debit(image: &Image, hand: Edit, mut additional: u32) -> Option<V
 
 /// Plan the return against the inventory after the hand debit, then turn the
 /// result back into exact comparisons against the original live inventory.
+/// Only complete, native-canonical count-one chest equipment (or empty).
 fn mob_hand_edits(
     world: &World,
     player: &Player,
@@ -6733,6 +6823,23 @@ pub fn compare_callback_entity(
         return false;
     }
     let actor = target.get_entity();
+    let mounted = if matches!(kind, PayloadKind::Mob) && actor.has_vehicle() {
+        let Some(witness) = mounted_hand::Witness::capture(world, target) else {
+            return false;
+        };
+        Some(witness)
+    } else {
+        None
+    };
+    let kind = mounted.as_ref().map_or(kind, PayloadKind::MountedHand);
+    let seated_pickup = matches!(kind, PayloadKind::Actor)
+        && edit.expected.is_empty()
+        && !edit.replacement.is_empty()
+        && edit.replacement.item_count == 1;
+    let carrier = seated_pickup
+        .then(|| actor.get_vehicle())
+        .flatten()
+        .filter(|vehicle| vehicle.cast_any().is::<ItemDisplayEntity>());
     let result = server
         .player_data_storage
         .with_transfer_save(player, |save| {
@@ -6742,13 +6849,26 @@ pub fn compare_callback_entity(
             {
                 return None;
             }
+            let nested = carrier.as_ref().map(|_| RiderEdit {
+                rider: actor,
+                state: payload.clone(),
+            });
+            // A seated native actor is still part of its display's saved
+            // Passengers tree. Compare that exact leaf and the paid hand in
+            // one decision; a rejected click does not dismount it first.
+            let (root, mode, root_payload) = match (carrier.as_ref(), nested.as_ref()) {
+                (Some(carrier), Some(nested)) => {
+                    (carrier.get_entity(), PayloadKind::SeatedActor(nested), None)
+                }
+                _ => (actor, kind, Some(payload)),
+            };
             durable_actor_compare(
                 world,
-                actor,
-                kind,
+                root,
+                mode,
                 Some(player),
                 std::slice::from_ref(&edit),
-                Some(payload),
+                root_payload,
                 Vec::new(),
                 Some(save),
                 None,
@@ -7222,6 +7342,10 @@ enum PlayerCellPlan {
         u8,
     ),
     Replacement(Vec<menu_checkpoint::transfer::block::CellSettlement>),
+    Growth(
+        menu_checkpoint::transfer::block::CellSettlement,
+        Vec<TransferEdit>,
+    ),
     Output(
         Vec<menu_checkpoint::transfer::block::CellSettlement>,
         Vec<TransferEdit>,
@@ -7891,8 +8015,8 @@ fn settle_player_cells_with_access(
     staged: &crate::interaction::TransactionAccess,
 ) -> bool {
     use menu_checkpoint::transfer::block::{
-        settle_content_entities_with_player, settle_placement_with_player,
-        settle_replacements_with_player,
+        settle_content_entities_with_player, settle_growth_with_player,
+        settle_placement_with_player, settle_replacements_with_player,
     };
 
     let archive = match archive {
@@ -7961,6 +8085,9 @@ fn settle_player_cells_with_access(
                     checkpoint,
                     publish,
                 ),
+                PlayerCellPlan::Growth(cell, drops) => {
+                    settle_growth_with_player(world, &cell, drops, player, checkpoint, publish)
+                }
                 PlayerCellPlan::Output(cells, drops) => settle_replacements_with_player(
                     world, &cells, drops, player, checkpoint, publish,
                 ),
@@ -8011,6 +8138,42 @@ unsafe extern "C" fn compare_item_use(
     }
     sync_slot_edits(player, edits);
     true
+}
+
+/// Match both physical hands and derive the one-unit counterpart debit under the
+/// existing inventory locks. Creative still compares the exact both-hand image.
+pub fn consume_other_mob_hand(
+    player: &Player,
+    clicked_slot: usize,
+    clicked: &ItemStack,
+    opposite_slot: usize,
+    expected: Str,
+    creative: bool,
+) -> Option<ItemStack> {
+    let before = parse_stack(expected)?;
+    if before.is_empty() || clicked_slot == opposite_slot {
+        return None;
+    }
+    let mut replacement = before.clone();
+    replacement.decrement(1);
+    let clicks = [
+        Edit {
+            slot: clicked_slot,
+            expected: clicked.clone(),
+            replacement: clicked.clone(),
+        },
+        Edit {
+            slot: opposite_slot,
+            expected: before,
+            replacement: replacement.clone(),
+        },
+    ];
+    let prepared = prepare(player.inventory(), &clicks)?;
+    if creative {
+        return Some(clicks[1].expected.clone());
+    }
+    prepared.commit(&clicks[1..]);
+    Some(replacement)
 }
 
 fn commit_live_slots(
@@ -8103,180 +8266,28 @@ fn compare_impl(
     } else if !commit_live_slots(player, &edits, &staged) {
         return false;
     }
+    // The exact ordinary accepted single equipped-slot compare is the only
+    // renewal authority while the same registered carried-item tick is live.
+    // Neither an archive/block transaction nor another thread's observed
+    // before/after diff may replace the paid WornCargo owner.
+    if armor
+        && entity.is_null()
+        && drop.is_none()
+        && matches!(&staged, crate::interaction::TransactionAccess::Live)
+        && let [edit] = edits.as_slice()
+        && edit.slot == 38
+        && !same(&edit.expected, &edit.replacement)
+    {
+        crate::inventory_menu::worn_cargo_session::accepted_owner_tick_edit(
+            player,
+            &edit.expected,
+            &edit.replacement,
+        );
+    }
     sync_slot_edits(player, edits);
     true
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod contact_tests {
-    use super::*;
-    use pumpkin_data::item::Item;
-
-    fn stack(count: u8) -> ItemStack {
-        ItemStack::new(count, &Item::DIAMOND)
-    }
-
-    #[test]
-    fn menu_journal_compares_both_preimages_and_advances_one_revision() {
-        let mut image = Image {
-            player: Uuid::new_v4(),
-            selected: 1,
-            revision: 11,
-            cursor: stack(3),
-            slots: vec![ItemStack::EMPTY.clone(); 41],
-        };
-        image.slots[1] = stack(5);
-        let slots = [Edit::new(1, stack(5), stack(4))];
-        let cursor = Some((&stack(3), &stack(4)));
-        assert!(player_slot_images(&mut image, &slots, Some((&stack(2), &stack(4)))).is_none());
-        assert!(
-            player_slot_images(&mut image, &[Edit::new(1, stack(6), stack(4))], cursor).is_none()
-        );
-        let (before, after) = player_slot_images(&mut image, &slots, cursor).unwrap();
-        let before = Image::decode(image.player, &before).unwrap();
-        let after = Image::decode(image.player, &after).unwrap();
-        assert_eq!(
-            (
-                before.revision,
-                before.cursor.item_count,
-                before.slots[1].item_count
-            ),
-            (11, 3, 5)
-        );
-        assert_eq!(
-            (
-                after.revision,
-                after.cursor.item_count,
-                after.slots[1].item_count
-            ),
-            (12, 4, 4)
-        );
-    }
-
-    #[test]
-    fn result_batch_coalesces_shared_slots_and_spills_only_the_unpaid_remainder() {
-        let mut image = Image {
-            player: Uuid::new_v4(),
-            selected: 1,
-            revision: 0,
-            cursor: ItemStack::EMPTY.clone(),
-            slots: vec![ItemStack::new(64, &Item::PAPER); 41],
-        };
-        image.slots[1] = stack(61);
-        image.slots[PlayerInventory::OFF_HAND_SLOT] = stack(63);
-        let inputs = [stack(2), stack(4)];
-        let mut excess = Vec::new();
-        let edits = give_batch(&image, &inputs, |_, count| {
-            excess.push(count);
-            Some(())
-        })
-        .unwrap();
-        assert_eq!(excess, [2]);
-        assert_eq!(edits.len(), 2);
-        assert_eq!(edits[0].slot, 1);
-        assert_eq!(edits[0].expected.item_count, 61);
-        assert_eq!(edits[0].replacement.item_count, 64);
-        assert_eq!(edits[1].slot, PlayerInventory::OFF_HAND_SLOT);
-        assert_eq!(edits[1].replacement.item_count, 64);
-        assert!(give_batch(&image, &inputs, |_, _| None).is_none());
-        assert_eq!(image.slots[1].item_count, 61);
-        assert!(native_cursor_credit(&stack(61), &stack(4)).is_none());
-        assert!(native_cursor_credit(&image.slots[0], &stack(1)).is_none());
-    }
-
-    #[test]
-    fn linked_bucket_requires_room_after_payment_and_keeps_the_other_hand() {
-        let plain = |count| ItemStack::new(count, &Item::BUCKET);
-        let filled = ItemStack::new(1, &Item::WATER_BUCKET);
-        let offhand = PlayerInventory::OFF_HAND_SLOT;
-        let mut image = Image {
-            player: Uuid::new_v4(),
-            selected: 0,
-            revision: 0,
-            cursor: ItemStack::EMPTY.clone(),
-            slots: vec![stack(1); 41],
-        };
-        image.slots[1] = plain(2);
-        image.slots[offhand] = plain(1);
-
-        assert!(plan_linked_carried_bucket(&image, &filled, true).is_none());
-        let (edits, cursor) = plan_linked_carried_bucket(&image, &filled, false).unwrap();
-        assert_eq!(edits.len(), 1);
-        let paid = &edits[0];
-        assert_eq!(paid.slot, 1);
-        assert_eq!(paid.expected.item_count, 2);
-        assert_eq!(paid.replacement.item_count, 1);
-        assert!(same(&cursor, &filled));
-
-        image.slots[1] = plain(1);
-        let (edits, cursor) = plan_linked_carried_bucket(&image, &filled, true).unwrap();
-        assert_eq!(edits.len(), 1);
-        let paid_and_replaced = &edits[0];
-        assert_eq!(paid_and_replaced.slot, 1);
-        assert!(same(&paid_and_replaced.replacement, &filled));
-        assert!(cursor.is_empty());
-
-        image.slots[1] = stack(1);
-        image.slots[17] = ItemStack::EMPTY.clone();
-        let (edits, cursor) = plan_linked_carried_bucket(&image, &filled, true).unwrap();
-        assert_eq!(
-            edits.iter().map(|edit| edit.slot).collect::<Vec<_>>(),
-            [offhand, 17]
-        );
-        assert!(edits[0].replacement.is_empty());
-        assert!(same(&edits[1].replacement, &filled));
-        assert!(cursor.is_empty());
-        image.cursor = stack(1);
-        assert!(plan_linked_carried_bucket(&image, &filled, false).is_none());
-    }
-
-    #[test]
-    fn transfer_device_cannot_overwrite_delivery_or_change_stack_identity() {
-        let mut slots = vec![Edit::new(2, stack(1), stack(5))];
-        assert!(append_device(&mut slots, Edit::new(2, stack(1), stack(1))).is_none());
-        assert!(append_device(&mut slots, Edit::new(3, stack(2), stack(1))).is_none());
-        let other = ItemStack::new(1, &Item::EMERALD);
-        assert!(append_device(&mut slots, Edit::new(3, stack(1), other)).is_none());
-        assert!(append_device(&mut slots, Edit::new(3, stack(1), stack(1))).is_some());
-        assert_eq!(slots.len(), 2);
-    }
-
-    #[test]
-    fn contact_debit_keeps_exact_never_pickup_record_and_rejects_stale_input() {
-        let id = Uuid::new_v4();
-        let before = stack(5);
-        let mut record = NbtCompound::new();
-        record.put_uuid("UUID", id);
-        record.put_string("id", "minecraft:item".to_owned());
-        record.put_short("PickupDelay", i16::MAX);
-        record.put_int("Age", 37);
-        record.put_compound("Item", before.to_nbt().unwrap());
-        assert!(debit_record(&record, id, &before, &stack(2), false).is_err());
-        assert!(debit_record(&record, id, &before, &stack(2), true).is_err());
-        let debit = |expected: &ItemStack, remaining: &ItemStack| {
-            debit_record_with_policy(&record, id, expected, remaining, PickupDelayPolicy::Contact)
-        };
-        let mut expected = record.clone();
-        expected.put_compound("Item", stack(2).to_nbt().unwrap());
-        assert_eq!(debit(&before, &stack(2)), Ok(Some(expected)));
-        assert_eq!(debit(&before, ItemStack::EMPTY), Ok(None));
-        assert!(debit(&stack(4), &stack(2)).is_err());
-        assert!(debit(&before, &stack(6)).is_err());
-        assert!(
-            debit_record_with_policy(
-                &record,
-                Uuid::new_v4(),
-                &before,
-                &stack(2),
-                PickupDelayPolicy::Contact,
-            )
-            .is_err()
-        );
-        record.child_tags.remove("PickupDelay");
-        assert!(
-            debit_record_with_policy(&record, id, &before, &stack(2), PickupDelayPolicy::Contact,)
-                .is_err()
-        );
-    }
-}
+mod contact_tests;

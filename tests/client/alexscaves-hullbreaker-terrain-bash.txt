@@ -1,0 +1,77 @@
+# A real Survival hit provokes the original Hullbreaker bash. The loaded
+# world keeps a tight head sweep, grainy wall loot, ice water and protection.
+seed 73
+area 1088 86 1088 1135 108 1135
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1088 1088 1135 1135
+tick 35
+cmd fill 1097 89 1097 1126 103 1126 minecraft:glass hollow
+cmd fill 1098 90 1098 1125 102 1125 minecraft:water
+cmd setblock 1110 95 1110 minecraft:dispenser[facing=down]
+cmd item replace block 1110 95 1110 container.0 with alexscaves:spawn_egg_hullbreaker
+cmd setblock 1110 96 1110 minecraft:redstone_block
+tick 8
+cmd execute if entity @e[type=alexscaves:hullbreaker]
+expect ^Test passed\. Count: 1$
+cmd data merge entity @e[type=alexscaves:hullbreaker,limit=1] {NoGravity:1b,PersistenceRequired:1b,Health:400f,Motion:[0d,0d,0d],Tags:["bash_hullbreaker"]}
+cmd setblock 1110 96 1110 minecraft:water
+cmd setblock 1110 95 1110 minecraft:water
+cmd tp @e[tag=bash_hullbreaker,limit=1] 1110.5 94 1110.5 0 0
+cmd attribute @e[tag=bash_hullbreaker,limit=1] minecraft:movement_speed base set 0
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1107.6 94 1110.5 -90 0
+client wait_chunks
+cmd effect give TestClient minecraft:water_breathing 120 0 true
+cmd effect give TestClient minecraft:night_vision 120 0 true
+cmd effect give TestClient minecraft:resistance 120 4 true
+cmd setblock 1107 93 1110 minecraft:stone
+cmd setblock 1110 93 1118 minecraft:stone
+cmd gamemode survival TestClient
+tick 8
+cmd tp TestClient 1107.6 94 1110.5 -90 0
+client wait_position {"pos":[1107.6,94,1110.5],"tolerance":0.2}
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_sword[minecraft:custom_data={BashWitness:1}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[1110.5,95.6,1110.5]}
+client-step 4 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_sword",components:{"minecraft:damage":1,"minecraft:custom_data":{BashWitness:1}}}]
+expect ^Test passed$
+cmd tp TestClient 1110.5 94 1118.5 180 0
+client wait_position {"pos":[1110.5,94,1118.5],"tolerance":0.25}
+cmd tp @e[tag=bash_hullbreaker,limit=1] 1110.5 94 1110.5 0 0
+cmd fill 1109 93 1115 1111 98 1115 minecraft:dirt
+cmd setblock 1111 94 1115 minecraft:packed_ice
+cmd setblock 1109 94 1115 minecraft:obsidian
+cmd setblock 1112 94 1116 minecraft:oak_fence
+cmd setblock 1110 94 1119 minecraft:dirt
+client look_at {"pos":[1110.5,95.6,1115.5]}
+tick 70
+client assert_sound {"id":"alexscaves:hullbreaker_attack","since_tick":0}
+cmd execute if block 1110 95 1115 minecraft:dirt if block 1111 94 1115 minecraft:packed_ice if block 1109 94 1115 minecraft:obsidian
+expect ^Test passed$
+cmd gamerule minecraft:mob_griefing true
+tick 76
+cmd execute unless block 1110 95 1115 minecraft:dirt if block 1111 94 1115 minecraft:water[level=0] if block 1109 94 1115 minecraft:obsidian if block 1110 94 1119 minecraft:dirt
+expect ^Test passed$
+cmd execute unless block 1112 94 1116 minecraft:oak_fence
+expect ^Test passed$
+cmd execute if entity @e[type=minecraft:item,x=1110,y=95,z=1115,distance=..7,nbt={Item:{id:"minecraft:dirt"}}]
+expect ^Test passed\. Count: [1-9][0-9]*$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute unless block 1110 95 1115 minecraft:dirt if block 1111 94 1115 minecraft:water[level=0] if block 1109 94 1115 minecraft:obsidian if block 1110 94 1119 minecraft:dirt
+expect ^Test passed$
+client assert_no_render_errors {}
+stop

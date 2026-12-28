@@ -1,0 +1,153 @@
+# Real stock Survival crafting meets the native paid route for both physical packages.
+seed 2091
+area 12 149 12 28 157 28
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 12 149 12 28 149 28 minecraft:smooth_stone
+cmd fill 12 150 12 28 157 28 minecraft:air
+cmd setworldspawn 20 150 16
+cmd setblock 20 150 19 minecraft:crafting_table
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[20.5,150,16.5],"yaw":0,"pitch":25}
+client look_at {"pos":[20.5,150.5,19.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[20,150,19]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_name="Workshop key",minecraft:custom_data={CraftKey:301}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:backpack[minecraft:custom_name="Workshop pack",minecraft:custom_data={CraftBag:302}]
+cmd item replace entity TestClient hotbar.2 with sophisticatedbackpacks:iron_backpack[minecraft:custom_name="Travel pack",minecraft:custom_data={CraftBag:303}]
+cmd item replace entity TestClient hotbar.3 with sophisticatedcore:ender_linker[minecraft:custom_name="Depot key",minecraft:custom_data={CraftKey:304}]
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:copper_barrel[minecraft:custom_name="Copper depot",minecraft:custom_data={CraftBarrel:305}]
+cmd item replace entity TestClient hotbar.5 with sophisticatedcore:ender_linker[minecraft:custom_name="Spare depot key",minecraft:custom_data={CraftKey:306}] 2
+cmd item replace entity TestClient hotbar.6 with sophisticatedstorage:copper_barrel[minecraft:custom_name="Copper remote",minecraft:custom_data={CraftBarrel:307}]
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client read_screen {"tooltip_slot":37,"include_item_properties":true}
+client assert_result {"pointer":"/slots/37/tooltip/1","equals":"Right-click a compatible storage or craft with one"}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 slot_click {"slot":1,"button":0}
+client-step 10 slot_click {"slot":38,"button":0}
+client-step 10 slot_click {"slot":2,"button":0}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/1","equals":"Right-click or craft with an unlinked compatible storage to add it"}
+client assert_result {"pointer":"/slots/0/tooltip/2","equals":"Linked when crafted"}
+client-step 10 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 10 slot_click {"slot":37,"button":0}
+client read_screen {"tooltip_slot":37,"include_item_properties":true}
+client assert_result {"pointer":"/slots/37/tooltip/1","equals":"Right-click or craft with an unlinked compatible storage to add it"}
+client assert_result {"pointer":"/slots/37/tooltip/2","equals":"Linked to: Workshop pack"}
+client-step 10 slot_click {"slot":2,"button":0}
+client-step 10 slot_click {"slot":38,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,components:{"minecraft:custom_data":{CraftKey:301}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,components:{"minecraft:custom_data":{CraftBag:302}}}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client-step 10 slot_click {"slot":39,"button":0}
+client-step 10 slot_click {"slot":4,"button":0}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 slot_click {"slot":1,"button":0}
+client-step 10 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 10 slot_click {"slot":39,"button":0}
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:2b,components:{"minecraft:custom_data":{CraftBag:303}}}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+# Register the physical Storage barrel in its own canonical archive, not the Backpack archive.
+client-step 10 slot_click {"slot":40,"button":0}
+client-step 10 slot_click {"slot":1,"button":0}
+client-step 10 slot_click {"slot":41,"button":0}
+client-step 10 slot_click {"slot":3,"button":0}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/2","equals":"Linked when crafted"}
+client-step 10 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 10 slot_click {"slot":40,"button":0}
+client read_screen {"tooltip_slot":40}
+client assert_result {"pointer":"/slots/40/tooltip/2","equals":"Linked to: Copper depot"}
+client-step 10 slot_click {"slot":3,"button":0}
+client-step 10 slot_click {"slot":41,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:3b,components:{"minecraft:custom_data":{CraftKey:304}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:4b,components:{"minecraft:custom_data":{CraftBarrel:305}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank"
+expect ^Test passed$
+client-step 10 slot_click {"slot":42,"button":0}
+client-step 10 slot_click {"slot":2,"button":0}
+client-step 10 slot_click {"slot":41,"button":0}
+client-step 10 slot_click {"slot":7,"button":0}
+client-step 10 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 10 slot_click {"slot":44,"button":0}
+client-step 10 slot_click {"slot":2,"button":0}
+client-step 10 slot_click {"slot":42,"button":0}
+client-step 10 slot_click {"slot":7,"button":0}
+client-step 10 slot_click {"slot":41,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:7b,count:1,components:{"minecraft:custom_data":{CraftKey:306}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:5b,count:1,components:{"minecraft:custom_data":{CraftKey:306}}}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client-step 10 slot_click {"slot":43,"button":0}
+client-step 10 slot_click {"slot":4,"button":0}
+client-step 10 slot_click {"slot":40,"button":0}
+client-step 10 slot_click {"slot":1,"button":0}
+client read_screen {"include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Depot key"}
+client assert_result {"pointer":"/slots/4/tooltip/0","equals":"Copper remote"}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Copper remote"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:air"}
+cmd execute unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{CraftKey:304}}}] if data entity TestClient Inventory[{id:"sophisticatedstorage:copper_barrel",count:1,components:{"minecraft:custom_data":{CraftBarrel:307}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank"
+expect ^Test passed$
+# Quick-move can deliver the paid Barrel into the old seed slot (hotbar 8).
+# Use a verified empty physical slot for the unrelated vanilla control.
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+cmd item replace entity TestClient inventory.0 with minecraft:oak_log
+client-step 10 slot_click {"slot":10,"button":0}
+client-step 10 slot_click {"slot":8,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 slot_click {"slot":10,"button":0}
+client-step 10 close_screen
+cmd execute if data entity TestClient Inventory[{Slot:9b,id:"minecraft:oak_planks",count:4}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{CraftKey:304}}}] if data entity TestClient Inventory[{id:"sophisticatedstorage:copper_barrel",count:1,components:{"minecraft:custom_data":{CraftBarrel:307}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank"
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_chunks
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":43}
+client assert_result {"pointer":"/slots/43/tooltip/2","equals":"Linked to: Copper depot"}
+client read_screen {"tooltip_slot":41}
+client assert_result {"pointer":"/slots/41/tooltip/1","equals":"Right-click a compatible storage or craft with one"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:1b,components:{"minecraft:custom_data":{CraftBag:302}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:2b,components:{"minecraft:custom_data":{CraftBag:303}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:7b,components:{"minecraft:custom_data":{CraftKey:306}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{id:"sophisticatedstorage:copper_barrel",count:1,components:{"minecraft:custom_data":{CraftBarrel:307}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank"
+expect ^Test passed$
+# Clear the original, named paid key in an ordinary 2x2 matrix. The old title
+# is removed, while the exact authored custom name and unrelated marker stay.
+client open_screen {"screen":"inventory"}
+client-step 14 slot_click {"slot":43,"button":0}
+client-step 14 slot_click {"slot":1,"button":0}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/1","equals":"Right-click a compatible storage or craft with one"}
+client-step 14 slot_click {"slot":0,"button":0}
+client-step 14 slot_click {"slot":43,"button":0}
+client read_screen {"tooltip_slot":43}
+client assert_result {"pointer":"/slots/43/tooltip","equals":["Spare depot key","Right-click a compatible storage or craft with one"]}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:7b,count:1,components:{"minecraft:custom_name":"Spare depot key","minecraft:custom_data":{CraftKey:306}}}] unless data entity TestClient Inventory[{Slot:7b}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client disconnect
+stop

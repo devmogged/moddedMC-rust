@@ -1,0 +1,11 @@
+{
+  "parent": "alexscaves:alexscaves/defeat_luxtructosaurus",
+  "display": {
+    "icon": { "id": "alexscaves:atlatitan_egg" },
+    "title": { "translate": "advancements.alexscaves.atlatitan_stomp.title", "fallback": "Whole Lot of Shaking Going On" },
+    "description": { "translate": "advancements.alexscaves.atlatitan_stomp.desc", "fallback": "After feeding an Atlatitan Serene Salad, ride it and use the stomp ability to level nearby terrain" }
+  },
+  "criteria": {
+    "atlatitan_stomp": { "trigger": "alexscaves:atlatitan_stomp" }
+  }
+}

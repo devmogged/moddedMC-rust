@@ -36,6 +36,17 @@ pub static VANILLA_LAUNCH: abi::JournaledProjectileLaunchV2 = abi::JournaledProj
     consume_hand,
 };
 
+pub static ITEM_LAUNCH: abi::JournaledProjectileLaunchV3 = abi::JournaledProjectileLaunchV3 {
+    v2: abi::JournaledProjectileLaunchV2 {
+        v1: abi::JournaledProjectileLaunchV1 {
+            size: size_of::<abi::JournaledProjectileLaunchV3>(),
+            compare_hand,
+        },
+        consume_hand,
+    },
+    consume_hand_with_display,
+};
+
 unsafe extern "C" fn consume_hand(
     raw: WorldRef,
     player: EntityRef,
@@ -44,6 +55,33 @@ unsafe extern "C" fn consume_hand(
     count: u8,
     shot: *const abi::VanillaProjectileSpawn,
 ) -> bool {
+    // SAFETY: the caller borrows live handles and all payload bytes for this call.
+    unsafe { consume_native_hand(raw, player, stack, expected, count, shot, false) }
+}
+
+unsafe extern "C" fn consume_hand_with_display(
+    raw: WorldRef,
+    player: EntityRef,
+    stack: StackRef,
+    expected: Str,
+    count: u8,
+    shot: *const abi::VanillaProjectileSpawn,
+) -> bool {
+    // SAFETY: the caller borrows live handles and all payload bytes for this call.
+    unsafe { consume_native_hand(raw, player, stack, expected, count, shot, true) }
+}
+
+unsafe fn consume_native_hand(
+    raw: WorldRef,
+    player: EntityRef,
+    stack: StackRef,
+    expected: Str,
+    count: u8,
+    shot: *const abi::VanillaProjectileSpawn,
+    show_hand: bool,
+) -> bool {
+    use pumpkin_core::entity::projectile::snowball::SnowballEntity;
+
     // SAFETY: the ABI descriptor is borrowed throughout settlement.
     let Some(shot) = (unsafe { shot.as_ref() }) else {
         return false;
@@ -66,6 +104,17 @@ unsafe extern "C" fn consume_hand(
     let Some((position, velocity)) = geometry(shot.position, shot.velocity) else {
         return false;
     };
+    let flight_item = if show_hand {
+        if kind.id != EntityType::SNOWBALL.id {
+            return false;
+        }
+        let Some(item) = crate::stacks::read_exact_stack(expected) else {
+            return false;
+        };
+        Some(item)
+    } else {
+        None
+    };
     // SAFETY: all handles, the hand preimage and the shot remain borrowed.
     unsafe {
         launch(
@@ -79,6 +128,14 @@ unsafe extern "C" fn consume_hand(
                     return None;
                 }
                 let projectile = from_type(kind, position, world, Uuid::new_v4());
+                if let Some(item) = flight_item
+                    && !projectile
+                        .cast_any()
+                        .downcast_ref::<SnowballEntity>()?
+                        .set_flight_item(item)
+                {
+                    return None;
+                }
                 projectile.get_projectile_owner()?.set_uuid(Some(owner));
                 let base = projectile.get_entity();
                 base.set_velocity(velocity);

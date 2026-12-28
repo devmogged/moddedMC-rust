@@ -1,0 +1,92 @@
+# One Core .2492 edit changes both real recipe namespaces in the running save.
+properties save-player-data=true
+seed 622
+area -6 145 -6 6 157 6
+gamerules deterministic
+world-file ../fixtures/sophisticated-core-recipe-conditions/live-trigger.mcmeta datapacks/core_reload/pack.mcmeta
+config-file ../fixtures/sophisticated-core-recipe-conditions/core-common.toml sophisticatedcore-local.toml
+start
+cmd datapack enable "file/core_reload" last
+expect Enabling data pack|already enabled
+cmd difficulty peaceful
+cmd fill -5 148 -5 5 148 5 minecraft:smooth_stone
+cmd fill -5 149 -5 5 155 5 minecraft:air
+cmd setblock 0 149 0 minecraft:crafting_table
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd recipe give TestClient sophisticatedstorage:storage_filter_upgrade_from_backpack_filter_upgrade
+expect Unknown recipe
+cmd recipe give TestClient sophisticatedstorage:backpack_filter_upgrade_from_storage_filter_upgrade
+expect Unlocked 1 recipe
+cmd recipe give TestClient sophisticatedbackpacks:pickup_upgrade
+expect Unknown recipe
+cmd recipe give TestClient sophisticatedstorage:filter_upgrade
+expect Unknown recipe
+cmd recipe give TestClient sophisticatedstorage:storage_link_from_controller
+expect Unlocked 1 recipe
+# Fill the released disabled conversion shape with a real marked Backpacks upgrade.
+cmd item replace entity TestClient inventory.0 with minecraft:oak_planks 5
+cmd item replace entity TestClient inventory.1 with sophisticatedbackpacks:filter_upgrade[minecraft:custom_data={ExistingUpgrade:861}]
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":22}
+client look_at {"pos":[0.5,149.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.CraftingScreen"}
+client-step 8 slot_click {"slot":10,"button":0}
+client-step 8 slot_click {"slot":1,"button":1}
+client-step 8 slot_click {"slot":3,"button":1}
+client-step 8 slot_click {"slot":5,"button":1}
+client-step 8 slot_click {"slot":7,"button":1}
+client-step 8 slot_click {"slot":9,"button":1}
+client-step 8 slot_click {"slot":11,"button":0}
+client-step 8 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+# The same marked ingredient, still in the grid, now pays after the actual reload.
+config-update ../fixtures/sophisticated-core-recipe-conditions/live-swapped.toml sophisticatedcore-local.toml
+# Toggling this empty witness uses the same game datapack reload as /reload.
+cmd datapack disable "file/core_reload"
+expect Disabling data pack
+cmd recipe give TestClient sophisticatedstorage:storage_filter_upgrade_from_backpack_filter_upgrade
+expect Unlocked 1 recipe
+cmd recipe give TestClient sophisticatedstorage:backpack_filter_upgrade_from_storage_filter_upgrade
+expect Unknown recipe
+cmd recipe give TestClient sophisticatedbackpacks:pickup_upgrade
+expect Unlocked 1 recipe
+cmd item replace entity TestClient hotbar.7 with sophisticatedbackpacks:filter_upgrade[minecraft:custom_data={AlreadyOwned:884}]
+# Touch one real ingredient to refresh the live table's recipe preview.
+client-step 8 slot_click {"slot":9,"button":0}
+client-step 8 slot_click {"slot":9,"button":0}
+client read_screen {"include_item_properties":true}
+# Stock renders the native mod item through the negotiated paper carrier; the actual paid ID is verified below.
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 8 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+client-step 12 wait_ticks {"ticks":12}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedstorage:filter_upgrade",count:1}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:filter_upgrade",count:1,components:{"minecraft:custom_data":{AlreadyOwned:884}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:filter_upgrade",components:{"minecraft:custom_data":{ExistingUpgrade:861}}}] unless data entity TestClient Inventory[{id:"minecraft:oak_planks"}]
+expect ^Test passed$
+cmd clear TestClient sophisticatedstorage:filter_upgrade 0
+expect Found 1 matching item
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd clear TestClient sophisticatedstorage:filter_upgrade 0
+expect Found 1 matching item
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:filter_upgrade",count:1,components:{"minecraft:custom_data":{AlreadyOwned:884}}}]
+expect ^Test passed$
+cmd recipe give TestClient sophisticatedstorage:backpack_filter_upgrade_from_storage_filter_upgrade
+expect Unknown recipe
+client assert_no_render_errors
+client disconnect
+stop

@@ -95,3 +95,49 @@ pub(crate) const WOOD_TANK: (u32, u8) = (8000, 1);
 // inputFilterSlots, inputFilterSlotsInRow, outputFilterSlots, outputFilterSlotsInRow, transferSpeedTicks, maxTransferStackSize
 pub(crate) const ADVANCED_HOPPER_UPGRADE: (usize, u8, usize, u8, u64, u32) = (4, 4, 4, 4, 2, 4);
 pub(crate) const HOPPER_UPGRADE: (usize, u8, usize, u8, u64, u32) = (2, 2, 2, 2, 8, 1);
+
+#[derive(Clone, Copy)]
+pub(crate) struct JsonGeneralConfig {
+    pub(crate) controller_range: u32,
+    pub(crate) count_dyeing: bool,
+    pub(crate) too_many_item_entity_drops: u64,
+}
+
+#[rustfmt::skip]
+impl Default for JsonGeneralConfig {
+    fn default() -> Self {
+        Self {
+            controller_range: CONTROLLER_RANGE,
+            count_dyeing: LIMITED_BARREL_COUNT_DYEING_ENABLED,
+            too_many_item_entity_drops: TOO_MANY_ITEM_ENTITY_DROPS,
+        }
+    }
+}
+
+#[rustfmt::skip]
+impl JsonGeneralConfig {
+    pub(crate) fn read_value(value: &serde_json::Value) -> Option<Self> {
+        let object = value.as_object()?;
+        let defaults = Self::default();
+        let parsed = Self {
+            controller_range: match object.get("controllerRange") {
+                None => defaults.controller_range,
+                Some(value) => u32::try_from(value.as_u64()?).ok()?,
+            },
+            count_dyeing: match object.get("limitedBarrelCountDyeingEnabled") {
+                None => defaults.count_dyeing,
+                Some(value) => value.as_bool()?,
+            },
+            too_many_item_entity_drops: match object.get("tooManyItemEntityDrops") {
+                None => defaults.too_many_item_entity_drops,
+                Some(value) => value.as_u64()?,
+            },
+        };
+        parsed.valid().then_some(parsed)
+    }
+
+    fn valid(&self) -> bool {
+        (4..=64).contains(&self.controller_range)
+            && (0..=1000).contains(&self.too_many_item_entity_drops)
+    }
+}

@@ -6,10 +6,11 @@ import struct
 from collections import Counter
 
 import port_entities
+from port_classfile import control_edges, control_predecessors, control_reachable, linear_predecessors
 from port_crafting import item
 from port_goals import GoalMethods, species_classes
 from port_items import MAX_REGISTRATION_BYTES, method_groups
-from port_jar import Release, changed_files, decode, safe_path, write_files
+from port_jar import Release, changed_files, decode, identifier, safe_path, write_files
 from port_spawns import resource
 
 SOUND = "net/minecraft/sounds/SoundEvent"
@@ -36,10 +37,18 @@ class VoiceMethods(GoalMethods):
         self.events = {}
         self.invalid = {}
 
+    SOUNDS = re.compile(r"assets/([a-z0-9_.-]+)/sounds\.json")
+
+    def wants_release_member(self, kind, name):
+        # Audio file membership comes from the already verified Release
+        # hashes. The visitor parses only sound definitions, never audio.
+        return (super().wants_release_member(kind, name)
+                or (kind == "assets" and VoiceMethods.SOUNDS.fullmatch(name) is not None))
+
     def __call__(self, kind, name, raw):
         if kind == "assets" or self.goals:
             super().__call__(kind, name, raw)
-        if kind == "assets" and (match := re.fullmatch(r"assets/([a-z0-9_.-]+)/sounds\.json", name)):
+        if kind == "assets" and (match := VoiceMethods.SOUNDS.fullmatch(name)):
             self.lang_bytes += len(raw)
             try:
                 catalog, _ = decode(raw, name)
@@ -63,19 +72,76 @@ class VoiceMethods(GoalMethods):
         self.paths.add(name.removesuffix(".class"))
 
 
-def available(event, catalog, hashes):
-    data = catalog.get(event)
-    if not resource(event) or not isinstance(data, dict) or not isinstance(data.get("sounds"), list) or not data["sounds"]:
+# Bounds constrain the metadata proof, not the original game's playback rules.
+MAX_SOUND_ALIAS_HOPS = 16
+MAX_SOUND_ALIAS_EVENTS = 256
+MAX_SOUND_ALIAS_REFS = 4096
+
+
+def _sound_resource(value):
+    # Match the native pack's valid resource spelling, not a path that can
+    # traverse out of its declared asset root or silently default to vanilla.
+    if not isinstance(value, str) or len(value) > 1024 or not resource(value):
         return False
-    for sound in data["sounds"]:
-        if isinstance(sound, dict) and sound.get("type", "file") == "file":
-            sound = sound.get("name")
-        if not resource(sound):
-            return False
-        namespace, path = sound.split(":")
-        if ("assets", f"assets/{namespace}/sounds/{path}.ogg") not in hashes:
-            return False
-    return True
+    namespace, path = value.split(":")
+    return all(identifier(part) for part in (namespace, *path.split("/")))
+
+
+def available(event, catalog, hashes):
+    """Prove metadata and terminal file membership only, never read audio.
+
+    The host follows selected aliases in local_sounds and serves all event
+    definitions in a registered namespace. Admit a complete same-namespace
+    closure from the one verified release. Keep cross-namespace event/stock
+    inference for review; direct explicit files still require exact membership.
+    This is not decoding, playback, licensing or a served-archive witness.
+    """
+    if not _sound_resource(event):
+        return False
+    event_namespace = event.split(":")[0]
+    active, verified = set(), {}
+    references = 0
+
+    def visit(key, hops):
+        nonlocal references
+
+        if hops > MAX_SOUND_ALIAS_HOPS or key in active:
+            return None
+        if key in verified:
+            height = verified[key]
+            return height if hops + height <= MAX_SOUND_ALIAS_HOPS else None
+        if len(active) + len(verified) >= MAX_SOUND_ALIAS_EVENTS:
+            return None
+        node = catalog.get(key)
+        sounds = node.get("sounds") if isinstance(node, dict) else None
+        if not isinstance(sounds, list) or not sounds or references + len(sounds) > MAX_SOUND_ALIAS_REFS:
+            return None
+        references += len(sounds)
+        active.add(key)
+        height = 0
+        try:
+            for sound in sounds:
+                kind = "file"
+                if isinstance(sound, dict):
+                    kind, sound = sound.get("type", "file"), sound.get("name")
+                if not _sound_resource(sound):
+                    return None
+                namespace, path = sound.split(":")
+                if kind == "event":
+                    if namespace != event_namespace:
+                        return None
+                    child = visit(sound, hops + 1)
+                    if child is None:
+                        return None
+                    height = max(height, child + 1)
+                elif kind != "file" or ("assets", f"assets/{namespace}/sounds/{path}.ogg") not in hashes:
+                    return None
+        finally:
+            active.remove(key)
+        verified[key] = height
+        return height
+
+    return visit(event, 0) is not None
 
 
 def factory(methods, register, namespace, holder, call):
@@ -179,6 +245,233 @@ def analyze(visitor, release, methods):
         else:
             row["supported"][field] = key
     return profiles
+
+
+# World cues are selected from actual direct Level.playSound call operands.
+# These are explicit reviewed vanilla registry identities, not field-name
+# lowercasing. Legacy aliases come from MinecraftForge MCPConfig 1.20.1
+# joined.tsrg (SoundEvents amh: wN, yg, yh, yk).
+WORLD_CUES = "src/release_world_cues.rs"
+_CUE_EVENTS = {
+    "SNOWBALL_THROW": "minecraft:entity.snowball.throw",
+    "f_12473_": "minecraft:entity.snowball.throw",
+    "TURTLE_EGG_CRACK": "minecraft:entity.turtle.egg_crack",
+    "f_12534_": "minecraft:entity.turtle.egg_crack",
+    "TURTLE_EGG_HATCH": "minecraft:entity.turtle.egg_hatch",
+    "f_12535_": "minecraft:entity.turtle.egg_hatch",
+    "TURTLE_LAY_EGG": "minecraft:entity.turtle.lay_egg",
+    "f_12486_": "minecraft:entity.turtle.lay_egg",
+    "EGG_THROW": "minecraft:entity.egg.throw",
+    "LADDER_PLACE": "minecraft:block.ladder.place",
+    "COPPER_BREAK": "minecraft:block.copper.break",
+}
+_CUE_EVENT_OWNER = "net/minecraft/sounds/SoundEvents"
+_CUE_SOURCE = "net/minecraft/sounds/SoundSource"
+_CUE_CATEGORIES = {"BLOCKS", "PLAYERS"}
+_CUE_LEVELS = {"net/minecraft/world/level/Level", "net/minecraft/server/level/ServerLevel"}
+_CUE_RANDOM = "net/minecraft/util/RandomSource"
+_CUE_PLAYER = "Lnet/minecraft/world/entity/player/Player;"
+_CUE_POS = "Lnet/minecraft/core/BlockPos;"
+_CUE_CALLS = {
+    ("playSound", f"({_CUE_PLAYER}{position}L{SOUND};L{_CUE_SOURCE};FF)V")
+    for position in (_CUE_POS, "DDD")
+} | {
+    (name, f"({_CUE_PLAYER}{position}L{SOUND};L{_CUE_SOURCE};FF)V")
+    for name, position in (("m_5594_", _CUE_POS), ("m_6263_", "DDD"))
+}
+_CUE_RANDOM_CALLS = {("INVOKEINTERFACE", _CUE_RANDOM, name, "()F")
+                     for name in ("nextFloat", "m_188501_")}
+_CUE_RANDOM_GETTERS = {("INVOKEVIRTUAL", level, name, f"()L{_CUE_RANDOM};")
+                       for level in _CUE_LEVELS for name in ("getRandom", "m_213780_")}
+_CUE_RANDOM_FIELDS = {("GETFIELD", level, name, f"L{_CUE_RANDOM};")
+                      for level in _CUE_LEVELS for name in ("random", "f_46441_")}
+_CUE_ARITHMETIC = {"FADD": ("+", 1), "FMUL": ("*", 2), "FDIV": ("/", 2)}
+
+
+def _cue_float(op):
+    import math
+
+    if len(op) != 2 or op[0] != "FLOAT":
+        raise ValueError("expected literal released world cue float")
+    value = float(op[1])
+    if not math.isfinite(value) or not 0 <= value <= 16:
+        raise ValueError("unrepresentable released world cue float")
+    return value
+
+
+def _cue_f32(value):
+    # Java FLOAT operands and Rust cue arithmetic have IEEE binary32 width.
+    # The decimal text is kept separately for exact source-order rendering.
+    try:
+        return struct.unpack(">f", struct.pack(">f", value))[0]
+    except OverflowError:
+        raise ValueError("world cue pitch outside reviewed range") from None
+
+
+def _cue_pitch(code, *, sampled):
+    """One exact original float sample, or no sample, with bounded arithmetic.
+
+    Receiver/position, random acquisition, sound audience and paid gameplay
+    guard remain native-owned. Do not execute a release call or compute a
+    random result; emit its source-order arithmetic on the supplied sample.
+    """
+    if not 1 <= len(code) <= 24:
+        raise ValueError("missing or oversized released world cue pitch")
+    stack, samples, i = [], 0, 0
+    while i < len(code):
+        op = code[i]
+        if op[0] == "FLOAT":
+            value = _cue_float(op)
+            bound = _cue_f32(value)
+            stack.append((("literal", value), bound, bound))
+            i += 1
+        elif len(op) == 2 and op[0] == "LOAD" and op[1].isdigit():
+            i += 1
+            if i < len(code) and (code[i] in _CUE_RANDOM_GETTERS or code[i] in _CUE_RANDOM_FIELDS):
+                i += 1
+            if i >= len(code) or code[i] not in _CUE_RANDOM_CALLS or samples:
+                raise ValueError("unsupported or repeated world cue random draw")
+            stack.append((("sample",), 0.0, 1.0))
+            samples += 1
+            i += 1
+        elif len(op) == 1 and op[0] in _CUE_ARITHMETIC and len(stack) >= 2:
+            right, rlo, rhi = stack.pop()
+            left, llo, lhi = stack.pop()
+            if op[0] == "FADD":
+                lo, hi = llo + rlo, lhi + rhi
+            elif op[0] == "FMUL":
+                lo, hi = llo * rlo, lhi * rhi
+            elif rlo > 0:
+                lo, hi = llo / rhi, lhi / rlo
+            else:
+                raise ValueError("world cue pitch may divide by zero")
+            lo, hi = _cue_f32(lo), _cue_f32(hi)
+            if not 0 <= lo <= hi <= 16:
+                raise ValueError("world cue pitch outside reviewed range")
+            stack.append(((op[0], left, right), lo, hi))
+            i += 1
+        else:
+            raise ValueError("unresolved released world cue pitch")
+        if len(stack) > 8:
+            raise ValueError("oversized released world cue expression")
+    if len(stack) != 1 or samples != int(sampled):
+        raise ValueError("released world cue draw count changed")
+    return stack[0][0]
+
+
+def _world_cue(methods, rule):
+    owner, names, descriptor = rule["owner"], rule["methods"], rule["descriptor"]
+    bodies = [methods[owner, name, descriptor] for name in names if (owner, name, descriptor) in methods]
+    if len(bodies) != 1 or not 2 <= len(bodies[0]) <= 16384 or bodies[0][0] not in {("STATIC",), ("INSTANCE",)}:
+        raise ValueError("missing or ambiguous released world cue method")
+    body = bodies[0][1:]
+    calls = [i for i, op in enumerate(body) if len(op) == 4 and op[0] == "INVOKEVIRTUAL"
+             and op[1] in _CUE_LEVELS and op[2:] in _CUE_CALLS]
+    if len(calls) != 1:
+        raise ValueError("missing or ambiguous released world cue call")
+    call, = calls
+    # The selected operand region feeds exactly one direct invocation. A
+    # different predecessor into its middle could supply a different stack.
+    starts = [i for i in range(max(0, call - 27), call - 3)
+              if len(body[i]) == 4 and body[i][:2] == ("GETSTATIC", _CUE_EVENT_OWNER)
+              and body[i][3] == f"L{SOUND};"]
+    if len(starts) != 1:
+        raise ValueError("missing or ambiguous released world cue event")
+    start, = starts
+    event = _CUE_EVENTS.get(body[start][2])
+    category = body[start + 1]
+    if (event is None or len(category) != 4
+            or category[:2] != ("GETSTATIC", _CUE_SOURCE) or category[3] != f"L{_CUE_SOURCE};"
+            or category[2] not in _CUE_CATEGORIES):
+        raise ValueError("unreviewed released world cue event or category")
+    edges = control_edges(body, value_returns=True)
+    predecessors = control_predecessors(edges)
+    if start not in control_reachable(edges, 0) or not linear_predecessors(predecessors, start, call + 1):
+        raise ValueError("branched or unreachable released world cue operands")
+    pitch = _cue_pitch(body[start + 3:call], sampled=rule["sample"])
+    return dict(event=event, category=category[2], volume=_cue_float(body[start + 2]),
+                sample=rule["sample"], pitch=pitch)
+
+
+def released_world_cues(jar, policy, expected):
+    import zipfile
+
+    import port_probe
+    import port_registry
+    from port_classfile import method_descriptor
+    from port_factory_receivers import ClassIndex, OWNER
+    from port_jar import MAX_MEMBER, identifier
+
+    if (not isinstance(policy, dict) or policy.keys() != {"namespace", "cues"}
+            or not isinstance(policy["namespace"], str) or not identifier(policy["namespace"])
+            or not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected)
+            or not isinstance(policy["cues"], dict) or not 1 <= len(policy["cues"]) <= 128):
+        raise ValueError("invalid pinned world cue policy")
+    owners, methods = set(), set()
+    for name, rule in policy["cues"].items():
+        if (not isinstance(name, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,95}", name)
+                or not isinstance(rule, dict) or rule.keys() != {"owner", "methods", "descriptor", "sample"}
+                or not isinstance(rule["owner"], str) or not OWNER.fullmatch(rule["owner"])
+                or rule["owner"].startswith("net/minecraft/")
+                or not isinstance(rule["methods"], list) or not 1 <= len(rule["methods"]) <= 2
+                or any(not isinstance(n, str) or not re.fullmatch(r"[A-Za-z_$][\w$]{0,127}", n, re.ASCII)
+                       for n in rule["methods"])
+                or len(set(rule["methods"])) != len(rule["methods"])
+                or method_descriptor(rule["descriptor"]) is None or type(rule["sample"]) is not bool):
+            raise ValueError("invalid released world cue method binding")
+        keys = {(rule["owner"], n, rule["descriptor"]) for n in rule["methods"]}
+        if keys & methods:
+            raise ValueError("duplicate released world cue method binding")
+        methods.update(keys)
+        owners.add(rule["owner"])
+    release = Release(jar, normalize=False)
+    if release.sha256 != expected or policy["namespace"] not in port_probe.java_ids(jar):
+        raise ValueError("released world cue archive or namespace changed")
+    registry = safe_path(port_registry.ASSETS / "sounds.json")
+    if not registry.is_file():
+        raise ValueError("target native sound registry is unavailable")
+    values = decode(registry.read_bytes(), registry)[0]
+    if not isinstance(values, (list, dict)):
+        raise ValueError("invalid target native sound registry")
+    chosen = {}
+    with zipfile.ZipFile(jar) as archive:
+        index = ClassIndex(archive, release.hashes, {"--tables": "<type>"}, max_member=MAX_MEMBER)
+        index.require(owners)
+        for name, rule in sorted(policy["cues"].items()):
+            cue = _world_cue(index.tables["--tables"], rule)
+            key = cue["event"].removeprefix("minecraft:")
+            if key not in values:
+                raise ValueError("released world cue missing from the native sound registry: " + key)
+            chosen[name] = cue
+    return chosen
+
+
+def _cue_pitch_rust(tree, parent=0, right=False):
+    name, *values = tree
+    if name == "literal":
+        return repr(values[0])
+    if name == "sample":
+        return "sample"
+    operator, precedence = _CUE_ARITHMETIC[name]
+    lhs = _cue_pitch_rust(values[0], precedence)
+    rhs = _cue_pitch_rust(values[1], precedence, True)
+    text = f"{lhs} {operator} {rhs}"
+    return f"({text})" if precedence < parent or right and precedence == parent else text
+
+
+def world_cues_module(chosen):
+    lines = ["// @generated by scripts/port_batch.py --initial-modules world_cues. Do not edit.",
+             "", "#[derive(Clone, Copy)]", "pub(crate) struct WorldCue {",
+             "    pub(crate) id: &'static str,", "    pub(crate) source: u8,",
+             "    pub(crate) volume: f32,", "    pub(crate) pitch: fn(f32) -> f32,", "}", ""]
+    for name, cue in sorted(chosen.items()):
+        sample = "sample" if cue["sample"] else "_"
+        lines.extend([f"pub(crate) const {name}: WorldCue = WorldCue {{",
+                      f'    id: {json.dumps(cue["event"])},',
+                      f'    source: moddedmc_api::effects::SOUND_{cue["category"]},',
+                      f'    volume: {cue["volume"]!r},',
+                      f'    pitch: |{sample}| {_cue_pitch_rust(cue["pitch"])},', "};", ""])
+    return ("\n".join(lines)).encode()
 
 
 def extract(jar):

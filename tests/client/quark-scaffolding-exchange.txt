@@ -1,0 +1,74 @@
+# Quark 4.1-489: real Java endpoint aiming, payment, offhand return, guards and cold.
+seed 12345
+area 1029 198 1024 1055 206 1041
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1055
+tick 45
+cmd fill 1029 199 1024 1055 199 1041 minecraft:stone
+cmd fill 1029 200 1024 1055 205 1041 minecraft:air
+cmd fill 1031 200 1027 1031 200 1031 minecraft:scaffolding
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 1031.14 200 1025.3 0 25
+client wait_position {"pos":[1031.14,200,1025.3],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1031.14,200.93,1027.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1031,200,1027]}
+cmd item replace entity TestClient hotbar.0 with minecraft:stone[minecraft:custom_data={ScaffoldPay:1}] 2
+client hotbar_select {"slot":0}
+client-step 10 use {"phase":"tap"}
+cmd execute if block 1031 200 1027 minecraft:scaffolding if block 1031 200 1030 minecraft:scaffolding if block 1031 200 1031 minecraft:stone if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{ScaffoldPay:1}}}] if data entity TestClient Inventory[{id:"minecraft:scaffolding",count:1}]
+expect ^Test passed$
+client screenshot {"name":"paid-scaffolding-endpoint"}
+# A bent scaffold chooses the long perpendicular branch even on offhand use.
+cmd fill 1036 200 1027 1036 200 1031 minecraft:scaffolding
+cmd fill 1037 200 1031 1039 200 1031 minecraft:scaffolding
+cmd setblock 1039 201 1031 minecraft:scaffolding
+cmd tp TestClient 1036.14 200 1025.3 0 25
+client wait_position {"pos":[1036.14,200,1025.3],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1036.14,200.93,1027.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1036,200,1027]}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+cmd item replace entity TestClient weapon.offhand with minecraft:oak_planks[minecraft:custom_data={ScaffoldPay:2}] 2
+client-step 10 use {"phase":"tap"}
+cmd execute if block 1036 200 1031 minecraft:scaffolding if block 1038 200 1031 minecraft:scaffolding if block 1039 200 1031 minecraft:oak_planks if block 1039 201 1031 minecraft:scaffolding if data entity TestClient Inventory[{id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{ScaffoldPay:2}}}] if data entity TestClient Inventory[{id:"minecraft:scaffolding",count:2}]
+expect ^Test passed$
+# A new identical bend with scaffold above rejects a bottom slab. Normal
+# vanilla side effects at the face are separate from the exchange.
+cmd fill 1042 200 1027 1042 200 1031 minecraft:scaffolding
+cmd fill 1043 200 1031 1045 200 1031 minecraft:scaffolding
+cmd setblock 1045 201 1031 minecraft:scaffolding
+cmd tp TestClient 1042.14 200 1025.3 0 25
+client wait_position {"pos":[1042.14,200,1025.3],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1042.14,200.93,1027.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1042,200,1027]}
+cmd item replace entity TestClient hotbar.0 with minecraft:oak_slab
+cmd item replace entity TestClient weapon.offhand with minecraft:air
+client-step 8 use {"phase":"tap"}
+cmd execute if block 1045 200 1031 minecraft:scaffolding if block 1045 201 1031 minecraft:scaffolding if data entity TestClient Inventory[{id:"minecraft:scaffolding",count:2}]
+expect ^Test passed$
+# Discrete (sneaking) use and a tag-excluded door do not replace any scaffold.
+cmd item replace entity TestClient hotbar.0 with minecraft:bricks
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd execute if block 1045 200 1031 minecraft:scaffolding if data entity TestClient Inventory[{id:"minecraft:scaffolding",count:2}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with minecraft:oak_door
+client-step 8 use {"phase":"tap"}
+cmd execute if block 1045 200 1031 minecraft:scaffolding if data entity TestClient Inventory[{id:"minecraft:scaffolding",count:2}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if block 1031 200 1031 minecraft:stone if block 1039 200 1031 minecraft:oak_planks if block 1039 201 1031 minecraft:scaffolding if block 1045 200 1031 minecraft:scaffolding if data entity TestClient Inventory[{id:"minecraft:scaffolding",count:2}]
+expect ^Test passed$
+client assert_no_render_errors
+stop

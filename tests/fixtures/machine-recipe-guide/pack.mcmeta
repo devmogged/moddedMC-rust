@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "Machine recipe guide reload witness",
+    "min_format": [97, 1],
+    "max_format": [97, 1]
+  }
+}

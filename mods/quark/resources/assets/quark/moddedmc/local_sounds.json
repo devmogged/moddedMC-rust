@@ -21,6 +21,7 @@
   "entity.crab.idle",
   "item.bucket.fill_crab",
   "item.bucket.empty_crab",
+  "entity.parrot.egg",
   "entity.soul_bead.idle",
   "item.soul_powder.spawn",
   "block.potato.hurt",

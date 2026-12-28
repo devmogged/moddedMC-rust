@@ -29,6 +29,7 @@ struct Provider {
     key: &'static str,
     label: &'static str,
     requires_wrench: bool,
+    chassis: bool,
     options: &'static [&'static str],
     read: api::Read,
     write: api::Write,
@@ -161,6 +162,7 @@ fn insert_provider(
             key: Box::leak(key.to_owned().into_boxed_str()),
             label: Box::leak(label.to_owned().into_boxed_str()),
             requires_wrench,
+            chassis: crate::chassis::is_chassis(block),
             options: &[],
             read,
             write,
@@ -313,7 +315,7 @@ fn page_indexes(r: api::Reading, page: i32) -> std::ops::RangeInclusive<i32> {
     first..=first.saturating_add(PAGE - 1).min(last_index(r))
 }
 
-fn show(player: &Player<'_>, mut session: Session, provider: Provider) {
+fn show(world: World<'_>, player: &Player<'_>, mut session: Session, provider: Provider) {
     session.nonce = NONCE.fetch_add(1, Ordering::Relaxed);
     let nonce = session.nonce;
     let r = session.original;
@@ -376,6 +378,9 @@ fn show(player: &Player<'_>, mut session: Session, provider: Provider) {
     actions.insert(board_action.clone(), true);
     let extension = provider.key == "Stress Multiplier";
     let signed = r.rows == 2;
+    let preview = provider
+        .chassis
+        .then(|| crate::chassis::range_preview(world, session.pos, r.max));
     buttons.push(MenuButton {
         label: String::new(),
         action: "moddedmc:pack_screen".into(),
@@ -389,6 +394,8 @@ fn show(player: &Player<'_>, mut session: Session, provider: Provider) {
                 "face": session.face,
                 "row_labels": if signed { vec!["\u{27f3}", "\u{27f2}"] } else if extension { vec!["%"] } else { vec!["Value"] },
                 "min": r.min, "max": r.max, "step": r.step, "row": session.row, "value": r.value,
+                "bulk": provider.chassis,
+                "range_preview": preview,
                 "milestone": if signed { (last_index(r) / 8).max(1) } else if extension { 100 } else { 10 },
                 "suffix": if extension { "%" } else { "" },
                 "signed": signed, "nonzero": signed || extension,
@@ -440,6 +447,7 @@ fn open(
     let index =
         ((i64::from(original.value) - i64::from(original.min)) / i64::from(original.step)) as i32;
     show(
+        world,
         &player,
         Session {
             nonce: 0,
@@ -553,7 +561,10 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         return;
     }
     let board = op == "board";
-    let (op, value) = if board {
+    let (op, value, bulk) = if board {
+        let (raw, bulk) = raw
+            .strip_suffix(" bulk")
+            .map_or((raw, false), |n| (n, true));
         let Some((row, value)) = raw
             .split_once(' ')
             .and_then(|(row, value)| Some((row.parse::<i32>().ok()?, value.parse::<i32>().ok()?)))
@@ -564,12 +575,12 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             return;
         }
         session.row = row;
-        ("value", value)
+        ("value", value, bulk)
     } else {
         let Ok(value) = raw.parse::<i32>() else {
             return;
         };
-        (op, value)
+        (op, value, false)
     };
     player.with_entity_context(|world, entity| {
         if !entity.may_build() || world.dimension_id() != Some(session.dimension.as_str()) {
@@ -615,15 +626,20 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         match op {
             "row" if (0..session.original.rows).contains(&value) => {
                 session.row = value;
-                show(player, session, provider);
+                show(world, player, session, provider);
             }
             "page" if (0..=last_index(session.original) / PAGE).contains(&value) => {
                 session.page = value;
-                show(player, session, provider);
+                show(world, player, session, provider);
             }
-            "value" if selection_valid(session.original, value) => {
-                // SAFETY: ctx and original remain live for the synchronous owner update.
-                if unsafe { (provider.write)(&ctx, &session.original, session.row, value) } {
+            "value" if (!bulk || provider.chassis) && selection_valid(session.original, value) => {
+                let written = if bulk {
+                    crate::chassis::write_group(world, &ctx, session.original, session.row, value)
+                } else {
+                    // SAFETY: ctx and original remain live for the synchronous owner update.
+                    unsafe { (provider.write)(&ctx, &session.original, session.row, value) }
+                };
+                if written {
                     if board {
                         if (session.row != session.original.row || value != session.original.value)
                             && let Some(effects) = crate::EFFECTS.get()

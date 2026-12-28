@@ -1,0 +1,84 @@
+# One-cell-deep tagged water with air above: test the standing actor's physical
+# bounds, a real Survival hit, then the same named fish bucketed across restart.
+# The stock Tropical Fish carrier is not evidence of original Forge rendering.
+seed 12345
+area 1024 197 1024 1039 207 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+cmd fill 1025 199 1025 1039 205 1039 minecraft:glass hollow
+cmd fill 1026 200 1026 1038 204 1038 minecraft:air
+cmd fill 1026 200 1026 1038 200 1038 minecraft:water
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1032.5 202 1039.5 180 28
+client wait_chunks
+cmd setblock 1031 200 1032 minecraft:dispenser[facing=east]
+cmd item replace block 1031 200 1032 container.0 with alexscaves:spawn_egg_tripodfish
+cmd setblock 1031 201 1032 minecraft:redstone_block
+tick 8
+cmd execute if entity @e[type=alexscaves:tripodfish]
+expect ^Test passed\. Count: 1$
+cmd data merge entity @e[type=alexscaves:tripodfish,limit=1] {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:8f,CustomName:{text:"Shallows Tripod",color:"aqua"},Pos:[1032.5d,200.05d,1032.5d],Motion:[0d,0d,0d],Tags:["shallows_tripod"]}
+cmd setblock 1031 200 1032 minecraft:water
+cmd setblock 1031 201 1032 minecraft:air
+cmd execute unless entity @e[tag=shallows_tripod,x=1026,y=201,z=1026,dx=12,dy=0,dz=12]
+expect ^Test passed$
+cmd data merge entity @e[tag=shallows_tripod,limit=1] {NoAI:0b}
+tick 190
+cmd execute if entity @e[tag=shallows_tripod,x=1026,y=201,z=1026,dx=12,dy=0,dz=12]
+expect ^Test passed\. Count: 1$
+cmd execute at @e[tag=shallows_tripod,limit=1] run tp TestClient ~ 200 ~-1.65 0 36
+cmd gamemode survival TestClient
+client look_at {"yaw":0,"pitch":36}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 4 attack {"ticks":1}
+cmd data get entity @e[tag=shallows_tripod,limit=1] Health
+expect data: 7f$
+cmd execute unless entity @e[tag=shallows_tripod,x=1026,y=201,z=1026,dx=12,dy=0,dz=12]
+expect ^Test passed$
+client assert_sound {"id":"alexscaves:tripodfish_hurt","since_tick":0}
+cmd data merge entity @e[tag=shallows_tripod,limit=1] {NoAI:1b,Pos:[1032.5d,200.05d,1032.5d],Motion:[0d,0d,0d]}
+cmd tp TestClient 1032.5 200 1030.7 0 38
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+client hotbar_select {"slot":0}
+client look_at {"pos":[1032.5,200.31,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect data: "alexscaves:tripodfish_bucket"$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:bucket_entity_data".Health
+expect data: 7f$
+cmd execute unless entity @e[type=alexscaves:tripodfish]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect data: "alexscaves:tripodfish_bucket"$
+client assert_item_context {"slot":"hand","item":"alexscaves:tripodfish_bucket","context":"gui","expected":"alexscaves:tripodfish_bucket","different":"minecraft:cod_bucket"}
+cmd fill 1030 201 1030 1034 201 1035 minecraft:stone
+cmd tp TestClient 1032.5 202 1030.5 0 30
+client wait_position {"pos":[1032.5,202,1030.5],"tolerance":0.2}
+client look_at {"pos":[1032.5,201.99,1033.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,201,1033],"face":"up"}}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect data: "minecraft:bucket"$
+cmd data get entity @e[type=alexscaves:tripodfish,limit=1] CustomName
+expect data: .*Shallows Tripod
+cmd data get entity @e[type=alexscaves:tripodfish,limit=1] Health
+expect data: 7f$
+cmd data get entity @e[type=alexscaves:tripodfish,limit=1] FromBucket
+expect data: 1b$
+cmd execute if entity @e[type=alexscaves:tripodfish]
+expect ^Test passed\. Count: 1$
+client assert_no_render_errors {}
+stop

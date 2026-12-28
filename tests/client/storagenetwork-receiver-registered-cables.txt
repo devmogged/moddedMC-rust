@@ -1,0 +1,98 @@
+# The local registered Barrel and a remote native Barrel exchange exact stock.
+# The real Survival client pays the Receiver and recovers the paid return cold.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd forceload add -6 -6 6 6
+cmd execute in minecraft:the_nether run forceload add -6 -6 6 6
+tick 50
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd execute in minecraft:the_nether run fill -7 149 -7 7 157 7 minecraft:stone hollow
+cmd setblock 0 150 0 storagenetwork:master
+cmd setblock 2 150 0 minecraft:barrel
+cmd item replace block 2 150 0 container.0 with minecraft:diamond[minecraft:custom_data={Decoy:91}] 3
+cmd execute in minecraft:the_nether run setblock 2 150 0 minecraft:barrel
+cmd setblock 0 150 2 sophisticatedstorage:barrel[facing=north]
+cmd setblock 0 150 -2 sophisticatedstorage:barrel[facing=north]
+cmd setworldspawn 0 150 4
+client join
+client wait_resource_pack { "required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":15}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with storagenetwork:receiver
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 12 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"
+expect moddedmc:data
+cmd execute in minecraft:the_nether run tp TestClient 0.5 150 -2.5 0 15
+client wait_position {"pos":[0.5,150,-2.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[0.5,149.95,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory unless data entity TestClient Inventory[{id:"storagenetwork:receiver"}] in minecraft:the_nether if data block 0 150 0 boundMaster{Version:1,Dimension:"minecraft:overworld",X:0,Y:150,Z:0}
+expect ^Test passed$
+cmd execute in minecraft:overworld run tp TestClient 0.5 150 4.5 180 25
+client wait_position {"pos":[0.5,150,4.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond[minecraft:custom_data={LinkedMachine:92}] 7
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,2]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/63/item","equals":"minecraft:diamond"}
+client-step 12 slot_click {"slot":63,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data block 0 150 2 Items[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{LinkedMachine:92}}}]
+expect ^Test passed$
+cmd data modify block 0 150 2 Items append value {Slot:8b,id:"minecraft:diamond",count:12,components:{"minecraft:custom_data":{Unrelated:93}}}
+cmd setblock 0 150 1 storagenetwork:import_kabel[south=inventory]
+cmd data merge block 0 150 1 {storagenetwork_filter:{allowlist:1b,nbt:1b,patterns:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{LinkedMachine:92}}}]}}
+tick 120
+cmd execute if data block 0 150 2 Items[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{LinkedMachine:92}}}] in minecraft:the_nether unless data block 2 150 0 Items[0]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 1 150 0 storagenetwork:storage_kabel[east=inventory]
+tick 220
+cmd execute unless data block 0 150 2 Items[{components:{"minecraft:custom_data":{LinkedMachine:92}}}] if data block 0 150 2 Items[{id:"minecraft:diamond",count:12,components:{"minecraft:custom_data":{Unrelated:93}}}] in minecraft:the_nether if data block 2 150 0 Items[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{LinkedMachine:92}}}]
+expect ^Test passed$
+cmd setblock 0 150 1 minecraft:air
+cmd setblock 0 150 -1 storagenetwork:export_kabel[north=inventory]
+cmd data merge block 0 150 -1 {storagenetwork_filter:{allowlist:1b,nbt:1b,patterns:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WrongExemplar:94}}}]}}
+tick 120
+cmd execute unless data block 0 150 -2 Items[0] in minecraft:the_nether if data block 2 150 0 Items[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{LinkedMachine:92}}}]
+expect ^Test passed$
+cmd data merge block 0 150 -1 {storagenetwork_filter:{allowlist:1b,nbt:1b,patterns:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{LinkedMachine:92}}}]}}
+tick 220
+cmd execute if data block 0 150 -2 Items[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{LinkedMachine:92}}}] if data block 2 150 0 Items[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Decoy:91}}}] in minecraft:the_nether unless data block 2 150 0 Items[0]
+expect ^Test passed$
+client disconnect
+restart
+cmd forceload add -6 -6 6 6
+cmd execute in minecraft:the_nether run forceload add -6 -6 6 6
+tick 45
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[-1.5,150,-3.5],"yaw":-45,"pitch":24}
+client wait_chunks
+client look_at {"pos":[0.5,150.5,-1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,-2]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{LinkedMachine:92}}}] unless data block 0 150 -2 Items[0] if data block 0 150 2 Items[{id:"minecraft:diamond",count:12,components:{"minecraft:custom_data":{Unrelated:93}}}] if data block 2 150 0 Items[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Decoy:91}}}] in minecraft:the_nether unless data block 2 150 0 Items[0]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

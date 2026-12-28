@@ -23,6 +23,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         WorldExtension::Random,
         WorldExtension::GameTime,
         WorldExtension::Dimension,
+        WorldExtension::DimensionMinimumY,
     ] {
         content.require_extension(ext)?;
     }
@@ -57,72 +58,101 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         )
 }
 
+fn tagged_water(world: World<'_>, pos: Pos) -> Option<bool> {
+    let tags = tags::require().ok()?;
+    world.with_fluid_id(pos, |id| tags.contains("fluid", "minecraft:water", id))
+}
+
 fn water(world: World<'_>, pos: Pos) -> bool {
-    world.fluid_id(pos).is_some_and(|id| {
-        tags::require().is_ok_and(|api| api.contains("fluid", "minecraft:water", &id))
-    })
+    tagged_water(world, pos) == Some(true)
 }
 
 fn destination(world: World<'_>, start: [f64; 3], bottom: bool) -> Option<[f64; 3]> {
     let origin = Pos::from_coords(start);
-    let spread = 10 + world.random_int(20)?;
+    let min_y = world.min_y()?;
+    let mut water_cell = None;
     for _ in 0..15 {
-        let p = Pos {
-            x: origin
-                .x
-                .saturating_add(world.random_int(spread)? - spread / 2),
-            y: origin
-                .y
-                .saturating_add(world.random_int(spread)? - spread / 2),
-            z: origin
-                .z
-                .saturating_add(world.random_int(spread)? - spread / 2),
+        let sampled = Pos {
+            x: origin.x.saturating_add(world.random_int(20)? - 10),
+            y: origin.y.saturating_add(world.random_int(20)? - 10),
+            z: origin.z.saturating_add(world.random_int(20)? - 10),
         };
-        if !water(world, p) {
-            continue;
-        }
-        let mut at = p.center();
-        if bottom {
-            let mut end = at;
-            end[1] -= 3.0;
-            let Some(hit) = world
-                .clip_colliders(at, end)
-                .filter(|hit| hit.hit && hit.face == 1)
-            else {
-                continue;
-            };
-            at[1] = hit.location.0[1] + 0.05;
-            let above = [at[0], at[1] + 1.45, at[2]];
-            if !water(world, Pos::from_coords(at)) || !water(world, Pos::from_coords(above)) {
-                continue;
-            }
-        }
-        if world.clip_colliders(start, at).is_some_and(|hit| !hit.hit) {
-            return Some(at);
+        if sampled.y > min_y && water(world, sampled) {
+            water_cell = Some(sampled);
         }
     }
-    None
+    let mut base = water_cell?;
+    while base.y > min_y.saturating_add(1) && water(world, lower(base)) {
+        base = lower(base);
+    }
+    if bottom {
+        let support = lower(base);
+        let state = world.block_state(support)?;
+        let dry_or_water =
+            world.with_fluid_id(support, |id| id == "minecraft:empty")? || water(world, support);
+        if state == crate::CONTENT.get()?.state("minecraft:air")? || !dry_or_water {
+            return None;
+        }
+    }
+    let lift = if bottom { 1 } else { 3 + world.random_int(3)? };
+    let mut cell = Pos {
+        y: base.y.saturating_add(lift),
+        ..base
+    };
+    while cell.y > base.y && !water(world, cell) {
+        cell = lower(cell);
+    }
+    let at = cell.center();
+    world.clip_colliders(start, at).filter(|hit| !hit.hit)?;
+    Some(at)
+}
+
+fn lower(pos: Pos) -> Pos {
+    Pos {
+        y: pos.y.saturating_sub(1),
+        ..pos
+    }
+}
+
+fn near_bottom(world: World<'_>, at: [f64; 3]) -> bool {
+    let Some(min_y) = world.min_y() else {
+        return false;
+    };
+    let mut cell = Pos::from_coords(at);
+    // Count the contiguous tagged water *down from the current feet*. Air around
+    // the top of the standing body is not a reason to refuse a perch.
+    for _ in 0..2 {
+        if cell.y <= min_y {
+            return true;
+        }
+        match tagged_water(world, cell) {
+            Some(true) => cell = lower(cell),
+            Some(false) => return true,
+            None => return false,
+        }
+    }
+    cell.y <= min_y || tagged_water(world, cell) == Some(false)
 }
 
 #[derive(Clone, Copy)]
-struct Alarm {
-    origin: [f64; 3],
+pub(crate) struct SwimAlarm {
+    pub(crate) origin: [f64; 3],
     until: i64,
 }
-type Threats = HashMap<(&'static str, i32), Alarm>;
+type Threats = HashMap<(&'static str, i32), SwimAlarm>;
 static FLEE: LazyLock<Mutex<Threats>> = LazyLock::new(Mutex::default);
 
-pub(crate) fn accepted_hit(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
+pub(crate) fn accepted_hit(world: World<'_>, mob: Entity<'_>) {
     let (Some(dim), Some(now), Some(view)) = (world.dimension_id(), world.game_time(), mob.view())
     else {
         return;
     };
     let mut alarms = FLEE.lock().unwrap_or_else(PoisonError::into_inner);
-    alarms.retain(|_, alarm| alarm.until > now);
+    alarms.retain(|(alarm_dim, _), alarm| *alarm_dim != dim || alarm.until > now);
     if mob.flags() & ENTITY_ALIVE != 0 {
         alarms.insert(
             (dim, mob.id()),
-            Alarm {
+            SwimAlarm {
                 origin: Pos::from_coords(view.position).center(),
                 until: now.saturating_add(40 + i64::from(world.random_int(40).unwrap_or(0))),
             },
@@ -132,10 +162,23 @@ pub(crate) fn accepted_hit(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _
     }
 }
 
-fn dist_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
+pub(crate) fn swim_alarm(world: World<'_>, mob: Entity<'_>) -> Option<SwimAlarm> {
+    let key = (world.dimension_id()?, mob.id());
+    let now = world.game_time()?;
+    let mut alarms = FLEE.lock().unwrap_or_else(PoisonError::into_inner);
+    let alarm = alarms.get(&key).copied()?;
+    if alarm.until > now {
+        Some(alarm)
+    } else {
+        alarms.remove(&key);
+        None
+    }
+}
+
+pub(crate) fn dist_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(x, y)| (x - y).powi(2)).sum()
 }
-fn flee_target(world: World<'_>, at: [f64; 3], origin: [f64; 3]) -> Option<[f64; 3]> {
+pub(crate) fn flee_target(world: World<'_>, at: [f64; 3], origin: [f64; 3]) -> Option<[f64; 3]> {
     let mut best = None;
     let mut score = dist_sq(at, origin);
     for _ in 0..10 {
@@ -169,7 +212,41 @@ struct Perch {
     swim_since: Option<i64>,
     stand_for: i64,
     flee_to: Option<[f64; 3]>,
-    path: Option<([f64; 3], bool, i64)>,
+    path: Option<([f64; 3], bool)>,
+}
+
+impl Perch {
+    fn try_wander(
+        &mut self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        ai: mob_ai::MobAi,
+        start: [f64; 3],
+        wants_perch: bool,
+    ) -> bool {
+        let Some(at) = destination(world, start, wants_perch) else {
+            return false;
+        };
+        if self.stand_since.is_some() {
+            if !mob.set_mob_dimensions(SWIMMING) {
+                return false;
+            }
+            self.stand_since = None;
+        }
+        // The Java goal starts once it finds a candidate even if navigation
+        // can't build a path; its stop hook still observes the current depth.
+        ai.walk_to(mob, at, 1.0);
+        self.path = Some((at, wants_perch));
+        true
+    }
+}
+
+fn zero_motion(mob: Entity<'_>) {
+    mob.change(&EntityChange {
+        mask: SET_MOTION,
+        motion: [0.0; 3],
+        ..Default::default()
+    });
 }
 
 impl StatefulGoal for Perch {
@@ -194,14 +271,7 @@ impl StatefulGoal for Perch {
             ai.stop(mob);
             return;
         }
-        let fleeing = world.dimension_id().and_then(|dim| {
-            FLEE.lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .get(&(dim, mob.id()))
-                .copied()
-                .filter(|alarm| alarm.until > now)
-        });
-        if let Some(alarm) = fleeing {
+        if let Some(alarm) = swim_alarm(world, mob) {
             if self.stand_since.take().is_some() {
                 mob.set_mob_dimensions(SWIMMING);
                 ai.stop(mob);
@@ -224,48 +294,34 @@ impl StatefulGoal for Perch {
                 now.saturating_sub(standing),
                 self.stand_for,
                 world.random_int(100) == Some(0),
-            ) {
+            ) || !self.try_wander(world, mob, ai, view.position, false)
+            {
                 ai.stop(mob);
-                mob.change(&EntityChange {
-                    mask: SET_MOTION,
-                    motion: [0.0; 3],
-                    ..Default::default()
-                });
+                zero_motion(mob);
                 return;
             }
-            if !mob.set_mob_dimensions(SWIMMING) {
-                return;
-            }
-            self.stand_since = None;
             self.swim_since = Some(now);
+            return;
         }
-        let swim = *self.swim_since.get_or_insert(now);
-        if let Some((target, wants_perch, timeout)) = self.path {
-            let d2 = target
-                .into_iter()
-                .zip(view.position)
-                .map(|(a, b)| (a - b).powi(2))
-                .sum::<f64>();
-            if wants_perch && d2 <= 1.0 {
-                ai.stop(mob);
-                if mob.set_mob_dimensions(STANDING) {
-                    self.stand_since = Some(now);
-                    self.stand_for = 400 + i64::from(world.random_int(400).unwrap_or(0));
-                }
-                self.path = None;
-                return;
-            }
-            if now < timeout && ai.navigating(mob) {
+        if let Some((target, wants_perch)) = self.path {
+            // The released goal ends when its navigator finishes OR remaining
+            // distance reaches three blocks, not when it reaches a snapped floor.
+            if ai.navigating(mob) && dist_sq(view.position, target) > 9.0 {
                 return;
             }
             self.path = None;
+            if wants_perch && near_bottom(world, view.position) && mob.set_mob_dimensions(STANDING)
+            {
+                ai.stop(mob);
+                zero_motion(mob);
+                self.stand_since = Some(now);
+                self.stand_for = 400 + i64::from(world.random_int(400).unwrap_or(0));
+                return;
+            }
         }
+        let swim = *self.swim_since.get_or_insert(now);
         let wants_perch = now.saturating_sub(swim) > 300 || world.random_int(5) == Some(0);
-        if let Some(at) = destination(world, view.position, wants_perch)
-            && ai.walk_to(mob, at, 1.0)
-        {
-            self.path = Some((at, wants_perch, now.saturating_add(120)));
-        }
+        self.try_wander(world, mob, ai, view.position, wants_perch);
     }
     fn stop(&mut self, _: World<'_>, mob: Entity<'_>) {
         if self.stand_since.take().is_some() {

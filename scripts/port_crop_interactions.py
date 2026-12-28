@@ -6,6 +6,7 @@ from collections import Counter
 from pathlib import Path
 
 import port_crops as crops
+from port_classfile import class_members
 from port_blocks import BlockRegistrations
 from port_factories import discover
 from port_items import method_groups
@@ -90,8 +91,7 @@ def harvest_arm(owner, ops, max_age):
 
 
 def versioned_classes(hashes):
-    return {parts[3].removesuffix(".class") for kind, name in hashes if kind == "class"
-            and len(parts := name.split("/", 3)) == 4 and parts[:2] == ["META-INF", "versions"]}
+    return set(class_members(hashes).conservative_shadows)
 
 
 def exact_class_set(shadows, owner, factory, block_registry, item_holder, item_registry):

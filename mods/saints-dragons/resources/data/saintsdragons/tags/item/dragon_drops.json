@@ -1,6 +1,16 @@
 {
   "values": [
     "#saintsdragons:dragon_parts",
-    "#saintsdragons:dragon_eggs"
+    "#saintsdragons:dragon_eggs",
+    "saintsdragons:raw_atroxiia_flesh",
+    "saintsdragons:raw_cindervane_meat",
+    "saintsdragons:raw_hakuguma_meat",
+    "saintsdragons:raw_ignivorus_meat",
+    "saintsdragons:raw_nulljaw_meat",
+    "saintsdragons:raw_raevyx_meat",
+    "saintsdragons:raw_stegonaut_meat",
+    "saintsdragons:raw_sylvestria_meat",
+    "saintsdragons:raw_varasuchus_ribs",
+    "saintsdragons:raw_volitans_meat"
   ]
 }

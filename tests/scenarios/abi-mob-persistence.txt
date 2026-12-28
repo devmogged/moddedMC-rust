@@ -1,0 +1,81 @@
+# Exact SDK/host persistence flag and vanilla distance-despawn controls.
+# Supply the fixture .mmc via -ModsDirectory on a fresh world; no legacy DLL.
+start
+await 20 abi_mob_persistence ready
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:mob_griefing false
+cmd weather clear 100000
+cmd time set midnight
+cmd forceload add 2992 2992 3023 3023
+await-cmd 20 ^Test passed && execute if loaded 3000 160 3000
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3005.5 160 3004.5
+cmd fill 2998 159 2998 3014 159 3011 minecraft:stone
+cmd fill 2998 160 2998 3014 165 3011 minecraft:air
+cmd fill 3003 309 3002 3008 309 3008 minecraft:stone
+cmd tp tester 3005.5 160 3004.5
+cmd summon minecraft:husk 3000.5 160 3000.5 {Tags:["explicit"],NoAI:1b,PersistenceRequired:0b}
+cmd summon minecraft:husk 3003.5 160 3000.5 {Tags:["legacy"],NoAI:1b,PersistenceRequired:0b}
+cmd summon minecraft:husk 3006.5 160 3000.5 {Tags:["temporary"],NoAI:1b,PersistenceRequired:0b}
+cmd summon minecraft:husk 3009.5 160 3000.5 {Tags:["named"],NoAI:1b,PersistenceRequired:0b,CustomName:"NamedPersistenceControl"}
+cmd summon abi_mob_persistence:probe 3012.5 160 3003.5 {Tags:["logical"],NoAI:1b,PersistenceRequired:0b,CustomName:"LogicalPersistenceControl"}
+cmd summon minecraft:armor_stand 3012.5 160 3000.5 {Tags:["nonmob"],NoGravity:1b}
+await-cmd 10 following entity data: 0b$ && data get entity @e[tag=explicit,type=minecraft:husk,limit=1] PersistenceRequired
+await-cmd 10 following entity data: 0b$ && data get entity @e[tag=legacy,type=minecraft:husk,limit=1] PersistenceRequired
+await-cmd 10 following entity data: 0b$ && data get entity @e[tag=temporary,type=minecraft:husk,limit=1] PersistenceRequired
+await-cmd 10 following entity data: 0b$ && data get entity @e[tag=named,type=minecraft:husk,limit=1] PersistenceRequired
+await-cmd 10 following entity data: 0b$ && data get entity @e[tag=logical,limit=1] PersistenceRequired
+await-cmd 10 ^Test passed && execute if entity @e[tag=nonmob,type=minecraft:armor_stand]
+bot cmd persistence_set
+await 10 mob persistence tag=0 passed=true
+await-cmd 10 following entity data: 1b$ && data get entity @e[tag=explicit,type=minecraft:husk,limit=1] PersistenceRequired
+await-cmd 10 following entity data: 1b$ && data get entity @e[tag=legacy,type=minecraft:husk,limit=1] PersistenceRequired
+await-cmd 10 following entity data: 1b$ && data get entity @e[tag=temporary,type=minecraft:husk,limit=1] PersistenceRequired
+await-cmd 10 following entity data: 1b$ && data get entity @e[tag=named,type=minecraft:husk,limit=1] PersistenceRequired
+await-cmd 10 following entity data: 1b$ && data get entity @e[tag=logical,limit=1] PersistenceRequired
+bot cmd persistence_clear
+await 10 mob persistence tag=1 passed=true
+await-cmd 10 following entity data: 0b$ && data get entity @e[tag=temporary,type=minecraft:husk,limit=1] PersistenceRequired
+await-cmd 10 following entity data: 0b$ && data get entity @e[tag=named,type=minecraft:husk,limit=1] PersistenceRequired
+await-cmd 10 following entity data: 0b$ && data get entity @e[tag=logical,limit=1] PersistenceRequired
+await-cmd 10 following entity data: 1b$ && data get entity @e[tag=explicit,type=minecraft:husk,limit=1] PersistenceRequired
+await-cmd 10 following entity data: 1b$ && data get entity @e[tag=legacy,type=minecraft:husk,limit=1] PersistenceRequired
+bot quit
+stop
+start
+await 20 abi_mob_persistence ready
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3005.5 160 3004.5
+await-cmd 20 ^Test passed && execute if loaded 3000 160 3000
+await-cmd 10 following entity data: 1b$ && data get entity @e[tag=explicit,type=minecraft:husk,limit=1] PersistenceRequired
+await-cmd 10 following entity data: 1b$ && data get entity @e[tag=legacy,type=minecraft:husk,limit=1] PersistenceRequired
+await-cmd 10 following entity data: 0b$ && data get entity @e[tag=temporary,type=minecraft:husk,limit=1] PersistenceRequired
+await-cmd 10 following entity data: 0b$ && data get entity @e[tag=named,type=minecraft:husk,limit=1] PersistenceRequired
+await-cmd 10 following entity data: 0b$ && data get entity @e[tag=logical,limit=1] PersistenceRequired
+await-cmd 10 ^Test passed && execute if entity @e[tag=named,type=minecraft:husk,name=NamedPersistenceControl]
+# Creative, not spectator: the player is more than the monster despawn
+# distance above all four mobs, but stays in the same active horizontal chunks.
+cmd tp tester 3005.5 310 3004.5
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,gamemode=creative,x=3003,y=309,z=3002,dx=5,dy=3,dz=6]
+await-cmd 10 ^Test passed && execute if loaded 3000 160 3000
+await-cmd 20 ^Test passed && execute unless entity @e[tag=temporary,type=minecraft:husk]
+await-cmd 10 following entity data: 1b$ && data get entity @e[tag=explicit,type=minecraft:husk,limit=1] PersistenceRequired
+await-cmd 10 following entity data: 1b$ && data get entity @e[tag=legacy,type=minecraft:husk,limit=1] PersistenceRequired
+await-cmd 10 following entity data: 0b$ && data get entity @e[tag=named,type=minecraft:husk,name=NamedPersistenceControl,limit=1] PersistenceRequired
+await-cmd 10 following entity data: 0b$ && data get entity @e[tag=logical,limit=1] PersistenceRequired
+bot cmd persistence_clear_kept
+await 10 mob persistence tag=2 passed=true
+await-cmd 20 ^Test passed && execute unless entity @e[tag=explicit,type=minecraft:husk]
+await-cmd 10 ^Test passed && execute if loaded 3000 160 3000
+await-cmd 10 following entity data: 1b$ && data get entity @e[tag=legacy,type=minecraft:husk,limit=1] PersistenceRequired
+await-cmd 10 following entity data: 0b$ && data get entity @e[tag=named,type=minecraft:husk,name=NamedPersistenceControl,limit=1] PersistenceRequired
+await-cmd 10 following entity data: 0b$ && data get entity @e[tag=logical,limit=1] PersistenceRequired
+bot quit
+stop
+reject-log (?i)panicked at|\btrapped\b|\[bot\].*(error|failed)|mob persistence tag=\d+ passed=false

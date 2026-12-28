@@ -1,0 +1,67 @@
+# Java 26.3 renders both exact released item models and each native ink particle family.
+seed 12345
+area 1024 198 1024 1047 218 1047
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1055
+tick 45
+cmd fill 1025 199 1025 1044 199 1044 minecraft:stone
+cmd fill 1025 200 1025 1044 205 1044 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1030.5 201.5 1028.5 0 20
+client wait_position {"pos":[1030.5,201.5,1028.5],"tolerance":0.15}
+client wait_chunks
+cmd tp TestClient 1030.5 200.25 1028.5 0 37
+cmd gamemode survival TestClient
+tick 10
+client wait_position {"pos":[1030.5,200,1028.5],"tolerance":0.15}
+cmd item replace entity TestClient hotbar.0 with alexscaves:ink_bomb[minecraft:custom_data={InkPaid:77}] 3
+client hotbar_select {"slot":0}
+client assert_item_context {"slot":"hand","item":"alexscaves:ink_bomb","context":"ground","expected":"alexscaves:ink_bomb","different":"alexscaves:glow_ink_bomb"}
+# A deliberate high throw makes the real carrier inspectable without changing its motion.
+client look_at {"yaw":0,"pitch":-45}
+client-step 10 use {"ticks":1}
+cmd execute if data entity @e[type=minecraft:snowball,limit=1,sort=nearest] {Item:{id:"alexscaves:ink_bomb",count:1}}
+expect ^Test passed$
+client look_at {"yaw":0,"pitch":37}
+cmd summon minecraft:cow 1030.5 200 1030.8 {NoAI:1b,PersistenceRequired:1b,Tags:["direct-ink-target"]}
+cmd attribute @e[tag=direct-ink-target,limit=1] minecraft:scale base set 1.8
+cmd effect give @e[tag=direct-ink-target,limit=1] minecraft:night_vision 60 0 true
+cmd effect give @e[tag=direct-ink-target,limit=1] minecraft:conduit_power 60 0 true
+client-step 12 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkPaid:77}}}]
+expect ^Test passed$
+cmd execute if data entity @e[tag=direct-ink-target,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[tag=direct-ink-target,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity @e[tag=direct-ink-target,limit=1] active_effects[{id:"minecraft:conduit_power"}]
+expect ^Test passed$
+client assert_particle {"id":"minecraft:squid_ink","since_tick":0}
+client screenshot {"name":"paid-ordinary-ink-visible"}
+cmd tp TestClient 1037.5 200 1028.5 0 53
+client wait_position {"pos":[1037.5,200,1028.5],"tolerance":0.2}
+cmd item replace entity TestClient hotbar.1 with alexscaves:glow_ink_bomb[minecraft:custom_data={InkPaid:88}] 3
+client hotbar_select {"slot":1}
+client assert_item_context {"slot":"hand","item":"alexscaves:glow_ink_bomb","context":"ground","expected":"alexscaves:glow_ink_bomb","different":"alexscaves:ink_bomb"}
+client look_at {"yaw":0,"pitch":-45}
+client-step 10 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:snowball,nbt={Item:{id:"alexscaves:glow_ink_bomb",count:1}}]
+expect ^Test passed(?:\. Count: 1)?$
+client-step 8 key_press {"mapping":"key.swapOffhand","ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"alexscaves:glow_ink_bomb",count:2,components:{"minecraft:custom_data":{InkPaid:88}}}] unless data entity TestClient Inventory[{Slot:1b}]
+expect ^Test passed$
+cmd summon minecraft:cow 1038.25 200 1031.3 {NoAI:1b,PersistenceRequired:1b,Tags:["glow-ink-target"]}
+client look_at {"yaw":0,"pitch":53}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:glow_ink_bomb",count:1,components:{"minecraft:custom_data":{InkPaid:88}}}]
+expect ^Test passed$
+cmd execute if data entity @e[tag=glow-ink-target,limit=1] active_effects[{id:"minecraft:blindness"}] if data entity @e[tag=glow-ink-target,limit=1] active_effects[{id:"minecraft:glowing"}]
+expect ^Test passed$
+client assert_particle {"id":"minecraft:glow_squid_ink","since_tick":0}
+client assert_sound {"id":"minecraft:entity.snowball.throw","since_tick":0}
+client screenshot {"name":"paid-glowing-ink-visible"}
+client assert_no_render_errors
+stop

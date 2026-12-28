@@ -1,0 +1,143 @@
+# Exact 2.0.2 logical revenge, authored physical mounted victim and
+# actual accepted Survival blows release an existing captive; no new prey.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1055
+await-cmd 35 ^Test passed$ && execute if loaded 1030 150 1030 if loaded 1052 150 1048
+cmd fill 1025 149 1025 1054 149 1054 minecraft:smooth_stone
+cmd fill 1025 150 1025 1054 156 1054 minecraft:air
+botstart delver
+await 30 \[bot\] joined as delver
+bot physics manual
+cmd gamemode survival delver
+cmd tp delver 1029.5 150 1030.5 -90 0
+await 12 \[bot\] teleported to .*1029\.5.*1030\.5
+cmd attribute delver minecraft:max_health base set 100
+cmd attribute delver minecraft:knockback_resistance base set 1
+cmd effect give delver minecraft:instant_health 1 8 true
+cmd tick freeze
+cmd summon alexscaves:underzealot 1031.5 150 1030.5 {Tags:["revenge_primary"],PersistenceRequired:1b}
+cmd summon alexscaves:underzealot 1046.5 150 1030.5 {Tags:["revenge_peer"],PersistenceRequired:1b}
+cmd attribute @e[tag=revenge_primary,limit=1] minecraft:knockback_resistance base set 1
+bot expect entity-within 6 minecraft:zombie near 1031.5 150 1030.5 within 0.3 count 1
+await 12 \[bot\] did: expect entity-within 6 minecraft:zombie
+bot attack minecraft:zombie 1031.5 150 1030.5
+await 12 \[bot\] did: attack minecraft:zombie
+await-cmd 8 data: 19(?:\.\d+)?f$ && data get entity @e[tag=revenge_primary,limit=1] Health
+# Peer initially has no direct close-player admission (17 blocks).
+await-cmd 5 ^Test passed\. Count: 1$ && execute positioned 1029.5 150 1030.5 if entity @e[tag=revenge_peer,distance=16..18]
+cmd tick step 100
+wait 6
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1029.5 150 1030.5 if entity @e[tag=revenge_peer,distance=..11]
+cmd kill @e[tag=revenge_primary]
+cmd kill @e[tag=revenge_peer]
+cmd gamemode spectator delver
+# Original logical sibling classes are explicitly excluded by HurtByTarget.
+cmd summon alexscaves:underzealot 1043.5 150 1044.5 {Tags:["class_control"],PersistenceRequired:1b}
+cmd summon alexscaves:watcher 1045.5 150 1044.5 {Tags:["same_family"],NoAI:1b,PersistenceRequired:1b}
+cmd attribute @e[tag=same_family,limit=1] minecraft:knockback_resistance base set 1
+cmd damage @e[tag=class_control,limit=1] 1 minecraft:mob_attack by @e[tag=same_family,limit=1]
+cmd tick step 100
+wait 6
+await-cmd 6 \[Server\] excluded-kind-untouched$ && execute if data entity @e[tag=same_family,limit=1] {Health:30f} run say excluded-kind-untouched
+cmd kill @e[tag=class_control]
+cmd kill @e[tag=same_family]
+# A real mounted victim pays four health and its real vehicle pays two.
+cmd tp delver 1033.5 150 1044.5
+await 15 \[bot\] teleported to .*1033\.5.*1044\.5
+cmd effect give delver minecraft:instant_health 1 8 true
+cmd attribute delver minecraft:knockback_resistance base set 0
+cmd gamemode survival delver
+cmd summon minecraft:pig 1033.5 150 1044.5 {PersistenceRequired:1b,Tags:["real_mount"]}
+# Native pig's own damage cannot knock it away: observe actual transferred player motion.
+cmd attribute @e[tag=real_mount,limit=1] minecraft:knockback_resistance base set 1
+cmd attribute @e[tag=real_mount,limit=1] minecraft:movement_speed base set 0
+cmd ride delver mount @e[tag=real_mount,limit=1]
+await-cmd 6 \[Server\] mount-still-before-strike$ && execute positioned 1033.5 150 1044.5 if entity @e[tag=real_mount,distance=..0.1] run say mount-still-before-strike
+await-cmd 7 \[Pig\] mounted$ && execute as delver on vehicle if entity @s[tag=real_mount,type=minecraft:pig] run say mounted
+cmd summon alexscaves:underzealot 1035.2 150 1044.5 {PersistenceRequired:1b,Tags:["mounted_striker"]}
+cmd tick unfreeze
+await-cmd 15 data: 8(?:\.0)?f$ && data get entity @e[tag=real_mount,limit=1] Health
+await-cmd 8 data: 96(?:\.0)?f$ && data get entity delver Health
+await-cmd 7 \[Server\] mount-transferred-motion$ && execute positioned 1033.5 150 1044.5 if entity @e[tag=real_mount,distance=0.15..] run say mount-transferred-motion
+cmd kill @e[tag=mounted_striker]
+cmd ride delver dismount
+cmd kill @e[tag=real_mount]
+# Existing physical capture is separately tested in underzealot-procession.
+# Freeze movement but retain the native rider relationship and accepted hits.
+cmd gamemode spectator delver
+cmd tp delver 1047.5 150 1048.5 0 0
+await 14 \[bot\] teleported to .*1047\.5.*1048\.5
+cmd gamemode survival delver
+cmd summon alexscaves:underzealot 1047.5 150 1050.5 {Tags:["captive_carrier"],NoAI:1b,PersistenceRequired:1b}
+cmd summon alexscaves:gloomoth 1047.5 150 1050.5 {Tags:["real_prey"],NoAI:1b,PersistenceRequired:1b}
+cmd ride @e[tag=real_prey,limit=1] mount @e[tag=captive_carrier,limit=1]
+cmd attribute @e[tag=captive_carrier,limit=1] minecraft:knockback_resistance base set 1
+await-cmd 7 \[Server\] real-captive$ && execute if entity @e[tag=captive_carrier,nbt={Passengers:[{Tags:["real_prey"]}]}] run say real-captive
+cmd damage @e[tag=captive_carrier,limit=1] 1 minecraft:in_wall
+await-cmd 6 data: 20(?:\.0)?f$ && data get entity @e[tag=captive_carrier,limit=1] Health
+bot attack minecraft:zombie 1047.5 150 1050.5
+await 12 \[bot\] did: attack minecraft:zombie
+wait 1.2
+bot attack minecraft:zombie 1047.5 150 1050.5
+await 12 \[bot\] did: attack minecraft:zombie
+wait 1.2
+bot attack minecraft:zombie 1047.5 150 1050.5
+await 12 \[bot\] did: attack minecraft:zombie
+wait 1.2
+bot attack minecraft:zombie 1047.5 150 1050.5
+await 12 \[bot\] did: attack minecraft:zombie
+wait 1.2
+bot attack minecraft:zombie 1047.5 150 1050.5
+await 12 \[bot\] did: attack minecraft:zombie
+wait 1.2
+bot attack minecraft:zombie 1047.5 150 1050.5
+await 12 \[bot\] did: attack minecraft:zombie
+wait 1.2
+bot attack minecraft:zombie 1047.5 150 1050.5
+await 12 \[bot\] did: attack minecraft:zombie
+wait 1.2
+bot attack minecraft:zombie 1047.5 150 1050.5
+await 12 \[bot\] did: attack minecraft:zombie
+wait 1.2
+bot attack minecraft:zombie 1047.5 150 1050.5
+await 12 \[bot\] did: attack minecraft:zombie
+wait 1.2
+bot attack minecraft:zombie 1047.5 150 1050.5
+await 12 \[bot\] did: attack minecraft:zombie
+wait 1.2
+await-cmd 8 \[Server\] captive-released$ && execute unless entity @e[tag=captive_carrier,nbt={Passengers:[{Tags:["real_prey"]}]}] if entity @e[tag=real_prey,type=alexscaves:gloomoth] run say captive-released
+await-cmd 7 ^Test passed\. Count: 1$ && execute if entity @e[tag=real_prey]
+await-cmd 7 data: (?:1[0-9]|[1-9])(?:\.\d+)?f$ && data get entity @e[tag=captive_carrier,limit=1] Health
+cmd kill @e[tag=captive_carrier]
+cmd kill @e[tag=real_prey]
+cmd gamemode spectator delver
+cmd tp delver 1030.5 241 1031.5
+await 15 \[bot\] teleported to .*1030\.5.*241.*1031\.5
+cmd setblock 1032 239 1031 minecraft:stone
+cmd fill 1034 239 1028 1036 239 1034 minecraft:stone
+cmd fill 1033 230 1024 1033 253 1039 minecraft:stone
+cmd summon alexscaves:underzealot 1032.5 240 1031.5 {Tags:["cold_burrow"],PersistenceRequired:1b}
+cmd tick rate 60
+await-cmd 65 \[Server\] actual-burial-started$ && execute if data entity @e[tag=cold_burrow,limit=1] data."alexscaves:underzealot_burial" run say actual-burial-started
+cmd tick freeze
+await-cmd 7 \[Server\] buried-at-save$ && execute if entity @e[tag=cold_burrow] if data entity @e[tag=cold_burrow,limit=1] data."alexscaves:underzealot_burial" run say buried-at-save
+bot quit
+stop
+# The original saved RX/RY/RZ, but not reemergeTime. A real loaded actor
+# resumes at the early release edge rather than replaying its old wait.
+start
+cmd tick rate 20
+cmd tick freeze
+cmd tick step 4
+wait 1
+await-cmd 8 \[Server\] cold-actor-emerged$ && execute if entity @e[tag=cold_burrow,type=alexscaves:underzealot] unless data entity @e[tag=cold_burrow,limit=1] data."alexscaves:underzealot_burial" run say cold-actor-emerged
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[tag=cold_burrow,x=1032,y=240,z=1028,dx=5,dy=2,dz=6]
+cmd tick unfreeze
+reject-log (?i)panicked|failed to register|\[bot\] error
+stop

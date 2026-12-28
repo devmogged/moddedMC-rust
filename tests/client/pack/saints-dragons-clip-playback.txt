@@ -1,0 +1,50 @@
+# Requires the privately staged Saints assets and MODDEDMC_TESTKIT_RIGS=1.
+# Synthetic controller fixture. Review poses in the captured world frames.
+# The late death pose should persist while the wrangle action should finish.
+seed 3783
+area -12 145 -14 12 162 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -10 149 -12 10 149 6 minecraft:smooth_stone
+cmd fill -10 150 -12 10 160 6 minecraft:air
+cmd setblock 0 150 -9 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,151,-8.5],"yaw":0,"pitch":3}
+cmd summon minecraft:item_display -1.5 151.5 0.5 {Tags:["clip_probe_0"],transformation:{scale:[0.5f,0.5f,0.5f],translation:[0f,0f,0f],left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f]},item:{id:"minecraft:paper",count:1,components:{"minecraft:item_model":"saintsdragons:sylvestria_display","minecraft:custom_data":{"moddedmc:rig_clip":"animation.sylvestria.idle"}}}}
+cmd summon minecraft:item_display 2.5 151.5 0.5 {Tags:["clip_probe_1"],transformation:{scale:[0.5f,0.5f,0.5f],translation:[0f,0f,0f],left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f]},item:{id:"minecraft:paper",count:1,components:{"minecraft:item_model":"saintsdragons:barbed_pagif_display","minecraft:custom_data":{"moddedmc:rig_clip":"barbed_pagif.animation.idle"}}}}
+client-step 12 wait_ticks {"ticks":12}
+client assert_item_displays {"pos":[-2,151,0],"model":"saintsdragons:sylvestria_display","count":1,"rig":true}
+client assert_item_displays {"pos":[2,151,0],"model":"saintsdragons:barbed_pagif_display","count":1,"rig":true}
+client screenshot {"name":"clips-idle","hide_hud":true}
+cmd data merge entity @e[type=minecraft:item_display,tag=clip_probe_0,limit=1] {item:{id:"minecraft:paper",count:1,components:{"minecraft:item_model":"saintsdragons:sylvestria_display","minecraft:custom_data":{"moddedmc:rig_clip":"animation.sylvestria.die"}}}}
+cmd data merge entity @e[type=minecraft:item_display,tag=clip_probe_1,limit=1] {item:{id:"minecraft:paper",count:1,components:{"minecraft:item_model":"saintsdragons:barbed_pagif_display","minecraft:custom_data":{"moddedmc:rig_clip":"barbed_pagif.animation.wrangle"}}}}
+client-step 6 wait_ticks {"ticks":6}
+client assert_item_displays {"pos":[-2,151,0],"model":"saintsdragons:sylvestria_display","count":1,"rig":true}
+client assert_item_displays {"pos":[2,151,0],"model":"saintsdragons:barbed_pagif_display","count":1,"rig":true}
+client screenshot {"name":"clips-active","hide_hud":true}
+client-step 50 wait_ticks {"ticks":50}
+client assert_item_displays {"pos":[-2,151,0],"model":"saintsdragons:sylvestria_display","count":1,"rig":true}
+client assert_item_displays {"pos":[2,151,0],"model":"saintsdragons:barbed_pagif_display","count":1,"rig":true}
+client screenshot {"name":"clips-completed","hide_hud":true}
+client-step 30 wait_ticks {"ticks":30}
+client assert_item_displays {"pos":[-2,151,0],"model":"saintsdragons:sylvestria_display","count":1,"rig":true}
+client assert_item_displays {"pos":[2,151,0],"model":"saintsdragons:barbed_pagif_display","count":1,"rig":true}
+client screenshot {"name":"clips-late","hide_hud":true}
+cmd data merge entity @e[type=minecraft:item_display,tag=clip_probe_0,limit=1] {item:{id:"minecraft:paper",count:1,components:{"minecraft:item_model":"saintsdragons:sylvestria_display","minecraft:custom_data":{"moddedmc:rig_clip":"animation.sylvestria.idle"}}}}
+cmd data merge entity @e[type=minecraft:item_display,tag=clip_probe_1,limit=1] {item:{id:"minecraft:paper",count:1,components:{"minecraft:item_model":"saintsdragons:barbed_pagif_display","minecraft:custom_data":{"moddedmc:rig_clip":"barbed_pagif.animation.idle"}}}}
+client-step 12 wait_ticks {"ticks":12}
+client assert_item_displays {"pos":[-2,151,0],"model":"saintsdragons:sylvestria_display","count":1,"rig":true}
+client assert_item_displays {"pos":[2,151,0],"model":"saintsdragons:barbed_pagif_display","count":1,"rig":true}
+client screenshot {"name":"clips-return-idle","hide_hud":true}
+cmd data merge entity @e[type=minecraft:item_display,tag=clip_probe_0,limit=1] {item:{id:"minecraft:paper",count:1,components:{"minecraft:item_model":"saintsdragons:sylvestria_display","minecraft:custom_data":{"moddedmc:rig_clip":"animation.sylvestria.die"}}}}
+cmd data merge entity @e[type=minecraft:item_display,tag=clip_probe_1,limit=1] {item:{id:"minecraft:paper",count:1,components:{"minecraft:item_model":"saintsdragons:barbed_pagif_display","minecraft:custom_data":{"moddedmc:rig_clip":"barbed_pagif.animation.wrangle"}}}}
+client-step 6 wait_ticks {"ticks":6}
+client assert_item_displays {"pos":[-2,151,0],"model":"saintsdragons:sylvestria_display","count":1,"rig":true}
+client assert_item_displays {"pos":[2,151,0],"model":"saintsdragons:barbed_pagif_display","count":1,"rig":true}
+client screenshot {"name":"clips-reselected","hide_hud":true}
+client assert_no_render_errors
+stop

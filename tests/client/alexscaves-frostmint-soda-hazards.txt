@@ -1,0 +1,57 @@
+# A real Survival Frostmint placement next to Soda spends exactly one slab,
+# produces the separate freezing and destructive reaction, and keeps fluid
+# and the stop-tag floor. The spear's wave is verified separately.
+seed 12345
+area 8 217 -6 31 230 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 -16 31 15
+cmd fill 8 219 -6 31 219 6 minecraft:smooth_stone
+cmd fill 8 220 -6 31 230 6 minecraft:air
+cmd setblock 17 220 0 minecraft:bedrock
+cmd setblock 18 220 -1 minecraft:bedrock
+cmd setblock 18 220 1 minecraft:bedrock
+cmd setblock 18 221 0 minecraft:bedrock
+cmd setblock 18 219 0 minecraft:bedrock
+cmd setblock 18 220 0 alexscaves:purple_soda
+cmd setblock 19 220 1 minecraft:dirt
+cmd setworldspawn 23 220 0
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 22.6 220 0.5 90 20
+client wait_position {"pos":[22.6,220,0.5],"tolerance":0.22}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd attribute TestClient minecraft:max_health base set 100
+cmd effect give TestClient minecraft:instant_health 1 6 true
+cmd item replace entity TestClient hotbar.0 with alexscaves:frostmint[minecraft:custom_data={SodaMint:5}] 2
+client hotbar_select {"slot":0}
+client look_at {"pos":[19.55,219.99,0.5]}
+client-step 6 use {"ticks":1}
+tick 20
+cmd data get entity TestClient Inventory
+expect SodaMint: 5
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint",count:1}]
+expect ^Test passed$
+cmd execute unless block 19 220 0 alexscaves:frostmint run say frostmint-consumed
+cmd execute if block 19 220 1 minecraft:air run say dirt-destroyed
+cmd execute if block 18 220 0 alexscaves:purple_soda run say soda-retained
+cmd execute if block 18 220 -1 minecraft:bedrock run say stop-tag-retained
+expect frostmint-consumed
+expect dirt-destroyed
+expect soda-retained
+expect stop-tag-retained
+cmd data get entity TestClient Health
+expect following entity data: [5-9][0-9](?:\.[0-9]+)?f$
+cmd data get entity TestClient TicksFrozen
+expect following entity data: 1[0-9][0-9]$
+client assert_particle {"id":"minecraft:snowflake","since_tick":0}
+client assert_sound {"id":"minecraft:entity.generic.explode","since_tick":0}
+client screenshot {"name":"paid-purple-soda-frostmint-reaction"}
+client assert_no_render_errors
+stop

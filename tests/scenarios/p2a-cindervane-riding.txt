@@ -167,4 +167,3 @@ await 20 minecraft:saddle
 reject-log (?i)panic|panicked|\[bot\] error
 bot quit
 stop
-

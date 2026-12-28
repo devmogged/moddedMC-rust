@@ -1,0 +1,173 @@
+# Fabric 3.2.1: a real high-priority registered Barrel supplies the plain bucket to a paid remote Fluid Grid.
+# Marked lookalikes and lower-priority digital buckets do not pay for the result.
+config-file ../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+mods target/mods/refinedstorage.mmc target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+await-cmd 40 ^Test passed && execute if loaded 1021 99 1021 in minecraft:the_nether if loaded 1021 99 1021
+cmd fill 1021 99 1021 1030 99 1030 minecraft:stone
+cmd fill 1021 100 1021 1030 105 1030 minecraft:air
+# Enclose the Nether fixture so a random world's falling lava cannot enter.
+cmd execute in minecraft:the_nether run fill 1020 99 1020 1031 106 1031 minecraft:stone hollow
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd difficulty peaceful
+cmd setblock 1025 101 1025 refinedstorage:1k_storage_block
+cmd data merge block 1025 101 1025 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}},amount:5L},{item:{id:"minecraft:bucket",count:1},amount:2L},{item:{id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{NetworkDecoy:68}}},amount:1L}]}}
+cmd setblock 1025 100 1024 refinedstorage:64b_fluid_storage_block
+cmd data merge block 1025 100 1024 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:500L},{id:"minecraft:lava",amount:999L}]}}
+cmd setblock 1025 100 1026 refinedstorage:64b_fluid_storage_block
+cmd data merge block 1025 100 1026 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:500L}]}}
+cmd setblock 1024 100 1025 refinedstorage:external_storage[facing=west]
+cmd data merge block 1024 100 1025 {refinedstorage_external:{priority:10,allow:0b,insert:0b,extract:1b,signal:0b,filters:[]}}
+cmd setblock 1023 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1023 100 1025 {Items:[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{ProviderMarked:908}}}]}
+cmd setblock 1026 100 1025 refinedstorage:network_transmitter
+cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 1027 100 1025 refinedstorage:grid[facing=north]
+cmd execute in minecraft:the_nether run setblock 1024 100 1025 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}]}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd execute in minecraft:the_nether run tp tester 1026.5 100 1023.5
+await Teleported tester
+wait 1
+cmd item replace entity tester hotbar.0 with refinedstorage:network_card
+bot hotbar 0
+bot use 1025 100 1025
+await 8 Network Card bound to 1025, 100, 1025
+cmd execute in minecraft:overworld run tp tester 1026.5 100 1023.5
+await Teleported tester
+wait 1
+bot use 1026 100 1025
+await 8 Network Card installed
+await-cmd 8 ^Test passed && execute if data block 1026 100 1025 refinedstorage_network_transmitter.card unless data entity tester Inventory[{id:"refinedstorage:network_card"}]
+cmd tp tester 1023.5 100 1023.5 0 25
+await 8 \[bot\] teleported to .*1023\.5.*1023\.5
+cmd item replace entity tester hotbar.1 with minecraft:bucket 2
+bot hotbar 8
+bot use 1023 100 1025 north
+bot expect inventory-within 8 slot 64 minecraft:bucket 2
+await 10 \[bot\] expect inventory ok slot 64 bucket 2
+bot inventory-click 64 left
+bot expect inventory-within 8 cursor minecraft:bucket 2
+await 8 \[bot\] expect inventory ok cursor bucket 2
+bot inventory-click 1 left
+bot expect inventory-within 8 slot 1 minecraft:bucket 2
+await 8 \[bot\] expect inventory ok slot 1 bucket 2
+bot inventory-close
+await-cmd 10 \bRF_REGISTERED_PAYER_LOADED$ && execute if data block 1023 100 1025 Items[{Slot:1b,id:"minecraft:bucket",count:2}] unless data entity tester Inventory[{id:"minecraft:bucket"}] run say RF_REGISTERED_PAYER_LOADED
+cmd execute in minecraft:the_nether run tp tester 1027.5 100 1023.5 0 25
+await 10 \[bot\] teleported to .*1027\.5.*1023\.5
+wait 0.8
+cmd item replace entity tester hotbar.7 with minecraft:bucket[minecraft:custom_data={CarriedMarked:909}]
+bot hotbar 8
+bot use 1027 100 1025 north
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 1 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 1 water_bucket 1
+bot inventory-click 1 left
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok cursor water_bucket 1
+bot inventory-click 84 left
+bot inventory-close
+await-cmd 10 \bRF_REGISTERED_PAYER_RESULT$ && execute if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,components:{"minecraft:custom_data":{CarriedMarked:909}}}] unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] run say RF_REGISTERED_PAYER_RESULT
+await-cmd 10 \bRF_REGISTERED_PAYER_REQUIRED$ && execute if data block 1023 100 1025 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1023 100 1025 Items[{Slot:0b,components:{"minecraft:custom_data":{ProviderMarked:908}}}] if data block 1025 101 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:2L}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:999L}] in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}] run say RF_REGISTERED_PAYER_REQUIRED
+
+# A real eligible offhand bucket still pays before the higher-priority registered source.
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.fluids append value {id:"minecraft:water",amount:500L}
+cmd data modify block 1025 100 1026 refinedstorage_storage_block.fluids set value [{id:"minecraft:water",amount:500L}]
+cmd item replace entity tester weapon.offhand with minecraft:bucket
+bot use 1027 100 1025 north
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 1 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 1 water_bucket 1
+bot inventory-click 1 left
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok cursor water_bucket 1
+bot inventory-click 85 left
+bot inventory-close
+await-cmd 10 \bRF_REGISTERED_PAYER_CARRIED_FIRST$ && execute if data entity tester Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] unless data entity tester Inventory[{Slot:-106b,id:"minecraft:bucket"}] if data block 1023 100 1025 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1025 101 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:2L}] unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] run say RF_REGISTERED_PAYER_CARRIED_FIRST
+
+# An incomplete measured share, no physical result slot, and a cut never spend the last Barrel bucket.
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.fluids append value {id:"minecraft:water",amount:499L}
+cmd data modify block 1025 100 1026 refinedstorage_storage_block.fluids set value [{id:"minecraft:water",amount:500L}]
+bot use 1027 100 1025 north
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 1 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 1 water_bucket 1
+bot inventory-click 1 left
+wait 0.45
+bot expect cursor minecraft:air 0
+await 8 \[bot\] expect inventory ok cursor air 0
+await-cmd 8 \bRF_REGISTERED_PAYER_SHORT$ && execute if data block 1023 100 1025 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1025 101 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:2L}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:499L}] if data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] run say RF_REGISTERED_PAYER_SHORT
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].amount set value 500L
+cmd give tester minecraft:cobblestone 2304
+cmd execute as tester at @s run kill @e[type=minecraft:item,distance=..6]
+bot inventory-click 1 shift-left
+wait 0.45
+await-cmd 8 \bRF_REGISTERED_PAYER_FULL$ && execute if data block 1023 100 1025 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1025 101 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:2L}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] run say RF_REGISTERED_PAYER_FULL
+cmd clear tester minecraft:cobblestone
+# A live but unfenced redstone policy cannot pay through the narrow linked route.
+cmd data modify block 1024 100 1025 refinedstorage_external.signal set value 2b
+bot inventory-click 1 left
+wait 0.45
+bot expect cursor minecraft:air 0
+await 8 \[bot\] expect inventory ok cursor air 0
+await-cmd 8 \bRF_REGISTERED_PAYER_UNFENCED$ && execute if data block 1023 100 1025 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1025 101 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:2L}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] run say RF_REGISTERED_PAYER_UNFENCED
+cmd data modify block 1024 100 1025 refinedstorage_external.signal set value 0b
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 minecraft:air
+wait 0.45
+await-cmd 8 \bRF_REGISTERED_PAYER_CUT$ && execute if data block 1023 100 1025 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1025 101 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:2L}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] run say RF_REGISTERED_PAYER_CUT
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+cmd data merge block 1025 100 1025 {stored:95000L}
+bot quit
+stop
+
+start
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+await-cmd 30 \bRF_REGISTERED_PAYER_COLD$ && execute if data block 1023 100 1025 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1025 101 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:2L}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true] run say RF_REGISTERED_PAYER_COLD
+cmd data merge block 1025 100 1025 {stored:95000L}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd execute in minecraft:the_nether run tp tester 1027.5 100 1023.5 0 25
+await 10 \[bot\] teleported to .*1027\.5.*1023\.5
+wait 0.8
+bot hotbar 8
+bot use 1027 100 1025 north
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 1 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 1 water_bucket 1
+bot inventory-click 1 shift-left
+bot expect cursor minecraft:air 0
+await 8 \[bot\] expect inventory ok cursor air 0
+bot inventory-close
+await-cmd 10 \bRF_REGISTERED_PAYER_COLD_PAID$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,components:{"minecraft:custom_data":{CarriedMarked:909}}}] unless data block 1023 100 1025 Items[{Slot:1b}] if data block 1023 100 1025 Items[{Slot:0b,components:{"minecraft:custom_data":{ProviderMarked:908}}}] if data block 1025 101 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:2L}] unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] run say RF_REGISTERED_PAYER_COLD_PAID
+
+# Only an exhausted exact registered source permits the lower-priority digital stock to pay.
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.fluids append value {id:"minecraft:water",amount:500L}
+cmd data modify block 1025 100 1026 refinedstorage_storage_block.fluids set value [{id:"minecraft:water",amount:500L}]
+bot use 1027 100 1025 north
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 1 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 1 water_bucket 1
+bot inventory-click 1 shift-left
+bot inventory-close
+await-cmd 10 \bRF_REGISTERED_PAYER_DIGITAL_FALLBACK$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data block 1025 101 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:1L}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:999L}] unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 Items[{Slot:0b,components:{"minecraft:custom_data":{ProviderMarked:908}}}] in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}] run say RF_REGISTERED_PAYER_DIGITAL_FALLBACK
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

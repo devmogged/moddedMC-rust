@@ -1,0 +1,67 @@
+# 1.0.0c. Survival item debit, native armor and real smoking.
+mods target/mods/saints-dragons.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1034 1034
+await-cmd 45 ^Test passed && execute if loaded 1027 200 1027
+cmd fill 1024 199 1024 1034 199 1034 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 200 1024 1034 208 1034 minecraft:air
+await 15 Successfully filled|No blocks were filled
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1027.5 200 1029.5 180 0
+await 10 Teleported tester
+cmd summon saintsdragons:raevyx 1027.5 200 1027.5 {Tags:["release_armor"],NoAI:1b,PersistenceRequired:1b}
+await 15 Summoned
+bot expect entity-within 15 minecraft:ravager near 1027.5 200 1027.5 within 1 count 1
+await 20 \[bot\] expect entity ok
+cmd item replace entity tester hotbar.0 with saintsdragons:creative_dragon_tame_meal
+await 10 Replaced a slot on tester
+bot hotbar 0
+await 10 \[bot\] did: hotbar 0
+bot use-entity ravager 1027.5 200 1027.5 main
+await 10 Dragon tamed
+cmd gamemode survival tester
+cmd attribute @e[tag=release_armor,limit=1] minecraft:armor base set 4
+await-cmd 10 (?:^| )4(?:\.0+)?$ && attribute @e[tag=release_armor,limit=1] minecraft:armor get
+cmd item replace entity tester hotbar.0 with saintsdragons:raevyx_armor_set
+await 10 Replaced a slot on tester
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:0b,id:"saintsdragons:raevyx_armor_set",count:1}]
+bot use-entity ravager 1027.5 200 1027.5 main
+await 10 \[bot\] did: use-entity
+await-cmd 10 (?:^| )24(?:\.0+)?$ && attribute @e[tag=release_armor,limit=1] minecraft:armor get
+await-cmd 10 (?:^| )4(?:\.0+)?$ && attribute @e[tag=release_armor,limit=1] minecraft:armor base get
+await-cmd 10 No items were found && clear tester saintsdragons:raevyx_armor_set 0
+cmd item replace entity tester hotbar.0 with saintsdragons:raevyx_armor_set
+await 10 Replaced a slot on tester
+bot use-entity ravager 1027.5 200 1027.5 main
+await 10 \[bot\] did: use-entity
+await-cmd 10 Found 1 matching item && clear tester saintsdragons:raevyx_armor_set 0
+await-cmd 10 (?:^| )24(?:\.0+)?$ && attribute @e[tag=release_armor,limit=1] minecraft:armor get
+cmd tp tester 1025.5 200 1025.5 0 0
+await 10 Teleported tester
+cmd setblock 1025 200 1027 minecraft:smoker
+await 10 Changed the block
+cmd item replace entity tester hotbar.0 with saintsdragons:raw_sylvestria_meat 2
+await 10 Replaced a slot on tester
+cmd item replace entity tester hotbar.1 with minecraft:coal
+await 10 Replaced a slot on tester
+bot use 1025 200 1027 north main
+wait 1
+bot expect slot 30 saintsdragons:raw_sylvestria_meat 2
+bot inventory-click 30 shift-left
+wait 0.5
+bot expect slot 0 saintsdragons:raw_sylvestria_meat 2
+bot inventory-click 31 shift-left
+await-cmd 35 block data: 2$ && data get block 1025 200 1027 Items[{Slot:2b}].count
+bot expect slot 2 saintsdragons:cooked_sylvestria_meat 2
+bot inventory-click 2 shift-left
+await-cmd 10 Found 2 matching item && clear tester saintsdragons:cooked_sylvestria_meat 0
+await-cmd 10 No items were found && clear tester saintsdragons:raw_sylvestria_meat 0
+bot inventory-close
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

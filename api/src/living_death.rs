@@ -19,6 +19,38 @@ pub struct Death<'a> {
     pub damage_type: Option<&'a str>,
 }
 
+/// The part of a virtual charged-Creeper payout that is independent of
+/// ordinary equipment, death table rolls, and XP.
+pub enum ChargedCreeperPayout {
+    NoHead,
+    Head(Vec<u8>),
+}
+
+impl Death<'_> {
+    /// Refuses a non-mob, unavailable interface, or call outside this observer.
+    pub fn charged_creeper_payout(&self) -> Option<ChargedCreeperPayout> {
+        // SAFETY: v2 preserves the v1 layout and adds the inherent mob payout.
+        let api = unsafe { require_interface::<abi::LivingDeathV2>(abi::LIVING_DEATH, 2) }.ok()?;
+        let mut stack = None;
+        let out = abi::Sink {
+            ctx: (&raw mut stack).cast(),
+            put: read_head,
+        };
+        // SAFETY: these handles and the synchronous byte sink live in the observer.
+        if !unsafe { (api.charged_creeper_head)(self.victim.raw(), out) } {
+            return None;
+        }
+        Some(stack.map_or(ChargedCreeperPayout::NoHead, ChargedCreeperPayout::Head))
+    }
+}
+
+unsafe extern "C" fn read_head(ctx: *mut std::ffi::c_void, key: u64, raw: abi::Str) {
+    if key == 0 {
+        // SAFETY: the host lends the head bytes and borrows our stack for this call.
+        unsafe { *ctx.cast::<Option<Vec<u8>>>() = Some(raw.bytes().to_vec()) };
+    }
+}
+
 /// Return the additional saved stacks to spawn at the victim's position.
 pub type Observer = fn(Death<'_>) -> Vec<Vec<u8>>;
 static OBSERVER: OnceLock<Observer> = OnceLock::new();

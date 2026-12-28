@@ -120,6 +120,10 @@ impl Throttle {
 
 #[derive(Default)]
 struct Session {
+    // Flight deadlines use the host tick, but a paused world does not age a ride.
+    syl_world_tick: Option<(usize, u64)>,
+    syl_clip: Option<&'static str>,
+    syl_lift: f64,
     rider: i32,
     tick: u64,
     throttle: Throttle,
@@ -503,7 +507,8 @@ pub(crate) fn motion(
     let sessions = lock.get_or_insert_with(HashMap::new);
     // Entries are transient, and input from a different or interrupted ride cannot inherit momentum.
     if now.is_multiple_of(100) {
-        sessions.retain(|_, s| now.saturating_sub(s.tick) <= 1);
+        // Sylvestria checks its world clock in its own travel callback.
+        sessions.retain(|_, s| s.syl_world_tick.is_some() || now.saturating_sub(s.tick) <= 1);
     }
     let session = sessions
         .entry(mob)
@@ -769,13 +774,16 @@ pub(crate) fn landed_this_tick(id: i32, now: u64) -> bool {
 
 /// DragonRiderFlightController owns both displacement and velocity during mounted flight.
 pub(crate) fn travel(
-    _: moddedmc_api::content::World<'_>,
+    world: moddedmc_api::content::World<'_>,
     mob: moddedmc_api::entities::Entity<'_>,
     _: [f64; 3],
 ) -> bool {
     let Some(mobs) = crate::MOBS.get() else {
         return false;
     };
+    if mobs.kind(mob) == Some(sylvestria::KIND) {
+        return sylvestria::travel(world, mob);
+    }
     if !airborne(mob.id(), moddedmc_api::tick_count()) || mobs.passengers(mob).is_empty() {
         return false;
     }
@@ -927,3 +935,5 @@ pub(crate) fn biased_pitch(mouse: f64, forward: f64, up: bool, down: bool) -> f6
         (mouse + bias).clamp(-90.0, 90.0)
     }
 }
+
+pub(crate) mod sylvestria;

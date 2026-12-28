@@ -6,6 +6,7 @@ use std::collections::HashSet;
 #[serde(default, rename_all = "camelCase")]
 struct Input {
     disallowed_items: HashSet<String>,
+    no_interaction_blocks: HashSet<String>,
     container_items_disallowed: bool,
     can_be_placed_in_container_items: bool,
     allow_opening_other_player_backpacks: bool,
@@ -15,7 +16,12 @@ struct Input {
 impl Default for Input {
     fn default() -> Self {
         Self {
-            disallowed_items: HashSet::new(),
+            disallowed_items: crate::release_startup_id_lists::DISALLOWED_ITEMS
+                .iter()
+                .copied()
+                .map(str::to_owned)
+                .collect(),
+            no_interaction_blocks: HashSet::new(),
             container_items_disallowed: release_settings::CONTAINER_ITEMS_DISALLOWED,
             can_be_placed_in_container_items: release_settings::CAN_BE_PLACED_IN_CONTAINER_ITEMS,
             allow_opening_other_player_backpacks: true,
@@ -30,6 +36,7 @@ impl Default for Input {
 
 struct Config {
     disallowed_items: HashSet<String>,
+    no_interaction_blocks: HashSet<String>,
     container_items_disallowed: bool,
     can_be_placed_in_container_items: bool,
     allow_opening_other_player_backpacks: bool,
@@ -39,7 +46,12 @@ struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            disallowed_items: HashSet::new(),
+            disallowed_items: crate::release_startup_id_lists::DISALLOWED_ITEMS
+                .iter()
+                .copied()
+                .map(str::to_owned)
+                .collect(),
+            no_interaction_blocks: HashSet::new(),
             container_items_disallowed: release_settings::CONTAINER_ITEMS_DISALLOWED,
             can_be_placed_in_container_items: release_settings::CAN_BE_PLACED_IN_CONTAINER_ITEMS,
             allow_opening_other_player_backpacks: true,
@@ -75,6 +87,18 @@ impl Config {
         if !input.disallowed_items.iter().all(|id| valid_id(id)) {
             return None;
         }
+        let no_interaction_blocks = input
+            .no_interaction_blocks
+            .into_iter()
+            .map(|id| {
+                let id = if id.contains(':') {
+                    id
+                } else {
+                    format!("minecraft:{id}")
+                };
+                valid_id(&id).then_some(id)
+            })
+            .collect::<Option<HashSet<_>>>()?;
         let mut limits = HashMap::new();
         for entry in input.max_upgrades_per_storage {
             let (name, value) = entry.split_once('|')?;
@@ -93,6 +117,7 @@ impl Config {
         }
         Some(Self {
             disallowed_items: input.disallowed_items,
+            no_interaction_blocks,
             container_items_disallowed: input.container_items_disallowed,
             can_be_placed_in_container_items: input.can_be_placed_in_container_items,
             allow_opening_other_player_backpacks: input.allow_opening_other_player_backpacks,
@@ -185,6 +210,16 @@ pub(super) fn allows(id: &str, raw: &[u8]) -> bool {
                 == Some(true)
         })
     })
+}
+
+/// Block identity, not its current facing/open/lit state, controls both the
+/// Inventory Interaction binding and the held upgrade's container access.
+pub(super) fn interaction_block(state: u32) -> Option<String> {
+    let mut id = content::require().ok()?.describe_state(state)?;
+    if let Some(properties) = id.find('[') {
+        id.truncate(properties);
+    }
+    (!config().no_interaction_blocks.contains(&id)).then_some(id)
 }
 
 pub(super) fn group_limits() -> [usize; 10] {

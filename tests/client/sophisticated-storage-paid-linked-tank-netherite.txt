@@ -1,0 +1,119 @@
+# Stock Java funds a real Diamond column, then takes the exact recipe from the player 2x2.
+properties save-player-data=true
+properties gamemode=survival
+seed 2091
+area 12 149 12 28 157 28
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-tank-config/tanks.json sophisticated-storage/tanks.json
+start
+cmd difficulty peaceful
+cmd fill 12 149 12 28 149 28 minecraft:smooth_stone
+cmd fill 12 150 12 28 157 28 minecraft:air
+cmd setworldspawn 20 150 16
+cmd setblock 20 150 19 minecraft:crafting_table
+cmd setblock 19 150 16 minecraft:smooth_stone
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:diamond_tank 2
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:packing_tape
+cmd item replace entity TestClient hotbar.6 with minecraft:diamond_pickaxe[minecraft:custom_data={StockColumnPick:906}]
+cmd item replace entity TestClient hotbar.7 with sophisticatedcore:ender_linker[minecraft:custom_data={StockColumnKey:907}]
+cmd item replace entity TestClient hotbar.8 with sophisticatedstorage:copper_tank[minecraft:custom_data={StockColumnGuest:908}]
+client camera {"pos":[19.5,151,16.5],"yaw":0,"pitch":37}
+client hotbar_select {"slot":0}
+client look_at {"pos":[19.5,149.999,18.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[19,149,18]}
+client-step 20 use {"ticks":1}
+cmd execute if block 19 150 18 sophisticatedstorage:diamond_tank if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:diamond_tank",count:1}] run say STOCK_NETHER_FIRST
+expect STOCK_NETHER_FIRST
+client look_at {"pos":[19.5,150.874,18.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[19,150,18]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 20 use {"ticks":1}
+cmd execute if block 19 150 18 sophisticatedstorage:diamond_tank[form=bottom] if block 19 151 18 sophisticatedstorage:diamond_tank[form=top] unless data entity TestClient Inventory[{Slot:0b}] run say STOCK_NETHER_SECOND
+expect STOCK_NETHER_SECOND
+# One actual bucket, and an independent lower-tier alias at a reachable physical cell.
+client look_at {"pos":[19.5,151.5,18.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[19,151,18]}
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket
+client hotbar_select {"slot":1}
+client-step 18 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 19 150 18 {tankFluid:{id:"minecraft:water",amount:1000}} run say STOCK_NETHER_WATER
+expect STOCK_NETHER_WATER
+client hotbar_select {"slot":7}
+client-step 20 use {"ticks":1}
+cmd execute if data block 19 150 18 tankFluid.Member if data block 19 151 18 tankFluid.Member if data entity TestClient Inventory[{Slot:7b}].components."minecraft:custom_data"."moddedmc:data" run say STOCK_NETHER_PRIMARY_PAID
+expect STOCK_NETHER_PRIMARY_PAID
+client camera {"pos":[20.5,150,16.5],"yaw":0,"pitch":25}
+client look_at {"pos":[22.5,149.999,18.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[22,149,18]}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client look_at {"pos":[22.5,150.55,18.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[22,150,18]}
+client hotbar_select {"slot":7}
+client-step 20 use {"ticks":1}
+cmd execute if block 22 150 18 sophisticatedstorage:copper_tank if data block 22 150 18 tankFluid.Member unless data entity TestClient Inventory[{Slot:7b}] run say STOCK_NETHER_ALIAS_PAID
+expect STOCK_NETHER_ALIAS_PAID
+client camera {"pos":[19.5,151,16.5],"yaw":0,"pitch":37}
+client look_at {"pos":[19.5,151.5,18.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[19,151,18]}
+client hotbar_select {"slot":6}
+client-step 85 attack {"ticks":58}
+tick 15
+cmd execute if block 19 150 18 minecraft:air if block 19 151 18 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:diamond_tank",count:1}}] run say STOCK_NETHER_MINED
+expect STOCK_NETHER_MINED
+cmd execute at @e[type=minecraft:item,x=19.5,y=151.5,z=18.5,distance=..4,nbt={Item:{id:"sophisticatedstorage:diamond_tank",count:1}},limit=1] run tp TestClient ~ ~ ~
+tick 35
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:diamond_tank",count:1}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[0].tankFluid.Member if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[1].tankFluid.Member run say STOCK_NETHER_PACKED
+expect STOCK_NETHER_PACKED
+cmd item replace entity TestClient hotbar.5 with minecraft:netherite_ingot[minecraft:custom_data={StockNetherFee:990}] 3
+cmd item replace entity TestClient hotbar.4 with minecraft:iron_ingot[minecraft:custom_data={StockNetherDecoy:992}]
+client-step 14 key_press {"mapping":"key.inventory","ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 slot_click {"slot":4,"button":0}
+client-step 10 slot_click {"slot":41,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":41,"button":0}
+client-step 10 slot_click {"slot":40,"button":0}
+client-step 10 slot_click {"slot":2,"button":0}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client-step 10 slot_click {"slot":2,"button":0}
+client-step 10 slot_click {"slot":40,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedstorage:netherite_tank",count:1}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[0].tankFluid.Member if data entity TestClient Inventory[{id:"sophisticatedstorage:netherite_tank",count:1}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[1].tankFluid.Member unless data entity TestClient Inventory[{id:"sophisticatedstorage:diamond_tank"}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:netherite_ingot",count:2,components:{"minecraft:custom_data":{StockNetherFee:990}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{StockNetherDecoy:992}}}] run say STOCK_NETHER_2X2_PAID
+expect STOCK_NETHER_2X2_PAID
+client-step 10 close_screen
+client assert_no_render_errors
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_chunks
+client camera {"pos":[20.5,150,16.5],"yaw":0,"pitch":25}
+client look_at {"pos":[22.5,150.55,18.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[22,150,18]}
+client hotbar_select {"slot":1}
+client-step 18 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{id:"sophisticatedstorage:netherite_tank",count:1}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[1].tankFluid.Member if block 22 150 18 sophisticatedstorage:copper_tank run say STOCK_NETHER_COLD_ALIAS
+expect STOCK_NETHER_COLD_ALIAS
+cmd item replace entity TestClient hotbar.2 with minecraft:bucket
+client hotbar_select {"slot":2}
+client-step 18 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:netherite_ingot",count:2,components:{"minecraft:custom_data":{StockNetherFee:990}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:netherite_tank",count:2}] run say STOCK_NETHER_COLD_NO_COPY
+expect STOCK_NETHER_COLD_NO_COPY
+client assert_no_render_errors
+client disconnect
+stop

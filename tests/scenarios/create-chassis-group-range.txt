@@ -1,0 +1,44 @@
+# Connected chassis consume the same validated board selection, with no copy to decoys.
+mods target/mods/create.mmc
+config-file ../fixtures/create-contraption-reach/server.toml create/server.toml
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd forceload add 2400 2400 2415 2415
+await-cmd 15 ^Test passed$ && execute if loaded 2400 100 2400 if loaded 2415 105 2415
+cmd fill 2400 99 2400 2415 99 2415 minecraft:stone
+cmd fill 2400 100 2400 2415 105 2415 minecraft:air
+cmd setblock 2405 101 2401 create:linear_chassis[axis=x,sticky_bottom=false,sticky_top=true]
+cmd fill 2405 101 2402 2405 101 2410 create:linear_chassis[axis=x,sticky_bottom=false,sticky_top=true]
+cmd setblock 2405 101 2411 create:linear_chassis[axis=y,sticky_bottom=false,sticky_top=false]
+cmd setblock 2405 101 2412 create:secondary_linear_chassis[axis=x,sticky_bottom=false,sticky_top=false]
+cmd setblock 2405 101 2414 create:linear_chassis[axis=x,sticky_bottom=false,sticky_top=true]
+cmd data merge block 2405 101 2401 {ScrollValue:2}
+cmd data merge block 2405 101 2402 {ScrollValue:2}
+cmd data merge block 2405 101 2410 {ScrollValue:2}
+cmd data merge block 2405 101 2411 {ScrollValue:2}
+cmd data merge block 2405 101 2412 {ScrollValue:2}
+cmd data merge block 2405 101 2414 {ScrollValue:2}
+cmd tp tester 2403.5 100 2401.5
+cmd item replace entity tester hotbar.0 with create:wrench
+bot hotbar 0
+bot screen-enable
+wait 0.4
+bot use 2405 101 2401 west main 0.03125 0.5 0.5
+wait 0.6
+bot screen-click action 0 1
+await-cmd 8 ^Test passed$ && execute if data block 2405 101 2401 {ScrollValue:1} if data block 2405 101 2402 {ScrollValue:2} if data block 2405 101 2410 {ScrollValue:2}
+bot use 2405 101 2401 west main 0.03125 0.5 0.5
+wait 0.6
+bot screen-click action 0 4 bulk
+await-cmd 6 ^Test passed$ && execute if data block 2405 101 2401 {ScrollValue:4} if data block 2405 101 2402 {ScrollValue:4} if data block 2405 101 2410 {ScrollValue:4}
+await-cmd 8 ^Test passed$ && execute if data block 2405 101 2411 {ScrollValue:2} if data block 2405 101 2412 {ScrollValue:2} if data block 2405 101 2414 {ScrollValue:2}
+bot quit
+stop
+start
+cmd forceload add 2400 2400 2415 2415
+await-cmd 15 ^Test passed$ && execute if loaded 2400 100 2400 if loaded 2415 105 2415
+await-cmd 8 ^Test passed$ && execute if data block 2405 101 2401 {ScrollValue:4} if data block 2405 101 2403 {ScrollValue:4} if data block 2405 101 2410 {ScrollValue:4} if data block 2405 101 2411 {ScrollValue:2} if data block 2405 101 2414 {ScrollValue:2}
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+stop

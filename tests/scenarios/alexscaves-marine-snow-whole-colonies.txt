@@ -1,0 +1,894 @@
+# Exact Alex's Caves 2.0.2 Marine Snow actual wet-colony payout cohort.
+# Dry Sponge is placed with the real supported strict setup solely to keep
+# the original water-neighbour preimage. All mutations/payment afterward
+# are genuine Survival clicks. Every real count-one result is observed
+# at the actual contact before being moved into its own cold-check bay.
+# Warm global census proved unrelated generated flora drops over 146 blocks
+# away below the chamber. Check every untagged output throughout the FULL
+# sealed transaction chamber and all cold bays, not unrelated world items.
+# Exact contact radii, physical payer and global marked cold counts are unchanged.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1055 1039
+await-cmd 10 Test passed$ && execute if loaded 1031 201 1026 if loaded 1048 246 1027
+cmd fill 1028 199 1023 1034 205 1030 minecraft:smooth_stone
+cmd fill 1029 200 1024 1033 204 1029 minecraft:air
+cmd setblock 1030 201 1025 minecraft:smooth_stone
+cmd setblock 1032 201 1025 minecraft:smooth_stone
+cmd setblock 1031 201 1024 minecraft:smooth_stone
+cmd setblock 1031 200 1025 minecraft:smooth_stone
+cmd setblock 1031 202 1025 minecraft:smooth_stone
+cmd setblock 1031 200 1026 minecraft:smooth_stone
+cmd setblock 1031 202 1026 minecraft:smooth_stone
+cmd setblock 1030 201 1026 minecraft:smooth_stone
+cmd setblock 1032 201 1026 minecraft:smooth_stone
+cmd setblock 1031 201 1026 minecraft:sponge strict
+cmd fill 1035 199 1026 1050 248 1028 minecraft:smooth_stone
+cmd fill 1036 200 1027 1036 201 1027 minecraft:air
+cmd fill 1036 203 1027 1036 204 1027 minecraft:air
+cmd fill 1036 206 1027 1036 207 1027 minecraft:air
+cmd fill 1036 209 1027 1036 210 1027 minecraft:air
+cmd fill 1036 212 1027 1036 213 1027 minecraft:air
+cmd fill 1036 215 1027 1036 216 1027 minecraft:air
+cmd fill 1036 218 1027 1036 219 1027 minecraft:air
+cmd fill 1036 221 1027 1036 222 1027 minecraft:air
+cmd fill 1036 224 1027 1036 225 1027 minecraft:air
+cmd fill 1036 227 1027 1036 228 1027 minecraft:air
+cmd fill 1036 230 1027 1036 231 1027 minecraft:air
+cmd fill 1036 233 1027 1036 234 1027 minecraft:air
+cmd fill 1036 236 1027 1036 237 1027 minecraft:air
+cmd fill 1036 239 1027 1036 240 1027 minecraft:air
+cmd fill 1036 242 1027 1036 243 1027 minecraft:air
+cmd fill 1036 245 1027 1036 246 1027 minecraft:air
+cmd fill 1040 200 1027 1040 201 1027 minecraft:air
+cmd fill 1040 203 1027 1040 204 1027 minecraft:air
+cmd fill 1040 206 1027 1040 207 1027 minecraft:air
+cmd fill 1040 209 1027 1040 210 1027 minecraft:air
+cmd fill 1040 212 1027 1040 213 1027 minecraft:air
+cmd fill 1040 215 1027 1040 216 1027 minecraft:air
+cmd fill 1040 218 1027 1040 219 1027 minecraft:air
+cmd fill 1040 221 1027 1040 222 1027 minecraft:air
+cmd fill 1040 224 1027 1040 225 1027 minecraft:air
+cmd fill 1040 227 1027 1040 228 1027 minecraft:air
+cmd fill 1040 230 1027 1040 231 1027 minecraft:air
+cmd fill 1040 233 1027 1040 234 1027 minecraft:air
+cmd fill 1040 236 1027 1040 237 1027 minecraft:air
+cmd fill 1040 239 1027 1040 240 1027 minecraft:air
+cmd fill 1040 242 1027 1040 243 1027 minecraft:air
+cmd fill 1040 245 1027 1040 246 1027 minecraft:air
+cmd fill 1044 200 1027 1044 201 1027 minecraft:air
+cmd fill 1044 203 1027 1044 204 1027 minecraft:air
+cmd fill 1044 206 1027 1044 207 1027 minecraft:air
+cmd fill 1044 209 1027 1044 210 1027 minecraft:air
+cmd fill 1044 212 1027 1044 213 1027 minecraft:air
+cmd fill 1044 215 1027 1044 216 1027 minecraft:air
+cmd fill 1044 218 1027 1044 219 1027 minecraft:air
+cmd fill 1044 221 1027 1044 222 1027 minecraft:air
+cmd fill 1044 224 1027 1044 225 1027 minecraft:air
+cmd fill 1044 227 1027 1044 228 1027 minecraft:air
+cmd fill 1044 230 1027 1044 231 1027 minecraft:air
+cmd fill 1044 233 1027 1044 234 1027 minecraft:air
+cmd fill 1044 236 1027 1044 237 1027 minecraft:air
+cmd fill 1044 239 1027 1044 240 1027 minecraft:air
+cmd fill 1044 242 1027 1044 243 1027 minecraft:air
+cmd fill 1044 245 1027 1044 246 1027 minecraft:air
+cmd fill 1048 200 1027 1048 201 1027 minecraft:air
+cmd fill 1048 203 1027 1048 204 1027 minecraft:air
+cmd fill 1048 206 1027 1048 207 1027 minecraft:air
+cmd fill 1048 209 1027 1048 210 1027 minecraft:air
+cmd fill 1048 212 1027 1048 213 1027 minecraft:air
+cmd fill 1048 215 1027 1048 216 1027 minecraft:air
+cmd fill 1048 218 1027 1048 219 1027 minecraft:air
+cmd fill 1048 221 1027 1048 222 1027 minecraft:air
+cmd fill 1048 224 1027 1048 225 1027 minecraft:air
+cmd fill 1048 227 1027 1048 228 1027 minecraft:air
+cmd fill 1048 230 1027 1048 231 1027 minecraft:air
+cmd fill 1048 233 1027 1048 234 1027 minecraft:air
+cmd fill 1048 236 1027 1048 237 1027 minecraft:air
+cmd fill 1048 239 1027 1048 240 1027 minecraft:air
+cmd fill 1048 242 1027 1048 243 1027 minecraft:air
+cmd fill 1048 245 1027 1048 246 1027 minecraft:air
+botstart tester
+await 25 \[bot\] joined as tester
+bot physics manual
+cmd gamemode survival tester
+cmd tp tester 1031.5 200 1028.5 180 0
+await 15 \[bot\] teleported to .*1031\.5.*1028\.5
+cmd scoreboard objectives add marine2 dummy
+cmd scoreboard players set sample marine2 0
+cmd item replace entity tester hotbar.0 with alexscaves:marine_snow[minecraft:custom_data={MarinePaid:90}] 17
+bot hotbar 0
+# Dry surroundings reject; no real input or result leaves.
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:sponge if block 1031 201 1025 minecraft:air if data entity tester Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:17,components:{"minecraft:custom_data":{MarinePaid:90}}}]
+bot use 1031 201 1026 south main 0.5 0.62 1
+wait 0.3
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:sponge if data entity tester Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:17,components:{"minecraft:custom_data":{MarinePaid:90}}}]
+await-cmd 10 Test passed$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7]
+cmd setblock 1031 201 1025 minecraft:oak_fence[waterlogged=true] strict
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true]
+# Discriminating real payer identity: the same eligible wet dead coral
+# must reject any wrong native hand before a random draw or cell write.
+cmd setblock 1031 201 1026 minecraft:dead_tube_coral_block strict
+cmd item replace entity tester hotbar.1 with minecraft:diamond[minecraft:custom_data={MarineWrong:91}] 3
+bot hotbar 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:dead_tube_coral_block if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{MarineWrong:91}}}]
+bot use 1031 201 1026 south main 0.5 0.62 1
+wait 0.3
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:dead_tube_coral_block if data entity tester Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{MarineWrong:91}}}]
+cmd item replace entity tester weapon.offhand with minecraft:emerald[minecraft:custom_data={MarineWrong:92}] 2
+cmd item replace entity tester hotbar.2 with minecraft:air
+bot hotbar 2
+bot use 1031 201 1026 south off 0.5 0.62 1
+wait 0.3
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:dead_tube_coral_block if data entity tester {equipment:{offhand:{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{MarineWrong:92}}}}}
+await-cmd 10 Test passed$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7]
+# The same exact loaded cell really accepts a physically paid Marine Snow.
+cmd item replace entity tester weapon.offhand with minecraft:air
+cmd item replace entity tester hotbar.3 with alexscaves:marine_snow[minecraft:custom_data={MarineRestore:93}]
+bot hotbar 3
+bot use 1031 201 1026 south main 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:tube_coral_block unless data entity tester Inventory[{Slot:3b}]
+await-cmd 10 Test passed$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7]
+cmd setblock 1031 201 1026 minecraft:sponge strict
+bot hotbar 0
+# Actual dry block: 16 separately paid attempts, exact hit and cold output.
+cmd scoreboard players set dry_hits marine2 0
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:17,components:{"minecraft:custom_data":{MarinePaid:90}}}]
+bot use 1031 201 1026 south main 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:16,components:{"minecraft:custom_data":{MarinePaid:90}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-dry-single-1$ && execute if score sample marine2 matches 0..1 run say marine-dry-single-1
+cmd execute if score sample marine2 matches 1 run scoreboard players add dry_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_dry_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_dry_paid] 1036.5 200.5 1027.5
+await-cmd 10 marine-dry-no-extra-1$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-dry-no-extra-1
+bot use 1031 201 1026 south main 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:15,components:{"minecraft:custom_data":{MarinePaid:90}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-dry-single-2$ && execute if score sample marine2 matches 0..1 run say marine-dry-single-2
+cmd execute if score sample marine2 matches 1 run scoreboard players add dry_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_dry_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_dry_paid] 1036.5 203.5 1027.5
+await-cmd 10 marine-dry-no-extra-2$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-dry-no-extra-2
+bot use 1031 201 1026 south main 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:14,components:{"minecraft:custom_data":{MarinePaid:90}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-dry-single-3$ && execute if score sample marine2 matches 0..1 run say marine-dry-single-3
+cmd execute if score sample marine2 matches 1 run scoreboard players add dry_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_dry_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_dry_paid] 1036.5 206.5 1027.5
+await-cmd 10 marine-dry-no-extra-3$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-dry-no-extra-3
+bot use 1031 201 1026 south main 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:13,components:{"minecraft:custom_data":{MarinePaid:90}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-dry-single-4$ && execute if score sample marine2 matches 0..1 run say marine-dry-single-4
+cmd execute if score sample marine2 matches 1 run scoreboard players add dry_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_dry_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_dry_paid] 1036.5 209.5 1027.5
+await-cmd 10 marine-dry-no-extra-4$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-dry-no-extra-4
+bot use 1031 201 1026 south main 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:12,components:{"minecraft:custom_data":{MarinePaid:90}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-dry-single-5$ && execute if score sample marine2 matches 0..1 run say marine-dry-single-5
+cmd execute if score sample marine2 matches 1 run scoreboard players add dry_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_dry_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_dry_paid] 1036.5 212.5 1027.5
+await-cmd 10 marine-dry-no-extra-5$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-dry-no-extra-5
+bot use 1031 201 1026 south main 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:11,components:{"minecraft:custom_data":{MarinePaid:90}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-dry-single-6$ && execute if score sample marine2 matches 0..1 run say marine-dry-single-6
+cmd execute if score sample marine2 matches 1 run scoreboard players add dry_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_dry_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_dry_paid] 1036.5 215.5 1027.5
+await-cmd 10 marine-dry-no-extra-6$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-dry-no-extra-6
+bot use 1031 201 1026 south main 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:10,components:{"minecraft:custom_data":{MarinePaid:90}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-dry-single-7$ && execute if score sample marine2 matches 0..1 run say marine-dry-single-7
+cmd execute if score sample marine2 matches 1 run scoreboard players add dry_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_dry_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_dry_paid] 1036.5 218.5 1027.5
+await-cmd 10 marine-dry-no-extra-7$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-dry-no-extra-7
+bot use 1031 201 1026 south main 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:9,components:{"minecraft:custom_data":{MarinePaid:90}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-dry-single-8$ && execute if score sample marine2 matches 0..1 run say marine-dry-single-8
+cmd execute if score sample marine2 matches 1 run scoreboard players add dry_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_dry_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_dry_paid] 1036.5 221.5 1027.5
+await-cmd 10 marine-dry-no-extra-8$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-dry-no-extra-8
+bot use 1031 201 1026 south main 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:8,components:{"minecraft:custom_data":{MarinePaid:90}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-dry-single-9$ && execute if score sample marine2 matches 0..1 run say marine-dry-single-9
+cmd execute if score sample marine2 matches 1 run scoreboard players add dry_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_dry_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_dry_paid] 1036.5 224.5 1027.5
+await-cmd 10 marine-dry-no-extra-9$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-dry-no-extra-9
+bot use 1031 201 1026 south main 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:7,components:{"minecraft:custom_data":{MarinePaid:90}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-dry-single-10$ && execute if score sample marine2 matches 0..1 run say marine-dry-single-10
+cmd execute if score sample marine2 matches 1 run scoreboard players add dry_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_dry_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_dry_paid] 1036.5 227.5 1027.5
+await-cmd 10 marine-dry-no-extra-10$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-dry-no-extra-10
+bot use 1031 201 1026 south main 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:6,components:{"minecraft:custom_data":{MarinePaid:90}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-dry-single-11$ && execute if score sample marine2 matches 0..1 run say marine-dry-single-11
+cmd execute if score sample marine2 matches 1 run scoreboard players add dry_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_dry_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_dry_paid] 1036.5 230.5 1027.5
+await-cmd 10 marine-dry-no-extra-11$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-dry-no-extra-11
+bot use 1031 201 1026 south main 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:5,components:{"minecraft:custom_data":{MarinePaid:90}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-dry-single-12$ && execute if score sample marine2 matches 0..1 run say marine-dry-single-12
+cmd execute if score sample marine2 matches 1 run scoreboard players add dry_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_dry_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_dry_paid] 1036.5 233.5 1027.5
+await-cmd 10 marine-dry-no-extra-12$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-dry-no-extra-12
+bot use 1031 201 1026 south main 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:4,components:{"minecraft:custom_data":{MarinePaid:90}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-dry-single-13$ && execute if score sample marine2 matches 0..1 run say marine-dry-single-13
+cmd execute if score sample marine2 matches 1 run scoreboard players add dry_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_dry_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_dry_paid] 1036.5 236.5 1027.5
+await-cmd 10 marine-dry-no-extra-13$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-dry-no-extra-13
+bot use 1031 201 1026 south main 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:3,components:{"minecraft:custom_data":{MarinePaid:90}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-dry-single-14$ && execute if score sample marine2 matches 0..1 run say marine-dry-single-14
+cmd execute if score sample marine2 matches 1 run scoreboard players add dry_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_dry_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_dry_paid] 1036.5 239.5 1027.5
+await-cmd 10 marine-dry-no-extra-14$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-dry-no-extra-14
+bot use 1031 201 1026 south main 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:2,components:{"minecraft:custom_data":{MarinePaid:90}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-dry-single-15$ && execute if score sample marine2 matches 0..1 run say marine-dry-single-15
+cmd execute if score sample marine2 matches 1 run scoreboard players add dry_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_dry_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_dry_paid] 1036.5 242.5 1027.5
+await-cmd 10 marine-dry-no-extra-15$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-dry-no-extra-15
+bot use 1031 201 1026 south main 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:90}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-dry-single-16$ && execute if score sample marine2 matches 0..1 run say marine-dry-single-16
+cmd execute if score sample marine2 matches 1 run scoreboard players add dry_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_dry_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_dry_paid] 1036.5 245.5 1027.5
+await-cmd 10 marine-dry-no-extra-16$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-dry-no-extra-16
+await-cmd 10 marine-dry-both-rolls$ && execute if score dry_hits marine2 matches 1..15 run say marine-dry-both-rolls
+# Actual wet block: 16 separately paid attempts, exact hit and cold output.
+cmd setblock 1031 201 1026 minecraft:wet_sponge strict
+cmd item replace entity tester weapon.offhand with alexscaves:marine_snow[minecraft:custom_data={MarinePaid:91}] 17
+cmd item replace entity tester hotbar.2 with minecraft:stick
+bot hotbar 2
+cmd scoreboard players set wet_hits marine2 0
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:wet_sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:17,components:{"minecraft:custom_data":{MarinePaid:91}}}]
+bot use 1031 201 1026 south off 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:wet_sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:16,components:{"minecraft:custom_data":{MarinePaid:91}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stick",count:1}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-wet-single-1$ && execute if score sample marine2 matches 0..1 run say marine-wet-single-1
+cmd execute if score sample marine2 matches 1 run scoreboard players add wet_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_wet_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_wet_paid] 1040.5 200.5 1027.5
+await-cmd 10 marine-wet-no-extra-1$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-wet-no-extra-1
+bot use 1031 201 1026 south off 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:wet_sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:15,components:{"minecraft:custom_data":{MarinePaid:91}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stick",count:1}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-wet-single-2$ && execute if score sample marine2 matches 0..1 run say marine-wet-single-2
+cmd execute if score sample marine2 matches 1 run scoreboard players add wet_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_wet_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_wet_paid] 1040.5 203.5 1027.5
+await-cmd 10 marine-wet-no-extra-2$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-wet-no-extra-2
+bot use 1031 201 1026 south off 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:wet_sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:14,components:{"minecraft:custom_data":{MarinePaid:91}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stick",count:1}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-wet-single-3$ && execute if score sample marine2 matches 0..1 run say marine-wet-single-3
+cmd execute if score sample marine2 matches 1 run scoreboard players add wet_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_wet_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_wet_paid] 1040.5 206.5 1027.5
+await-cmd 10 marine-wet-no-extra-3$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-wet-no-extra-3
+bot use 1031 201 1026 south off 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:wet_sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:13,components:{"minecraft:custom_data":{MarinePaid:91}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stick",count:1}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-wet-single-4$ && execute if score sample marine2 matches 0..1 run say marine-wet-single-4
+cmd execute if score sample marine2 matches 1 run scoreboard players add wet_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_wet_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_wet_paid] 1040.5 209.5 1027.5
+await-cmd 10 marine-wet-no-extra-4$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-wet-no-extra-4
+bot use 1031 201 1026 south off 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:wet_sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:12,components:{"minecraft:custom_data":{MarinePaid:91}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stick",count:1}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-wet-single-5$ && execute if score sample marine2 matches 0..1 run say marine-wet-single-5
+cmd execute if score sample marine2 matches 1 run scoreboard players add wet_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_wet_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_wet_paid] 1040.5 212.5 1027.5
+await-cmd 10 marine-wet-no-extra-5$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-wet-no-extra-5
+bot use 1031 201 1026 south off 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:wet_sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:11,components:{"minecraft:custom_data":{MarinePaid:91}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stick",count:1}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-wet-single-6$ && execute if score sample marine2 matches 0..1 run say marine-wet-single-6
+cmd execute if score sample marine2 matches 1 run scoreboard players add wet_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_wet_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_wet_paid] 1040.5 215.5 1027.5
+await-cmd 10 marine-wet-no-extra-6$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-wet-no-extra-6
+bot use 1031 201 1026 south off 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:wet_sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:10,components:{"minecraft:custom_data":{MarinePaid:91}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stick",count:1}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-wet-single-7$ && execute if score sample marine2 matches 0..1 run say marine-wet-single-7
+cmd execute if score sample marine2 matches 1 run scoreboard players add wet_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_wet_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_wet_paid] 1040.5 218.5 1027.5
+await-cmd 10 marine-wet-no-extra-7$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-wet-no-extra-7
+bot use 1031 201 1026 south off 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:wet_sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:9,components:{"minecraft:custom_data":{MarinePaid:91}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stick",count:1}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-wet-single-8$ && execute if score sample marine2 matches 0..1 run say marine-wet-single-8
+cmd execute if score sample marine2 matches 1 run scoreboard players add wet_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_wet_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_wet_paid] 1040.5 221.5 1027.5
+await-cmd 10 marine-wet-no-extra-8$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-wet-no-extra-8
+bot use 1031 201 1026 south off 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:wet_sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:8,components:{"minecraft:custom_data":{MarinePaid:91}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stick",count:1}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-wet-single-9$ && execute if score sample marine2 matches 0..1 run say marine-wet-single-9
+cmd execute if score sample marine2 matches 1 run scoreboard players add wet_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_wet_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_wet_paid] 1040.5 224.5 1027.5
+await-cmd 10 marine-wet-no-extra-9$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-wet-no-extra-9
+bot use 1031 201 1026 south off 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:wet_sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:7,components:{"minecraft:custom_data":{MarinePaid:91}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stick",count:1}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-wet-single-10$ && execute if score sample marine2 matches 0..1 run say marine-wet-single-10
+cmd execute if score sample marine2 matches 1 run scoreboard players add wet_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_wet_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_wet_paid] 1040.5 227.5 1027.5
+await-cmd 10 marine-wet-no-extra-10$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-wet-no-extra-10
+bot use 1031 201 1026 south off 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:wet_sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:6,components:{"minecraft:custom_data":{MarinePaid:91}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stick",count:1}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-wet-single-11$ && execute if score sample marine2 matches 0..1 run say marine-wet-single-11
+cmd execute if score sample marine2 matches 1 run scoreboard players add wet_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_wet_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_wet_paid] 1040.5 230.5 1027.5
+await-cmd 10 marine-wet-no-extra-11$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-wet-no-extra-11
+bot use 1031 201 1026 south off 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:wet_sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:5,components:{"minecraft:custom_data":{MarinePaid:91}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stick",count:1}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-wet-single-12$ && execute if score sample marine2 matches 0..1 run say marine-wet-single-12
+cmd execute if score sample marine2 matches 1 run scoreboard players add wet_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_wet_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_wet_paid] 1040.5 233.5 1027.5
+await-cmd 10 marine-wet-no-extra-12$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-wet-no-extra-12
+bot use 1031 201 1026 south off 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:wet_sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:4,components:{"minecraft:custom_data":{MarinePaid:91}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stick",count:1}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-wet-single-13$ && execute if score sample marine2 matches 0..1 run say marine-wet-single-13
+cmd execute if score sample marine2 matches 1 run scoreboard players add wet_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_wet_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_wet_paid] 1040.5 236.5 1027.5
+await-cmd 10 marine-wet-no-extra-13$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-wet-no-extra-13
+bot use 1031 201 1026 south off 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:wet_sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:3,components:{"minecraft:custom_data":{MarinePaid:91}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stick",count:1}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-wet-single-14$ && execute if score sample marine2 matches 0..1 run say marine-wet-single-14
+cmd execute if score sample marine2 matches 1 run scoreboard players add wet_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_wet_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_wet_paid] 1040.5 239.5 1027.5
+await-cmd 10 marine-wet-no-extra-14$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-wet-no-extra-14
+bot use 1031 201 1026 south off 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:wet_sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:2,components:{"minecraft:custom_data":{MarinePaid:91}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stick",count:1}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-wet-single-15$ && execute if score sample marine2 matches 0..1 run say marine-wet-single-15
+cmd execute if score sample marine2 matches 1 run scoreboard players add wet_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_wet_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_wet_paid] 1040.5 242.5 1027.5
+await-cmd 10 marine-wet-no-extra-15$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-wet-no-extra-15
+bot use 1031 201 1026 south off 0.5 0.62 1
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:wet_sponge if block 1031 201 1025 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:91}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stick",count:1}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-wet-single-16$ && execute if score sample marine2 matches 0..1 run say marine-wet-single-16
+cmd execute if score sample marine2 matches 1 run scoreboard players add wet_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine_wet_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_wet_paid] 1040.5 245.5 1027.5
+await-cmd 10 marine-wet-no-extra-16$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-wet-no-extra-16
+await-cmd 10 marine-wet-both-rolls$ && execute if score wet_hits marine2 matches 1..15 run say marine-wet-both-rolls
+# Actual wall block: 8 separately paid attempts, exact hit and cold output.
+cmd setblock 1031 201 1025 minecraft:smooth_stone strict
+cmd setblock 1032 201 1025 minecraft:smooth_stone strict
+cmd setblock 1033 201 1026 minecraft:smooth_stone strict
+cmd setblock 1032 200 1026 minecraft:smooth_stone strict
+cmd setblock 1032 202 1026 minecraft:smooth_stone strict
+cmd setblock 1032 201 1027 minecraft:smooth_stone strict
+cmd setblock 1032 201 1026 minecraft:oak_fence[waterlogged=true] strict
+cmd setblock 1031 201 1026 minecraft:tube_coral_wall_fan[facing=south,waterlogged=false] strict
+cmd item replace entity tester hotbar.3 with alexscaves:marine_snow[minecraft:custom_data={MarinePaid:92}] 9
+bot hotbar 3
+cmd scoreboard players set wall_hits marine2 0
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:tube_coral_wall_fan[facing=south,waterlogged=false] if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:3b,id:"alexscaves:marine_snow",count:9,components:{"minecraft:custom_data":{MarinePaid:92}}}]
+bot use 1031 201 1026 south main 0.5 0.45 0.25
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:tube_coral_wall_fan[facing=south,waterlogged=false] if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:3b,id:"alexscaves:marine_snow",count:8,components:{"minecraft:custom_data":{MarinePaid:92}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-wall-single-1$ && execute if score sample marine2 matches 0..1 run say marine-wall-single-1
+cmd execute if score sample marine2 matches 1 run scoreboard players add wall_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] add marine_wall_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_wall_paid] 1044.5 200.5 1027.5
+await-cmd 10 marine-wall-no-extra-1$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-wall-no-extra-1
+bot use 1031 201 1026 south main 0.5 0.45 0.25
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:tube_coral_wall_fan[facing=south,waterlogged=false] if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:3b,id:"alexscaves:marine_snow",count:7,components:{"minecraft:custom_data":{MarinePaid:92}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-wall-single-2$ && execute if score sample marine2 matches 0..1 run say marine-wall-single-2
+cmd execute if score sample marine2 matches 1 run scoreboard players add wall_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] add marine_wall_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_wall_paid] 1044.5 203.5 1027.5
+await-cmd 10 marine-wall-no-extra-2$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-wall-no-extra-2
+bot use 1031 201 1026 south main 0.5 0.45 0.25
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:tube_coral_wall_fan[facing=south,waterlogged=false] if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:3b,id:"alexscaves:marine_snow",count:6,components:{"minecraft:custom_data":{MarinePaid:92}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-wall-single-3$ && execute if score sample marine2 matches 0..1 run say marine-wall-single-3
+cmd execute if score sample marine2 matches 1 run scoreboard players add wall_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] add marine_wall_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_wall_paid] 1044.5 206.5 1027.5
+await-cmd 10 marine-wall-no-extra-3$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-wall-no-extra-3
+bot use 1031 201 1026 south main 0.5 0.45 0.25
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:tube_coral_wall_fan[facing=south,waterlogged=false] if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:3b,id:"alexscaves:marine_snow",count:5,components:{"minecraft:custom_data":{MarinePaid:92}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-wall-single-4$ && execute if score sample marine2 matches 0..1 run say marine-wall-single-4
+cmd execute if score sample marine2 matches 1 run scoreboard players add wall_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] add marine_wall_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_wall_paid] 1044.5 209.5 1027.5
+await-cmd 10 marine-wall-no-extra-4$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-wall-no-extra-4
+bot use 1031 201 1026 south main 0.5 0.45 0.25
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:tube_coral_wall_fan[facing=south,waterlogged=false] if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:3b,id:"alexscaves:marine_snow",count:4,components:{"minecraft:custom_data":{MarinePaid:92}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-wall-single-5$ && execute if score sample marine2 matches 0..1 run say marine-wall-single-5
+cmd execute if score sample marine2 matches 1 run scoreboard players add wall_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] add marine_wall_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_wall_paid] 1044.5 212.5 1027.5
+await-cmd 10 marine-wall-no-extra-5$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-wall-no-extra-5
+bot use 1031 201 1026 south main 0.5 0.45 0.25
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:tube_coral_wall_fan[facing=south,waterlogged=false] if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:3b,id:"alexscaves:marine_snow",count:3,components:{"minecraft:custom_data":{MarinePaid:92}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-wall-single-6$ && execute if score sample marine2 matches 0..1 run say marine-wall-single-6
+cmd execute if score sample marine2 matches 1 run scoreboard players add wall_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] add marine_wall_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_wall_paid] 1044.5 215.5 1027.5
+await-cmd 10 marine-wall-no-extra-6$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-wall-no-extra-6
+bot use 1031 201 1026 south main 0.5 0.45 0.25
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:tube_coral_wall_fan[facing=south,waterlogged=false] if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:3b,id:"alexscaves:marine_snow",count:2,components:{"minecraft:custom_data":{MarinePaid:92}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-wall-single-7$ && execute if score sample marine2 matches 0..1 run say marine-wall-single-7
+cmd execute if score sample marine2 matches 1 run scoreboard players add wall_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] add marine_wall_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_wall_paid] 1044.5 218.5 1027.5
+await-cmd 10 marine-wall-no-extra-7$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-wall-no-extra-7
+bot use 1031 201 1026 south main 0.5 0.45 0.25
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 minecraft:tube_coral_wall_fan[facing=south,waterlogged=false] if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:3b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:92}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-wall-single-8$ && execute if score sample marine2 matches 0..1 run say marine-wall-single-8
+cmd execute if score sample marine2 matches 1 run scoreboard players add wall_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] add marine_wall_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_wall_paid] 1044.5 221.5 1027.5
+await-cmd 10 marine-wall-no-extra-8$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-wall-no-extra-8
+await-cmd 10 marine-wall-both-rolls$ && execute if score wall_hits marine2 matches 1..7 run say marine-wall-both-rolls
+# Actual dusk block: 8 separately paid attempts, exact hit and cold output.
+cmd setblock 1031 201 1026 alexscaves:dusk_anemone strict
+cmd item replace entity tester hotbar.4 with alexscaves:marine_snow[minecraft:custom_data={MarinePaid:93}] 9
+bot hotbar 4
+cmd scoreboard players set dusk_hits marine2 0
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:dusk_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:4b,id:"alexscaves:marine_snow",count:9,components:{"minecraft:custom_data":{MarinePaid:93}}}]
+bot use 1031 201 1026 south main 0.5 0.45 0.75
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:dusk_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:4b,id:"alexscaves:marine_snow",count:8,components:{"minecraft:custom_data":{MarinePaid:93}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-dusk-single-1$ && execute if score sample marine2 matches 0..1 run say marine-dusk-single-1
+cmd execute if score sample marine2 matches 1 run scoreboard players add dusk_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] add marine_dusk_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_dusk_paid] 1044.5 224.5 1027.5
+await-cmd 10 marine-dusk-no-extra-1$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-dusk-no-extra-1
+bot use 1031 201 1026 south main 0.5 0.45 0.75
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:dusk_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:4b,id:"alexscaves:marine_snow",count:7,components:{"minecraft:custom_data":{MarinePaid:93}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-dusk-single-2$ && execute if score sample marine2 matches 0..1 run say marine-dusk-single-2
+cmd execute if score sample marine2 matches 1 run scoreboard players add dusk_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] add marine_dusk_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_dusk_paid] 1044.5 227.5 1027.5
+await-cmd 10 marine-dusk-no-extra-2$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-dusk-no-extra-2
+bot use 1031 201 1026 south main 0.5 0.45 0.75
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:dusk_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:4b,id:"alexscaves:marine_snow",count:6,components:{"minecraft:custom_data":{MarinePaid:93}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-dusk-single-3$ && execute if score sample marine2 matches 0..1 run say marine-dusk-single-3
+cmd execute if score sample marine2 matches 1 run scoreboard players add dusk_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] add marine_dusk_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_dusk_paid] 1044.5 230.5 1027.5
+await-cmd 10 marine-dusk-no-extra-3$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-dusk-no-extra-3
+bot use 1031 201 1026 south main 0.5 0.45 0.75
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:dusk_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:4b,id:"alexscaves:marine_snow",count:5,components:{"minecraft:custom_data":{MarinePaid:93}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-dusk-single-4$ && execute if score sample marine2 matches 0..1 run say marine-dusk-single-4
+cmd execute if score sample marine2 matches 1 run scoreboard players add dusk_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] add marine_dusk_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_dusk_paid] 1044.5 233.5 1027.5
+await-cmd 10 marine-dusk-no-extra-4$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-dusk-no-extra-4
+bot use 1031 201 1026 south main 0.5 0.45 0.75
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:dusk_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:4b,id:"alexscaves:marine_snow",count:4,components:{"minecraft:custom_data":{MarinePaid:93}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-dusk-single-5$ && execute if score sample marine2 matches 0..1 run say marine-dusk-single-5
+cmd execute if score sample marine2 matches 1 run scoreboard players add dusk_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] add marine_dusk_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_dusk_paid] 1044.5 236.5 1027.5
+await-cmd 10 marine-dusk-no-extra-5$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-dusk-no-extra-5
+bot use 1031 201 1026 south main 0.5 0.45 0.75
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:dusk_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:4b,id:"alexscaves:marine_snow",count:3,components:{"minecraft:custom_data":{MarinePaid:93}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-dusk-single-6$ && execute if score sample marine2 matches 0..1 run say marine-dusk-single-6
+cmd execute if score sample marine2 matches 1 run scoreboard players add dusk_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] add marine_dusk_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_dusk_paid] 1044.5 239.5 1027.5
+await-cmd 10 marine-dusk-no-extra-6$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-dusk-no-extra-6
+bot use 1031 201 1026 south main 0.5 0.45 0.75
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:dusk_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:4b,id:"alexscaves:marine_snow",count:2,components:{"minecraft:custom_data":{MarinePaid:93}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-dusk-single-7$ && execute if score sample marine2 matches 0..1 run say marine-dusk-single-7
+cmd execute if score sample marine2 matches 1 run scoreboard players add dusk_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] add marine_dusk_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_dusk_paid] 1044.5 242.5 1027.5
+await-cmd 10 marine-dusk-no-extra-7$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-dusk-no-extra-7
+bot use 1031 201 1026 south main 0.5 0.45 0.75
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:dusk_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:4b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:93}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-dusk-single-8$ && execute if score sample marine2 matches 0..1 run say marine-dusk-single-8
+cmd execute if score sample marine2 matches 1 run scoreboard players add dusk_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] add marine_dusk_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_dusk_paid] 1044.5 245.5 1027.5
+await-cmd 10 marine-dusk-no-extra-8$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-dusk-no-extra-8
+await-cmd 10 marine-dusk-both-rolls$ && execute if score dusk_hits marine2 matches 1..7 run say marine-dusk-both-rolls
+# Actual twilight block: 8 separately paid attempts, exact hit and cold output.
+cmd setblock 1031 201 1026 alexscaves:twilight_anemone strict
+cmd item replace entity tester hotbar.5 with alexscaves:marine_snow[minecraft:custom_data={MarinePaid:94}] 9
+bot hotbar 5
+cmd scoreboard players set twilight_hits marine2 0
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:twilight_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:5b,id:"alexscaves:marine_snow",count:9,components:{"minecraft:custom_data":{MarinePaid:94}}}]
+bot use 1031 201 1026 south main 0.5 0.45 0.75
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:twilight_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:5b,id:"alexscaves:marine_snow",count:8,components:{"minecraft:custom_data":{MarinePaid:94}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-twilight-single-1$ && execute if score sample marine2 matches 0..1 run say marine-twilight-single-1
+cmd execute if score sample marine2 matches 1 run scoreboard players add twilight_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] add marine_twilight_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_twilight_paid] 1048.5 200.5 1027.5
+await-cmd 10 marine-twilight-no-extra-1$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-twilight-no-extra-1
+bot use 1031 201 1026 south main 0.5 0.45 0.75
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:twilight_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:5b,id:"alexscaves:marine_snow",count:7,components:{"minecraft:custom_data":{MarinePaid:94}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-twilight-single-2$ && execute if score sample marine2 matches 0..1 run say marine-twilight-single-2
+cmd execute if score sample marine2 matches 1 run scoreboard players add twilight_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] add marine_twilight_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_twilight_paid] 1048.5 203.5 1027.5
+await-cmd 10 marine-twilight-no-extra-2$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-twilight-no-extra-2
+bot use 1031 201 1026 south main 0.5 0.45 0.75
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:twilight_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:5b,id:"alexscaves:marine_snow",count:6,components:{"minecraft:custom_data":{MarinePaid:94}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-twilight-single-3$ && execute if score sample marine2 matches 0..1 run say marine-twilight-single-3
+cmd execute if score sample marine2 matches 1 run scoreboard players add twilight_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] add marine_twilight_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_twilight_paid] 1048.5 206.5 1027.5
+await-cmd 10 marine-twilight-no-extra-3$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-twilight-no-extra-3
+bot use 1031 201 1026 south main 0.5 0.45 0.75
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:twilight_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:5b,id:"alexscaves:marine_snow",count:5,components:{"minecraft:custom_data":{MarinePaid:94}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-twilight-single-4$ && execute if score sample marine2 matches 0..1 run say marine-twilight-single-4
+cmd execute if score sample marine2 matches 1 run scoreboard players add twilight_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] add marine_twilight_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_twilight_paid] 1048.5 209.5 1027.5
+await-cmd 10 marine-twilight-no-extra-4$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-twilight-no-extra-4
+bot use 1031 201 1026 south main 0.5 0.45 0.75
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:twilight_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:5b,id:"alexscaves:marine_snow",count:4,components:{"minecraft:custom_data":{MarinePaid:94}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-twilight-single-5$ && execute if score sample marine2 matches 0..1 run say marine-twilight-single-5
+cmd execute if score sample marine2 matches 1 run scoreboard players add twilight_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] add marine_twilight_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_twilight_paid] 1048.5 212.5 1027.5
+await-cmd 10 marine-twilight-no-extra-5$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-twilight-no-extra-5
+bot use 1031 201 1026 south main 0.5 0.45 0.75
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:twilight_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:5b,id:"alexscaves:marine_snow",count:3,components:{"minecraft:custom_data":{MarinePaid:94}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-twilight-single-6$ && execute if score sample marine2 matches 0..1 run say marine-twilight-single-6
+cmd execute if score sample marine2 matches 1 run scoreboard players add twilight_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] add marine_twilight_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_twilight_paid] 1048.5 215.5 1027.5
+await-cmd 10 marine-twilight-no-extra-6$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-twilight-no-extra-6
+bot use 1031 201 1026 south main 0.5 0.45 0.75
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:twilight_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:5b,id:"alexscaves:marine_snow",count:2,components:{"minecraft:custom_data":{MarinePaid:94}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-twilight-single-7$ && execute if score sample marine2 matches 0..1 run say marine-twilight-single-7
+cmd execute if score sample marine2 matches 1 run scoreboard players add twilight_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] add marine_twilight_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_twilight_paid] 1048.5 218.5 1027.5
+await-cmd 10 marine-twilight-no-extra-7$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-twilight-no-extra-7
+bot use 1031 201 1026 south main 0.5 0.45 0.75
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:twilight_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:5b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:94}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-twilight-single-8$ && execute if score sample marine2 matches 0..1 run say marine-twilight-single-8
+cmd execute if score sample marine2 matches 1 run scoreboard players add twilight_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] add marine_twilight_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_twilight_paid] 1048.5 221.5 1027.5
+await-cmd 10 marine-twilight-no-extra-8$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-twilight-no-extra-8
+await-cmd 10 marine-twilight-both-rolls$ && execute if score twilight_hits marine2 matches 1..7 run say marine-twilight-both-rolls
+# Actual midnight block: 8 separately paid attempts, exact hit and cold output.
+cmd setblock 1031 201 1026 alexscaves:midnight_anemone strict
+cmd item replace entity tester hotbar.6 with alexscaves:marine_snow[minecraft:custom_data={MarinePaid:95}] 9
+bot hotbar 6
+cmd scoreboard players set midnight_hits marine2 0
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:midnight_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:6b,id:"alexscaves:marine_snow",count:9,components:{"minecraft:custom_data":{MarinePaid:95}}}]
+bot use 1031 201 1026 south main 0.5 0.45 0.75
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:midnight_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:6b,id:"alexscaves:marine_snow",count:8,components:{"minecraft:custom_data":{MarinePaid:95}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-midnight-single-1$ && execute if score sample marine2 matches 0..1 run say marine-midnight-single-1
+cmd execute if score sample marine2 matches 1 run scoreboard players add midnight_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] add marine_midnight_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_midnight_paid] 1048.5 224.5 1027.5
+await-cmd 10 marine-midnight-no-extra-1$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-midnight-no-extra-1
+bot use 1031 201 1026 south main 0.5 0.45 0.75
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:midnight_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:6b,id:"alexscaves:marine_snow",count:7,components:{"minecraft:custom_data":{MarinePaid:95}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-midnight-single-2$ && execute if score sample marine2 matches 0..1 run say marine-midnight-single-2
+cmd execute if score sample marine2 matches 1 run scoreboard players add midnight_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] add marine_midnight_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_midnight_paid] 1048.5 227.5 1027.5
+await-cmd 10 marine-midnight-no-extra-2$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-midnight-no-extra-2
+bot use 1031 201 1026 south main 0.5 0.45 0.75
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:midnight_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:6b,id:"alexscaves:marine_snow",count:6,components:{"minecraft:custom_data":{MarinePaid:95}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-midnight-single-3$ && execute if score sample marine2 matches 0..1 run say marine-midnight-single-3
+cmd execute if score sample marine2 matches 1 run scoreboard players add midnight_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] add marine_midnight_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_midnight_paid] 1048.5 230.5 1027.5
+await-cmd 10 marine-midnight-no-extra-3$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-midnight-no-extra-3
+bot use 1031 201 1026 south main 0.5 0.45 0.75
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:midnight_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:6b,id:"alexscaves:marine_snow",count:5,components:{"minecraft:custom_data":{MarinePaid:95}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-midnight-single-4$ && execute if score sample marine2 matches 0..1 run say marine-midnight-single-4
+cmd execute if score sample marine2 matches 1 run scoreboard players add midnight_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] add marine_midnight_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_midnight_paid] 1048.5 233.5 1027.5
+await-cmd 10 marine-midnight-no-extra-4$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-midnight-no-extra-4
+bot use 1031 201 1026 south main 0.5 0.45 0.75
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:midnight_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:6b,id:"alexscaves:marine_snow",count:4,components:{"minecraft:custom_data":{MarinePaid:95}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-midnight-single-5$ && execute if score sample marine2 matches 0..1 run say marine-midnight-single-5
+cmd execute if score sample marine2 matches 1 run scoreboard players add midnight_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] add marine_midnight_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_midnight_paid] 1048.5 236.5 1027.5
+await-cmd 10 marine-midnight-no-extra-5$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-midnight-no-extra-5
+bot use 1031 201 1026 south main 0.5 0.45 0.75
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:midnight_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:6b,id:"alexscaves:marine_snow",count:3,components:{"minecraft:custom_data":{MarinePaid:95}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-midnight-single-6$ && execute if score sample marine2 matches 0..1 run say marine-midnight-single-6
+cmd execute if score sample marine2 matches 1 run scoreboard players add midnight_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] add marine_midnight_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_midnight_paid] 1048.5 239.5 1027.5
+await-cmd 10 marine-midnight-no-extra-6$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-midnight-no-extra-6
+bot use 1031 201 1026 south main 0.5 0.45 0.75
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:midnight_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:6b,id:"alexscaves:marine_snow",count:2,components:{"minecraft:custom_data":{MarinePaid:95}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-midnight-single-7$ && execute if score sample marine2 matches 0..1 run say marine-midnight-single-7
+cmd execute if score sample marine2 matches 1 run scoreboard players add midnight_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] add marine_midnight_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_midnight_paid] 1048.5 242.5 1027.5
+await-cmd 10 marine-midnight-no-extra-7$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-midnight-no-extra-7
+bot use 1031 201 1026 south main 0.5 0.45 0.75
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:midnight_anemone if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if data entity tester Inventory[{Slot:6b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:95}}}]
+cmd scoreboard players set sample marine2 0
+cmd execute positioned 1031.5 201.5 1027 as @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] run scoreboard players add sample marine2 1
+await-cmd 10 marine-midnight-single-8$ && execute if score sample marine2 matches 0..1 run say marine-midnight-single-8
+cmd execute if score sample marine2 matches 1 run scoreboard players add midnight_hits marine2 1
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] add marine_midnight_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tag @e[type=minecraft:item,distance=..1.9,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] add marine2_paid
+cmd execute positioned 1031.5 201.5 1027 if score sample marine2 matches 1 run tp @e[type=minecraft:item,distance=..1.9,tag=marine_midnight_paid] 1048.5 245.5 1027.5
+await-cmd 10 marine-midnight-no-extra-8$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-midnight-no-extra-8
+await-cmd 10 marine-midnight-both-rolls$ && execute if score midnight_hits marine2 matches 1..7 run say marine-midnight-both-rolls
+# Independent Marine Snow dry Mussel rule while a real water-tag source is still present.
+# Freeze ordinary world fluid movement only; actual native packets, paid cell and
+# exact physical hand journal remain live. Remove the water neighbour AFTER
+# both genuine attempts so the dry state can be inspected cold independently.
+cmd tick freeze
+await 10 The game is frozen
+cmd scoreboard objectives add marine_shell_ack trigger
+cmd setblock 1031 201 1026 alexscaves:mussel[facing=south,mussels=4,waterlogged=false] strict
+cmd item replace entity tester hotbar.7 with alexscaves:marine_snow[minecraft:custom_data={MarinePaid:96}] 2
+bot hotbar 7
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:mussel[facing=south,mussels=4,waterlogged=false] if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if block 1031 201 1025 minecraft:smooth_stone if data entity tester Inventory[{Slot:7b,id:"alexscaves:marine_snow",count:2,components:{"minecraft:custom_data":{MarinePaid:96}}}] unless data entity tester Inventory[{id:"alexscaves:mussel"}]
+cmd scoreboard players enable tester marine_shell_ack
+bot use 1031 201 1026 south main 0.5 0.45 0.25
+bot cmd trigger marine_shell_ack set 1
+await-cmd 10 tester has 1 marine_shell_ack$ && scoreboard players get tester marine_shell_ack
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=false] if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if block 1031 201 1025 minecraft:smooth_stone if data entity tester Inventory[{Slot:7b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:96}}}] unless data entity tester Inventory[{id:"alexscaves:mussel"}]
+cmd scoreboard players enable tester marine_shell_ack
+bot use 1031 201 1026 south main 0.5 0.45 0.25
+bot cmd trigger marine_shell_ack set 2
+await-cmd 10 tester has 2 marine_shell_ack$ && scoreboard players get tester marine_shell_ack
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=false] if block 1032 201 1026 minecraft:oak_fence[waterlogged=true] if block 1031 201 1025 minecraft:smooth_stone if data entity tester Inventory[{Slot:7b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:96}}}] unless data entity tester Inventory[{id:"alexscaves:mussel"}]
+await-cmd 10 Test passed$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid]
+cmd setblock 1032 201 1026 minecraft:smooth_stone strict
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=false] if block 1032 201 1026 minecraft:smooth_stone unless data entity tester Inventory[{id:"alexscaves:mussel"}]
+cmd tick unfreeze
+await-cmd 10 Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:90}}}]
+await-cmd 10 Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:91}}}]
+await-cmd 10 Test passed$ && execute if data entity tester Inventory[{Slot:3b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:92}}}]
+await-cmd 10 Test passed$ && execute if data entity tester Inventory[{Slot:4b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:93}}}]
+await-cmd 10 Test passed$ && execute if data entity tester Inventory[{Slot:5b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:94}}}]
+await-cmd 10 Test passed$ && execute if data entity tester Inventory[{Slot:6b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:95}}}]
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+await 30 moddedmc: loaded alexscaves
+cmd forceload add 1024 1024 1055 1039
+await-cmd 10 Test passed$ && execute if loaded 1031 201 1026
+botstart tester
+await 25 \[bot\] joined as tester
+bot physics manual
+await-cmd 10 Test passed$ && execute if block 1031 201 1026 alexscaves:mussel[facing=south,mussels=5,waterlogged=false] if data entity tester Inventory[{Slot:7b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:96}}}] if block 1032 201 1026 minecraft:smooth_stone if block 1031 201 1025 minecraft:smooth_stone unless data entity tester Inventory[{id:"alexscaves:mussel"}]
+await-cmd 10 Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:90}}}]
+cmd scoreboard players set dry_cold marine2 0
+cmd execute as @e[type=minecraft:item,tag=marine_dry_paid,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add dry_cold marine2 1
+await-cmd 10 marine-dry-exact-cold$ && execute if score dry_cold marine2 = dry_hits marine2 if score dry_cold marine2 matches 1..15 run say marine-dry-exact-cold
+await-cmd 10 Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:91}}}]
+cmd scoreboard players set wet_cold marine2 0
+cmd execute as @e[type=minecraft:item,tag=marine_wet_paid,nbt={Item:{id:"minecraft:wet_sponge",count:1}}] run scoreboard players add wet_cold marine2 1
+await-cmd 10 marine-wet-exact-cold$ && execute if score wet_cold marine2 = wet_hits marine2 if score wet_cold marine2 matches 1..15 run say marine-wet-exact-cold
+await-cmd 10 Test passed$ && execute if data entity tester Inventory[{Slot:3b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:92}}}]
+cmd scoreboard players set wall_cold marine2 0
+cmd execute as @e[type=minecraft:item,tag=marine_wall_paid,nbt={Item:{id:"minecraft:tube_coral_fan",count:1}}] run scoreboard players add wall_cold marine2 1
+await-cmd 10 marine-wall-exact-cold$ && execute if score wall_cold marine2 = wall_hits marine2 if score wall_cold marine2 matches 1..7 run say marine-wall-exact-cold
+await-cmd 10 Test passed$ && execute if data entity tester Inventory[{Slot:4b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:93}}}]
+cmd scoreboard players set dusk_cold marine2 0
+cmd execute as @e[type=minecraft:item,tag=marine_dusk_paid,nbt={Item:{id:"alexscaves:dusk_anemone",count:1}}] run scoreboard players add dusk_cold marine2 1
+await-cmd 10 marine-dusk-exact-cold$ && execute if score dusk_cold marine2 = dusk_hits marine2 if score dusk_cold marine2 matches 1..7 run say marine-dusk-exact-cold
+await-cmd 10 Test passed$ && execute if data entity tester Inventory[{Slot:5b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:94}}}]
+cmd scoreboard players set twilight_cold marine2 0
+cmd execute as @e[type=minecraft:item,tag=marine_twilight_paid,nbt={Item:{id:"alexscaves:twilight_anemone",count:1}}] run scoreboard players add twilight_cold marine2 1
+await-cmd 10 marine-twilight-exact-cold$ && execute if score twilight_cold marine2 = twilight_hits marine2 if score twilight_cold marine2 matches 1..7 run say marine-twilight-exact-cold
+await-cmd 10 Test passed$ && execute if data entity tester Inventory[{Slot:6b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarinePaid:95}}}]
+cmd scoreboard players set midnight_cold marine2 0
+cmd execute as @e[type=minecraft:item,tag=marine_midnight_paid,nbt={Item:{id:"alexscaves:midnight_anemone",count:1}}] run scoreboard players add midnight_cold marine2 1
+await-cmd 10 marine-midnight-exact-cold$ && execute if score midnight_cold marine2 = midnight_hits marine2 if score midnight_cold marine2 matches 1..7 run say marine-midnight-exact-cold
+bot quit
+reject-log (?i)panicked|failed to register|failed to commit|\[bot\] error
+await-cmd 10 marine-no-unfunded-output$ && execute unless entity @e[type=minecraft:item,x=1028,y=199,z=1023,dx=23,dy=49,dz=7,tag=!marine2_paid] run say marine-no-unfunded-output
+stop

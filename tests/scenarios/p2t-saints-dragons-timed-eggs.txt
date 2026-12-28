@@ -1,4 +1,4 @@
-# Verify the three freely incubating species hatch with their released juvenile health.
+# Verify timed hatching and juvenile health. Atroxiia also needs a cold Overworld biome.
 mods target\mods\saints-dragons-eggs\saints-dragons.mmc
 start
 botstart tester
@@ -41,17 +41,46 @@ await-cmd 15 has the following entity data: 80f$ && data get entity @e[type=mine
 cmd kill @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},x=1027,y=105,z=1027,distance=..8,sort=nearest,limit=1]
 wait 1.2
 
+# Atroxiia's cold-biome requirement first applies one tick short of a crack.
+# Fill the whole quart neighborhood so every possible seeded sample agrees.
+cmd tick freeze
+await 15 The game is frozen
+cmd fillbiome 1024 100 1024 1039 111 1039 minecraft:desert
+await 30 biome entry/entries set|biomes set|biome entries set
 cmd setblock 1029 105 1027 saintsdragons:atroxiia_egg[hatch=1]
-wait 0.5
+cmd tick sprint 2t
+await 30 commands\.tick\.sprint\.report
 cmd data merge block 1029 105 1027 {HatchProgress:0.66664d}
-wait 0.5
-cmd execute if block 1029 105 1027 saintsdragons:atroxiia_egg[hatch=2]
-wait 0.5
-expect Test passed
+await 15 Modified block data
+cmd tick sprint 20t
+await 30 commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed && execute if block 1029 105 1027 saintsdragons:atroxiia_egg[hatch=1]
+await-cmd 10 has the following block data: 0\.66664d$ && data get block 1029 105 1027 HatchProgress
+await-cmd 10 has the following block data: 1b$ && data get block 1029 105 1027 PausedHatchingParticlesShown
+cmd fillbiome 1024 100 1024 1039 111 1039 minecraft:snowy_slopes
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd tick sprint 1t
+await 30 commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed && execute if block 1029 105 1027 saintsdragons:atroxiia_egg[hatch=2]
+await-cmd 10 has the following block data: 0b$ && data get block 1029 105 1027 PausedHatchingParticlesShown
+# A second pause after the crack must preserve progress and prevent birth.
+cmd fillbiome 1024 100 1024 1039 111 1039 minecraft:desert
+await 30 biome entry/entries set|biomes set|biome entries set
 cmd data merge block 1029 105 1027 {HatchProgress:0.99999d}
-wait 0.5
+await 15 Modified block data
+cmd tick sprint 20t
+await 30 commands\.tick\.sprint\.report
+await-cmd 10 has the following block data: 0\.99999d$ && data get block 1029 105 1027 HatchProgress
+await-cmd 10 has the following block data: 1b$ && data get block 1029 105 1027 PausedHatchingParticlesShown
+await-cmd 10 ^Test passed && execute unless entity @e[type=saintsdragons:atroxiia,x=1029,y=105,z=1027,distance=..8]
+cmd fillbiome 1024 100 1024 1039 111 1039 minecraft:snowy_beach
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd tick sprint 1t
+await 30 commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed && execute if block 1029 105 1027 minecraft:air
 await-cmd 30 has the following entity data: "saintsdragons:atroxiia" && data get entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:atroxiia"}}},x=1029,y=105,z=1027,distance=..8,sort=nearest,limit=1] data.moddedmc.mob
 await-cmd 15 has the following entity data: 30f$ && data get entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:atroxiia"}}},x=1029,y=105,z=1027,distance=..8,sort=nearest,limit=1] Health
+cmd tick unfreeze
 cmd kill @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:atroxiia"}}},x=1029,y=105,z=1027,distance=..8,sort=nearest,limit=1]
 wait 1.2
 

@@ -1,9 +1,10 @@
 //! Opt-in native living-death observers and bounded independent drops.
-use std::{ffi::c_void, ptr};
+use std::{cell::Cell, ffi::c_void, ptr};
 
 use moddedmc_api::abi::{self, LivingDeathObserver, Reg, Str, code};
 use pumpkin_core::{entity::EntityBase, world::World};
 use pumpkin_data::item_stack::ItemStack;
+use pumpkin_nbt::Nbt;
 
 use crate::native::{self, HookList};
 
@@ -14,6 +15,36 @@ pub static TABLE: abi::LivingDeathV1 = abi::LivingDeathV1 {
     size: size_of::<abi::LivingDeathV1>(),
     subscribe,
 };
+
+pub static TABLE_V2: abi::LivingDeathV2 = abi::LivingDeathV2 {
+    base: abi::LivingDeathV1 {
+        size: size_of::<abi::LivingDeathV2>(),
+        subscribe,
+    },
+    charged_creeper_head,
+};
+
+thread_local! {
+    static DEATH_VICTIM: Cell<Option<i32>> = const { Cell::new(None) };
+}
+
+unsafe extern "C" fn charged_creeper_head(raw: abi::EntityRef, output: abi::Sink) -> bool {
+    // SAFETY: the registered observer only lends its current victim reference.
+    let Some(victim) = (unsafe { crate::content::entity(raw) }) else {
+        return false;
+    };
+    if DEATH_VICTIM.get() != Some(victim.get_entity().entity_id) || victim.get_mob().is_none() {
+        return false;
+    }
+    if let Some(head) = pumpkin_core::entity::mob::creeper::charged_creeper_head(victim)
+        && let Some(saved) = head.to_nbt()
+    {
+        let bytes = Nbt::from(saved).write_canonical();
+        // SAFETY: the bytes are borrowed until the synchronous sink returns.
+        unsafe { (output.put)(output.ctx, 0, Str::new(&bytes)) };
+    }
+    true
+}
 
 const unsafe extern "C" fn subscribe(reg: Reg, observer: LivingDeathObserver) -> i32 {
     // SAFETY: registration is live during the mod's register call.
@@ -92,8 +123,10 @@ pub fn dispatch(
             ctx: ptr::from_mut(&mut drops).cast(),
             put: put_drop,
         };
+        let previous = DEATH_VICTIM.replace(Some(victim.get_entity().entity_id));
         // SAFETY: all handles and the drop sink are borrowed for this call.
         unsafe { observer(world_ref, victim_ref, direct_ref, causing_ref, damage, sink) };
+        DEATH_VICTIM.set(previous);
         if drops.invalid {
             tracing::warn!("moddedmc: rejected invalid living-death drop batch");
             continue;

@@ -47,12 +47,9 @@ await-cmd 8 ^Test passed && execute if entity @e[tag=snow_dragon,type=#minecraft
 await-cmd 8 ^Test passed && execute if entity @e[tag=snow_fox,type=#minecraft:powder_snow_walkable_mobs,limit=1]
 await-cmd 8 ^Test passed && execute unless entity @e[tag=snow_ravager,type=#minecraft:powder_snow_walkable_mobs,limit=1]
 await-cmd 8 ^Test passed && execute unless entity @e[tag=snow_ravager,type=#minecraft:freeze_immune_entity_types,limit=1]
-cmd tick unfreeze
-await 12 unfrozen|normal|runs
-wait 5
-cmd tick freeze
-await 12 frozen|froze
-# Check the Y component from the actual entity Pos, independent of its horizontal movement.
+cmd tick sprint 100t
+await 60 commands\.tick\.sprint\.report
+# Check Y after a measured 100 native ticks, independent of horizontal movement.
 cmd data get entity @e[tag=snow_fox,limit=1] Pos
 await 10 following entity data: \[[^,]+, 96(?:\.0+)?d,
 cmd data get entity @e[tag=snow_ravager,limit=1] Pos
@@ -68,11 +65,8 @@ cmd fill 1044 148 1044 1052 151 1052 minecraft:powder_snow
 await 15 Successfully filled|No blocks were filled
 cmd tp @e[tag=snow_dragon,limit=1] 1048.5 145 1048.5
 await 12 Teleported
-cmd tick unfreeze
-await 12 unfrozen|normal|runs
-wait 5
-cmd tick freeze
-await 12 frozen|froze
+cmd tick sprint 100t
+await 60 commands\.tick\.sprint\.report
 await-cmd 12 ^Test passed && execute as @e[tag=snow_dragon,type=saintsdragons:atroxiia,limit=1] at @s if block ~ ~ ~ minecraft:powder_snow
 # Vanilla may omit a zero TicksFrozen field; the positive selector just proved this actor exists.
 cmd data get entity @e[tag=snow_dragon,limit=1] TicksFrozen

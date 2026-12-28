@@ -1,0 +1,62 @@
+# Direct released body contact with the sanctuary forest. Invoke no attack,
+# explosion, or custom test mutation: the actual live boss does the clearing.
+mods target/mods/alexscaves.mmc
+config-file ../fixtures/alexscaves-primordial-contact/drop-all.toml alexscaves-general.toml
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:mob_griefing true
+cmd forceload add 2880 2880 2927 2927
+await-cmd 30 ^Test passed$ && execute if loaded 2902 201 2902
+cmd fill 2892 200 2892 2913 200 2913 minecraft:stone
+cmd fill 2892 201 2892 2913 213 2913 minecraft:air
+botstart diver
+await 22 \[bot\] joined as diver
+bot physics manual
+cmd gamemode spectator diver
+cmd tp diver 2902.5 208 2908.5 180 25
+await 14 \[bot\] teleported to .*2902\.5.*2908\.5
+cmd setblock 2902 202 2902 minecraft:dispenser[facing=down]
+cmd item replace block 2902 202 2902 container.0 with alexscaves:spawn_egg_luxtructosaurus
+cmd setblock 2902 203 2902 minecraft:redstone_block
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:luxtructosaurus]
+cmd tag @e[type=alexscaves:luxtructosaurus,limit=1] add primordial_contact
+cmd data merge entity @e[tag=primordial_contact,limit=1] {PersistenceRequired:1b}
+cmd setblock 2902 203 2902 minecraft:air
+cmd setblock 2902 202 2902 minecraft:air
+cmd attribute @e[tag=primordial_contact,limit=1] minecraft:movement_speed base set 0
+cmd tp @e[tag=primordial_contact,limit=1] 2902.5 201 2902.5 0 0
+cmd setblock 2901 203 2900 minecraft:oak_log
+cmd setblock 2900 204 2901 minecraft:oak_leaves[persistent=true]
+cmd setblock 2902 204 2901 minecraft:stone
+cmd setblock 2902 204 2900 alexscaves:pewen_branch[pines=true,rotation=0,waterlogged=true]
+cmd setblock 2904 202 2902 minecraft:bedrock
+cmd setblock 2911 203 2902 minecraft:oak_log
+cmd setblock 2902 201 2904 minecraft:water[level=0]
+await 12 \[bot\] sound: (?:minecraft:)?block\.fire\.extinguish
+await-cmd 12 ^Test passed$ && execute unless block 2901 203 2900 minecraft:oak_log unless block 2900 204 2901 minecraft:oak_leaves[persistent=true] if block 2902 201 2904 minecraft:stone if block 2902 204 2900 minecraft:stone if block 2904 202 2902 minecraft:bedrock if block 2911 203 2902 minecraft:oak_log
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2901,y=203,z=2900,distance=..6,nbt={Item:{id:"minecraft:oak_log"}}]
+config-update ../fixtures/alexscaves-primordial-contact/drop-none.toml alexscaves-general.toml
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 2920 201 2902
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[tag=primordial_contact]
+# The released water-contact case remains active with the ordinary dry
+# mob-grief rule off. A far fresh test log cannot be confused with warm loot.
+cmd gamerule minecraft:mob_griefing false
+cmd fill 2917 200 2894 2927 200 2909 minecraft:stone
+cmd fill 2917 201 2894 2927 209 2909 minecraft:air
+cmd tp @e[tag=primordial_contact,limit=1] 2920.5 201 2902.5 0 0
+cmd setblock 2921 203 2901 minecraft:oak_log
+wait 1
+await-cmd 8 ^Test passed$ && execute if block 2921 203 2901 minecraft:oak_log
+cmd setblock 2920 201 2902 minecraft:water[level=0]
+await-cmd 12 ^Test passed$ && execute unless block 2921 203 2901 minecraft:oak_log if block 2920 201 2902 minecraft:stone
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=2921,y=203,z=2901,distance=..7,nbt={Item:{id:"minecraft:oak_log"}}]
+reject-log (?i)panicked|\[bot\] error
+stop

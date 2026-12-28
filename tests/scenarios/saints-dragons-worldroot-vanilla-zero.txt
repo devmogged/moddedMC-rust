@@ -31,6 +31,12 @@ cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with minecraft:iron_sword[minecraft:custom_data={sd_worldroot_probe:1b}]
 await 10 Replaced a slot on tester
 await-cmd 10 Found 1 matching item && clear tester #saintsdragons:worldroot_tools 0
+bot hotbar 1
+await 10 \[bot\] did: hotbar 1
+bot hotbar 0
+await 10 \[bot\] did: hotbar 0
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:iron_sword",count:1}]}]
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 6(?:\.0+)?$ && attribute tester minecraft:attack_damage get
 steps saints-worldroot-grounded-sword-hit
 # Do not let a stale pre-hit health observation satisfy the zero-damage case.
 wait 1
@@ -64,6 +70,12 @@ await 10 Replaced a slot on tester
 await-cmd 10 Found 1 matching item && clear tester minecraft:iron_sword[minecraft:custom_data={sd_worldroot_probe:1b}] 0
 bot expect inventory-within 10 slot 36 minecraft:diamond_sword 1
 await 12 \[bot\] expect inventory ok slot 36 (?:minecraft:)?diamond_sword 1
+bot hotbar 1
+await 10 \[bot\] did: hotbar 1
+bot hotbar 0
+await 10 \[bot\] did: hotbar 0
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:diamond_sword",count:1}]}]
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 7(?:\.0+)?$ && attribute tester minecraft:attack_damage get
 steps saints-worldroot-grounded-sword-hit
 await-cmd 10 following entity data: 443(?:\.0)?f$ && data get entity @e[tag=sd_wr_target,limit=1] Health
 bot swap-hands
@@ -82,6 +94,12 @@ await 30 \[bot\] joined as tester
 bot physics on
 await-cmd 10 Found 1 matching item && clear tester minecraft:iron_sword[minecraft:custom_data={sd_worldroot_probe:1b}] 0
 await-cmd 10 No items were found && clear tester #saintsdragons:worldroot_tools 0
+bot hotbar 1
+await 10 \[bot\] did: hotbar 1
+bot hotbar 0
+await 10 \[bot\] did: hotbar 0
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:iron_sword",count:1}]}]
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 6(?:\.0+)?$ && attribute tester minecraft:attack_damage get
 steps saints-worldroot-grounded-sword-hit
 await-cmd 10 following entity data: 444(?:\.0)?f$ && data get entity @e[tag=sd_wr_target,limit=1] Health
 bot quit

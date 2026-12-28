@@ -1,0 +1,76 @@
+# A real mounted minecart rotates the paid Dispenser north-to-east and bottles
+# only the full opposing hive. Restart, recover the cart and its original cargo.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2703.5 101 2721.5
+await-cmd 20 ^Test passed$ && execute if loaded 2696 100 2712 if loaded 2710 105 2726
+cmd fill 2696 100 2712 2710 100 2726 minecraft:stone
+cmd fill 2696 101 2712 2710 105 2726 minecraft:air
+cmd fill 2697 101 2714 2705 101 2714 minecraft:rail[shape=east_west]
+cmd fill 2706 101 2715 2706 101 2723 minecraft:rail[shape=north_south]
+cmd setblock 2706 101 2714 minecraft:rail[shape=south_west]
+cmd setblock 2700 100 2714 minecraft:redstone_block
+cmd setblock 2700 101 2714 create:cart_assembler[rail_type=regular,shape=east_west,backwards=true,powered=true]{ScrollValue:0}
+cmd setblock 2702 100 2714 minecraft:redstone_block
+cmd setblock 2702 101 2714 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 2704 100 2714 minecraft:redstone_block
+cmd setblock 2704 101 2714 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 2706 100 2716 minecraft:redstone_block
+cmd setblock 2706 101 2716 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 2706 100 2718 minecraft:redstone_block
+cmd setblock 2706 101 2718 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 2706 101 2721 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 2706 101 2722 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 2706 101 2723 minecraft:stone
+cmd setblock 2700 102 2714 minecraft:slime_block
+cmd setblock 2700 103 2714 minecraft:dispenser[facing=north,triggered=false]
+cmd item replace block 2700 103 2714 container.4 with minecraft:glass_bottle 2
+cmd setblock 2707 103 2719 minecraft:beehive[facing=east,honey_level=5]
+cmd data merge block 2707 103 2719 {bees:[{entity_data:{id:"minecraft:bee",Tags:["cart_hive_bee"],HasNectar:1b,NoAI:1b},ticks_in_hive:0,min_ticks_in_hive:2400}]}
+cmd setblock 2705 103 2719 minecraft:bee_nest[facing=west,honey_level=5]
+cmd setblock 2707 103 2720 minecraft:bee_nest[facing=east,honey_level=4]
+await-cmd 8 ^Test passed$ && execute if block 2706 101 2714 minecraft:rail[shape=south_west] if data block 2707 103 2719 bees[0] if data block 2700 103 2714 Items[{Slot:4b,id:"minecraft:glass_bottle",count:2}]
+cmd summon minecraft:minecart 2698.5 101.0625 2714.5 {Tags:["hive_cart"],Motion:[0.4d,0d,0d]}
+await-cmd 14 ^Test passed\. Count: 1$ && execute if block 2700 103 2714 minecraft:air if entity @e[type=minecraft:minecart,tag=hive_cart,x=2705.5,y=101,z=2720,dx=1.5,dy=1,dz=3]
+await-cmd 8 ^Test passed$ && execute if block 2707 103 2719 minecraft:beehive[honey_level=0] if block 2705 103 2719 minecraft:bee_nest[honey_level=5] if block 2707 103 2720 minecraft:bee_nest[honey_level=4]
+await-cmd 8 ^Test passed\. Count: 1$ && execute unless data entity @e[type=minecraft:bee,tag=cart_hive_bee,limit=1] angry_at if entity @e[type=minecraft:bee,tag=cart_hive_bee,nbt={HasNectar:1b},limit=1]
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 10 ^Test passed\. Count: 1$ && execute if block 2700 103 2714 minecraft:air if block 2707 103 2719 minecraft:beehive[honey_level=0] if entity @e[type=minecraft:minecart,tag=hive_cart,limit=1]
+await-cmd 16 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,tag=hive_cart,x=2705.5,y=101,z=2720,dx=1.5,dy=1,dz=3]
+wait 3
+cmd damage @e[type=minecraft:minecart,tag=hive_cart,limit=1] 12 minecraft:player_attack by tester
+wait 2
+await-cmd 24 ^Test passed$ && execute unless entity @e[type=minecraft:minecart,tag=hive_cart] if block 2706 103 2721 minecraft:dispenser[facing=east] if data block 2706 103 2721 Items[{Slot:0b,id:"minecraft:honey_bottle",count:1}] if data block 2706 103 2721 Items[{Slot:4b,id:"minecraft:glass_bottle",count:1}]
+# Reuse the paid running rail with a real Dropper. A nonstackable marked tool
+# can leave only once, and the dismounted Dropper keeps the paid slot empty.
+cmd setblock 2706 103 2721 minecraft:air
+cmd setblock 2706 102 2721 minecraft:air
+cmd setblock 2700 102 2714 minecraft:slime_block
+cmd setblock 2700 103 2714 minecraft:dropper[facing=north,triggered=false]
+cmd item replace block 2700 103 2714 container.4 with minecraft:wooden_hoe[minecraft:custom_data={NativeCartOutlet:31}]
+cmd summon minecraft:minecart 2698.5 101.0625 2714.5 {Tags:["parcel_cart"],Motion:[0.4d,0d,0d]}
+await-cmd 14 ^Test passed\. Count: 1$ && execute if block 2700 103 2714 minecraft:air if entity @e[type=minecraft:minecart,tag=parcel_cart,x=2705.5,y=101,z=2720,dx=1.5,dy=1,dz=3]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:wooden_hoe",count:1,components:{"minecraft:custom_data":{NativeCartOutlet:31}}}}]
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:wooden_hoe",count:1,components:{"minecraft:custom_data":{NativeCartOutlet:31}}}}]
+await-cmd 16 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,tag=parcel_cart,x=2705.5,y=101,z=2720,dx=1.5,dy=1,dz=3]
+wait 3
+cmd damage @e[type=minecraft:minecart,tag=parcel_cart,limit=1] 12 minecraft:player_attack by tester
+wait 2
+await-cmd 24 ^Test passed$ && execute unless entity @e[type=minecraft:minecart,tag=parcel_cart] if block 2706 103 2721 minecraft:dropper[facing=east] unless data block 2706 103 2721 Items[0]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error
+bot quit
+stop

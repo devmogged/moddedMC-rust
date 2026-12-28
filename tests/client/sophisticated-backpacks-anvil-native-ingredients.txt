@@ -1,0 +1,102 @@
+# Stock Survival: three registered mods use the native repair result, exact XP and component images.
+seed 972
+area 0 147 0 12 157 12
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 0 149 0 12 149 12 minecraft:smooth_stone
+cmd fill 0 150 0 12 155 12 minecraft:air
+cmd setworldspawn 6 150 6
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:anvil_upgrade[minecraft:custom_data={AnvilPort:981}]
+cmd item replace entity TestClient hotbar.2 with alexscaves:galena_gauntlet[minecraft:damage=80,minecraft:custom_name="Glimmer hold",minecraft:custom_data={"alexscaves:grip":{Serial:14,retained:1b}}]
+cmd item replace entity TestClient hotbar.3 with alexscaves:packed_galena[minecraft:custom_data={AnvilPort:982}] 2
+cmd item replace entity TestClient hotbar.4 with farmersdelight:iron_knife[minecraft:damage=100,minecraft:custom_name="Camp knife",minecraft:custom_data={"farmersdelight:grip":{Serial:15}}]
+cmd item replace entity TestClient hotbar.5 with minecraft:iron_ingot[minecraft:custom_data={AnvilPort:983}]
+cmd item replace entity TestClient hotbar.6 with create:copper_diving_boots[minecraft:damage=70,minecraft:custom_name="Original diving boots",minecraft:custom_data={"create:dive_fit":{Serial:16}}]
+cmd item replace entity TestClient hotbar.7 with minecraft:copper_ingot[minecraft:custom_data={AnvilPort:984}]
+cmd item replace entity TestClient hotbar.8 with minecraft:cobblestone
+cmd item replace entity TestClient inventory.0 with alexscaves:packed_galena[minecraft:custom_data={"moddedmc:data":31,AnvilPort:985}]
+cmd experience set TestClient 0 levels
+client camera {"pos":[6.5,150,6.5],"yaw":0,"pitch":-45}
+client hotbar_select {"slot":0}
+client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client-step 16 slot_click {"slot":49,"button":0}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":10,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Anvil"}
+client-step 16 slot_click {"slot":83,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Glimmer hold"}
+# Ordinary wrong material has no preview. An opaque donor is not admitted at all.
+client-step 16 slot_click {"slot":89,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client-step 16 slot_click {"slot":89,"button":0}
+client-step 16 slot_click {"slot":54,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":54,"button":0}
+client-step 16 slot_click {"slot":84,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client-step 16 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+cmd experience query TestClient levels
+expect ^TestClient has 0 experience levels$
+cmd experience set TestClient 8 levels
+client-step 16 slot_click {"slot":2,"button":0}
+client-step 16 slot_click {"slot":83,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 16 slot_click {"slot":1,"button":0}
+client-step 16 slot_click {"slot":84,"button":0}
+# Native quote and exact reserve arithmetic also govern these independent registry owners.
+client-step 16 slot_click {"slot":85,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client-step 16 slot_click {"slot":86,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client-step 16 slot_click {"slot":2,"button":0}
+client-step 16 slot_click {"slot":85,"button":0}
+client-step 16 slot_click {"slot":87,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client-step 16 slot_click {"slot":88,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client-step 16 slot_click {"slot":2,"button":0}
+client-step 16 slot_click {"slot":87,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:custom_name":"Glimmer hold","minecraft:custom_data":{"alexscaves:grip":{Serial:14,retained:1b}}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:damage" if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{AnvilPort:982}}}] if data entity TestClient Inventory[{Slot:9b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{AnvilPort:985,"moddedmc:data":31}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:cobblestone",count:1}]
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"farmersdelight:iron_knife",count:1,components:{"minecraft:damage":38,"minecraft:custom_name":"Camp knife","minecraft:custom_data":{"farmersdelight:grip":{Serial:15}}}}] if data entity TestClient Inventory[{Slot:6b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:custom_name":"Original diving boots","minecraft:custom_data":{"create:dive_fit":{Serial:16}}}}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:7b}]
+expect ^Test passed$
+cmd experience query TestClient levels
+expect ^TestClient has 5 experience levels$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:custom_data":{"alexscaves:grip":{Serial:14,retained:1b}}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:damage" if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{AnvilPort:982}}}] if data entity TestClient Inventory[{Slot:4b,id:"farmersdelight:iron_knife",count:1,components:{"minecraft:damage":38,"minecraft:custom_data":{"farmersdelight:grip":{Serial:15}}}}] if data entity TestClient Inventory[{Slot:6b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:custom_data":{"create:dive_fit":{Serial:16}}}}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:7b}]
+expect ^Test passed$
+cmd experience query TestClient levels
+expect ^TestClient has 5 experience levels$
+client assert_no_render_errors
+client disconnect
+stop

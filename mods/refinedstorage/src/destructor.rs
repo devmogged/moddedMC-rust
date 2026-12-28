@@ -2,23 +2,34 @@
 //! strategies. It breaks the block it faces into the network with a diamond pickaxe
 //! enchanted by its upgrade, and with item pickup on, inserts the item entities there.
 
-use super::{Runtime, network_accepts, network_insert};
+use super::{Runtime, waiting_tasks};
 use crate::{
-    fluid_storage::{self, BUCKET, Record, Resource},
+    Role,
+    bridge::{self, WiredGrid},
+    fluid_storage::{
+        self, BUCKET, Record, Resource,
+        combined_banks::{Banks, MachinePayment},
+    },
+    item_exchange::ExternalSlots,
     network::{self, Network},
     settings::{self, Compound, Settings},
     stack::Stack,
-    storage_policy::Redstone,
+    storage_policy::{self, Redstone},
+    transfer::{self, Endpoint, Provider},
 };
 use fastnbt::Value;
 use moddedmc_api::{
     Pos,
-    content::World,
+    containers::{self, Container},
+    content::{UNLOADED_STATE, World},
     entities::{ENTITY_ALIVE, ENTITY_ITEM},
+    fluid_world::{self, LinkedNativeFluidCell, LinkedNativeSourceDrain},
     multi_entity_cas::Participant,
 };
 
 const KEY: &str = "refinedstorage_destructor";
+const ACTOR: &str =
+    "com.refinedmods.refinedstorage.common.constructordestructor.DestructorNetworkNode";
 /// `ConstructorDestructorConstants.DEFAULT_WORK_TICK_RATE`.
 const DEFAULT_WORK_TICK_RATE: u64 = 20;
 /// The upgrade container's size.
@@ -387,6 +398,224 @@ pub fn work(
     }
 }
 
+/// Charge the real Receiver link, harvest in the device's own world, then
+/// deliver only what the exact owned storage still accepts. A late refusal
+/// leaves the genuine unpaid loot where the block was broken.
+pub fn work_receiver(api: Runtime, world: World<'_>, site: Pos, face: u8, config: &Destructor) {
+    let Some(target) = network::neighbor(site, face) else {
+        return;
+    };
+    if let Some((state, drops)) = harvest_drops(api, world, target, config)
+        && world.entity_snapshot(target).is_none()
+        && world.block_entity(target).is_none()
+        && let Some(link) = with_linked(api, world, site, None, |destinations, link| {
+            destinations.accepts(&drops).then_some(link)
+        })
+    {
+        let mut observed = [UNLOADED_STATE];
+        if world.read(&[target], &mut observed)
+            && observed[0] == state
+            && world.destroy(target, false)
+        {
+            for item in &drops {
+                let paid = linked_credit(api, world, site, link, item, item.count);
+                spill(api, world, target, item, item.count - paid);
+            }
+            return;
+        }
+    }
+    if !drain_receiver(api, world, site, target, face ^ 1, config) && config.pickup {
+        pickup_receiver(api, world, site, target, config);
+    }
+}
+
+fn drain_receiver(
+    api: Runtime,
+    local: World<'_>,
+    site: Pos,
+    target: Pos,
+    face: u8,
+    config: &Destructor,
+) -> bool {
+    let Some(cell) = api
+        .fluid_world
+        .inspect(local, target)
+        .filter(|cell| cell.source && cell.liquid_block && !cell.waterlogged)
+    else {
+        return false;
+    };
+    let Some(id) = cell.fluid else { return false };
+    let resource = Resource::vanilla(&id);
+    if !matches!(id.as_str(), "minecraft:water" | "minecraft:lava")
+        || !config.allows_fluid(&resource)
+    {
+        return false;
+    }
+    let Ok(drain) = fluid_world::require_linked_machine_source_drain() else {
+        return false;
+    };
+    let cohort = fluid_world::require_linked_machine_source_cohort().is_ok();
+    let applied = bridge::with_receiver_fluid_machine(
+        api,
+        local,
+        site,
+        Role::Destructor,
+        cohort,
+        |remote, root, link| {
+            let targets = storage_policy::targets(api, remote, root, true)?;
+            if targets.iter().any(storage_policy::Target::is_interface)
+                || transfer::external_connections(remote, root, true)
+                    .iter()
+                    .any(|(_, policy)| policy.can_insert)
+            {
+                return None;
+            }
+            if cohort && link.receiver_has_storage(api, local)? {
+                let banks = Banks::owned(api, local, remote, root, link, true)?;
+                match banks.pay_machine(
+                    link,
+                    site,
+                    &resource,
+                    LinkedNativeFluidCell {
+                        position: target,
+                        face,
+                        expected_state: cell.state,
+                        fluid: &id,
+                        amount: BUCKET as u32,
+                        insert: false,
+                    },
+                    ACTOR,
+                ) {
+                    MachinePayment::Paid => return Some(true),
+                    MachinePayment::Refused => return Some(false),
+                    MachinePayment::FarOnly => {}
+                }
+            }
+            let edits = fluid_storage::BucketTargets::digital(targets).prepare(
+                remote,
+                &resource,
+                true,
+                Some(ACTOR),
+            )?;
+            let local_route = bridge::route_witnesses(local, [site, link.receiver_guard()])?;
+            let remote_route = bridge::route_witnesses(remote, link.source_guards())?;
+            let local_guards = bridge::route_participants(&local_route);
+            let banks: Vec<_> = edits
+                .iter()
+                .map(|edit| Participant {
+                    position: edit.site,
+                    expected: &edit.before,
+                    replacement: &edit.replacement,
+                })
+                .collect();
+            let remote_cells = bridge::with_route(&banks, &remote_route);
+            if 1 + local_guards.len() + remote_cells.len()
+                > moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+            {
+                return None;
+            }
+            Some(drain.compare(
+                local,
+                LinkedNativeSourceDrain {
+                    position: target,
+                    face,
+                    expected_state: cell.state,
+                    fluid: &id,
+                },
+                &local_guards,
+                remote,
+                &remote_cells,
+            ))
+        },
+    ) == Some(true);
+    if applied {
+        emit_source_drain(api, local, target, &id);
+    }
+    applied
+}
+
+fn with_linked<R>(
+    api: Runtime,
+    local: World<'_>,
+    device: Pos,
+    expected: Option<WiredGrid>,
+    visit: impl FnOnce(&DropDestinations<'_>, WiredGrid) -> Option<R>,
+) -> Option<R> {
+    bridge::with_receiver_device(
+        api,
+        local,
+        device,
+        Role::Destructor,
+        expected,
+        |source, root, link| {
+            // Do not bypass an unqualified physical inventory on the other side.
+            if !root.external.is_empty() {
+                return None;
+            }
+            let destinations = DropDestinations {
+                api,
+                world: source,
+                net: root,
+                digital: storage_policy::targets(api, source, root, true)?,
+                external: Vec::new(),
+            };
+            (!destinations.digital.is_empty()).then(|| visit(&destinations, link))?
+        },
+    )
+}
+
+fn linked_credit(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    link: WiredGrid,
+    item: &Stack,
+    count: u32,
+) -> u32 {
+    with_linked(api, world, site, Some(link), |destinations, _| {
+        Some(destinations.offer(item, count, false).0)
+    })
+    .unwrap_or(0)
+}
+
+fn pickup_receiver(api: Runtime, world: World<'_>, site: Pos, target: Pos, config: &Destructor) {
+    let Ok(ground) = moddedmc_api::stacks::require_ground_entities() else {
+        return;
+    };
+    let min = [
+        f64::from(target.x),
+        f64::from(target.y),
+        f64::from(target.z),
+    ];
+    for id in ground.query(world, min, min.map(|v| v + 1.0), false) {
+        let Some(Some(raw)) = api
+            .entities
+            .with_entity(world, id, |entity| api.stacks.entity_stack(entity))
+        else {
+            continue;
+        };
+        let Some(item) = Stack::parse(&raw).filter(|item| config.allows(item)) else {
+            continue;
+        };
+        let Some((count, link)) = with_linked(api, world, site, None, |destinations, link| {
+            let count = destinations.offer(&item, item.count, true).0;
+            (count != 0).then_some((count, link))
+        }) else {
+            continue;
+        };
+        // Claim the exact native entity preimage first. Another player or
+        // collector can invalidate it without receiving a duplicate credit.
+        if api.entities.with_entity(world, id, |entity| {
+            ground.take_items(entity, &raw, count, true)
+        }) != Some(true)
+        {
+            continue;
+        }
+        let paid = linked_credit(api, world, site, link, &item, count);
+        spill(api, world, target, &item, count - paid);
+    }
+}
+
 /// A source is indivisible: stage the full bucket across digital cells, then
 /// commit the world drain and their exact replacements in one journal entry.
 fn drain_source(
@@ -414,12 +643,7 @@ fn drain_source(
         return false;
     };
     // The released NetworkNodeActor names its node by the Java class name.
-    let Some(edits) = targets.prepare(
-        world,
-        &resource,
-        true,
-        Some("com.refinedmods.refinedstorage.common.constructordestructor.DestructorNetworkNode"),
-    ) else {
+    let Some(edits) = targets.prepare(world, &resource, true, Some(ACTOR)) else {
         return false;
     };
     let participants: Vec<_> = edits
@@ -444,7 +668,12 @@ fn drain_source(
     ) {
         return false;
     }
-    if let Some(sound) = match id.as_str() {
+    emit_source_drain(api, world, target, &id);
+    true
+}
+
+fn emit_source_drain(api: Runtime, world: World<'_>, target: Pos, id: &str) {
+    if let Some(sound) = match id {
         "minecraft:water" => Some("minecraft:item.bucket.fill"),
         "minecraft:lava" => Some("minecraft:item.bucket.fill_lava"),
         _ => None,
@@ -460,7 +689,159 @@ fn drain_source(
     }
     api.effects
         .emit_game_event(world, "minecraft:fluid_pickup", center(target), None);
-    true
+}
+
+/// Current Root Storage output routes for harvest and loose-item pickup.
+struct DropDestinations<'a> {
+    api: Runtime,
+    world: World<'a>,
+    net: &'a Network,
+    digital: Vec<storage_policy::Target>,
+    external: Vec<(Endpoint, transfer::External)>,
+}
+
+impl<'a> DropDestinations<'a> {
+    fn new(api: Runtime, world: World<'a>, net: &'a Network) -> Option<Self> {
+        Some(Self {
+            api,
+            world,
+            net,
+            digital: storage_policy::targets(api, world, net, true)?,
+            external: transfer::external_connections(world, net, true),
+        })
+    }
+
+    fn accepts(&self, items: &[Stack]) -> bool {
+        // Fabric 3.2.1 probes each loot stack with Action.SIMULATE against
+        // unchanged Root Storage, then executes in the same order. When two
+        // probes share the same remaining slot, the unpaid output stays on
+        // the ground; a shared batch quote would refuse that real harvest.
+        items
+            .iter()
+            .all(|item| self.offer(item, item.count, true).0 == item.count)
+    }
+
+    fn offer(&self, item: &Stack, amount: u32, simulate: bool) -> (u32, u32) {
+        let mut remaining = amount;
+        let mut stored = 0;
+        let mut used = std::collections::HashSet::new();
+        for provider in transfer::providers(&self.external, &self.digital, true) {
+            if remaining == 0 {
+                break;
+            }
+            let (paid, retained) = match provider {
+                Provider::Physical(at, policy) if policy.permits_item(item, true) => {
+                    if used.contains(&at.pos) {
+                        continue;
+                    }
+                    let (owner, moved) = if self.world.entity_snapshot(at.pos).is_some() {
+                        let moved = ExternalSlots::open_readonly(self.api, self.world, at)
+                            .and_then(|slots| slots.retained_return(self.api, item, remaining))
+                            .filter(|(_, before, after)| {
+                                simulate || self.world.compare_entity(at.pos, before, after)
+                            })
+                            .map_or(0, |(count, _, _)| count);
+                        (at.pos, moved)
+                    } else {
+                        let Some((owner, container)) =
+                            native_drop_destination(self.api, self.world, at)
+                        else {
+                            continue;
+                        };
+                        if used.contains(&owner) {
+                            continue;
+                        }
+                        let moved =
+                            native_drop_offer(container, item, remaining, simulate).unwrap_or(0);
+                        (owner, moved)
+                    };
+                    if moved > 0 {
+                        used.insert(owner);
+                    }
+                    (moved, moved)
+                }
+                Provider::Digital(target) => {
+                    let move_ = if simulate {
+                        target
+                            .prepare_move(self.world, item, remaining, true)
+                            .map(|(_, _, moved)| moved)
+                            .unwrap_or_default()
+                    } else {
+                        target.move_items(self.world, item, remaining, true)
+                    };
+                    (move_.accepted, move_.stored)
+                }
+                _ => continue,
+            };
+            remaining -= paid;
+            stored += retained;
+        }
+        (amount - remaining, stored)
+    }
+
+    fn insert(&self, item: &Stack) -> u32 {
+        let mut waiting = waiting_tasks(self.world, self.net);
+        let key = crate::autocrafting::Resource::Item(item.clone());
+        let claimed = waiting.as_mut().map_or(0, |waiting| {
+            waiting.notify(&key, u64::from(item.count), |task, item, left| {
+                task.before_insert(item, left)
+            })
+        });
+        let claimed = u32::try_from(claimed).unwrap_or(item.count);
+        let (accepted, stored) = self.offer(item, item.count - claimed, false);
+        if let Some(mut waiting) = waiting {
+            if stored > 0 {
+                waiting.notify(&key, u64::from(stored), |task, item, left| {
+                    task.after_insert(item, left)
+                });
+            }
+            waiting.save(self.world);
+        }
+        claimed + accepted
+    }
+}
+
+/// Resolve both-sided Chest aliases to the same actual inventory payment.
+fn native_drop_destination<'w>(
+    api: Runtime,
+    world: World<'w>,
+    endpoint: Endpoint,
+) -> Option<(Pos, Container<'w>)> {
+    let mut state = [UNLOADED_STATE];
+    if !world.read(&[endpoint.pos], &mut state) {
+        return None;
+    }
+    let description = api.content.describe_state(state[0])?;
+    if !description.starts_with("minecraft:") {
+        return None;
+    }
+    let paired = description.contains("type=left") || description.contains("type=right");
+    let owner = if paired {
+        containers::chest_pair(api.content, world, endpoint.pos, &description)?[0]
+    } else {
+        endpoint.pos
+    };
+    ExternalSlots::readable(api, world, endpoint)?;
+    let container = api.containers.at(world, endpoint.pos, endpoint.face)?;
+    if paired && container.slots()? != 54 {
+        return None;
+    }
+    Some((owner, container))
+}
+
+fn native_drop_offer(
+    container: Container<'_>,
+    item: &Stack,
+    amount: u32,
+    simulate: bool,
+) -> Option<u32> {
+    let offered = crate::mixed_export::native_stack(item, amount)?;
+    let rest = container.insert_stacked(&offered, simulate)?;
+    if rest.is_empty() {
+        return Some(amount);
+    }
+    let rest = Stack::parse(&rest)?;
+    (rest.same_item(item) && rest.count <= amount).then_some(amount - rest.count)
 }
 
 /// `BlockBreakDestructorStrategy.apply`.
@@ -471,46 +852,62 @@ fn break_block(
     net: &Network,
     destructor: &Destructor,
 ) -> bool {
-    let mut state = [moddedmc_api::content::UNLOADED_STATE];
-    if !world.read(&[target], &mut state) || state[0] == moddedmc_api::content::UNLOADED_STATE {
-        return false;
-    }
-    // `getBlockAsItemStack` is empty for air and liquids, the source's fast exit.
-    let Some(block) = api
-        .content
-        .block_item(state[0])
-        .filter(|id| id != "minecraft:air")
-        .and_then(|id| Stack::of(&id))
-    else {
+    let Some((_, drops)) = harvest_drops(api, world, target, destructor) else {
         return false;
     };
-    if world.destroy_speed(target).is_none_or(|speed| speed < 0.0) || !destructor.allows(&block) {
-        return false;
-    }
-    let Some(tool) = destructor.tool() else {
+    let Some(destinations) = DropDestinations::new(api, world, net) else {
         return false;
     };
-    let Some(drops) = world.block_drops_with_player_actor(target, &tool) else {
-        return false;
-    };
-    let drops: Vec<Stack> = drops.iter().filter_map(|raw| Stack::parse(raw)).collect();
-    if !network_accepts(api, world, net, &drops) || !world.destroy(target, false) {
+    if !destinations.accepts(&drops) || !world.destroy(target, false) {
         return false;
     }
     for drop in &drops {
-        let stored = network_insert(api, world, net, drop);
+        let stored = destinations.insert(drop);
         // The broken block may have been the network's own storage.
-        if stored < drop.count
-            && let Some(rest) = drop.with_count(drop.count - stored)
-            && api
-                .stacks
-                .spawn(world, center(target), [0.0; 3], &rest)
-                .is_none()
-        {
-            moddedmc_api::error("refinedstorage: Destructor drop could not be spawned");
-        }
+        spill(api, world, target, drop, drop.count - stored);
     }
     true
+}
+
+fn harvest_drops(
+    api: Runtime,
+    world: World<'_>,
+    target: Pos,
+    destructor: &Destructor,
+) -> Option<(u32, Vec<Stack>)> {
+    let mut state = [UNLOADED_STATE];
+    if !world.read(&[target], &mut state) || state[0] == UNLOADED_STATE {
+        return None;
+    }
+    // The release skips air and liquids before touching its actual block loot.
+    let block = api
+        .content
+        .block_item(state[0])
+        .filter(|id| id != "minecraft:air")
+        .and_then(|id| Stack::of(&id))?;
+    if world.destroy_speed(target).is_none_or(|speed| speed < 0.0) || !destructor.allows(&block) {
+        return None;
+    }
+    let tool = destructor.tool()?;
+    let drops = world.block_drops_with_player_actor(target, &tool)?;
+    Some((
+        state[0],
+        drops
+            .iter()
+            .map(|raw| Stack::parse(raw))
+            .collect::<Option<Vec<_>>>()?,
+    ))
+}
+
+fn spill(api: Runtime, world: World<'_>, target: Pos, item: &Stack, count: u32) {
+    if let Some(rest) = item.with_count(count)
+        && api
+            .stacks
+            .spawn(world, center(target), [0.0; 3], &rest)
+            .is_none()
+    {
+        moddedmc_api::error("refinedstorage: Destructor drop could not be spawned");
+    }
 }
 
 /// `ItemPickupDestructorStrategy.apply`: the item entities touching the target block.
@@ -521,6 +918,7 @@ fn pick_up(api: Runtime, world: World<'_>, target: Pos, net: &Network, destructo
         f64::from(target.z),
     ];
     let max = [min[0] + 1.0, min[1] + 1.0, min[2] + 1.0];
+    let mut destinations = None;
     for id in api.entities.entities_in(world, min, max, 0) {
         let Some(Some(raw)) = api.entities.with_entity(world, id, |entity| {
             let alive = entity.flags() & ENTITY_ALIVE != 0;
@@ -539,7 +937,13 @@ fn pick_up(api: Runtime, world: World<'_>, target: Pos, net: &Network, destructo
         if !destructor.allows(&stack) {
             continue;
         }
-        let stored = network_insert(api, world, net, &stack);
+        if destinations.is_none() {
+            destinations = DropDestinations::new(api, world, net);
+        }
+        let Some(destinations) = &destinations else {
+            return;
+        };
+        let stored = destinations.insert(&stack);
         if stored == 0 {
             continue;
         }

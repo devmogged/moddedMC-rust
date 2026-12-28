@@ -2,6 +2,11 @@
 //! connection alive, prints chat it receives, and runs steps read from stdin:
 //!   cmd <command without slash>
 //!   menu-cmd <command>    replace {menu} with the currently open container ID
+//!   menu-mark             locally mark the actual open ordinary menu and full contents
+//!   menu-mark closed      locally mark the observed generation with no ordinary menu open
+//!   expect inventory-within <seconds> menu-after <slots>  await a newer actual complete menu
+//!   expect inventory-within <seconds> slot <i> <item> <count> container-wire <i> <item> <count>
+//!       Observe a received chest-owned wire component entry, not a persisted slot index.
 //!   stonecut <output> <count>  select a visible stonecutter result for the current input
 //!   use <x> <y> <z>        right-click the top face of a block with the main hand
 //!   break <x> <y> <z>      start digging the block (instant in Creative)
@@ -31,6 +36,7 @@ mod stonecutting;
 mod terrain;
 mod vehicles;
 mod world_mesh;
+mod worn_cargo;
 
 use std::{
     sync::Arc,
@@ -163,7 +169,24 @@ async fn main() -> Result<(), String> {
                     Err(error) => Err(error),
                 }
             }
+            "menu-mark" if rest.is_empty() => actions
+                .lock()
+                .await
+                .mark_menu()
+                .map(|mark| println!("[bot] menu mark ok {mark}")),
+            "menu-mark" if rest == "closed" => actions
+                .lock()
+                .await
+                .mark_closed_menu()
+                .map(|mark| println!("[bot] menu mark ok {mark}")),
             "action" => companion_action(&writer, rest).await,
+            "worn-cargo-open" => worn_cargo_open(&writer, &actions, rest).await,
+            "worn-cargo-stale-base-close" if harness && rest.is_empty() => {
+                actions::perform(&actions, &player, &writer, verb, rest).await
+            }
+            "worn-cargo-stale-pickup" | "worn-cargo-recipe-book" if harness => {
+                actions::perform(&actions, &player, &writer, verb, rest).await
+            }
             "rig-bone" => {
                 let mount = player.lock().await.vehicle;
                 rig_bone(&writer, mount, rest).await
@@ -357,6 +380,36 @@ async fn expect_within<'a, T>(
             Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
         }
     }
+}
+
+/// Explicitly negotiate the real worn menu as a test client. No generic
+/// `OPEN_SCREEN` or inventory prediction is fabricated.
+async fn worn_cargo_open(
+    writer: &Writer,
+    actions: &Mutex<actions::State>,
+    args: &str,
+) -> Result<(), String> {
+    let parts: Vec<_> = args.split_whitespace().collect();
+    let [item, action] = parts.as_slice() else {
+        return Err("expected worn-cargo-open logical-item action-id".into());
+    };
+    actions.lock().await.prepare_worn(item)?;
+    let result = async {
+        send(
+            writer,
+            &SCustomPayload {
+                channel: worn_cargo::CHANNEL,
+                data: &worn_cargo::HELLO,
+            },
+        )
+        .await?;
+        companion_action(writer, &format!("{action} pressed")).await
+    }
+    .await;
+    if result.is_err() {
+        actions.lock().await.clear_worn_request();
+    }
+    result
 }
 
 /// Exercise the same semantic action packet as the companion, including its play-channel hello.
@@ -619,6 +672,27 @@ async fn pump(
                 let player = player.lock().await;
                 if let Err(error) = log_entity_teleport(payload, &player.entities) {
                     println!("[bot] error: bad entity teleport packet: {error}");
+                }
+            } else if channel == Some(worn_cargo::CHANNEL) {
+                // Drop the connection state lock before sending the ACK: the
+                // writer also serves regular inventory clicks and keepalive.
+                let result = actions.lock().await.worn_payload(payload);
+                match result {
+                    Ok(Some(data)) => {
+                        if let Err(error) = send(
+                            &writer,
+                            &SCustomPayload {
+                                channel: worn_cargo::CHANNEL,
+                                data: &data,
+                            },
+                        )
+                        .await
+                        {
+                            println!("[bot] error: worn cargo response: {error}");
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(error) => println!("[bot] error: bad worn cargo packet: {error}"),
                 }
             } else if channel == Some(SCREEN_CHANNEL)
                 && let Some(body) = payload.strip_prefix(&[1, 1])

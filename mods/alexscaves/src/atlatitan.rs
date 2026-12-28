@@ -13,6 +13,8 @@ use moddedmc_api::{
     mob_ai, mobs,
 };
 
+pub(crate) mod stomp;
+
 pub(crate) const ID: &str = "alexscaves:atlatitan";
 const SALAD: &str = "alexscaves:serene_salad";
 const RIDE_TIME: &str = "alexscaves:atlatitan_rideable_time";
@@ -42,10 +44,11 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         mobs.require_extension(ext)?;
     }
     mob_ai::require_steering()?;
-    Ok(())
+    stomp::require(content)
 }
 
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    stomp::register(reg)?;
     mobs::require_lifecycle()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .configure(
@@ -63,7 +66,8 @@ fn rideable(mob: Entity<'_>) -> u32 {
         .map_or(0, |bytes| u32::from_le_bytes(bytes).min(SALAD_TICKS))
 }
 
-pub(crate) fn tick(mob: Entity<'_>) {
+pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
+    stomp::tick(world, mob);
     if mob.flags() & ENTITY_ALIVE == 0 {
         return;
     }

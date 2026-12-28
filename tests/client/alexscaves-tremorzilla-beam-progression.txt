@@ -1,0 +1,71 @@
+# Stock Java Survival (Alex's Caves + Quark): real G input and 21 actual Enemy defeats.
+# The initial owner is a fixture; setting that data must not grant the taming award.
+seed 12345
+area 8 145 -5 25 171 80
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:mob_griefing false
+cmd time set midnight
+cmd forceload add 0 -16 31 143
+cmd fill 8 149 -5 25 149 80 minecraft:smooth_stone
+cmd fill 8 150 -5 25 170 80 minecraft:air
+cmd setworldspawn 12 150 0
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd summon alexscaves:tremorzilla 15.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_beam_progression"],"moddedmc:PetSitting":1b}
+cmd data modify entity @e[tag=stock_beam_progression,limit=1] "moddedmc:PetOwner" set from entity TestClient UUID
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/tame_tremorzilla=false,alexscaves:alexscaves/tremorzilla_kill_beam=false}]
+expect ^Test passed\. Count: 1$
+cmd tp TestClient 12.5 150 0.5 -90 0
+client wait_position {"pos":[12.5,150,0.5],"tolerance":0.3}
+client wait_chunks
+cmd effect give TestClient minecraft:night_vision 120 0 true
+client look_at {"pos":[15.5,151.5,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[type=alexscaves:tremorzilla,tag=stock_beam_progression]
+expect ^Test passed\. Count: 1$
+client look_at {"yaw":0,"pitch":0}
+cmd summon minecraft:zombie 13.25 157.5 11.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
+cmd summon minecraft:zombie 15.45 157.5 11.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
+cmd summon minecraft:zombie 17.65 157.5 11.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
+cmd summon minecraft:zombie 13.25 157.5 16.0 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
+cmd summon minecraft:zombie 15.45 157.5 16.0 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
+cmd summon minecraft:zombie 17.65 157.5 16.0 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
+cmd summon minecraft:zombie 13.25 157.5 20.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
+cmd summon minecraft:zombie 15.45 157.5 20.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
+cmd summon minecraft:zombie 17.65 157.5 20.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
+cmd summon minecraft:zombie 13.25 157.5 25.0 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
+cmd summon minecraft:zombie 15.45 157.5 25.0 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
+cmd summon minecraft:zombie 17.65 157.5 25.0 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
+cmd summon minecraft:zombie 13.25 157.5 29.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
+cmd summon minecraft:zombie 15.45 157.5 29.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
+cmd summon minecraft:zombie 17.65 157.5 29.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
+cmd summon minecraft:zombie 13.25 157.5 34.0 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
+cmd summon minecraft:zombie 15.45 157.5 34.0 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
+cmd summon minecraft:zombie 17.65 157.5 34.0 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
+cmd summon minecraft:zombie 13.25 157.5 38.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
+cmd summon quark:foxhound 15.45 157.5 38.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
+cmd summon alexscaves:magnetron 16.0 157.5 40.0 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
+cmd execute if entity @e[tag=stock_beam_enemies]
+expect ^Test passed\. Count: 21$
+tick 1000
+cmd data get entity @e[tag=stock_beam_progression,limit=1] data."alexscaves:tremorzilla_beam".Charge
+expect entity data: 1000$
+client-step 8 key_press {"mapping":"key.special_ability","ticks":2}
+tick 244
+cmd execute unless entity @e[tag=stock_beam_enemies] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/tremorzilla_kill_beam=false}]
+expect ^Test passed\. Count: 1$
+client assert_sound {"id":"alexscaves:tremorzilla_beam_start","since_tick":0}
+tick 235
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/tremorzilla_kill_beam=true,alexscaves:alexscaves/tame_tremorzilla=false}]
+expect ^Test passed\. Count: 1$
+client assert_sound {"id":"alexscaves:tremorzilla_beam_end","since_tick":0}
+client screenshot {"name":"tremorzilla-ground-to-challenge"}
+client assert_no_render_errors
+stop

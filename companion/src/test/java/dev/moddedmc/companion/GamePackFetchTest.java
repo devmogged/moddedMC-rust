@@ -2,9 +2,11 @@ package dev.moddedmc.companion;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.Arrays;
@@ -12,6 +14,10 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -276,6 +282,181 @@ final class GamePackFetchTest {
         var failure = assertThrows(IOException.class, () -> PackCache.materialize(dir, mhash, transport));
         assertEquals("Pack frame differs from advertised asset size", failure.getMessage());
         assertArrayEquals(new byte[]{2}, java.nio.file.Files.readAllBytes(dir.resolve("assets").resolve(hash)));
+    }
+
+    private record ArchiveFixture(byte[] zip, byte[] manifest, String zipHash, String sha1,
+                                  String manifestHash, Map<String, byte[]> objects) {
+        PackCache.ArchiveOffer offer() { return new PackCache.ArchiveOffer(zip.length, sha1); }
+    }
+
+    private static ArchiveFixture archiveFixture(boolean changed, boolean wrongEntry) throws Exception {
+        return archiveFixture(1300, changed, wrongEntry ? "entry" : "");
+    }
+
+    private static ArchiveFixture archiveFixture(int count, boolean changed, String fault) throws Exception {
+        var objects = new HashMap<String, byte[]>();
+        var entries = new java.util.ArrayList<String>();
+        var body = new ByteArrayOutputStream();
+        var random = new Random(4213);
+        String first = null;
+        try (var zip = new ZipOutputStream(body)) {
+            for (int i = 0; i <= count; i++) {
+                byte[] bytes = i == 0 ? "{}".getBytes(StandardCharsets.UTF_8) : new byte[4096];
+                if (i != 0) random.nextBytes(bytes);
+                if (changed && i == 1) bytes[0] ^= 1;
+                String hash = digest(bytes);
+                if (i == 1) first = hash;
+                String path = i == 0 ? "pack.mcmeta" : "assets/demo/fixture/" + i + ".bin";
+                zip.putNextEntry(new ZipEntry(fault.equals("path") && i == count ? "../outside.bin" : path));
+                zip.write(bytes);
+                zip.closeEntry();
+                // A verified ZIP hash alone must not license inconsistent manifest rows.
+                String expected = fault.equals("entry") && i == count ? "ab".repeat(32) : hash;
+                entries.add("{\"path\":\"" + path + "\",\"sha256\":\"" + expected + "\",\"size\":" + bytes.length + "}");
+                objects.put(hash, bytes);
+            }
+            byte[] duplicate = objects.get(first);
+            String path = "assets/demo/fixture/alias.bin";
+            zip.putNextEntry(new ZipEntry(path));
+            zip.write(duplicate);
+            zip.closeEntry();
+            entries.add("{\"path\":\"" + path + "\",\"sha256\":\"" + first + "\",\"size\":" + duplicate.length + "}");
+        }
+        byte[] zip = body.toByteArray();
+        String hash = digest(zip);
+        String sha1 = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(zip));
+        byte[] manifest = ("{\"pack_version\":\"" + hash + "\",\"assets\":["
+                + String.join(",", entries) + "]}").getBytes(StandardCharsets.UTF_8);
+        return new ArchiveFixture(zip, manifest, hash, sha1, digest(manifest), objects);
+    }
+
+    private static GamePackFetch archivePeer(ArchiveFixture fixture, int[] requests, String fault) {
+        var link = new AtomicReference<GamePackFetch>();
+        link.set(new GamePackFetch(new Object(), wire -> {
+            var request = ByteBuffer.wrap(wire);
+            int id = request.getInt();
+            int kind = request.get();
+            requests[kind]++;
+            byte[] digest = new byte[32];
+            request.get(digest);
+            String hash = HexFormat.of().formatHex(digest);
+            byte[] bytes;
+            if (kind == 0) {
+                assertEquals(fixture.manifestHash(), hash);
+                bytes = fixture.manifest();
+            } else if (kind == 1) {
+                bytes = fixture.objects().get(hash);
+                assertNotNull(bytes);
+            } else {
+                assertEquals(fixture.zipHash(), hash);
+                int start = request.getInt() * PackFrames.ARCHIVE_SLICE_BYTES;
+                int end = Math.min(start + PackFrames.ARCHIVE_SLICE_BYTES, fixture.zip().length);
+                bytes = Arrays.copyOfRange(fixture.zip(), start, end);
+                if (fault.equals("digest") && start == 0) bytes[0] ^= 1;
+                if (fault.equals("size")) {
+                    link.get().receive(frame(id, bytes.length + 1, 0, new byte[]{1}));
+                    return;
+                }
+                if (fault.equals("disconnect")) {
+                    link.get().close();
+                    return;
+                }
+            }
+            assertEquals(0, request.remaining());
+            for (int offset = 0; offset < bytes.length; offset += PackFrames.CHUNK_BYTES) {
+                int end = Math.min(offset + PackFrames.CHUNK_BYTES, bytes.length);
+                link.get().receive(frame(id, bytes.length, offset, Arrays.copyOfRange(bytes, offset, end)));
+            }
+        }));
+        return link.get();
+    }
+
+    @Test
+    void coldArchiveUsesFewSlicesAndKeepsVerifiedWarmIncrementalCache() throws Exception {
+        var first = archiveFixture(false, false);
+        assertTrue(first.zip().length > PackFrames.ARCHIVE_SLICE_BYTES);
+        assertTrue(first.zip().length <= 2 * PackFrames.ARCHIVE_SLICE_BYTES);
+        Path cache = dir.resolve("cache"), downloads = dir.resolve("downloads");
+        int[] requests = new int[3];
+        var peer = archivePeer(first, requests, "");
+        Path zip = PackCache.materialize(cache, downloads, first.manifestHash(),
+                peer.window(System.nanoTime() + TimeUnit.SECONDS.toNanos(30),
+                        TimeUnit.SECONDS.toNanos(5), first.offer()));
+        try {
+            assertArrayEquals(new int[]{1, 0, 2}, requests);
+            assertEquals(first.zipHash(), digest(Files.readAllBytes(zip)));
+            try (var verifier = new ZipFile(zip.toFile())) { assertEquals(1302, verifier.size()); }
+            try (var blobs = Files.list(cache.resolve("assets"))) {
+                assertEquals(first.objects().size(), blobs.count());
+            }
+            Arrays.fill(requests, 0);
+            var warm = archivePeer(first, requests, "");
+            Path restored = PackCache.materialize(cache, downloads, first.manifestHash(),
+                    warm.window(System.nanoTime() + TimeUnit.SECONDS.toNanos(30),
+                            TimeUnit.SECONDS.toNanos(5), first.offer()));
+            try { assertArrayEquals(new int[]{0, 0, 0}, requests); }
+            finally { PackCache.releaseDownload(restored); }
+            var changed = archiveFixture(true, false);
+            var next = archivePeer(changed, requests, "");
+            Path updated = PackCache.materialize(cache, downloads, changed.manifestHash(),
+                    next.window(System.nanoTime() + TimeUnit.SECONDS.toNanos(30),
+                            TimeUnit.SECONDS.toNanos(5), changed.offer()));
+            try { assertArrayEquals(new int[]{1, 1, 0}, requests); }
+            finally { PackCache.releaseDownload(updated); }
+        } finally { PackCache.releaseDownload(zip); }
+    }
+
+    @Test
+    void malformedArchiveDoesNotPublishPackOrRetryThroughOtherTransport() throws Exception {
+        var first = archiveFixture(false, false);
+        for (String fault : List.of("digest", "size", "disconnect", "sha1", "entry", "path")) {
+            var fixture = fault.equals("entry") || fault.equals("path") ? archiveFixture(1300, false, fault) : first;
+            Path cache = dir.resolve("cache-" + fault), downloads = dir.resolve("downloads-" + fault);
+            int[] requests = new int[3];
+            var offer = fault.equals("sha1") ? new PackCache.ArchiveOffer(fixture.zip().length, "ab".repeat(20))
+                    : fixture.offer();
+            var peer = archivePeer(fixture, requests, fault);
+            assertThrows(IOException.class, () -> PackCache.materialize(cache, downloads, fixture.manifestHash(),
+                    peer.window(System.nanoTime() + TimeUnit.SECONDS.toNanos(30),
+                            TimeUnit.SECONDS.toNanos(5), offer)));
+            assertEquals(1, requests[0]);
+            assertEquals(0, requests[1]);
+            assertEquals(fault.equals("size") || fault.equals("disconnect") ? 1 : 2, requests[2]);
+            try (var files = Files.list(downloads)) { assertEquals(0, files.count()); }
+            assertFalse(Files.exists(cache.resolve("pack-" + fixture.manifestHash() + ".zip")));
+            assertFalse(Files.exists(cache.resolve("assets").resolve("ab".repeat(32))));
+            // The original cache contract permits only individually verified blobs
+            // to survive a later bad entry; no unverified archive is remembered.
+            if (!fault.equals("entry") && !fault.equals("path")) assertFalse(Files.exists(cache.resolve("assets")));
+            assertFalse(Files.exists(dir.resolve("outside.bin")));
+        }
+    }
+
+    @Test
+    void archiveWindowIsReleasedEvenWhenTemporaryCleanupFails() throws IOException {
+        Path temporary = Files.createDirectory(dir.resolve("nonempty"));
+        Files.writeString(temporary.resolve("retained"), "fixture");
+        var ended = new int[1];
+        var window = new PackCache.Prefetch() {
+            public void prepare(List<PackCache.Missing> missing) { throw new AssertionError("no request"); }
+            public java.io.InputStream open(String key) { throw new AssertionError("no request"); }
+            public void endWindow() { ended[0]++; }
+        };
+        assertThrows(IOException.class, () -> PackCache.finishArchiveWindow(temporary, window));
+        assertEquals(1, ended[0]);
+        assertTrue(Files.isRegularFile(temporary.resolve("retained")));
+    }
+
+    @Test
+    void smallColdPackRetainsExistingBlobTransportEvenWithArchiveOffer() throws Exception {
+        var fixture = archiveFixture(10, false, "");
+        int[] requests = new int[3];
+        var peer = archivePeer(fixture, requests, "");
+        Path zip = PackCache.materialize(dir.resolve("small-cache"), dir.resolve("small-downloads"),
+                fixture.manifestHash(), peer.window(System.nanoTime() + TimeUnit.SECONDS.toNanos(30),
+                        TimeUnit.SECONDS.toNanos(5), fixture.offer()));
+        try { assertArrayEquals(new int[]{1, 11, 0}, requests); }
+        finally { PackCache.releaseDownload(zip); }
     }
 
     @Test

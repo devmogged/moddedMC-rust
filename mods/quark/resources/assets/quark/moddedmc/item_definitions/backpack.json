@@ -1,0 +1,38 @@
+{
+  "model": {
+    "type": "minecraft:condition",
+    "property": "quark:has_items",
+    "on_true": {
+      "type": "minecraft:model",
+      "model": "quark:item/backpack_locked",
+      "tints": [
+        {
+          "type": "minecraft:dye",
+          "default": -6265536
+        },
+        {
+          "type": "minecraft:constant",
+          "value": -1
+        },
+        {
+          "type": "minecraft:constant",
+          "value": -1
+        }
+      ]
+    },
+    "on_false": {
+      "type": "minecraft:model",
+      "model": "quark:item/backpack",
+      "tints": [
+        {
+          "type": "minecraft:dye",
+          "default": -6265536
+        },
+        {
+          "type": "minecraft:constant",
+          "value": -1
+        }
+      ]
+    }
+  }
+}

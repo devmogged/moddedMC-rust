@@ -26,9 +26,20 @@ cmd summon minecraft:cow 1052.5 150 1040.5 {NoAI:1b,PersistenceRequired:1b,Tags:
 cmd attribute @e[tag=ray_visible,limit=1] minecraft:max_health base set 80
 cmd attribute @e[tag=ray_visible,limit=1] minecraft:knockback_resistance base set 1
 cmd data merge entity @e[tag=ray_visible,limit=1] {Health:80f}
+# The first real use must see both the server's paid inputs and the bot's received hand.
+await-cmd 10 ready-raygun-reload$ && execute if data entity chemist Inventory[{Slot:0b,id:"alexscaves:raygun",count:1,components:{"minecraft:custom_data":{ChargeUsed:1000,RaygunWitness:847}}}] if data entity chemist Inventory[{Slot:1b,id:"alexscaves:uranium_rod",count:2,components:{"minecraft:custom_data":{AmmoWitness:274}}}] if data entity chemist Inventory[{Slot:2b,id:"alexscaves:uranium_rod",count:1}] if data entity @e[tag=ray_visible,limit=1] {Health:80f} run say ready-raygun-reload
+bot expect inventory-within 8 slot 36 alexscaves:raygun 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 36 alexscaves:raygun 1$
+bot expect inventory-within 8 slot 37 alexscaves:uranium_rod 2
+await 10 ^\[bot\] did: expect inventory-within 8 slot 37 alexscaves:uranium_rod 2$
+bot expect inventory-within 8 slot 38 alexscaves:uranium_rod 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 38 alexscaves:uranium_rod 1$
 bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
 bot look -90 2.5
+await 8 ^\[bot\] did: look -90 2\.5$
 bot use-item main
+await 8 ^\[bot\] did: use-item main$
 await-cmd 8 paid-raygun-reload$ && execute if data entity chemist Inventory[{Slot:0b,id:"alexscaves:raygun",count:1,components:{"minecraft:custom_data":{ChargeUsed:0,RaygunWitness:847}}}] if data entity chemist Inventory[{Slot:1b,id:"alexscaves:uranium_rod",count:1,components:{"minecraft:custom_data":{AmmoWitness:274}}}] if data entity chemist Inventory[{Slot:2b,id:"alexscaves:uranium_rod",count:1}] if data entity @e[tag=ray_visible,limit=1] {Health:80f} run say paid-raygun-reload
 bot release-item
 bot use-item main

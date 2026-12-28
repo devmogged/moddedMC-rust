@@ -1,0 +1,137 @@
+# A stock player funds and recovers exact camps on three released Registrate Block families.
+seed 2091
+area 1 148 0 15 156 14
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1 149 0 15 149 14 minecraft:smooth_stone
+cmd fill 1 150 0 15 156 14 minecraft:air
+cmd setworldspawn 5 150 7
+cmd setblock 2 149 5 create:depot
+tick 10
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd setblock 5 149 5 create:zinc_block
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={CampAlloy:610}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:sleeping_upgrade
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond[minecraft:custom_data={CampAlloy:610}] 5
+client hotbar_select {"slot":0}
+client camera {"pos":[5.5,150,7.5],"yaw":180,"pitch":-30}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 10 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+client-step 10 slot_click {"slot":49,"button":0}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:red_bed"}
+client-step 8 close_screen
+client camera {"pos":[2.5,150,7.1],"yaw":180,"pitch":45}
+client look_at {"pos":[2.5,149.45,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,149,5]}
+client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.inventory_interaction","ticks":1}
+cmd execute if block 2 149 5 create:depot if block 2 150 5 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{CampAlloy:610}}}]
+expect ^Test passed$
+client camera {"pos":[5.5,150,7.1],"yaw":180,"pitch":45}
+client look_at {"pos":[5.5,149.95,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,5]}
+client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.inventory_interaction","ticks":1}
+cmd execute if block 5 149 5 create:zinc_block if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block if block 5 150 4 sophisticatedbackpacks:sleeping_bag[part=head] if block 5 150 3 sophisticatedbackpacks:sleeping_bag[part=foot] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}]
+expect ^Test passed$
+cmd setblock 9 149 5 createaddition:electrum_block
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={CampAlloy:611}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:sleeping_upgrade
+cmd item replace entity TestClient hotbar.3 with minecraft:emerald[minecraft:custom_data={CampAlloy:611}] 4
+client hotbar_select {"slot":0}
+client camera {"pos":[9.5,150,7.5],"yaw":180,"pitch":-30}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 10 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+client-step 10 slot_click {"slot":49,"button":0}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:red_bed"}
+client-step 8 close_screen
+client camera {"pos":[9.5,150,7.1],"yaw":180,"pitch":45}
+client look_at {"pos":[9.5,149.95,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,149,5]}
+client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.inventory_interaction","ticks":1}
+cmd execute if block 9 149 5 createaddition:electrum_block if block 9 150 5 sophisticatedbackpacks:netherite_backpack_block if block 9 150 4 sophisticatedbackpacks:sleeping_bag[part=head] if block 9 150 3 sophisticatedbackpacks:sleeping_bag[part=foot] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}]
+expect ^Test passed$
+cmd setblock 13 149 5 create_new_age:thorium_ore
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={CampAlloy:612}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:sleeping_upgrade
+cmd item replace entity TestClient hotbar.3 with minecraft:amethyst_shard[minecraft:custom_data={CampAlloy:612}] 3
+client hotbar_select {"slot":0}
+client camera {"pos":[13.5,150,7.5],"yaw":180,"pitch":-30}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 10 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+client-step 10 slot_click {"slot":49,"button":0}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:red_bed"}
+client-step 8 close_screen
+client camera {"pos":[13.5,150,7.1],"yaw":180,"pitch":45}
+client look_at {"pos":[13.5,149.95,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[13,149,5]}
+client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.inventory_interaction","ticks":1}
+cmd execute if block 13 149 5 create_new_age:thorium_ore if block 13 150 5 sophisticatedbackpacks:netherite_backpack_block if block 13 150 4 sophisticatedbackpacks:sleeping_bag[part=head] if block 13 150 3 sophisticatedbackpacks:sleeping_bag[part=foot] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}]
+expect ^Test passed$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd execute if block 5 150 3 sophisticatedbackpacks:sleeping_bag[part=foot]
+expect ^Test passed$
+client camera {"pos":[5.5,150,7.1],"yaw":180,"pitch":45}
+client look_at {"pos":[5.5,150.25,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{CampAlloy:610}}}]
+expect ^Test passed$
+client-step 8 close_screen
+cmd execute if block 9 150 3 sophisticatedbackpacks:sleeping_bag[part=foot]
+expect ^Test passed$
+client camera {"pos":[9.5,150,7.1],"yaw":180,"pitch":45}
+client look_at {"pos":[9.5,150.25,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,150,5]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{CampAlloy:611}}}]
+expect ^Test passed$
+client-step 8 close_screen
+cmd execute if block 13 150 3 sophisticatedbackpacks:sleeping_bag[part=foot]
+expect ^Test passed$
+client camera {"pos":[13.5,150,7.1],"yaw":180,"pitch":45}
+client look_at {"pos":[13.5,150.25,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[13,150,5]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:amethyst_shard"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{CampAlloy:612}}}]
+expect ^Test passed$
+client-step 8 close_screen
+client assert_no_render_errors
+client disconnect
+stop

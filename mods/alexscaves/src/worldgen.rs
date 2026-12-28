@@ -4,9 +4,12 @@ pub(crate) mod abyssal_ruins;
 mod cabins;
 mod cake_cave;
 pub(crate) mod caves;
+mod deep_one_ruins;
 mod dino_bowl;
 mod donut_arch;
 pub(crate) mod ferrocave;
+mod frostmint_ceiling;
+pub(crate) mod gingerbread_town;
 mod layout;
 pub(crate) mod licowitch_tower;
 mod noise;
@@ -16,6 +19,7 @@ mod primordial_features;
 mod soda_bottle;
 mod templates;
 pub(crate) mod tesla_bulbs;
+mod underground_ruins;
 mod volcano;
 
 pub(crate) use caves::smooth_min as release_smooth_min;
@@ -97,6 +101,9 @@ const AMBERSOL_FEATURE: u64 = 2;
 const CYCAD_FEATURE: u64 = 3;
 const AMBER_MONOLITH_FEATURE: u64 = 4;
 const NUCLEAR_SIREN_FEATURE: u64 = 5;
+const CEILING_FROSTMINT_FEATURE: u64 = 6;
+const DEEP_ONE_RUINS_FEATURE: u64 = 7;
+const UNDERGROUND_RUINS_FEATURE: u64 = 8;
 const SURFACE_BLOCKS: [&str; 8] = [
     "alexscaves:galena",
     "alexscaves:energized_galena_azure",
@@ -119,6 +126,9 @@ pub(crate) fn register_features(
         ("alexscaves:cycad", 0, CYCAD_FEATURE),
         ("alexscaves:amber_monolith", 3, AMBER_MONOLITH_FEATURE),
         (crate::nuclear_siren::ID, 0, NUCLEAR_SIREN_FEATURE),
+        (frostmint_ceiling::ID, 2, CEILING_FROSTMINT_FEATURE),
+        (deep_one_ruins::ID, 8, DEEP_ONE_RUINS_FEATURE),
+        (underground_ruins::ID, 12, UNDERGROUND_RUINS_FEATURE),
     ] {
         features.register(registry, id, radius, tag, place_feature)?;
     }
@@ -133,6 +143,9 @@ fn place_feature(region: &mut Region<'_>, context: Context<'_>) -> bool {
         CYCAD_FEATURE => primordial_features::cycad(region, context),
         AMBER_MONOLITH_FEATURE => primordial_features::amber_monolith(region, context),
         NUCLEAR_SIREN_FEATURE => crate::nuclear_siren::generate(region, context),
+        CEILING_FROSTMINT_FEATURE => frostmint_ceiling::place(region, context),
+        DEEP_ONE_RUINS_FEATURE => deep_one_ruins::place(region, context),
+        UNDERGROUND_RUINS_FEATURE => underground_ruins::place(region, context),
         _ => false,
     }
 }

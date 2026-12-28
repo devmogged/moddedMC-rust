@@ -80,15 +80,23 @@ const GEAR: &[Gear] = &[
     Gear::new("quarry_smasher", "Quarry Smasher", 1),
     Gear::new("seeking_arrow", "Seeking Arrow", 64),
     Gear::new("galena_gauntlet", "Galena Gauntlet", 1)
-        .durable(400, Some(1), Some(crate::release_repair::GALENA_GAUNTLET))
+        .durable(
+            400,
+            Some(released::GALENA_GAUNTLET_ENCHANTABILITY),
+            Some(crate::release_repair::GALENA_GAUNTLET),
+        )
         .rarity("uncommon"),
     Gear::new("resistor_shield", "Resistor Shield", 1)
-        .durable(1000, Some(1), Some("#alexscaves:repair_resistor_shield"))
+        .durable(
+            1000,
+            Some(released::RESISTOR_SHIELD_ENCHANTABILITY),
+            Some("#alexscaves:repair_resistor_shield"),
+        )
         .rarity("uncommon"),
     Gear::new("primitive_club", "Primitive Club", 1)
         .durable(
             released::PRIMITIVE_CLUB as i32,
-            Some(1),
+            Some(released::PRIMITIVE_CLUB_ENCHANTABILITY),
             Some(crate::release_repair::PRIMITIVE_CLUB),
         )
         .melee(8.0, -3.75)
@@ -98,13 +106,17 @@ const GEAR: &[Gear] = &[
         .melee(3.0, -3.0)
         .model("limestone_spear_inventory"),
     Gear::new("extinction_spear", "Extinction Spear", 1)
-        .durable(1300, Some(1), Some("#alexscaves:repair_extinction_spear"))
+        .durable(
+            1300,
+            Some(released::EXTINCTION_SPEAR_ENCHANTABILITY),
+            Some("#alexscaves:repair_extinction_spear"),
+        )
         .melee(8.0, -3.0)
         .attack_wear(1)
         .rarity("dark_red")
         .model("extinction_spear_inventory"),
     Gear::new("remote_detonator", "Remote Detonator", 1),
-    Gear::new("raygun", "Raygun", 1).enchantable(1),
+    Gear::new("raygun", "Raygun", 1).enchantable(released::RAYGUN_ENCHANTABILITY),
     Gear::new("depth_charge", "Depth Charge", 64),
     Gear::new("ink_bomb", "Ink Bomb", 64),
     Gear::new("glow_ink_bomb", "Glow Ink Bomb", 64),
@@ -112,19 +124,32 @@ const GEAR: &[Gear] = &[
     Gear::new("floater", "Floater", 64),
     Gear::new("gazing_pearl", "Gazing Pearl", 1).rarity("uncommon"),
     Gear::new("magic_conch", "Magic Conch", 1)
-        .durable(released::MAGIC_CONCH as i32, None, None)
+        .durable(
+            released::MAGIC_CONCH as i32,
+            Some(released::MAGIC_CONCH_ENCHANTABILITY),
+            None,
+        )
         .rarity("uncommon"),
     Gear::new("sea_staff", "Sea Staff", 1)
-        .durable(released::SEA_STAFF as i32, Some(1), None)
+        .durable(
+            released::SEA_STAFF as i32,
+            Some(released::SEA_STAFF_ENCHANTABILITY),
+            None,
+        )
         .rarity("uncommon")
         .model("sea_staff_inventory"),
     Gear::new("ortholance", "Ortholance", 1)
         .durable(released::ORTHOLANCE as i32, Some(1), None)
         .melee(5.0, -2.4)
+        .attack_wear(1)
         .rarity("uncommon")
         .model("ortholance_inventory"),
     Gear::new("totem_of_possession", "Totem of Possession", 1)
-        .durable(1000, Some(1), None)
+        .durable(
+            1000,
+            Some(released::TOTEM_OF_POSSESSION_ENCHANTABILITY),
+            None,
+        )
         .melee(2.0, -2.4)
         .rarity("uncommon"),
     Gear::new("desolate_dagger", "Desolate Dagger", 1)
@@ -134,14 +159,22 @@ const GEAR: &[Gear] = &[
         .rarity("dark_red"),
     Gear::new("burrowing_arrow", "Burrowing Arrow", 64),
     Gear::new("dreadbow", "Dreadbow", 1)
-        .durable(500, Some(1), None)
+        .durable(500, Some(released::DREADBOW_ENCHANTABILITY), None)
         .rarity("dark_red")
         .model("dreadbow_inventory"),
     Gear::new("shot_gum", "Shot Gum", 1),
-    Gear::new("candy_cane_hook", "Candy Cane Hook", 1).durable(200, Some(1), None),
+    Gear::new("candy_cane_hook", "Candy Cane Hook", 1).durable(
+        200,
+        Some(released::CANDY_CANE_HOOK_ENCHANTABILITY),
+        None,
+    ),
     Gear::new("sack_of_sating", "Sack of Sating", 1).rarity("#ff8acd"),
     Gear::new("sugar_staff", "Sugar Staff", 1)
-        .durable(released::SUGAR_STAFF as i32, Some(1), None)
+        .durable(
+            released::SUGAR_STAFF as i32,
+            Some(released::SUGAR_STAFF_ENCHANTABILITY),
+            None,
+        )
         .rarity("uncommon")
         .model("sugar_staff_inventory"),
     Gear::new("frostmint_spear", "Frostmint Spear", 16)
@@ -187,6 +220,19 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if let Some(wear) = item.attack_wear {
             // Vanilla successful-hit wear keeps Creative, Unbreaking and break handling.
             components.insert("minecraft:weapon", nbt!({"item_damage_per_attack": wear}));
+        }
+        if id == crate::abyssal_waves::ORTHOLANCE {
+            // The released Item has ordinary mining speed and pays two wear
+            // only after a successful nonzero-hardness block break.
+            components.insert(
+                "minecraft:tool",
+                nbt!({
+                    "rules": Vec::<Value>::new(),
+                    "default_mining_speed": 1.0f32,
+                    "damage_per_block": 2i32,
+                    "can_destroy_blocks_in_creative": 1i8,
+                }),
+            );
         }
         if crate::spears::Kind::of(&id).is_some() {
             // The controller releases the throw; reaching the long held-use

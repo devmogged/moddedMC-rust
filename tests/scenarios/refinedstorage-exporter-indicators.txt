@@ -1,0 +1,100 @@
+# Slot 9 presents the release's last settled result for the first Exporter filter.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 100 1025
+cmd fill 1021 100 1021 1031 106 1031 minecraft:air
+cmd fill 1021 99 1021 1031 99 1031 minecraft:stone
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:iron_ingot",count:1},amount:27L}]}}
+cmd setblock 1026 100 1025 refinedstorage:exporter[facing=east]
+cmd setblock 1027 100 1025 minecraft:barrel
+cmd data merge block 1027 100 1025 {Items:[{Slot:0b,id:"minecraft:cobblestone",count:64},{Slot:1b,id:"minecraft:cobblestone",count:64},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1026.5 100 1023.5
+await 10 Teleported tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot
+bot hotbar 0
+bot use 1026 100 1025 north
+await 8 Filter ghost item configured
+bot hotbar 8
+bot use 1026 100 1025 north
+bot expect inventory-within 8 slot 9 minecraft:orange_stained_glass_pane 1
+await 8 expect inventory ok slot 9 orange_stained_glass_pane 1
+await-cmd 8 ^Test passed$ && execute if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_ingot"},amount:27L}]
+# Make room without closing the screen. A paid move clears the refusal.
+cmd item replace block 1027 100 1025 container.0 with minecraft:air
+await-cmd 10 ^Test passed$ && execute if data block 1027 100 1025 Items[{Slot:0b,id:"minecraft:iron_ingot"}]
+bot expect inventory-within 8 slot 9 minecraft:air 0
+await 8 expect inventory ok slot 9 air 0
+# No matching stock is different from a destination refusing existing stock.
+cmd data remove block 1024 100 1025 refinedstorage_storage_block.items[0]
+bot expect inventory-within 8 slot 9 minecraft:red_stained_glass_pane 1
+await 8 expect inventory ok slot 9 red_stained_glass_pane 1
+bot inventory-close
+# A real encoded pattern cannot start without its ingredient. Adding that
+# ingredient while the same Exporter menu is open changes the last result.
+cmd setblock 1025 100 1024 refinedstorage:pattern_grid[facing=north]
+cmd setblock 1025 100 1026 refinedstorage:autocrafter[facing=up]
+# The processor stays enabled and waits for its external output, rather than
+# racing a whole internal craft or hiding an unpowered pattern from the network.
+cmd setblock 1025 101 1026 minecraft:barrel
+cmd data merge block 1025 100 1024 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{id:"minecraft:oak_log",count:1},{},{},{},{},{},{},{},{}],outputs:[{id:"minecraft:oak_planks",count:4},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot hotbar 0
+bot use 1025 100 1024 north
+await 8 Refined Storage processing Pattern encoded
+bot use 1025 100 1026 north
+await 8 Autocrafter Pattern installed
+cmd item replace entity tester hotbar.0 with refinedstorage:autocrafting_upgrade
+bot hotbar 0
+bot use 1026 100 1025 north
+await 8 Transfer speed upgraded
+await-cmd 8 ^Test passed$ && execute unless data entity tester Inventory[{id:"refinedstorage:autocrafting_upgrade"}]
+cmd data modify block 1026 100 1025 refinedstorage_port.filters set value []
+cmd item replace entity tester hotbar.0 with minecraft:oak_planks
+bot use 1026 100 1025 north
+await 8 Filter ghost item configured
+bot hotbar 8
+bot use 1026 100 1025 north
+bot expect inventory-within 8 slot 0 minecraft:oak_planks 1
+await 8 expect inventory ok slot 0 oak_planks 1
+bot expect inventory-within 8 slot 9 minecraft:yellow_stained_glass_pane 1
+await 8 expect inventory ok slot 9 yellow_stained_glass_pane 1
+await-cmd 8 ^Test passed$ && execute unless data block 1025 100 1026 refinedstorage_autocrafting.tasks[0]
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:oak_log",count:1},amount:1L}]}}
+bot expect inventory-within 8 slot 9 minecraft:crafting_table 1
+await 8 expect inventory ok slot 9 crafting_table 1
+await-cmd 8 ^Test passed$ && execute if data block 1025 100 1026 refinedstorage_autocrafting.tasks[{amount:4L}] unless data block 1025 100 1026 refinedstorage_autocrafting.tasks[1]
+bot inventory-close
+# A native fluid exporter reports its exact own tank admission. A full
+# cauldron must not spend the measured bank until a real space is made.
+cmd setblock 1024 100 1026 refinedstorage:64b_fluid_storage_block
+cmd data merge block 1024 100 1026 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:999L}]}}
+cmd setblock 1025 100 1027 refinedstorage:exporter[facing=south]
+cmd data merge block 1025 100 1027 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"minecraft:water",amount:1000L},{},{},{},{},{},{},{},{}],fluid_edit:1b}}
+cmd setblock 1025 100 1028 minecraft:cauldron
+cmd tp tester 1027.5 100 1027.5
+await 8 Teleported tester
+bot use 1025 100 1027 east
+bot expect inventory-within 8 slot 9 minecraft:red_stained_glass_pane 1
+await 8 expect inventory ok slot 9 red_stained_glass_pane 1
+cmd setblock 1025 100 1028 minecraft:water_cauldron[level=3]
+cmd data merge block 1024 100 1026 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1000L},{id:"minecraft:lava",amount:999L}]}}
+bot expect inventory-within 8 slot 9 minecraft:orange_stained_glass_pane 1
+await 8 expect inventory ok slot 9 orange_stained_glass_pane 1
+await-cmd 8 ^Test passed$ && execute if data block 1024 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}]
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd setblock 1025 100 1028 minecraft:cauldron
+await-cmd 8 ^Test passed$ && execute if block 1025 100 1028 minecraft:water_cauldron[level=3] unless data block 1024 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1024 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:999L}]
+bot expect inventory-within 8 slot 9 minecraft:red_stained_glass_pane 1
+await 8 expect inventory ok slot 9 red_stained_glass_pane 1
+bot inventory-close
+bot quit
+stop
+reject-log (?i)panicked|trapped|\[bot\] error:

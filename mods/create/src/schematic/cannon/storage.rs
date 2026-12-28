@@ -11,7 +11,7 @@ use std::{
     sync::{LazyLock, OnceLock},
 };
 
-use super::{BLANK, flight::Flight, is_cannon, plan::Replace};
+use super::{BLANK, checklist, flight::Flight, is_cannon, plan::Replace};
 const KEY: &str = "Schematicannon";
 static SAVE: OnceLock<Key> = OnceLock::new();
 
@@ -75,9 +75,12 @@ pub(super) struct MachineData {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub checklist_out: Option<Value>,
     pub checklist_due: i64,
+    pub default_yaw: f32,
     pub empty_schematics: u32,
     pub running: bool,
     pub finished: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub expired: bool,
     pub replace: Replace,
     pub skip_missing: bool,
 }
@@ -89,12 +92,14 @@ impl MachineData {
             self.schematic.as_ref(),
             self.powder.as_ref(),
             self.checklist_in.as_ref(),
-            self.checklist_out.as_ref(),
         ]
         .into_iter()
         .flatten()
         {
             drops.push(fastnbt::to_bytes(stack).ok()?);
+        }
+        if let Some(output) = self.checklist_out.as_ref() {
+            drops.extend(checklist::physical_output(output)?);
         }
         if self.empty_schematics > 0 {
             drops.push(blank(self.empty_schematics)?);
@@ -104,7 +109,13 @@ impl MachineData {
 }
 
 pub(super) fn blank(count: u32) -> Option<Vec<u8>> {
-    fastnbt::to_bytes(&nbt!({"id": BLANK, "count": i32::try_from(count).ok()?})).ok()
+    // The native saved ItemStack codec always writes the component patch, even
+    // when it is empty. A finished Cannon's returned blank must roundtrip
+    // exactly through the same strict physical-drop settlement as its books.
+    fastnbt::to_bytes(&nbt!({
+        "id": BLANK, "count": i32::try_from(count).ok()?, "components": {}
+    }))
+    .ok()
 }
 
 pub(super) struct Machine {
@@ -154,6 +165,8 @@ impl Machine {
 #[serde(default)]
 pub(super) struct Feed {
     pub index: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aim: Option<[i32; 3]>,
     pub finishing: bool,
     pub fuel: u32,
     pub pending: Vec<ByteArray>,
@@ -174,12 +187,20 @@ impl Feed {
     pub(super) fn finish(&mut self) {
         self.index = 0;
         self.finishing = false;
+        self.aim = None;
     }
 
-    pub(super) fn reserved(&self) -> Option<u32> {
+    pub(super) fn aim_at(&mut self, at: Pos) {
+        self.aim = Some([at.x, at.y, at.z]);
+    }
+
+    pub(super) fn reserved(&self, item: &str) -> Option<u32> {
         self.pending.iter().try_fold(0u32, |total, stack| {
             let bytes: Vec<u8> = stack.iter().copied().map(i8::cast_unsigned).collect();
             let saved: Value = fastnbt::from_bytes(&bytes).ok()?;
+            if crate::processing_recipes::item_id(&saved)? != item {
+                return Some(total);
+            }
             let count = u32::try_from(crate::belt_inventory::count(&saved)).ok()?;
             total.checked_add(count)
         })
@@ -258,5 +279,16 @@ impl SavedFeed {
             expected: self.expected.as_deref(),
             replacement,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finished_cannon_blank_has_canonical_empty_component_patch() {
+        let image: Value = fastnbt::from_bytes(&blank(1).unwrap()).unwrap();
+        assert_eq!(image, nbt!({"id": BLANK, "count": 1_i32, "components": {}}));
     }
 }

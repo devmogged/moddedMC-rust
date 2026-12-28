@@ -1,0 +1,59 @@
+# The player pays for a physical bowl across an impassable room wall.
+# The caster starts on the wrong side, then lands by the actual bowl
+# and throws live ingredients; no command sets witch mode or teleports it.
+seed 12345
+area 1 145 -11 39 162 11
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add -32 -32 47 31
+cmd fill 1 149 -10 39 149 10 minecraft:smooth_stone
+cmd fill 1 150 -10 39 162 10 minecraft:air
+cmd fill 1 150 -11 39 154 -11 minecraft:stone
+cmd fill 1 150 11 39 154 11 minecraft:stone
+cmd fill 1 150 -11 1 154 11 minecraft:stone
+cmd fill 39 150 -11 39 154 11 minecraft:stone
+cmd fill 13 150 -11 13 158 11 minecraft:stone
+cmd fill 26 150 -10 26 155 10 minecraft:glass
+cmd setblock 9 150 1 alexscaves:conversion_crucible
+cmd data merge block 9 150 1 {FilledLevel:1,ConvertingToBiome:"alexscaves:candy_cavity"}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 25.5 150 0.5 90 39
+client wait_position {"pos":[25.5,150,0.5],"tolerance":0.3}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexscaves:conversion_crucible
+client hotbar_select {"slot":0}
+client look_at {"pos":[23.5,149.99,0.5]}
+live 10000
+client use {"ticks":1}
+client wait_ticks {"ticks":6}
+freeze
+cmd execute if block 23 150 0 alexscaves:conversion_crucible unless data entity TestClient Inventory[{Slot:0b,id:"alexscaves:conversion_crucible"}]
+expect ^Test passed$
+cmd tp TestClient 27.5 150 0.5 90 9
+client wait_position {"pos":[27.5,150,0.5],"tolerance":0.3}
+client look_at {"pos":[23.5,150.85,0.5]}
+cmd summon alexscaves:licowitch 8.5 150 0.5 {PersistenceRequired:1b,Tags:["stock_crucible_crosser"],data:{"alexscaves:licowitch_crucible":[B;23b,0b,0b,0b,-106b,0b,0b,0b,0b,0b,0b,0b]}}
+live 4000
+client wait_ticks {"ticks":20}
+freeze
+cmd execute if entity @e[tag=stock_crucible_crosser,x=1,y=150,z=-11,dx=11,dy=6,dz=22] unless data block 23 150 0 WitchModeDuration
+expect ^Test passed$
+live 35000
+client wait_ticks {"ticks":150}
+client wait_ticks {"ticks":150}
+freeze
+cmd execute if entity @e[tag=stock_crucible_crosser,x=22,y=150,z=-1,dx=2,dy=2,dz=2] if data block 23 150 0 WitchModeDuration
+expect ^Test passed$
+cmd data get block 23 150 0 FilledLevel
+expect block data: [1-6]$
+cmd execute if data block 9 150 1 ConvertingToBiome unless data block 9 150 1 WitchModeDuration
+expect ^Test passed$
+client assert_sound {"id":"alexscaves:conversion_crucible_add","since_tick":0}
+client screenshot {"name":"licowitch-relocated-to-paid-crucible"}
+client assert_no_render_errors
+stop

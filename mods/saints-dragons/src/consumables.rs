@@ -25,8 +25,228 @@ struct Potion {
 
 struct Effect(&'static str, i32, i32);
 
-// ModItems and ModPotions in the 0.9.88 release.
+// ModItems and ModPotions in the 1.0.0c release.
 const FOODS: &[Food] = &[
+    Food {
+        name: "raw_atroxiia_flesh",
+        display: "Raw Atroxiia Flesh",
+        carrier: "minecraft:beef",
+        nutrition: 3,
+        saturation_modifier: 0.3,
+        max_stack_size: 64,
+        player_edible: true,
+        effects: &[],
+    },
+    Food {
+        name: "cooked_atroxiia_flesh",
+        display: "Cooked Atroxiia Flesh",
+        carrier: "minecraft:cooked_beef",
+        nutrition: 8,
+        saturation_modifier: 0.8,
+        max_stack_size: 64,
+        player_edible: true,
+        effects: &[],
+    },
+    Food {
+        name: "raw_cindervane_meat",
+        display: "Raw Cindervane Meat",
+        carrier: "minecraft:beef",
+        nutrition: 2,
+        saturation_modifier: 0.3,
+        max_stack_size: 64,
+        player_edible: true,
+        effects: &[],
+    },
+    Food {
+        name: "cooked_cindervane_meat",
+        display: "Cooked Cindervane Meat",
+        carrier: "minecraft:cooked_beef",
+        nutrition: 6,
+        saturation_modifier: 0.6,
+        max_stack_size: 64,
+        player_edible: true,
+        effects: &[],
+    },
+    Food {
+        name: "raw_hakuguma_meat",
+        display: "Raw Hakuguma Meat",
+        carrier: "minecraft:beef",
+        nutrition: 3,
+        saturation_modifier: 0.3,
+        max_stack_size: 64,
+        player_edible: true,
+        effects: &[],
+    },
+    Food {
+        name: "cooked_hakuguma_meat",
+        display: "Cooked Hakuguma Meat",
+        carrier: "minecraft:cooked_beef",
+        nutrition: 8,
+        saturation_modifier: 0.9,
+        max_stack_size: 64,
+        player_edible: true,
+        effects: &[],
+    },
+    Food {
+        name: "raw_ignivorus_meat",
+        display: "Raw Ignivorus Meat",
+        carrier: "minecraft:beef",
+        nutrition: 4,
+        saturation_modifier: 0.3,
+        max_stack_size: 64,
+        player_edible: true,
+        effects: &[],
+    },
+    Food {
+        name: "cooked_ignivorus_meat",
+        display: "Cooked Ignivorus Meat",
+        carrier: "minecraft:cooked_beef",
+        nutrition: 10,
+        saturation_modifier: 0.9,
+        max_stack_size: 64,
+        player_edible: true,
+        effects: &[],
+    },
+    Food {
+        name: "raw_nulljaw_meat",
+        display: "Raw Nulljaw Meat",
+        carrier: "minecraft:beef",
+        nutrition: 2,
+        saturation_modifier: 0.2,
+        max_stack_size: 64,
+        player_edible: true,
+        effects: &[],
+    },
+    Food {
+        name: "cooked_nulljaw_meat",
+        display: "Cooked Nulljaw Meat",
+        carrier: "minecraft:cooked_beef",
+        nutrition: 5,
+        saturation_modifier: 0.6,
+        max_stack_size: 64,
+        player_edible: true,
+        effects: &[],
+    },
+    Food {
+        name: "raw_raevyx_meat",
+        display: "Raw Raevyx Meat",
+        carrier: "minecraft:beef",
+        nutrition: 3,
+        saturation_modifier: 0.3,
+        max_stack_size: 64,
+        player_edible: true,
+        effects: &[],
+    },
+    Food {
+        name: "cooked_raevyx_meat",
+        display: "Cooked Raevyx Meat",
+        carrier: "minecraft:cooked_beef",
+        nutrition: 8,
+        saturation_modifier: 0.8,
+        max_stack_size: 64,
+        player_edible: true,
+        effects: &[],
+    },
+    Food {
+        name: "raw_stegonaut_meat",
+        display: "Raw Stegonaut Meat",
+        carrier: "minecraft:beef",
+        nutrition: 3,
+        saturation_modifier: 0.3,
+        max_stack_size: 64,
+        player_edible: true,
+        effects: &[],
+    },
+    Food {
+        name: "cooked_stegonaut_meat",
+        display: "Cooked Stegonaut Meat",
+        carrier: "minecraft:cooked_beef",
+        nutrition: 8,
+        saturation_modifier: 0.8,
+        max_stack_size: 64,
+        player_edible: true,
+        effects: &[],
+    },
+    Food {
+        name: "raw_varasuchus_ribs",
+        display: "Raw Varasuchus Ribs",
+        carrier: "minecraft:beef",
+        nutrition: 4,
+        saturation_modifier: 0.3,
+        max_stack_size: 64,
+        player_edible: true,
+        effects: &[],
+    },
+    Food {
+        name: "cooked_varasuchus_ribs",
+        display: "Cooked Varasuchus Ribs",
+        carrier: "minecraft:cooked_beef",
+        nutrition: 9,
+        saturation_modifier: 0.8,
+        max_stack_size: 64,
+        player_edible: true,
+        effects: &[],
+    },
+    Food {
+        name: "raw_volitans_meat",
+        display: "Raw Volitans Meat",
+        carrier: "minecraft:beef",
+        nutrition: 3,
+        saturation_modifier: 0.3,
+        max_stack_size: 64,
+        player_edible: true,
+        effects: &[],
+    },
+    Food {
+        name: "cooked_volitans_meat",
+        display: "Cooked Volitans Meat",
+        carrier: "minecraft:cooked_beef",
+        nutrition: 7,
+        saturation_modifier: 0.7,
+        max_stack_size: 64,
+        player_edible: true,
+        effects: &[],
+    },
+    Food {
+        name: "raw_sylvestria_meat",
+        display: "Raw Sylvestria Meat",
+        carrier: "minecraft:beef",
+        nutrition: 3,
+        saturation_modifier: 0.3,
+        max_stack_size: 64,
+        player_edible: true,
+        effects: &[],
+    },
+    Food {
+        name: "cooked_sylvestria_meat",
+        display: "Cooked Sylvestria Meat",
+        carrier: "minecraft:cooked_beef",
+        nutrition: 7,
+        saturation_modifier: 0.7,
+        max_stack_size: 64,
+        player_edible: true,
+        effects: &[],
+    },
+    Food {
+        name: "raw_pagif",
+        display: "Raw Pagif",
+        carrier: "minecraft:cod",
+        nutrition: 3,
+        saturation_modifier: 0.2,
+        max_stack_size: 64,
+        player_edible: true,
+        effects: &[Effect("minecraft:poison", 200, 0)],
+    },
+    Food {
+        name: "cooked_pagif",
+        display: "Cooked Pagif",
+        carrier: "minecraft:cooked_cod",
+        nutrition: 10,
+        saturation_modifier: 0.8,
+        max_stack_size: 64,
+        player_edible: true,
+        effects: &[],
+    },
     Food {
         name: "raw_moop",
         display: "Raw Moop",
@@ -261,4 +481,38 @@ fn add(
         },
         &stack,
     )
+}
+
+#[test]
+fn release_meat_and_pagif_defaults() {
+    let find = |name: &str| FOODS.iter().find(|f| f.name == name).unwrap();
+    for (id, nutrition, saturation) in [
+        ("raw_sylvestria_meat", 3, 1.8_f32),
+        ("cooked_sylvestria_meat", 7, 9.8),
+        ("raw_pagif", 3, 1.2),
+        ("cooked_pagif", 10, 16.0),
+        ("cooked_ignivorus_meat", 10, 18.0),
+        ("cooked_varasuchus_ribs", 9, 14.4),
+    ] {
+        let food = find(id);
+        let (_, Value::Compound(components)) = food_defaults(food) else {
+            panic!()
+        };
+        let Value::Compound(values) = &components["minecraft:food"] else {
+            panic!()
+        };
+        assert_eq!(values["nutrition"], Value::Int(nutrition));
+        let Value::Float(actual) = &values["saturation"] else {
+            panic!()
+        };
+        assert!((*actual - saturation).abs() < 0.0001);
+        assert_eq!(components["minecraft:max_stack_size"], Value::Int(64));
+        assert!(components.contains_key("minecraft:consumable"));
+    }
+    assert!(matches!(
+        find("raw_pagif").effects,
+        [Effect("minecraft:poison", 200, 0)]
+    ));
+    assert!(find("cooked_pagif").effects.is_empty());
+    assert!(!find("hearty_dragon_meal").player_edible);
 }

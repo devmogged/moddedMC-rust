@@ -16,5 +16,66 @@
       "ominous_catalyst",
       "tectonic_shard"
     ]
+  },
+  "enchantability": {
+    "items": [
+      "candy_cane_hook",
+      "dreadbow",
+      "extinction_spear",
+      "galena_gauntlet",
+      "magic_conch",
+      "primitive_club",
+      "raygun",
+      "resistor_shield",
+      "sea_staff",
+      "sugar_staff",
+      "totem_of_possession"
+    ]
+  },
+  "armor": {
+    "primordial": {
+      "kind": "legacy",
+      "owner": "com/github/alexmodguy/alexscaves/server/item/ACItemRegistry",
+      "field": "PRIMORDIAL_ARMOR_MATERIAL",
+      "type": "com/github/alexmodguy/alexscaves/server/item/ACArmorMaterial"
+    },
+    "hazmat_suit": {
+      "kind": "legacy",
+      "owner": "com/github/alexmodguy/alexscaves/server/item/ACItemRegistry",
+      "field": "HAZMAT_SUIT_ARMOR_MATERIAL",
+      "type": "com/github/alexmodguy/alexscaves/server/item/ACArmorMaterial"
+    },
+    "diving_suit": {
+      "kind": "legacy",
+      "owner": "com/github/alexmodguy/alexscaves/server/item/ACItemRegistry",
+      "field": "DIVING_SUIT_ARMOR_MATERIAL",
+      "type": "com/github/alexmodguy/alexscaves/server/item/ACArmorMaterial"
+    },
+    "darkness": {
+      "kind": "legacy",
+      "owner": "com/github/alexmodguy/alexscaves/server/item/ACItemRegistry",
+      "field": "DARKNESS_ARMOR_MATERIAL",
+      "type": "com/github/alexmodguy/alexscaves/server/item/ACArmorMaterial"
+    },
+    "gingerbread": {
+      "kind": "legacy",
+      "owner": "com/github/alexmodguy/alexscaves/server/item/ACItemRegistry",
+      "field": "GINGERBREAD_ARMOR_MATERIAL",
+      "type": "com/github/alexmodguy/alexscaves/server/item/ACArmorMaterial"
+    },
+    "rainbounce": {
+      "kind": "legacy",
+      "owner": "com/github/alexmodguy/alexscaves/server/item/ACItemRegistry",
+      "field": "RAINBOUNCE_ARMOR_MATERIAL",
+      "type": "com/github/alexmodguy/alexscaves/server/item/ACArmorMaterial"
+    }
+  },
+  "native_armor_components": {
+    "modifier_identity": "logical_attribute",
+    "prior_compiled": {
+      "commit": "d34b9156f066ca5f715cf00b2a32a2e18e9b398e",
+      "rule_sha256": "5a12b238b5fb0d6b19a6a6ba6fdea0036c485af58d8bb78bd2adc78cba08587d",
+      "rust_sha256": "f1c4b1fd323eca3a35b879aae59437d143a4c61e5d488696c517dbcdff3ed7bf"
+    }
   }
 }

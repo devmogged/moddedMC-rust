@@ -1,0 +1,42 @@
+# Every shipped .2271 variant of a disabled destination leaves the book;
+# this is not the condition for a legacy item's use as an ingredient.
+mods target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+config-file ../fixtures/sophisticated-core-recipe-conditions/full-upgrades.toml sophisticatedcore-local.toml
+start
+botstart crafter
+await 25 \[bot\] joined as crafter
+cmd gamemode survival crafter
+cmd recipe give crafter sophisticated-backpacks:advanced_alchemy_upgrade
+await 8 Unknown recipe
+cmd recipe give crafter sophisticated-backpacks:copper_backpack
+await 8 Unknown recipe
+cmd recipe give crafter sophisticated-backpacks:advanced_magnet_upgrade
+await 8 Unknown recipe
+cmd recipe give crafter sophisticated-backpacks:advanced_magnet_upgrade_from_basic
+await 8 Unknown recipe
+cmd recipe give crafter sophisticated-backpacks:sleeping_upgrade
+await 8 Unknown recipe
+cmd recipe give crafter sophisticatedstorage:advanced_alchemy_upgrade
+await 8 Unknown recipe
+cmd recipe give crafter sophisticatedstorage:backpack_advanced_alchemy_upgrade_from_storage_advanced_alchemy_upgrade
+await 8 Unknown recipe
+cmd recipe give crafter sophisticatedstorage:storage_advanced_alchemy_upgrade_from_backpack_advanced_alchemy_upgrade
+await 8 Unknown recipe
+cmd recipe give crafter sophisticatedbackpacks:alchemy_upgrade
+await 8 Unlocked 1 recipe
+cmd recipe give crafter sophisticated-backpacks:iron_backpack_from_copper
+await 8 Unlocked 1 recipe
+bot quit
+stop
+
+start
+botstart crafter
+await 25 \[bot\] joined as crafter
+cmd recipe give crafter sophisticated-backpacks:sleeping_upgrade
+await 8 Unknown recipe
+cmd recipe take crafter sophisticated-backpacks:iron_backpack_from_copper
+cmd recipe give crafter sophisticated-backpacks:iron_backpack_from_copper
+await 8 Unlocked 1 recipe
+reject-log (?i)panicked|failed.*recovery
+bot quit
+stop

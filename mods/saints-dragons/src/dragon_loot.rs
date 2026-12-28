@@ -43,12 +43,35 @@ fn female_death_table(kind: &str, female: bool) -> Option<&'static str> {
         "saintsdragons:raevyx" => "saintsdragons:gameplay/dragon_drops/raevyx_female_death",
         "saintsdragons:stegonaut" => "saintsdragons:gameplay/dragon_drops/stegonaut_female_death",
         "saintsdragons:varasuchus" => "saintsdragons:gameplay/dragon_drops/varasuchus_female_death",
+        "saintsdragons:sylvestria" => "saintsdragons:gameplay/dragon_drops/sylvestria_female_death",
+        "saintsdragons:hakuguma" => "saintsdragons:gameplay/dragon_drops/hakuguma_female_death",
         "saintsdragons:volitans" => "saintsdragons:gameplay/dragon_drops/volitans_female_death",
         _ => return None,
     })
 }
 
+fn release_death_rules(mob: moddedmc_api::entities::Entity<'_>) -> bool {
+    let Some(kind) = crate::MOBS.get().and_then(|mobs| mobs.kind(mob)) else {
+        return false;
+    };
+    let Ok(loot) = moddedmc_api::mobs::require_loot() else {
+        return false;
+    };
+
+    if (crate::combat::is_dragon(kind)
+        || matches!(kind, "saintsdragons:sylvestria" | "saintsdragons:hakuguma"))
+        && crate::eggs::is_juvenile(mob)
+    {
+        loot.suppress(mob);
+        return true;
+    }
+    false
+}
+
 pub(crate) fn select_death_loot(mob: moddedmc_api::entities::Entity<'_>) {
+    if release_death_rules(mob) {
+        return;
+    }
     if let Some(kind) = crate::MOBS.get().and_then(|mobs| mobs.kind(mob))
         && let Some(table) = female_death_table(kind, crate::appearance::Appearance::is_female(mob))
         && let Ok(loot) = moddedmc_api::mobs::require_loot()

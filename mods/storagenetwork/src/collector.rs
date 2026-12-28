@@ -4,6 +4,7 @@ use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::SOUND_PLAYERS,
+    containers,
     content::World,
     effects::{self, Effects},
     entities::Entity,
@@ -12,7 +13,7 @@ use moddedmc_api::{
     player_transactions::{self, ArchiveTransfers, InventorySnapshot, SlotEdit, TransferHooks},
     services::curios,
 };
-use std::collections::HashMap;
+use std::{cell::Cell, collections::HashMap};
 
 use crate::{OPERATIONS, RUNTIME, inventory, stack::Stack};
 
@@ -291,37 +292,75 @@ fn pickup(world: World<'_>, player: Entity<'_>, entity: Entity<'_>, raw: &[u8]) 
     let Some(item) = Stack::parse(raw) else {
         return false;
     };
-    let moved = crate::with_remote(api, &dimension, root, |master, net| {
-        let mut expected = Some(raw.to_vec());
-        let moved = inventory::deposit(
-            &crate::live(api, master),
-            net,
-            &item,
-            item.count,
-            |storage, credit, _, remaining| {
-                let Some(current) = expected.as_deref() else {
-                    return false;
-                };
+    // The additive provider route only applies when the actual pickup is at
+    // the bound Root's world. Other loaded roots keep existing V1 behavior.
+    let linked = containers::require_linked_pickup_provider()
+        .ok()
+        .filter(|_| world.dimension_id() == Some(dimension.as_str()));
+    let moved = crate::with_remote_graph(api, &dimension, root, linked.is_some(), |master, net| {
+        let expected = Cell::new(Some(raw.to_vec()));
+        let settle = |remaining: u32, pay: &mut dyn FnMut(&[u8]) -> u32| {
+            let Some(current) = expected.take() else {
+                return 0;
+            };
+            let paid = pay(&current);
+            expected.set(match paid {
+                0 => Some(current),
+                paid if paid < remaining => api.stacks.entity_stack(entity).filter(|raw| {
+                    Stack::parse(raw)
+                        .is_some_and(|next| next.count == remaining - paid && next.same_item(&item))
+                }),
+                _ => None,
+            });
+            paid
+        };
+        let collect_live =
+            |storage: World<'_>, credit: inventory::Credit<'_>, _: &[u8], remaining| {
                 let amount = credit.count();
-                let target = credit.destination();
-                if !api
-                    .remote_items
-                    .collect(world, entity, current, amount, storage, target)
-                {
-                    return false;
-                }
-                if amount < remaining {
-                    // A committed partial pickup changes the exact stack image.
-                    // A different item or count must end this contact.
-                    expected = api.stacks.entity_stack(entity).filter(|raw| {
-                        Stack::parse(raw).is_some_and(|next| {
-                            next.count == remaining - amount && next.same_item(&item)
-                        })
-                    });
-                }
-                true
-            },
-        );
+                let mut credit = Some(credit.destination());
+                settle(remaining, &mut |current| {
+                    if credit.take().is_some_and(|target| {
+                        api.remote_items
+                            .collect(world, entity, current, amount, storage, target)
+                    }) {
+                        amount
+                    } else {
+                        0
+                    }
+                }) != 0
+            };
+        let store = crate::live(api, master);
+        let moved = if let Some(linked) = linked {
+            inventory::pickup_deposit(
+                &store,
+                net,
+                &item,
+                |remote, endpoint, before, limit, remaining| {
+                    let Some(route) =
+                        inventory::registered::FarRoute::read(master, remote, net, endpoint)
+                            .filter(|route| route.allows_pickup(&item))
+                    else {
+                        return 0;
+                    };
+                    let provider =
+                        inventory::registered::snapshot_cell(remote, endpoint.endpoint, &before);
+                    settle(remaining, &mut |current| {
+                        linked.collect(
+                            world,
+                            entity,
+                            current,
+                            limit,
+                            provider,
+                            &[route.local_guard()],
+                            &route.remote_guards(),
+                        )
+                    })
+                },
+                collect_live,
+            )
+        } else {
+            inventory::deposit(&store, net, &item, item.count, collect_live)
+        };
         if moved != 0 {
             crate::comparator::mark_root(&net.root);
         }

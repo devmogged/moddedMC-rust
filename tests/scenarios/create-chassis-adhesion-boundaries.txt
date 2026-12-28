@@ -1,0 +1,36 @@
+# Release chassis range stops at a brittle cell and respects a radial member's blocked face.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2413.5 101 2412.5
+await-cmd 20 \bchassis_boundary_area_loaded$ && execute if loaded 2406 98 2406 if loaded 2406 105 2425 if loaded 2425 98 2406 if loaded 2425 105 2425 run say chassis_boundary_area_loaded
+cmd fill 2406 99 2406 2425 105 2425 minecraft:air
+cmd fill 2406 98 2406 2425 98 2425 minecraft:stone
+cmd setblock 2410 99 2410 create:creative_motor[facing=up]
+cmd setblock 2420 99 2420 create:creative_motor[facing=up]
+await-cmd 8 create:creative_motor.*at 2410 99 2410 Speed= && kinetics 2410 99 2410
+await-cmd 8 create:creative_motor.*at 2420 99 2420 Speed= && kinetics 2420 99 2420
+cmd kinetics 2410 99 2410 0
+cmd kinetics 2420 99 2420 0
+cmd setblock 2410 100 2410 create:mechanical_bearing[facing=up]
+cmd setblock 2420 100 2420 create:mechanical_bearing[facing=up]
+cmd setblock 2410 101 2410 create:linear_chassis[axis=x,sticky_top=true]
+cmd setblock 2411 101 2410 minecraft:cobblestone
+cmd setblock 2412 100 2410 minecraft:stone
+cmd setblock 2412 101 2410 minecraft:torch
+cmd setblock 2413 101 2410 minecraft:gold_block
+cmd setblock 2420 101 2420 create:radial_chassis[axis=y,sticky_east=true]
+cmd setblock 2421 101 2420 create:sail_frame[facing=east]
+cmd setblock 2421 101 2421 minecraft:oak_planks
+cmd setblock 2422 101 2420 minecraft:iron_block
+await-cmd 8 \bchassis_boundary_exact_layout$ && execute if block 2410 101 2410 create:linear_chassis[axis=x,sticky_top=true] if block 2411 101 2410 minecraft:cobblestone if block 2412 101 2410 minecraft:torch if block 2413 101 2410 minecraft:gold_block if block 2420 101 2420 create:radial_chassis[axis=y,sticky_east=true] if block 2421 101 2420 create:sail_frame[facing=east] if block 2421 101 2421 minecraft:oak_planks if block 2422 101 2420 minecraft:iron_block run say chassis_boundary_exact_layout
+cmd kinetics 2410 99 2410 5
+await-cmd 10 \bchassis_linear_brittle_stops_range$ && execute if data block 2410 100 2410 {Bearing:{Running:1b,Contraption:{Blocks:{Palette:[{Name:"minecraft:cobblestone"}]}}}} if block 2411 101 2410 minecraft:air if block 2412 101 2410 minecraft:torch if block 2413 101 2410 minecraft:gold_block run say chassis_linear_brittle_stops_range
+cmd kinetics 2420 99 2420 5
+await-cmd 10 \bchassis_radial_uses_only_supportive_faces$ && execute if data block 2420 100 2420 {Bearing:{Running:1b,Contraption:{Blocks:{Palette:[{Name:"create:sail_frame"},{Name:"minecraft:oak_planks"}]}}}} if block 2421 101 2420 minecraft:air if block 2421 101 2421 minecraft:air if block 2422 101 2420 minecraft:iron_block run say chassis_radial_uses_only_supportive_faces
+reject-log (?i)panicked|trapped|failed to save|\[bot\] error
+bot quit
+stop

@@ -1,4 +1,4 @@
-# A synthetic datapack recipe (CEI itself ships no printing recipes).
+# CEI ships no printing recipes. The singular fixture must beat the same ID in legacy recipes/.
 # 2025 Fabric droplets = 25 mB. One base consumed, ghost template retained.
 mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
 datapack tests/fixtures/cei-printer-recipe cei-recipe

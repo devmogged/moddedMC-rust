@@ -20,6 +20,7 @@ on:
       - 'Cargo.toml'
       - 'rust-toolchain.toml'
       - '.github/workflows/perf-gate.yml'
+      - '.github/scripts/perf-server-jar.sh'
 
 permissions:
   contents: read
@@ -37,7 +38,7 @@ jobs:
       contents: write # publishes the binaries to the linux-binaries release for cloud agents
     timeout-minutes: 25
     env:
-      MC_VERSION: '26.3' # Keep in sync with pumpkin-data/build.rs.
+      MC_VERSION: '26.4.1' # Keep in sync with pumpkin-data/build.rs.
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -70,18 +71,9 @@ jobs:
       - name: Fetch Minecraft server jar
         shell: bash
         run: |
-          jar="$GITHUB_WORKSPACE/cache/mc-$MC_VERSION/server.jar"
-          if [[ ! -f "$jar" ]]; then
-            mkdir -p "$(dirname "$jar")"
-            manifest=$(curl -fsSL --retry 3 https://piston-meta.mojang.com/mc/game/version_manifest_v2.json)
-            version_url=$(jq -er --arg version "$MC_VERSION" '.versions[] | select(.id == $version) | .url' <<< "$manifest")
-            metadata=$(curl -fsSL --retry 3 "$version_url")
-            server_url=$(jq -er '.downloads.server.url' <<< "$metadata")
-            server_sha1=$(jq -er '.downloads.server.sha1' <<< "$metadata")
-            curl -fsSL --retry 3 "$server_url" -o "$jar"
-            printf '%s  %s\n' "$server_sha1" "$jar" | sha1sum --check
-          fi
-          echo "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> "$GITHUB_ENV"
+          source .github/scripts/perf-server-jar.sh
+          fetch_minecraft_server "$MC_VERSION"
+          echo "PUMPKIN_MINECRAFT_SERVER_JAR=$PUMPKIN_MINECRAFT_SERVER_JAR" >> "$GITHUB_ENV"
       - name: Build main baseline binaries
         working-directory: engine
         run: |
@@ -123,12 +115,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     env:
-      MC_VERSION: '26.3' # Keep in sync with pumpkin-data/build.rs.
+      MC_VERSION: '26.4.1' # Keep in sync with pumpkin-data/build.rs.
       # What the benchmarked binaries are built from (the engine workspace also builds ../api and
       # inherits the root workspace package settings).
       BUILD_INPUTS: engine api Cargo.toml rust-toolchain.toml
       # What the benchmark itself runs.
-      BENCH_INPUTS: tests/bench scripts/perf.ps1 scripts/perf-gate.mjs scripts/scenario.ps1 .github/workflows/perf-gate.yml
+      BENCH_INPUTS: tests/bench scripts/perf.ps1 scripts/perf-gate.mjs scripts/scenario.ps1 .github/workflows/perf-gate.yml .github/scripts/perf-server-jar.sh
     steps:
       # The merge commit's first parent is the exact base this PR would land on.
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -192,6 +184,7 @@ jobs:
             cargo-v1-perf-gate-pack-${{ runner.os }}-
       # Restore only: a PR run must never publish a baseline under main's key.
       - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        id: baseline_cache
         if: steps.scope.outputs.needed == 'true'
         with:
           path: ${{ runner.temp }}/perf-gate-base
@@ -207,18 +200,9 @@ jobs:
         if: steps.scope.outputs.needed == 'true'
         shell: bash
         run: |
-          jar="$GITHUB_WORKSPACE/cache/mc-$MC_VERSION/server.jar"
-          if [[ ! -f "$jar" ]]; then
-            mkdir -p "$(dirname "$jar")"
-            manifest=$(curl -fsSL --retry 3 https://piston-meta.mojang.com/mc/game/version_manifest_v2.json)
-            version_url=$(jq -er --arg version "$MC_VERSION" '.versions[] | select(.id == $version) | .url' <<< "$manifest")
-            metadata=$(curl -fsSL --retry 3 "$version_url")
-            server_url=$(jq -er '.downloads.server.url' <<< "$metadata")
-            server_sha1=$(jq -er '.downloads.server.sha1' <<< "$metadata")
-            curl -fsSL --retry 3 "$server_url" -o "$jar"
-            printf '%s  %s\n' "$server_sha1" "$jar" | sha1sum --check
-          fi
-          echo "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> "$GITHUB_ENV"
+          source .github/scripts/perf-server-jar.sh
+          fetch_minecraft_server "$MC_VERSION"
+          echo "PUMPKIN_MINECRAFT_SERVER_JAR=$PUMPKIN_MINECRAFT_SERVER_JAR" >> "$GITHUB_ENV"
       # A cached main build stands in for the base only when it was built from the same inputs.
       # Otherwise build the exact base here, in the same checkout so the incremental cache carries
       # over to the PR build.
@@ -241,9 +225,17 @@ jobs:
           else
             match="rebuilt (cache had ${cached:-nothing})"
             rm -rf "$dir"
+            source .github/scripts/perf-server-jar.sh
             git -c advice.detachedHead=false checkout -q "$BASE"
             git submodule update --init --recursive
+            base_version=$(sed -nE 's/^const MC_VERSION: &str = "([^"]+)";$/\1/p' engine/pumpkin/crates/pumpkin-data/build.rs)
+            : "${base_version:?Missing Minecraft version in baseline pumpkin-data}"
+            fetch_minecraft_server "$base_version"
             (cd engine && cargo build --profile pack -p pack-dev -p moddedmc-bot)
+            # The ignored datapack survives checkout, and pumpkin-data reuses it if present.
+            if [[ "$base_version" != "$MC_VERSION" && -d engine/pumpkin/assets/datapack ]]; then
+              mv engine/pumpkin/assets/datapack "$RUNNER_TEMP/perf-base-datapack"
+            fi
             mkdir -p "$dir"
             cp engine/target/pack/pack-dev engine/target/pack/moddedmc-bot "$dir/"
             printf '%s\n' "$BASE" > "$dir/commit.txt"
@@ -253,7 +245,6 @@ jobs:
           echo "match=$match" >> "$GITHUB_OUTPUT"
           printf 'Base %s: %s\n\n' "$BASE" "$match" >> "$GITHUB_STEP_SUMMARY"
       - name: Build PR server and bot
-        id: qa_native_build
         if: steps.scope.outputs.needed == 'true'
         working-directory: engine
         run: |
@@ -262,13 +253,15 @@ jobs:
           cp target/pack/pack-dev "$RUNNER_TEMP/perf-gate-head/pack-dev"
           cp target/pack/moddedmc-bot "$RUNNER_TEMP/perf-gate-head/moddedmc-bot"
       - name: Run interleaved A/B benchmark and check regressions
-        id: qa_measure
         if: steps.scope.outputs.needed == 'true'
         shell: pwsh
         env:
           BASE: ${{ steps.scope.outputs.base }}
           BUILD_CHANGED: ${{ steps.scope.outputs.build_changed }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          MODDEDMC_PERF_GATE_RECEIPT: '1'
+          PERF_GATE_CACHE_MATCHED_KEY: ${{ steps.baseline_cache.outputs.cache-matched-key }}
+          PERF_GATE_BASELINE_MATCH: ${{ steps.baseline.outputs.match }}
         run: |
           $ErrorActionPreference = 'Stop'
           $headDir = Join-Path $env:RUNNER_TEMP 'perf-gate-head'
@@ -304,19 +297,7 @@ jobs:
             Invoke-Pair; Invoke-Pair
           }
           node scripts/perf-gate.mjs --base $bases.ToArray() --head $heads.ToArray() --max-regression-pct 5 --summary-out $env:GITHUB_STEP_SUMMARY --json-out "$env:RUNNER_TEMP/perf-sample.json"
-          if ($LASTEXITCODE -ne 0) {
-            $failed = $LASTEXITCODE
-            # Only the final four-pair evaluation writes this step's summary. A
-            # validated metrics-only failure may yield *diagnostic* binaries.
-            if ($bases.Count -eq 4 -and $heads.Count -eq 4 -and (Test-Path $env:GITHUB_STEP_SUMMARY)) {
-              $summary = Get-Content -Raw -LiteralPath $env:GITHUB_STEP_SUMMARY
-              if ($summary -match '(?m)^Result: \*\*FAIL\*\* .*regression over its limit: [^\r\n]+\.$' -and
-                  $summary -notmatch 'Scenario validation failed:|BEHAVIOUR CHANGED') {
-                'confirmed_metric_failure=true' >> $env:GITHUB_OUTPUT
-              }
-            }
-            exit $failed
-          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Share the final A/B medians with Pages
         if: steps.scope.outputs.mode == 'ab' && github.event.pull_request.head.repo.full_name == github.repository
         continue-on-error: true
@@ -326,57 +307,3 @@ jobs:
           path: ${{ runner.temp }}/perf-sample.json
           retention-days: 30
           overwrite: true
-      # Temporary, opt-in acceptance pair for this draft only. Reuse Perf's binaries; never publish a release.
-      - name: Package the exact-tree Saints Linux test pair
-        id: saints_pair
-        if: >-
-          !cancelled() && steps.qa_native_build.outcome == 'success' &&
-          (steps.qa_measure.outcome == 'success' ||
-           (steps.qa_measure.outcome == 'failure' && steps.qa_measure.outputs.confirmed_metric_failure == 'true')) &&
-          github.event.pull_request.number == 3783 && github.event.pull_request.draft &&
-          github.event.pull_request.head.repo.full_name == github.repository &&
-          github.event.pull_request.head.ref == 'dot/dragons-binder-recovery' &&
-          contains(github.event.pull_request.body, 'Linux QA: include the tested server and bot.')
-        shell: bash
-        env:
-          PERF_MODE: ${{ steps.scope.outputs.mode }}
-          PERF_OUTCOME: ${{ steps.qa_measure.outcome }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          BUILT_REV: ${{ steps.scope.outputs.head }}
-        run: |
-          set -euo pipefail
-          # Perf builds the synthetic merge commit. Only offer these as head binaries
-          # when its entire Git tree matches the submitted PR revision.
-          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ && "$BUILT_REV" =~ ^[0-9a-f]{40}$ ]]
-          [[ "$(git rev-parse HEAD)" == "$BUILT_REV" ]]
-          built_tree=$(git rev-parse "$BUILT_REV^{tree}")
-          if [[ "$built_tree" != "$(git rev-parse "$PR_HEAD^{tree}")" ]]; then
-            echo 'Base has advanced; no exact-tree Linux QA pair was archived.' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          dir="$RUNNER_TEMP/perf-gate-head"
-          for file in pack-dev moddedmc-bot; do
-            [[ -f "$dir/$file" && ! -L "$dir/$file" && -x "$dir/$file" ]]
-          done
-          # Only these two binaries and locally generated provenance enter the tarball.
-          record=$(mktemp -d "$RUNNER_TEMP/saints-pair.XXXXXX")
-          case "$PERF_MODE/$PERF_OUTCOME" in
-            ab/success) verdict=ab-passed ;;
-            aa/success) verdict=aa-validated ;;
-            ab/failure) verdict=diagnostic-failed-perf ;;
-            *) exit 1 ;;
-          esac
-          printf 'pr_head=%s\nbuilt_rev=%s\ntree=%s\nbenchmark=%s\n' "$PR_HEAD" "$BUILT_REV" "$built_tree" "$verdict" > "$record/source.txt"
-          echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
-          (cd "$dir" && sha256sum pack-dev moddedmc-bot) > "$record/SHA256SUMS"
-          tar -czf "$RUNNER_TEMP/saints-linux-qa.tar.gz" -C "$dir" pack-dev moddedmc-bot -C "$record" source.txt SHA256SUMS
-          echo 'ready=true' >> "$GITHUB_OUTPUT"
-      - name: Retain Saints test binaries for one day
-        if: ${{ !cancelled() && steps.saints_pair.outputs.ready == 'true' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: saints-linux-qa-${{ github.event.pull_request.head.sha }}-${{ steps.saints_pair.outputs.verdict }}
-          path: ${{ runner.temp }}/saints-linux-qa.tar.gz
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 1

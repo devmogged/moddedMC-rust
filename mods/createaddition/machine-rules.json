@@ -7,6 +7,7 @@
     "createaddition:charging"
   ],
   "codec": "charging",
+  "native_result_binding": true,
   "file_policy": "all",
   "fluid_recipes": {
     "namespace": "createaddition",
@@ -17,5 +18,21 @@
       "create:mixing",
       "createaddition:liquid_burning"
     ]
+  },
+  "profiles": {
+    "rolling": {
+      "rust_module": "rolling_runtime",
+      "book": "Book",
+      "loader": "typed_items",
+      "return_generation": false,
+      "types": [
+        "createaddition:rolling"
+      ]
+    }
+  },
+  "native_envelope_bindings": {
+    "rolling": {
+      "mode": "enabled_single_pair"
+    }
   }
 }

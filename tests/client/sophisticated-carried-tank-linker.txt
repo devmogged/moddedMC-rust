@@ -1,0 +1,136 @@
+# Real Java 26.3 inventory payments and Core sounds at the player, never field particles.
+properties save-player-data=true
+seed 20261223
+area 1 71 1 16 82 16
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill 1 73 1 15 74 15 minecraft:smooth_stone
+cmd fill 1 75 1 15 81 15 minecraft:air
+cmd fill 7 76 10 11 76 12 minecraft:smooth_stone
+cmd setworldspawn 8 75 5
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[8.5,75,5.5],"yaw":0,"pitch":23}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:copper_tank[minecraft:custom_name="Home Tank",minecraft:custom_data={StockTank:821}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedcore:ender_linker[minecraft:custom_name="Home key",minecraft:custom_data={StockKey:822}]
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:iron_tank[minecraft:custom_name="Away Tank",minecraft:custom_data={StockTank:823}]
+cmd item replace entity TestClient hotbar.3 with sophisticatedcore:ender_linker[minecraft:custom_name="Away key",minecraft:custom_data={StockKey:824}]
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:copper_barrel[minecraft:custom_name="Barrel proof",minecraft:custom_data={StockBarrel:825}]
+cmd item replace entity TestClient hotbar.5 with sophisticatedcore:ender_linker[minecraft:custom_name="Barrel key",minecraft:custom_data={StockKey:826}]
+cmd item replace entity TestClient hotbar.6 with sophisticatedbackpacks:iron_backpack[minecraft:custom_name="Bag proof",minecraft:custom_data={StockBag:827}]
+cmd item replace entity TestClient hotbar.7 with sophisticatedcore:ender_linker[minecraft:custom_name="Bag key",minecraft:custom_data={StockKey:828}]
+client-step 12 key_press {"mapping":"key.inventory","ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/36/properties/name","equals":"Home Tank"}
+client-step 12 slot_click {"slot":37,"button":0}
+client-step 16 slot_click {"slot":36,"button":1}
+client assert_sound {"id":"minecraft:entity.enderman.teleport"}
+client assert_result {"pointer":"/count","equals":1}
+client assert_particle {"id":"minecraft:witch","count":0,"since_tick":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/36/properties/name","equals":"Home Tank"}
+client-step 12 slot_click {"slot":37,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:copper_tank",count:1,components:{"minecraft:custom_data":{StockTank:821}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{StockKey:822}}}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+
+# The real captured cursor reverses; the physical charged key is refused without payment.
+client-step 12 slot_click {"slot":36,"button":0}
+client-step 16 slot_click {"slot":37,"button":1}
+client assert_sound {"id":"minecraft:block.note_block.bass"}
+client assert_result {"pointer":"/count","equals":1}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Storage is already linked"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/37/properties/name","equals":"Home key"}
+client-step 16 slot_click {"slot":39,"button":1}
+client assert_sound {"id":"minecraft:entity.enderman.teleport"}
+client assert_result {"pointer":"/count","equals":1}
+client-step 12 slot_click {"slot":36,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{StockKey:824}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:copper_tank",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member
+expect ^Test passed$
+
+client-step 12 slot_click {"slot":37,"button":0}
+client-step 16 slot_click {"slot":40,"button":1}
+client assert_sound {"id":"minecraft:block.note_block.bass"}
+client assert_result {"pointer":"/count","equals":1}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Storage is incompatible with this linked storage group"}
+client-step 12 slot_click {"slot":37,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{StockKey:822}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"
+expect ^Test passed$
+
+client-step 12 slot_click {"slot":39,"button":0}
+client-step 16 slot_click {"slot":38,"button":1}
+client assert_sound {"id":"minecraft:entity.enderman.teleport"}
+client assert_result {"pointer":"/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/38/properties/name","equals":"Away Tank"}
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{StockKey:824}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:iron_tank",count:1,components:{"minecraft:custom_data":{StockTank:823}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member
+expect ^Test passed$
+
+# Independently paid actual Barrel and Backpack gestures use Core's same effect.
+client-step 12 slot_click {"slot":41,"button":0}
+client-step 16 slot_click {"slot":40,"button":1}
+client assert_sound {"id":"minecraft:entity.enderman.teleport"}
+client assert_result {"pointer":"/count","equals":1}
+client-step 12 slot_click {"slot":41,"button":0}
+client-step 12 slot_click {"slot":43,"button":0}
+client-step 16 slot_click {"slot":42,"button":1}
+client assert_sound {"id":"minecraft:entity.enderman.teleport"}
+client assert_result {"pointer":"/count","equals":1}
+client-step 12 slot_click {"slot":43,"button":0}
+client assert_particle {"id":"minecraft:witch","count":0,"since_tick":0}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:copper_barrel",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank".Member if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedbackpacks:iron_backpack",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client close_screen
+
+client camera {"pos":[8.5,77,10.5],"yaw":180,"pitch":60}
+client look_at {"pos":[8.5,74.999,8.5]}
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+cmd execute if block 8 75 8 sophisticatedstorage:copper_tank if data block 8 75 8 tankFluid.Member unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:copper_tank"}]
+expect ^Test passed$
+client camera {"pos":[10.5,77,10.5],"yaw":180,"pitch":60}
+client look_at {"pos":[10.5,74.999,8.5]}
+client hotbar_select {"slot":2}
+client-step 20 use {"ticks":1}
+cmd execute if block 10 75 8 sophisticatedstorage:iron_tank if data block 10 75 8 tankFluid.Member unless data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:iron_tank"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+client camera {"pos":[8.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[8.5,75.5,8.1]}
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data block 8 75 8 tankFluid.amount
+expect ^Test passed$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[10.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[10.5,75.5,8.1]}
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data block 8 75 8 tankFluid.Member if data block 10 75 8 tankFluid.Member
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.2 with minecraft:bucket
+client camera {"pos":[8.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[8.5,75.5,8.1]}
+client hotbar_select {"slot":2}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

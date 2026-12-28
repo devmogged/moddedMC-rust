@@ -83,13 +83,12 @@ fn enchants(stack: &Tag) -> Option<Tag> {
     let Some(value) = components(stack).and_then(|c| c.get(key(id(stack).unwrap_or("")))) else {
         return Some(Tag::new());
     };
-    let Value::Compound(map) = value else {
-        return None;
-    };
-    map.iter()
-        .all(|(_, value)| int(Some(value)).is_some_and(|n| (1..=255).contains(&n)))
-        .then(|| map.clone())
+    use moddedmc_processing_results::enchantment_levels::{Format, Levels, MAX_NATIVE_LEVEL};
+    Levels::read(value, Format::Native)?
+        .positive_native(MAX_NATIVE_LEVEL)
+        .cloned()
 }
+
 fn set_enchants(stack: &mut Tag, map: Tag) -> Option<()> {
     let item = id(stack)?.to_owned();
     let c = components_mut(stack)?;

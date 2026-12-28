@@ -6,11 +6,14 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.entity.state.FelineRenderState;
 import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.client.renderer.entity.state.WolfRenderState;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Map;
@@ -81,6 +84,14 @@ public final class EntityPresentationProbe {
                     "effect_glow_mask_passes", 0, "shadow_radius", living.shadowRadius,
                     "shadow_piece_count", living.shadowPieces.size(),
                     "ambient_particle_count", Observations.ambientParticleCount(target));
+            if (living instanceof WolfRenderState wolf)
+                result.addProperty("tamable_sitting", wolf.isSitting);
+            else if (living instanceof FelineRenderState cat)
+                result.addProperty("tamable_sitting", cat.isSitting);
+            // Use the tracked client entity whose normal world render submitted this frame.
+            if (target instanceof LivingEntity tracked) {
+                recordClientHealth(result, tracked.getHealth(), tracked.getMaxHealth());
+            }
             try {
                 Class<?> holder = Class.forName("dev.moddedmc.companion.MobModels$Holder");
                 if (holder.isInstance(state)) {
@@ -94,6 +105,11 @@ public final class EntityPresentationProbe {
         } catch (ReflectiveOperationException | RuntimeException e) {
             error = "Entity presentation unavailable: " + e.getClass().getSimpleName();
         }
+    }
+
+    static void recordClientHealth(JsonObject result, float health, float maxHealth) {
+        result.addProperty("client_health", health);
+        result.addProperty("client_max_health", maxHealth);
     }
 
     private static Object value(Object object, String field) throws ReflectiveOperationException {

@@ -1,7 +1,7 @@
 //! Dragon taming, mounting, following, and rider movement.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Mutex, PoisonError},
 };
 
@@ -22,6 +22,8 @@ pub(crate) mod air_follow;
 pub(crate) mod cargo;
 pub(crate) mod grooming;
 mod ground_follow;
+pub(crate) mod release_equipment;
+pub(crate) mod sylvestria;
 
 pub const RIDE_OR_SIT: u64 = 5;
 pub const FOLLOW: u64 = 6;
@@ -47,6 +49,7 @@ struct MountProfile {
 /// The released DragonSaddleCarrier implementations and player passenger limits.
 fn mount_profile(kind: &str) -> Option<MountProfile> {
     let (saddle, seats, flying) = match kind {
+        "saintsdragons:sylvestria" => (true, 1, true),
         "saintsdragons:cindervane" => (true, 2, true),
         "saintsdragons:atroxiia" | "saintsdragons:stegonaut" => (true, 1, false),
         "saintsdragons:varasuchus" => (false, 1, false),
@@ -57,7 +60,9 @@ fn mount_profile(kind: &str) -> Option<MountProfile> {
         _ => return None,
     };
     Some(MountProfile {
-        saddle,
+        saddle: saddle
+            || release_equipment::armor_for(kind).is_some()
+            || kind == "saintsdragons:sylvestria",
         seats,
         flying,
     })
@@ -82,10 +87,68 @@ impl MountProfile {
 #[derive(Default)]
 struct InteractionTimers {
     brush: HashMap<i32, u64>,
+    brushing: HashSet<i32>,
 }
 
-// Serializes player clicks and keeps the short interaction cooldowns off disk.
+impl InteractionTimers {
+    fn begin_brush(&mut self, id: i32, now: u64) -> bool {
+        self.brush.retain(|_, until| *until > now);
+        !self.brush.contains_key(&id) && self.brushing.insert(id)
+    }
+}
+
+// Serializes state writes and keeps the short interaction cooldowns off disk.
+// Never hold this mutex across the new loot/spawn/retirement callbacks.
 static TIMERS: Mutex<Option<InteractionTimers>> = Mutex::new(None);
+
+struct BrushReservation(i32);
+
+impl BrushReservation {
+    fn claim(id: i32, now: u64) -> Option<Self> {
+        let admitted = TIMERS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_or_insert_default()
+            .begin_brush(id, now);
+        if admitted { Some(Self(id)) } else { None }
+    }
+
+    fn completed(&self, now: u64) {
+        TIMERS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_or_insert_default()
+            .brush
+            .insert(self.0, now.saturating_add(BRUSH_COOLDOWN));
+    }
+}
+
+impl Drop for BrushReservation {
+    fn drop(&mut self) {
+        if let Some(timers) = TIMERS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_mut()
+        {
+            timers.brushing.remove(&self.0);
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn brush_claim_blocks_same_actor_without_holding_up_another() {
+    let mut timers = InteractionTimers::default();
+    assert!(timers.begin_brush(1, 10));
+    assert!(!timers.begin_brush(1, 30));
+    assert!(timers.begin_brush(2, 30));
+    timers.brushing.remove(&1);
+    assert!(timers.begin_brush(1, 30));
+    timers.brush.insert(1, 40);
+    timers.brushing.remove(&1);
+    assert!(!timers.begin_brush(1, 39));
+    assert!(timers.begin_brush(1, 40));
+}
 
 pub(crate) fn with_attachment_lock<T>(f: impl FnOnce() -> T) -> T {
     let _guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -353,6 +416,12 @@ pub fn companion_ally(mob: Entity<'_>, other: Entity<'_>) -> bool {
 /// Ordinary Java seats use animated GeckoLib locators only on the client.
 /// The companion samples them from the associated display rig; the server
 /// deliberately retains the released neutral coordinates.
+fn sylvestria_seat(female: bool) -> [f64; 3] {
+    // DragonSeatDefinition.scaledOffset keeps the -0.6 adjustment unscaled.
+    let model = if female { 1.0 } else { 0.78 };
+    [0.0, 55.0 / 16.0 * model - 0.6, 27.0 / 16.0 * model]
+}
+
 pub fn configure_seats(mob: Entity<'_>, kind: &str, grabbed: bool) {
     let Some(mobs) = MOBS.get() else { return };
     let seat = match kind {
@@ -367,6 +436,7 @@ pub fn configure_seats(mob: Entity<'_>, kind: &str, grabbed: bool) {
         "saintsdragons:stegonaut" => [0.0, 1.55, 1.75],
         "saintsdragons:volitans" => [0.0, 2.40, 2.15],
         "saintsdragons:varasuchus" => [0.0, 2.78, 3.25],
+        "saintsdragons:sylvestria" => sylvestria_seat(appearance::Appearance::is_female(mob)),
         "saintsdragons:atroxiia" => [0.0, 3.80, 0.55],
         // Keep the 1.20.1 player offset (-0.35) when Pumpkin subtracts the 26.3 attachment (0.6).
         "saintsdragons:nulljaw" => [0.0, -1.65 - 0.35 + 0.6, 0.0],
@@ -520,21 +590,24 @@ fn brush(click: &mut UseMob<'_>, golden: bool) -> UseResult {
         return UseResult::Pass;
     };
     let species = mobs.kind(mob).and_then(grooming_species);
-    let mut guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
-    let timers = &mut guard.get_or_insert_default().brush;
-    let Some(old) = brush_target(tamed(mob), mobs.health(mob)) else {
+    let now = tick_count();
+    let Some(reservation) = BrushReservation::claim(mob.id(), now) else {
         return UseResult::Consume;
     };
-    let now = tick_count();
-    timers.retain(|_, until| *until > now);
-    if timers.contains_key(&mob.id()) {
+    let Some(before_state) = mobs.state(mob) else {
         return UseResult::Consume;
-    }
+    };
+    let Some(old) = brush_target(Tamed::decode(&before_state), mobs.health(mob)) else {
+        return UseResult::Consume;
+    };
     if (old.regrowth > 0 || species.is_none()) && old.happiness == 100 {
         mobs.message(player, "This dragon's scales are still growing.", true);
         return UseResult::Consume;
     }
     let Some(view) = mob.view() else {
+        return UseResult::Fail;
+    };
+    let Some(original) = click.stack.read() else {
         return UseResult::Fail;
     };
     let (count, rewards) = if let Some(species) = species.filter(|_| old.regrowth == 0) {
@@ -546,9 +619,6 @@ fn brush(click: &mut UseMob<'_>, golden: bool) -> UseResult {
     } else {
         (0, Vec::new())
     };
-    let Some(original) = click.stack.read() else {
-        return UseResult::Fail;
-    };
     let mut next = old;
     if crate::config::gameplay("happinessDecayEnabled") {
         next.happiness = (old.happiness + if golden { 20 } else { 10 }).min(100);
@@ -557,22 +627,37 @@ fn brush(click: &mut UseMob<'_>, golden: bool) -> UseResult {
         next.regrowth = REGROWTH_TICKS;
         next.plucked = false;
     }
-    if !mobs.set_state(mob, &next.encode()) {
+    let after_state = next.encode();
+    // The loot roll happened outside the global timer lock. Recheck the exact
+    // participant preimages before staging state or wear.
+    if !stage_brush(click, mob, &before_state, &after_state, &original) {
         return UseResult::Fail;
     }
     if !click.creative && !wear_tool(click, &original) {
-        mobs.set_state(mob, &old.encode());
-        return UseResult::Fail;
-    }
-    let drops = grooming::drop_at(click.world, view.position, &rewards);
-    if drops == grooming::Drops::RolledBack {
-        if !click.creative {
-            click.stack.write(&original);
+        let _guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
+        if mobs.state(mob).as_deref() == Some(after_state.as_slice()) {
+            mobs.set_state(mob, &before_state);
         }
-        mobs.set_state(mob, &old.encode());
         return UseResult::Fail;
     }
-    timers.insert(mob.id(), now.saturating_add(BRUSH_COOLDOWN));
+    let after_hand = grooming::hand_witness(&click.stack);
+    let mut drops = grooming::drop_at(click.world, view.position, &rewards);
+    if drops == grooming::Drops::RolledBack {
+        // Every witnessed item has been retired. Refund only the same actual
+        // held stack and state; a nonempty unreadable hand is not a witness.
+        if refund_brush(
+            click,
+            mob,
+            &after_state,
+            &before_state,
+            &original,
+            after_hand.as_deref(),
+        ) {
+            return UseResult::Fail;
+        }
+        drops = grooming::Drops::Partial;
+    }
+    reservation.completed(now);
     if let Some(effects) = EFFECTS.get() {
         if next.happiness > old.happiness {
             let pitch = 1.25 + (random(1024) as f32 / 1024.0) * 0.15;
@@ -604,6 +689,42 @@ fn brush(click: &mut UseMob<'_>, golden: bool) -> UseResult {
     UseResult::Success
 }
 
+fn stage_brush(
+    click: &UseMob<'_>,
+    mob: Entity<'_>,
+    before: &[u8],
+    after: &[u8],
+    hand: &[u8],
+) -> bool {
+    let _guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
+    MOBS.get().is_some_and(|mobs| {
+        mobs.health(mob).is_some_and(|(hp, _)| hp > 0.0)
+            && mobs.state(mob).as_deref() == Some(before)
+            && click.stack.read().as_deref() == Some(hand)
+            && mobs.set_state(mob, after)
+    })
+}
+
+fn refund_brush(
+    click: &mut UseMob<'_>,
+    mob: Entity<'_>,
+    after: &[u8],
+    before: &[u8],
+    original: &[u8],
+    after_hand: Option<&[u8]>,
+) -> bool {
+    let _guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
+    MOBS.get().is_some_and(|mobs| {
+        mobs.state(mob).as_deref() == Some(after)
+            && (click.creative
+                || after_hand.is_some_and(|expected| {
+                    grooming::hand_witness(&click.stack).as_deref() == Some(expected)
+                }))
+            && (click.creative || click.stack.write(original))
+            && mobs.set_state(mob, before)
+    })
+}
+
 /// DragonGroomingComponent.tryPluck.
 fn pluck(click: &mut UseMob<'_>) -> UseResult {
     let (Some(player), Some(mob), Some(mobs), Some(vitals)) =
@@ -611,7 +732,13 @@ fn pluck(click: &mut UseMob<'_>) -> UseResult {
     else {
         return UseResult::Pass;
     };
-    let _guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
+    let guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
+    if guard
+        .as_ref()
+        .is_some_and(|timers| timers.brushing.contains(&mob.id()))
+    {
+        return UseResult::Consume;
+    }
     let old = tamed(mob);
     let health = mobs.health(mob).map_or(0.0, |(health, _)| health);
     let kind = mobs.kind(mob).unwrap_or_default();
@@ -721,7 +848,13 @@ pub fn regrow(mob: Entity<'_>) {
     if !tamed(mob).is_some_and(|state| state.regrowth > 0) {
         return;
     }
-    let _guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
+    let guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
+    if guard
+        .as_ref()
+        .is_some_and(|timers| timers.brushing.contains(&mob.id()))
+    {
+        return;
+    }
     if let (Some(mobs), Some(mut state)) = (MOBS.get(), tamed(mob))
         && state.tick_regrowth()
     {
@@ -785,6 +918,9 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     if matches!(item, BRUSH | GOLDEN_BRUSH) {
         return brush(click, item == GOLDEN_BRUSH);
     }
+    if let Some(result) = sylvestria::interact(click, item) {
+        return result;
+    }
     if blocks_mounted_interaction(mobs.kind(mob), player.vehicle(), mob.id()) {
         return UseResult::Pass;
     }
@@ -805,7 +941,37 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     {
         return result;
     }
+    if mobs.kind(mob) == Some("saintsdragons:sylvestria") {
+        if !click.main_hand || mobs.game_mode(player) == Some(3) {
+            return UseResult::Pass;
+        }
+        if tags.contains("item", "saintsdragons:foods/sylvestria", item) {
+            if owner(mob) != Some(uuid) {
+                return UseResult::Pass;
+            }
+            let juvenile = crate::eggs::is_juvenile(mob);
+            if !juvenile && click.sneaking {
+                return UseResult::Pass;
+            }
+            if !crate::baby::start_eating(mob, if juvenile { 13 } else { 28 }) {
+                return UseResult::Consume;
+            }
+            let hearty = item == HEARTY_MEAL;
+            if !click.creative {
+                click.stack.shrink(1);
+            }
+            crate::hunger::feed(mob, hearty);
+            crate::audio::eat(click.world, mob, item);
+            if !juvenile {
+                mobs.heal(mob, if hearty { 28.0 } else { 10.0 });
+            }
+            return UseResult::Consume;
+        }
+    }
     if let Some(result) = crate::baby::interact(click, item) {
+        return result;
+    }
+    if let Some(result) = release_equipment::attach(click, item) {
         return result;
     }
     if let Some(result) = attach_equipment(click, item) {
@@ -937,6 +1103,7 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
                     | "saintsdragons:volitans"
                     | "saintsdragons:ignivorus"
                     | "saintsdragons:raevyx"
+                    | "saintsdragons:sylvestria"
             )
             || (!item.is_empty() && kind == "saintsdragons:nulljaw")
         {
@@ -1003,6 +1170,16 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         } else {
             UseResult::Pass
         };
+    }
+    if kind == "saintsdragons:sylvestria" {
+        if player.vehicle().is_some() {
+            return UseResult::Consume;
+        }
+        if owner && !state.saddle {
+            drop(_guard);
+            cargo::open_sylvestria_equipment(click.world, player, mob);
+            return UseResult::Consume;
+        }
     }
     if owner && profile.saddle && !state.saddle {
         let name = crate::binders::saved_name(mob).unwrap_or_else(|| {
@@ -1080,7 +1257,10 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         nudge_nulljaw_rider(click.world, mob, player);
     }
     if owner {
-        if matches!(kind, crate::CINDERVANE | "saintsdragons:nulljaw") {
+        if matches!(
+            kind,
+            crate::CINDERVANE | "saintsdragons:nulljaw" | crate::rider_flight::sylvestria::KIND
+        ) {
             crate::rider_actions::clear_flight_movement(mob);
         }
         if kind == "saintsdragons:stegonaut" {
@@ -1110,7 +1290,10 @@ fn juvenile_mount_consumes(kind: &str, owner: bool) -> bool {
     owner
         && matches!(
             kind,
-            "saintsdragons:ignivorus" | "saintsdragons:atroxiia" | "saintsdragons:stegonaut"
+            "saintsdragons:ignivorus"
+                | "saintsdragons:atroxiia"
+                | "saintsdragons:stegonaut"
+                | "saintsdragons:sylvestria"
         )
 }
 
@@ -1122,10 +1305,9 @@ fn attach_equipment(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     }
     let (mob, player, mobs) = (click.mob?, click.player?, MOBS.get()?);
     let kind = mobs.kind(mob)?;
-    if !matches!(
-        kind,
-        crate::CINDERVANE | "saintsdragons:atroxiia" | "saintsdragons:stegonaut"
-    ) || (!matches!(item, SADDLE | CHEST) && kind != "saintsdragons:atroxiia")
+    if !(release_equipment::cargo_carrier(kind)
+        || (item == SADDLE && release_equipment::armor_for(kind).is_some()))
+        || (!matches!(item, SADDLE | CHEST) && kind != "saintsdragons:atroxiia")
         || crate::eggs::is_juvenile(mob)
     {
         return None;
@@ -1179,6 +1361,12 @@ fn attach_equipment(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     if !click.creative {
         click.stack.shrink(1);
     }
+    let award = if item == SADDLE {
+        "saddle_up"
+    } else {
+        "pack_animal"
+    };
+    crate::advancements::award(player, award, award);
     if let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
         effects.play_sound(click.world, view.position, sound, SOUND_NEUTRAL, 1.0, 1.0);
     }
@@ -1244,6 +1432,7 @@ pub fn feed_particles(world: World<'_>, mob: Entity<'_>, happy: bool) {
 
 pub fn death(world: World<'_>, mob: Entity<'_>) {
     crate::dragon_loot::select_death_loot(mob);
+    release_equipment::death(world, mob);
     if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:moop") {
         crate::moop::death(mob);
     }
@@ -1266,6 +1455,7 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
     crate::swarm::death(mob);
     crate::breed::forget(mob.id());
     crate::wild::forget(mob.id());
+    sylvestria::forget(mob.id());
     crate::family::forget(mob.id());
     crate::dance::forget(mob.id());
     crate::cindervane_wild::forget(mob.id());
@@ -1330,7 +1520,9 @@ pub fn ride_or_sit(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if passengers.is_empty()
         && matches!(
             mobs.kind(mob),
-            Some(crate::CINDERVANE | "saintsdragons:nulljaw")
+            Some(
+                crate::CINDERVANE | "saintsdragons:nulljaw" | crate::rider_flight::sylvestria::KIND
+            )
         )
     {
         crate::rider_actions::clear_flight_movement(mob);
@@ -1367,6 +1559,12 @@ pub fn ride_or_sit(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if let Some(&first) = passengers.first() {
                 entities.with_entity(world, first, |rider| {
                     if mobs.uuid(rider) == Some(state.owner) {
+                        if mobs.kind(mob) == Some(crate::taming::sylvestria::KIND)
+                            && crate::combat_sylvestria::ground_locked(mob)
+                        {
+                            crate::combat_sylvestria::hold(mob);
+                            return;
+                        }
                         if mobs.kind(mob) == Some(crate::wild::VARASUCHUS) {
                             crate::combat_varasuchus::ride(world, mob, rider);
                         } else if mobs.kind(mob) == Some("saintsdragons:stegonaut") {
@@ -1393,6 +1591,20 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     else {
         return;
     };
+    if mobs.kind(mob) == Some(crate::rider_flight::sylvestria::KIND) {
+        if crate::eggs::is_juvenile(mob) || visual_equipment(mob) & 1 == 0 {
+            crate::rider_flight::forget(mob.id());
+            crate::rider_actions::clear_flight_movement(mob);
+            rider.stop_riding();
+            return;
+        }
+        if let Some(ai) = MOB_AI.get() {
+            ai.stop(mob);
+            ai.set_target(world, mob, None);
+        }
+        // The registered physics callback owns the movement step.
+        return;
+    }
     if crate::combat::flexing(mob) {
         if let Some(
             kind @ (crate::CINDERVANE | "saintsdragons:raevyx" | "saintsdragons:ignivorus"),
@@ -1701,6 +1913,19 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let (strafe, forward, yaw) = mounted_input(kind, air, body.input, view.yaw, look.yaw);
     let yaw_rad = f64::from(yaw).to_radians();
     let speed = match (air, sprint) {
+        (false, running) if kind == "saintsdragons:sylvestria" => {
+            let walk = crate::dragon_config::sylvestria_ground_speed(false);
+            let effective = mob
+                .attribute_value("minecraft:movement_speed")
+                .unwrap_or(walk);
+            crate::dragon_config::sylvestria_ground_speed(running) * effective / walk
+        }
+        (true, accelerating) if kind == "saintsdragons:sylvestria" => {
+            let flight = mob
+                .attribute_value("minecraft:flying_speed")
+                .unwrap_or(0.75);
+            flight * if accelerating { 1.5 } else { 1.0 }
+        }
         (true, true) if kind == "saintsdragons:raevyx" => 0.5 * 6.0,
         (true, false) if kind == "saintsdragons:raevyx" => 0.5 * 4.0,
         (true, true) if kind == "saintsdragons:ignivorus" => 0.35 * 4.75,
@@ -1876,8 +2101,8 @@ fn raevyx_ground_speed(accelerating: bool, motion: [f64; 3], happiness: u8) -> f
 
 fn mounted_input(kind: &str, air: bool, input: [f64; 3], yaw: f32, target: f32) -> (f64, f64, f32) {
     let (strafe, forward, blend) = match (kind, air) {
-        (crate::CINDERVANE, true) => (0.3, 0.8, 0.30),
-        (crate::CINDERVANE, false) => (0.4, 0.7, 0.25),
+        (crate::CINDERVANE | "saintsdragons:sylvestria", true) => (0.3, 0.8, 0.30),
+        (crate::CINDERVANE | "saintsdragons:sylvestria", false) => (0.4, 0.7, 0.25),
         ("saintsdragons:raevyx" | "saintsdragons:ignivorus", true) => (0.4, 1.0, 0.35),
         ("saintsdragons:raevyx" | "saintsdragons:ignivorus", false) => (0.5, 0.9, 0.28),
         _ => return (input[0] * 0.4, input[2], target),
@@ -2001,4 +2226,41 @@ fn ground_follow_tuning(
             base
         },
     )
+}
+
+#[test]
+fn sylvestria_mount_limits_and_neutral_seats() {
+    let profile = mount_profile("saintsdragons:sylvestria").unwrap();
+    assert_eq!(
+        profile,
+        MountProfile {
+            saddle: true,
+            seats: 1,
+            flying: true
+        }
+    );
+    let mut state = Tamed {
+        owner: [1; 16],
+        order: Order::Follow,
+        saddle: false,
+        chest: false,
+        regrowth: 0,
+        happiness: 100,
+        plucked: false,
+    };
+    assert!(!profile.owner_can_mount(state, false));
+    state.saddle = true;
+    assert!(!profile.owner_can_mount(state, true));
+    assert!(profile.owner_can_mount(state, false));
+    state.happiness = 30;
+    assert!(!profile.owner_can_mount(state, false));
+    state.happiness = 31;
+    assert!(profile.owner_can_mount(state, false));
+    assert!(profile.guest_seat(0, false).is_err());
+    assert!(profile.guest_seat(1, true).is_err());
+    for (female, y, z) in [(true, 2.8375, 1.6875), (false, 2.08125, 1.31625)] {
+        let seat = sylvestria_seat(female);
+        assert!((seat[1] - y).abs() < 1e-8);
+        assert!((seat[2] - z).abs() < 1e-8);
+    }
 }

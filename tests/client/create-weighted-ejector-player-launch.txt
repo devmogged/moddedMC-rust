@@ -1,0 +1,55 @@
+# Stock Survival lands on two real charged Weighted Ejectors. The first
+# throws the player at range 24 without an award; range 25 qualifies.
+seed 20261210
+area -7 98 -5 39 111 17
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill -6 100 -5 38 100 16 minecraft:stone
+cmd fill -6 101 -5 38 111 16 minecraft:air
+cmd setblock 0 101 -1 create:creative_motor[facing=south]
+cmd setblock 0 101 0 create:weighted_ejector[facing=east]
+cmd setblock 0 101 9 create:creative_motor[facing=south]
+cmd setblock 0 101 10 create:weighted_ejector[facing=east]
+tick 18
+cmd data merge block 0 101 0 {WeightedEjector:{Target:{horizontal:24,vertical:0,facing:5b}}}
+cmd data merge block 0 101 10 {WeightedEjector:{Target:{horizontal:25,vertical:0,facing:5b}}}
+cmd data get block 0 101 0 WeightedEjector.State
+expect block data: "CHARGED"$
+cmd data get block 0 101 10 WeightedEjector.State
+expect block data: "CHARGED"$
+cmd setworldspawn 2 101 2
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.4 with create:andesite_alloy
+cmd execute if entity @a[name=TestClient,advancements={create:ejector_maxed=false}]
+expect ^Test passed\. Count: 1$
+cmd tp TestClient 0.5 105.7 0.5 -90 0
+client-step 35 wait_ticks {"ticks":35}
+cmd execute if entity @a[name=TestClient,x=7,y=100,z=-1,dx=26,dy=12,dz=2,advancements={create:ejector_maxed=false}] run say range_24_launched_without_award
+expect \brange_24_launched_without_award$
+
+cmd tp TestClient 0.5 105.7 10.5 -90 0
+client-step 35 wait_ticks {"ticks":35}
+cmd execute if entity @a[name=TestClient,x=7,y=100,z=9,dx=27,dy=12,dz=2,advancements={create:ejector_maxed=true}] run say range_25_launched_and_awarded
+expect \brange_25_launched_and_awarded$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+tick 12
+client open_screen {"screen":"advancements","tab":"create:root"}
+client read_screen {"advancement":"create:ejector_maxed"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client assert_result {"pointer":"/advancement_title","equals":"Springboard Champion"}
+client close_screen
+client assert_no_render_errors
+stop

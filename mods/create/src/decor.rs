@@ -44,13 +44,9 @@ pub(crate) fn add_plain_item(
     registry: &mut Registry<'_>,
     item: &Item<'_>,
 ) -> Result<(), RegistrationError> {
-    let Some(ticks) = crate::release_item_maps::item_fuel(item.id) else {
+    let Some(bytes) = crate::release_item_maps::item_fuel_defaults(item.id, item.carrier)? else {
         return items.add_item(registry, item);
     };
-    let bytes = fastnbt::to_bytes(&fastnbt::nbt!({"id": item.carrier, "components": {
-        "minecraft:cooking_fuel": {"burn_time": ticks},
-    }}))
-    .map_err(|_| RegistrationError::InvalidDefinition)?;
     items::require_defaults()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .add_item(registry, item, &bytes)

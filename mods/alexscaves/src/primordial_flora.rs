@@ -243,6 +243,7 @@ pub(crate) fn register(
     let mut blocks = vec![
         LEAVES,
         crate::cave_vines::FLYTRAP,
+        crate::cave_vines::POTTED_FLYTRAP,
         crate::cave_vines::VINE,
         crate::cave_vines::VINE_PLANT,
         crate::pewen_tree::SAPLING,
@@ -251,6 +252,7 @@ pub(crate) fn register(
         crate::dinosaur_chops::RAW,
         crate::dinosaur_chops::COOKED,
         crate::candy_decor::FROSTED,
+        "alexscaves:mussel",
     ];
     blocks.extend(crate::cave_eggs::incubating());
     content.on_random_tick(registry, &blocks, random_tick)
@@ -464,6 +466,7 @@ fn random_tick(world: World<'_>, pos: Pos, state: u32) {
     {
         crate::candy_decor::unfrost_loaded(world, pos, state);
         crate::dinosaur_chops::random_tick(world, pos, state);
+        crate::cave_clusters::random_mussel_tick(world, pos, state);
     }
 }
 

@@ -20,7 +20,7 @@ use crate::{
     processing_recipes::{BasinProcess, BoundBasinRecipe, ProcessingResult, RecipeBook},
 };
 
-pub const ID: &str = "create:mechanical_press";
+pub const ID: &str = crate::release_machine_owners::MECHANICAL_PRESS[0];
 const CYCLE: i32 = 240;
 const STROKE: i32 = CYCLE / 2;
 const ENTITY_SCAN: u8 = 10;

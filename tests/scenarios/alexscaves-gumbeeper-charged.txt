@@ -1,0 +1,70 @@
+# 2.0.2 charged Gumbeeper: real lightning, healing and cold reloading,
+# three real damage-bearing gumballs, then paid ignition before it is empty.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1056 1056 1087 1087
+await-cmd 30 ^Test passed$ && execute if loaded 1064 103 1067 if loaded 1075 103 1067
+cmd fill 1058 100 1058 1085 100 1080 minecraft:stone
+cmd fill 1058 101 1058 1085 109 1080 minecraft:air
+cmd fill 1069 101 1058 1069 105 1080 minecraft:stone
+cmd summon alexscaves:gumbeeper 1063.5 101 1067.5 {NoAI:1b,PersistenceRequired:1b,Tags:["charged_candy"]}
+cmd summon alexscaves:gumbeeper 1082.5 101 1077.5 {NoAI:1b,PersistenceRequired:1b,Tags:["unstruck_candy"]}
+cmd effect give @e[tag=charged_candy,limit=1] minecraft:fire_resistance 30 0 true
+cmd effect give @e[tag=charged_candy,limit=1] minecraft:resistance 30 2 true
+cmd summon minecraft:lightning_bolt 1063.5 101 1067.5
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[tag=charged_candy,nbt={powered:1b}]
+await-cmd 8 following entity data: \[B; 1b\]$ && data get entity @e[tag=charged_candy,limit=1] data."alexscaves:gumbeeper_charged"
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:lightning_bolt] unless data entity @e[tag=unstruck_candy,limit=1] data."alexscaves:gumbeeper_charged"
+cmd data merge entity @e[tag=charged_candy,limit=1] {Fire:0s,Health:8f}
+cmd fill 1060 101 1065 1066 106 1070 minecraft:air replace minecraft:fire
+cmd data merge entity @e[tag=unstruck_candy,limit=1] {Health:8f}
+cmd tick rate 70
+await-cmd 15 following entity data: 9f$ && data get entity @e[tag=charged_candy,limit=1] Health
+await-cmd 5 following entity data: 8f$ && data get entity @e[tag=unstruck_candy,limit=1] Health
+cmd tick rate 20
+cmd save-all flush
+await 25 Saved the game
+stop
+start
+cmd forceload add 1056 1056 1087 1087
+await-cmd 25 ^Test passed$ && execute if loaded 1064 103 1067 if loaded 1075 103 1067
+await-cmd 8 following entity data: \[B; 1b\]$ && data get entity @e[tag=charged_candy,limit=1] data."alexscaves:gumbeeper_charged"
+botstart taster
+await 30 \[bot\] joined as taster
+bot physics manual
+cmd gamemode survival taster
+cmd tp taster 1072.5 101 1067.5 90 0
+await 20 \[bot\] teleported to .*1072\.5.*1067\.5
+cmd tp @e[tag=charged_candy,limit=1] 1063.5 101 1067.5 -90 0
+cmd data merge entity @e[tag=charged_candy,limit=1] {NoAI:0b}
+wait 3
+await-cmd 5 ^Test passed$ && execute if entity @a[name=taster,nbt={Health:20f}] unless entity @e[type=alexscaves:gumball]
+cmd fill 1069 101 1058 1069 105 1080 minecraft:air
+await-cmd 12 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:gumball]
+cmd data merge entity @e[tag=charged_candy,limit=1] {NoAI:1b}
+await-cmd 8 following entity data: 14f$ && data get entity taster Health
+cmd kill @e[type=alexscaves:gumball]
+cmd setblock 1069 101 1067 minecraft:stone
+cmd tp @e[tag=charged_candy,limit=1] 1063.5 101 1067.5 -90 0
+cmd tp taster 1065.5 101 1067.5 90 0
+await 10 \[bot\] teleported to .*1065\.5.*1067\.5
+cmd item replace entity taster hotbar.0 with minecraft:flint_and_steel[minecraft:damage=21]
+bot hotbar 0
+cmd tick freeze
+bot use-entity minecraft:creeper 1063.5 101 1067.5 main
+await 8 \[bot\] did: use-entity (minecraft:)?creeper
+await-cmd 8 ^Test passed\. Count: 1$ && execute if data entity taster Inventory[{Slot:0b,id:"minecraft:flint_and_steel",components:{"minecraft:damage":22}}] if entity @e[tag=charged_candy]
+cmd tick step 19
+wait 1.5
+await-cmd 5 ^Test passed$ && execute if entity @e[tag=charged_candy] unless entity @e[type=alexscaves:gumball]
+cmd tick step 2
+wait 0.5
+await-cmd 5 ^Test passed\. Count: 3[0-4]$ && execute if entity @e[type=alexscaves:gumball]
+await-cmd 5 ^Test passed$ && execute unless entity @e[tag=charged_candy] if entity @e[tag=unstruck_candy] if block 1069 101 1067 minecraft:stone
+reject-log (?i)panicked|failed to register|unknown entity
+cmd tick unfreeze
+bot quit
+stop

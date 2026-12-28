@@ -1,0 +1,52 @@
+# Real Java clicks use the released native growth cue for both duplication and revival.
+seed 12345
+area 1026 148 1026 1040 158 1040
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1039 1039
+tick 40
+cmd fill 1028 149 1026 1039 155 1039 minecraft:smooth_stone
+cmd fill 1029 150 1027 1038 155 1038 minecraft:air
+cmd setblock 1031 150 1031 minecraft:water[level=0]
+cmd setblock 1031 150 1032 minecraft:tube_coral_block
+cmd setblock 1034 150 1031 minecraft:oak_fence[waterlogged=true]
+cmd setblock 1034 150 1032 minecraft:dead_brain_coral_block
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1031.5 151.5 1034.7 180 20
+client wait_position {"pos":[1031.5,151.5,1034.7],"tolerance":0.2}
+client wait_chunks
+cmd tp TestClient 1031.5 150.25 1034.7 180 20
+cmd gamemode survival TestClient
+tick 10
+client wait_position {"pos":[1031.5,150,1034.7],"tolerance":0.25}
+cmd item replace entity TestClient hotbar.0 with alexscaves:marine_snow[minecraft:custom_data={MarineStock:88}] 3
+client hotbar_select {"slot":0}
+client-step 8 wait_ticks {"ticks":8}
+client look_at {"pos":[1031.5,150.62,1032.99]}
+client assert_pick {"expected":{"type":"block","block_pos":[1031,150,1032]}}
+client-step 12 use {"ticks":1}
+cmd execute if block 1031 150 1032 minecraft:tube_coral_block if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:2,components:{"minecraft:custom_data":{MarineStock:88}}}]
+expect ^Test passed$
+client assert_sound {"id":"minecraft:item.bone_meal.use","since_tick":0}
+# Java 26.3 acknowledges the native 1505 cue audibly, but ignores growth particles on non-Bonemealable coral.
+client screenshot {"name":"marine-snow-living-coral"}
+cmd tp TestClient 1034.5 150.25 1034.7 180 20
+tick 10
+client wait_position {"pos":[1034.5,150,1034.7],"tolerance":0.25}
+client look_at {"pos":[1034.5,150.62,1032.99]}
+client assert_pick {"expected":{"type":"block","block_pos":[1034,150,1032]}}
+client-step 12 use {"ticks":1}
+cmd execute if block 1034 150 1032 minecraft:brain_coral_block if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:marine_snow",count:1,components:{"minecraft:custom_data":{MarineStock:88}}}]
+expect ^Test passed$
+client screenshot {"name":"marine-snow-revived-coral"}
+client assert_no_render_errors
+stop

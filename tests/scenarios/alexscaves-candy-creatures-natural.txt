@@ -1,0 +1,59 @@
+# Exact cave-creature pool in a naturally generated Candy Cavity, with no fake births.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add -2304 -1632 -2113 -1441
+await-cmd 55 ^Test passed$ && execute if loaded -2237 -24 -1535 if loaded -2181 -24 -1535 if biome -2208 -26 -1536 alexscaves:candy_cavity
+cmd fill -2245 -25 -1539 -2239 -18 -1533 minecraft:stone
+cmd fill -2244 -24 -1538 -2240 -19 -1534 minecraft:air
+cmd fill -2221 -32 -1559 -2172 -26 -1512 minecraft:stone hollow
+cmd fill -2220 -26 -1558 -2173 -26 -1513 minecraft:glowstone
+botstart delver
+await 30 \[bot\] joined as delver
+bot physics manual
+cmd gamemode survival delver
+cmd tp delver -2242.5 -24 -1535.5
+await 12 \[bot\] teleported to .*-2242\.5.*-1535\.5
+await-cmd 8 ^Test passed$ && execute if biome -2208 -31 -1536 alexscaves:candy_cavity if block -2208 -32 -1536 minecraft:stone if block -2208 -31 -1536 minecraft:air
+cmd gamerule minecraft:spawn_mobs true
+cmd tick sprint 3200t
+await 75 commands.tick.sprint.report
+await-cmd 8 stone-habitat-refused$ && execute unless entity @e[type=alexscaves:candicorn,x=-2220,y=-31,z=-1558,dx=47,dy=4,dz=45] unless entity @e[type=alexscaves:gummy_bear,x=-2220,y=-31,z=-1558,dx=47,dy=4,dz=45] run say stone-habitat-refused
+cmd gamerule minecraft:spawn_mobs false
+cmd fill -2220 -32 -1558 -2173 -32 -1513 alexscaves:block_of_frosted_chocolate
+cmd fill -2220 -31 -1558 -2197 -31 -1513 minecraft:water
+cmd fill -2196 -31 -1558 -2196 -27 -1513 minecraft:stone
+await-cmd 8 ^Test passed$ && execute if block -2208 -32 -1536 alexscaves:block_of_frosted_chocolate if block -2208 -31 -1536 minecraft:water if block -2189 -32 -1536 alexscaves:block_of_frosted_chocolate if block -2189 -31 -1536 minecraft:air
+cmd gamerule minecraft:spawn_mobs true
+cmd tick sprint 9600t
+await 150 commands.tick.sprint.report
+cmd gamerule minecraft:spawn_mobs false
+await-cmd 10 wet-habitat-refused$ && execute unless entity @e[type=alexscaves:candicorn,x=-2219,y=-31,z=-1557,dx=14,dy=4,dz=43] unless entity @e[type=alexscaves:gummy_bear,x=-2219,y=-31,z=-1557,dx=14,dy=4,dz=43] run say wet-habitat-refused
+# Other genuinely frosted Candy caves may fill the species cap first. Mark a
+# real living birth on its original substrate, rather than overriding the cap.
+cmd execute as @e[type=alexscaves:candicorn,x=-2242,y=-24,z=-1535,distance=..128] at @s if block ~ ~-1 ~ alexscaves:block_of_frosted_chocolate run tag @s add frosted_candicorn
+await-cmd 10 frosted-candicorn-born$ && execute if entity @e[type=alexscaves:candicorn,tag=frosted_candicorn] run say frosted-candicorn-born
+cmd tag @e[type=alexscaves:candicorn,tag=frosted_candicorn,limit=1] add naturally_born
+# Give the other cohort space when the first species filled the released cap.
+cmd gamerule minecraft:spawn_mobs true
+cmd execute unless entity @e[type=alexscaves:gummy_bear] run kill @e[type=alexscaves:candicorn,tag=!naturally_born]
+cmd tick sprint 6400t
+await 90 commands.tick.sprint.report
+cmd execute unless entity @e[type=alexscaves:gummy_bear] run kill @e[type=alexscaves:candicorn,tag=!naturally_born]
+cmd tick sprint 6400t
+await 90 commands.tick.sprint.report
+cmd gamerule minecraft:spawn_mobs false
+cmd execute as @e[type=alexscaves:gummy_bear,x=-2242,y=-24,z=-1535,distance=..128] at @s if block ~ ~-1 ~ alexscaves:block_of_frosted_chocolate run tag @s add frosted_gummy_bear
+await-cmd 10 frosted-gummy-bear-born$ && execute if entity @e[type=alexscaves:gummy_bear,tag=frosted_gummy_bear] run say frosted-gummy-bear-born
+cmd tag @e[type=alexscaves:gummy_bear,tag=frosted_gummy_bear,limit=1] add naturally_born
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop
+
+start
+await-cmd 45 ^Test passed$ && execute if loaded -2242 -24 -1535
+await-cmd 15 candy-animals-retained$ && execute if entity @e[type=alexscaves:candicorn,tag=naturally_born] if entity @e[type=alexscaves:gummy_bear,tag=naturally_born] run say candy-animals-retained
+reject-log (?i)panicked|failed to register|unknown entity
+stop

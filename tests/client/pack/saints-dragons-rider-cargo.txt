@@ -32,6 +32,9 @@ expect ^Test passed
 # Exact Tamed encoding: version/order/saddle, sixteen owner bytes, four auxiliary bytes, attached chest.
 cmd data get entity @e[tag=cargo_mount,limit=1] data.moddedmc.state
 expect (?i)following entity data: \[B;\s*1b,\s*[012]b,\s*1b(?:,\s*-?\d+b){20},\s*1b\]
+# Keep the mounted body visible while the inventory is open.
+client-step 6 key_press {"mapping":"key.togglePerspective","ticks":1}
+client frame_stats {"frames":3,"timeout_ms":30000}
 client-step 12 key_press {"mapping":"key.saintsdragons.open_inventory","ticks":1}
 client wait_ticks {"ticks":5}
 client read_screen {"expected_class":"dev.moddedmc.companion.PackScreen","tooltip_slot":1}
@@ -40,7 +43,23 @@ client assert_result {"pointer":"/slots/0/count","equals":1}
 client assert_result {"pointer":"/slots/1/item","equals":"minecraft:chest"}
 client assert_result {"pointer":"/slots/1/count","equals":1}
 client assert_result {"pointer":"/cursor/count","equals":0}
-client screenshot {"name":"rider-cargo-attached","wait_chunks":false}
+client assert_item_displays {"pos":[0,150,0],"display_radius":4,"model":"saintsdragons:cindervane_display","count":1,"rig":true}
+client screen_move {"dx":-37,"dy":-47,"rendered":true}
+client frame_stats {"frames":3,"timeout_ms":30000}
+client read_screen {"expected_class":"dev.moddedmc.companion.PackScreen","tooltip_slot":1}
+client assert_result {"pointer":"/container_id","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:saddle"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:chest"}
+client screen_move {"dx":-37,"dy":-47,"rendered":true}
+client frame_stats {"frames":3,"timeout_ms":30000}
+client screenshot {"name":"rider-cargo-attached"}
+client assert_screenshot_pixels {"names":["rider-cargo-attached"],"x":622,"y":228,"width":180,"height":108,"rgb":"8B8B8B","min":15480,"max":15480}
+client assert_screenshot_pixels {"names":["rider-cargo-attached"],"x":622,"y":228,"width":180,"height":108,"rgb":"373737","min":1980,"max":1980}
+client assert_screenshot_pixels {"names":["rider-cargo-attached"],"x":524,"y":238,"width":88,"height":88,"rgb":"000000","min":0,"max":7680}
+client read_screen {"expected_class":"dev.moddedmc.companion.PackScreen"}
+client assert_result {"pointer":"/container_id","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/cursor/count","equals":0}
 cmd data get entity TestClient Inventory
 expect ^TestClient has the following entity data: \[\]$
 client-step 10 slot_click {"slot":1,"button":0,"mode":"quick_move"}

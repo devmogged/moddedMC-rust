@@ -1,0 +1,86 @@
+# Caves 2.0.2 stock Survival: pay a real potion, hear the eat cue,
+# receive its bottle and keep the funded sleep through a normal restart.
+seed 12345
+area 1026 100 1026 1048 108 1038
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd forceload add 1024 1024 1055 1039
+tick 15
+cmd execute if loaded 1032 101 1032 if loaded 1039 101 1032
+expect ^Test passed$
+cmd fill 1026 100 1026 1048 108 1038 minecraft:smooth_quartz hollow
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[1032.5,101,1035.25],"yaw":180,"pitch":30}
+client wait_chunks
+cmd tp TestClient 1032.5 101 1035.25 180 30
+cmd gamemode survival TestClient
+tick 3
+client wait_position {"pos":[1032.5,101,1035.25],"tolerance":0.2}
+cmd effect give TestClient minecraft:night_vision 600 0 true
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_gummy_bear
+client hotbar_select {"slot":0}
+client look_at {"pos":[1032.5,100.99,1032.5]}
+client-step 5 use {"ticks":1}
+cmd tag @e[type=alexscaves:gummy_bear,limit=1] add digesting_bear
+cmd data merge entity @e[tag=digesting_bear,limit=1] {NoAI:1b,PersistenceRequired:1b,Pos:[1032.5d,101d,1032.5d],Motion:[0d,0d,0d]}
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_gummy_bear"}] if entity @e[tag=digesting_bear]
+expect ^Test passed\. Count: 1$
+cmd tp TestClient 1032.5 101 1034.65 180 25
+tick 5
+client wait_position {"pos":[1032.5,101,1034.65],"tolerance":0.2}
+client look_at {"pos":[1032.5,101.62,1032.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+cmd item replace entity TestClient hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:swiftness"}]
+client-step 6 wait_ticks {"ticks":4}
+client hotbar_select {"slot":0}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:potion"}
+client close_screen
+client look_at {"pos":[1032.5,101.62,1032.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+# Let the real game process the selected-hand interact and vanilla same-input
+# packets while the server clock is live, then measure the actual payment.
+live 15000
+client use {"phase":"hold","ticks":2}
+client use {"phase":"release"}
+client wait_ticks {"ticks":8}
+freeze
+cmd clear TestClient minecraft:potion 0
+expect No items were found
+cmd clear TestClient minecraft:glass_bottle 0
+expect Found 1 matching item
+client assert_sound {"id":"alexscaves:gummy_bear_eat","since_tick":0}
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/feed_gummy_bear=true,alexscaves:alexscaves/jelly_bean=false}]
+expect ^Test passed\. Count: 1$
+cmd data merge entity @e[tag=digesting_bear,limit=1] {NoAI:0b}
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}]
+expect ^Test passed$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd clear TestClient minecraft:glass_bottle 0
+expect Found 1 matching item
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=digesting_bear] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}]
+expect ^Test passed$
+# The independent native case lets the entire release clock run, observes
+# the real Licoroot payout, and eats an actual bean. The graphical case proves
+# the genuine stock payment, cue and cold paid sleep without staging a bean.
+cmd data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[2]
+expect following entity data: (?:-69|-70|25|24)b$
+client assert_no_render_errors
+client disconnect
+stop

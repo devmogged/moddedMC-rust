@@ -1,0 +1,260 @@
+# Stock Java 26.3: same real placed Refill pays the separate Survival player without replacing a viewer's live cargo or marked cursor.
+seed 2093
+area 1024 95 1024 1039 108 1039
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+tick 20
+cmd execute if loaded 1024 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1024 if loaded 1039 100 1039 run say REFILLVIEW_LOADED
+expect \bREFILLVIEW_LOADED$
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 105 1039 minecraft:air
+cmd execute if block 1028 99 1028 minecraft:smooth_stone if block 1031 99 1028 minecraft:smooth_stone if block 1031 99 1030 minecraft:smooth_stone if block 1028 100 1028 minecraft:air if block 1031 100 1028 minecraft:air if block 1031 100 1030 minecraft:air run say REFILLVIEW_ARENA_READY
+expect \bREFILLVIEW_ARENA_READY$
+cmd setworldspawn 1028 100 1030
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[1028.5,100,1030.5],"yaw":180,"pitch":35}
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={RefillViewBag:916}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:refill_upgrade[minecraft:custom_data={RefillViewUpgrade:917}]
+cmd item replace entity TestClient hotbar.2 with minecraft:stone[minecraft:custom_data={RefillViewStone:918}] 64
+cmd item replace entity TestClient hotbar.3 with minecraft:stone[minecraft:custom_data={RefillViewStone:918}] 8
+client hotbar_select {"slot":0}
+tick 4
+cmd execute if data entity TestClient {playerGameType:0,SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RefillViewBag:916}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:refill_upgrade",count:1,components:{"minecraft:custom_data":{RefillViewUpgrade:917}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stone",count:8,components:{"minecraft:custom_data":{RefillViewStone:918}}}] run say REFILLVIEW_REAL_FUNDING
+expect \bREFILLVIEW_REAL_FUNDING$
+client look_at {"pos":[1028.5,106,1030.5]}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/84/count","equals":8}
+client-step 20 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":8}
+cmd execute unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] run say REFILLVIEW_CARGO_PAID
+expect \bREFILLVIEW_CARGO_PAID$
+client-step 20 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"sophisticatedbackpacks:refill_upgrade"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 20 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:refill_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+cmd execute unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] run say REFILLVIEW_UPGRADE_PAID
+expect \bREFILLVIEW_UPGRADE_PAID$
+client-step 20 slot_click {"slot":20,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/83/count","equals":64}
+client-step 20 slot_click {"slot":83,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/cursor/count","equals":64}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/cursor/count","equals":64}
+client-step 20 slot_click {"slot":83,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] unless data entity TestClient Inventory[{Slot:3b}] run say REFILLVIEW_GHOST_UNSPENT
+expect \bREFILLVIEW_GHOST_UNSPENT$
+client close_screen
+tick 4
+client hotbar_select {"slot":0}
+tick 4
+cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RefillViewBag:916}}}] if block 1028 99 1028 minecraft:smooth_stone if block 1028 100 1028 minecraft:air run say REFILLVIEW_SHELL_PAYER
+expect \bREFILLVIEW_SHELL_PAYER$
+tick 20
+client look_at {"pos":[1028.5,99.99,1028.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,99,1028]}
+client-step 24 use {"ticks":1,"sneaking":true}
+cmd execute if block 1028 100 1028 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] run say REFILLVIEW_PLACED_PAID
+expect \bREFILLVIEW_PLACED_PAID$
+
+# The separately joined recipient begins far away with a real full marked stack.
+bot join Recipient
+cmd gamemode survival Recipient
+cmd tp Recipient 1036.5 100 1036.5 0 0
+bot Recipient await-teleport
+cmd item replace entity Recipient hotbar.1 with minecraft:stone[minecraft:custom_data={RefillViewStone:918}] 64
+bot Recipient hotbar 1
+tick 4
+cmd execute if data entity Recipient {playerGameType:0,SelectedItemSlot:1} if data entity Recipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] run say REFILLVIEW_RECIPIENT_FUNDED
+expect \bREFILLVIEW_RECIPIENT_FUNDED$
+cmd tp Recipient 1029.5 100 1028.5 -90 35
+bot Recipient await-teleport
+cmd execute if block 1031 99 1028 minecraft:smooth_stone if block 1031 100 1028 minecraft:air if data entity Recipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] run say REFILLVIEW_CLOSED_PAYER
+expect \bREFILLVIEW_CLOSED_PAYER$
+bot Recipient place 1031 99 1028 up
+tick 20
+cmd execute if block 1031 100 1028 minecraft:stone if data entity Recipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] run say REFILLVIEW_CLOSED_REFILLED
+expect \bREFILLVIEW_CLOSED_REFILLED$
+
+# A different player opens the same paid placed bag and leaves a real marked item on their live cursor.
+cmd execute unless data entity TestClient Inventory[{Slot:4b}] run say REFILLVIEW_CURSOR_POCKET_READY
+expect \bREFILLVIEW_CURSOR_POCKET_READY$
+cmd item replace entity TestClient hotbar.4 with minecraft:emerald[minecraft:custom_data={RefillViewCursor:919}]
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{RefillViewCursor:919}}}] run say REFILLVIEW_CURSOR_PAYER
+expect \bREFILLVIEW_CURSOR_PAYER$
+client hotbar_select {"slot":8}
+tick 4
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] run say REFILLVIEW_EMPTY_VIEWER_HAND
+expect \bREFILLVIEW_EMPTY_VIEWER_HAND$
+client look_at {"pos":[1028.5,100.23,1028.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+cmd execute if block 1031 100 1028 minecraft:stone if data entity Recipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] run say REFILLVIEW_CLOSED_RESERVE_RECEIPT
+expect \bREFILLVIEW_CLOSED_RESERVE_RECEIPT$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client-step 20 slot_click {"slot":85,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+cmd execute unless data entity TestClient Inventory[{Slot:4b}] run say REFILLVIEW_CURSOR_HELD
+expect \bREFILLVIEW_CURSOR_HELD$
+cmd tp Recipient 1029.5 100 1030.5 -90 35
+bot Recipient await-teleport
+cmd execute if block 1031 99 1030 minecraft:smooth_stone if block 1031 100 1030 minecraft:air if data entity Recipient {SelectedItemSlot:1} if data entity Recipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] run say REFILLVIEW_OPEN_PAYER
+expect \bREFILLVIEW_OPEN_PAYER$
+bot Recipient place 1031 99 1030 up
+tick 20
+cmd execute if block 1031 100 1030 minecraft:stone run say REFILLVIEW_OPEN_REAL_PLACEMENT
+expect \bREFILLVIEW_OPEN_REAL_PLACEMENT$
+# More than the released five-tick refill cooldown, not a UI readiness sleep.
+tick 20
+cmd execute if block 1031 100 1028 minecraft:stone if block 1031 100 1030 minecraft:stone if data entity Recipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] run say REFILLVIEW_OPEN_REFILLED
+expect \bREFILLVIEW_OPEN_REFILLED$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":6}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 20 slot_click {"slot":85,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{RefillViewCursor:919}}}] run say REFILLVIEW_CURSOR_RETURNED
+expect \bREFILLVIEW_CURSOR_RETURNED$
+client close_screen
+tick 4
+cmd execute if data entity Recipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] if block 1031 100 1028 minecraft:stone if block 1031 100 1030 minecraft:stone run say REFILLVIEW_CLOSE_NO_EXTRA
+expect \bREFILLVIEW_CLOSE_NO_EXTRA$
+client disconnect
+
+restart
+cmd forceload add 1024 1024 1039 1039
+tick 20
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+bot join Recipient
+client camera {"pos":[1028.5,100,1030.5],"yaw":180,"pitch":35}
+cmd execute if loaded 1024 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1024 if loaded 1039 100 1039 run say REFILLVIEW_COLD_LOADED
+expect \bREFILLVIEW_COLD_LOADED$
+cmd execute if block 1028 100 1028 sophisticatedbackpacks:netherite_backpack_block if block 1031 100 1028 minecraft:stone if block 1031 100 1030 minecraft:stone if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] if data entity Recipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity Recipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{RefillViewCursor:919}}}] run say REFILLVIEW_COLD_CUSTODY
+expect \bREFILLVIEW_COLD_CUSTODY$
+client hotbar_select {"slot":8}
+tick 4
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] run say REFILLVIEW_COLD_EMPTY_HAND
+expect \bREFILLVIEW_COLD_EMPTY_HAND$
+client look_at {"pos":[1028.5,100.23,1028.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":6}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/84/count","equals":0}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/cursor/count","equals":6}
+client-step 20 slot_click {"slot":84,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stone",count:6,components:{"minecraft:custom_data":{RefillViewStone:918}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] run say REFILLVIEW_COLD_RESERVE_PAID
+expect \bREFILLVIEW_COLD_RESERVE_PAID$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 20 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:refill_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:refill_upgrade",count:1,components:{"minecraft:custom_data":{RefillViewUpgrade:917}}}] run say REFILLVIEW_COLD_UPGRADE_PAID
+expect \bREFILLVIEW_COLD_UPGRADE_PAID$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+tick 4
+client hotbar_select {"slot":7}
+tick 4
+cmd execute if data entity TestClient {SelectedItemSlot:7} unless data entity TestClient Inventory[{Slot:7b}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:refill_upgrade",count:1,components:{"minecraft:custom_data":{RefillViewUpgrade:917}}}] if block 1028 100 1028 sophisticatedbackpacks:netherite_backpack_block run say REFILLVIEW_COLD_PICKUP_EMPTY_HAND
+expect \bREFILLVIEW_COLD_PICKUP_EMPTY_HAND$
+tick 20
+client-step 8 sneak {"ticks":4,"phase":"hold"}
+client look_at {"pos":[1028.5,100.23,1028.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 24 use {"ticks":1}
+client-step 6 sneak {"ticks":1,"phase":"release"}
+cmd execute if block 1028 100 1028 minecraft:air if data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RefillViewBag:916}}}] run say REFILLVIEW_COLD_SHELL_PAID
+expect \bREFILLVIEW_COLD_SHELL_PAID$
+cmd execute if block 1031 100 1028 minecraft:stone if block 1031 100 1030 minecraft:stone if block 1028 100 1028 minecraft:air if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stone",count:6,components:{"minecraft:custom_data":{RefillViewStone:918}}}] if data entity Recipient Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RefillViewStone:918}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:refill_upgrade",count:1,components:{"minecraft:custom_data":{RefillViewUpgrade:917}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{RefillViewBag:916}}}] unless data entity Recipient Inventory[{id:"sophisticatedbackpacks:refill_upgrade"}] unless data entity Recipient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:refill_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{RefillViewCursor:919}}}] unless data entity Recipient Inventory[{id:"minecraft:emerald"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] run say REFILLVIEW_COLD_NO_COPY
+expect \bREFILLVIEW_COLD_NO_COPY$
+cmd clear TestClient minecraft:stone 0
+expect Found 70 matching item
+cmd clear Recipient minecraft:stone 0
+expect Found 64 matching item
+cmd clear TestClient minecraft:emerald 0
+expect Found 1 matching item
+cmd clear TestClient sophisticatedbackpacks:refill_upgrade 0
+expect Found 1 matching item
+cmd clear TestClient sophisticatedbackpacks:netherite_backpack 0
+expect Found 1 matching item
+client assert_no_render_errors
+client disconnect
+stop

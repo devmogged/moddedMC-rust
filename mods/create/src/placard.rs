@@ -86,9 +86,7 @@ impl Placard {
         [ShapeBox { min, max }]
     }
     fn supported(self, world: World<'_>, pos: Pos) -> bool {
-        world
-            .collision_shape(shift(pos, self.support))
-            .is_some_and(|boxes| !boxes.is_empty())
+        crate::release_support::PLACARD.check_shape(world, pos, self.support) == Some(true)
     }
     fn display(self, pos: Pos, block: bool) -> ItemDisplay {
         let yaw: f32 = [0.0, 180.0, -90.0, 90.0][(self.facing - 2) as usize];

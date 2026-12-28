@@ -194,6 +194,12 @@ pub fn eating_clip(id: i32) -> Option<&'static str> {
     (tick_count().saturating_sub(*started) < 40).then_some("eat")
 }
 
+pub(crate) fn sylvestria_eating_clip(id: i32) -> Option<&'static str> {
+    let fed = FED.lock().unwrap_or_else(PoisonError::into_inner);
+    let (started, _) = fed.as_ref()?.get(&id)?;
+    (tick_count().saturating_sub(*started) < 13).then_some("eat")
+}
+
 /// Both adult and baby Cindervane eat clips last 1.6667 seconds.
 pub(crate) fn cindervane_eating_clip(id: i32) -> Option<&'static str> {
     let fed = FED.lock().unwrap_or_else(PoisonError::into_inner);
@@ -238,6 +244,8 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         24
     } else if species == "ignivorus" {
         23
+    } else if species == "sylvestria" {
+        13
     } else if species == "atroxiia" {
         40
     } else {
@@ -269,10 +277,9 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         mobs.message(player, &format!("{name} will stay small forever"), true);
         return Some(UseResult::Success);
     }
-    let food = (!nulljaw && species != "stegonaut" && item == taming::HEARTY_MEAL)
-        || TAGS
-            .get()?
-            .contains("item", &format!("saintsdragons:foods/{species}"), item);
+    let food = TAGS
+        .get()?
+        .contains("item", &format!("saintsdragons:foods/{species}"), item);
     if !food
         || (tamed
             && matches!(
@@ -331,6 +338,7 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     if !click.creative {
         click.stack.shrink(1);
     }
+    let hearty = hearty_after_payment(species, tamed, hearty, click.stack.count());
     crate::audio::eat(click.world, mob, item);
     if feeding_regeneration(species, tamed, hearty) {
         mob.add_effect("minecraft:regeneration", 200, 1, false, true);
@@ -373,6 +381,20 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     Some(UseResult::Success)
 }
 
+/// In 0.9.88, these tamed-feeding handlers inspect the item after shrinking
+/// it. A last Survival meal is an empty Java ItemStack at that point.
+/// Atroxiia and the wild-juvenile taming helper capture the meal before
+/// consuming it instead. Creative feeding leaves the count unchanged.
+fn hearty_after_payment(species: &str, tamed: bool, hearty: bool, remaining: u32) -> bool {
+    hearty
+        && (!tamed
+            || remaining != 0
+            || !matches!(
+                species,
+                "cindervane" | "ignivorus" | "raevyx" | "stegonaut" | "varasuchus" | "volitans"
+            ))
+}
+
 fn feeding_regeneration(species: &str, tamed: bool, hearty: bool) -> bool {
     hearty
         && !(tamed
@@ -395,6 +417,43 @@ pub fn forget(id: i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn juvenile_hearty_meal_uses_each_handler_payment_order() {
+        for species in [
+            "cindervane",
+            "ignivorus",
+            "raevyx",
+            "stegonaut",
+            "varasuchus",
+            "volitans",
+        ] {
+            // One Survival item was consumed into an empty stack.
+            assert!(!hearty_after_payment(species, true, true, 0));
+            // Two Survival items or one Creative item leave a hearty meal.
+            assert!(hearty_after_payment(species, true, true, 1));
+            assert!(hearty_after_payment(species, true, true, 2));
+            // The wild taming helper captured the meal before consumption.
+            assert!(hearty_after_payment(species, false, true, 0));
+            assert!(!hearty_after_payment(species, true, false, 1));
+        }
+        // Atroxiia's tamed handler captures the item before payment too.
+        assert!(hearty_after_payment("atroxiia", true, true, 0));
+        assert!(!hearty_after_payment("atroxiia", true, false, 0));
+        // Nulljaw's caller never classifies a food as hearty.
+        assert!(!hearty_after_payment("nulljaw", true, false, 0));
+        // Raevyx's regeneration checks the same post-payment classification.
+        assert!(!feeding_regeneration(
+            "raevyx",
+            true,
+            hearty_after_payment("raevyx", true, true, 0)
+        ));
+        assert!(feeding_regeneration(
+            "raevyx",
+            true,
+            hearty_after_payment("raevyx", true, true, 1)
+        ));
+    }
 
     #[test]
     fn saved_meal_remains_busy_until_the_last_loaded_tick() {

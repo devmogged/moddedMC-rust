@@ -14,10 +14,23 @@ crate are derived from that release. The Rust registration and placement impleme
 adapted for the moddedMC native mod ABI. The Toretoise, Stoneling, crab and Forgotten rigs and animations are
 adapted from the released models and their layers. Textures and sounds come from a local Quark jar.
 
+Parrot Egg behavior follows the same 4.1-490 release. The packaged
+compatibility icons tint the stock client's own egg model and do not include
+Quark's original Egg art. A permitted, isolated original-art AssetPack may
+replace the five `moddedmc/item_definitions/egg_parrot_*.json` descriptors
+with their exact-model bindings via `pack-mod.ps1 -ReplaceItemDefinitions`.
+Keep the original-art package private unless distribution has been cleared.
+
 The common biome tags and vanilla entries in the common stone tag follow
 [NeoForge 21.1.217](https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.217/).
 The noise shapes, source placement and biome checks follow
 [Zeta 1.1-41](https://modrinth.com/mod/zeta/version/K1ud4eOu).
+
+The native Backpack-only binding of Quark 4.1-490's `quark:dye_item` translates
+Zeta 1.1-41's dyeable registration and color mix through the 26.4.1 ordinary dye
+recipe. The existing additive water-cauldron item tag supplies the matching
+dyed-item wash route. This recipe is a native resource adaptation, not a
+copied original recipe or a claim about the separate dyeable Item Frame module.
 
 This adaptation is licensed under Creative Commons Attribution-NonCommercial-ShareAlike 3.0
 Unported. The complete license text is in `LICENSE.md`.

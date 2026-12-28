@@ -12,6 +12,25 @@ use std::{
 
 pub mod group;
 
+/// A rebuilt dispatcher advertises that it can settle two independent existing
+/// archive owners. The original service and group-referral offsets stay intact.
+#[repr(C)]
+pub struct GuardedArchivePairTable {
+    pub base: group::Table,
+    pub supports_guarded_archive_pair: unsafe extern "C" fn() -> bool,
+}
+
+/// True only when the currently loaded dispatcher and host both implement the
+/// guarded pair. Providers must not change their legacy routes on partial upgrades.
+pub fn guarded_archive_pair_available() -> bool {
+    // SAFETY: both immutable tables are size-checked under their published identities.
+    unsafe {
+        crate::require_interface::<abi::MultiEntityCasV10>(abi::MULTI_ENTITY_CAS, 10).is_ok()
+            && services::require::<GuardedArchivePairTable>(NAME, VERSION)
+                .is_ok_and(|table| (table.supports_guarded_archive_pair)())
+    }
+}
+
 /// One side of an exact transfer, after simulation and route admission.
 /// Recheck the physical identity, sided access, amount and current capacity.
 #[repr(C)]
@@ -266,10 +285,33 @@ pub unsafe fn pair(
     unsafe {
         invoke(raw, source, &mut |debit, a| {
             invoke(raw, target, &mut |credit, b| {
-                if debit.len() + credit.len() > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
-                    || (a.is_some() && b.is_some())
-                {
+                if debit.len() + credit.len() > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS {
                     return false;
+                }
+                if let (Some(source), Some(target)) = (a, b) {
+                    let Ok(guarded) = crate::require_interface::<abi::MultiEntityCasV10>(
+                        abi::MULTI_ENTITY_CAS,
+                        10,
+                    ) else {
+                        return false;
+                    };
+                    let debit = abi::GuardedArchivePort {
+                        port: from.port,
+                        guards: debit.as_ptr(),
+                        guard_count: debit.len(),
+                        archive: source,
+                    };
+                    let credit = abi::GuardedArchivePort {
+                        port: to.port,
+                        guards: credit.as_ptr(),
+                        guard_count: credit.len(),
+                        archive: target,
+                    };
+                    return (guarded.compare_guarded_archive_pair)(
+                        raw,
+                        &raw const debit,
+                        &raw const credit,
+                    );
                 }
                 let edits = [debit, credit].concat();
                 if let Some(archive) = a.or(b) {

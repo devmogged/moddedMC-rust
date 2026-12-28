@@ -1,0 +1,13 @@
+# With the released non-devastating setting, the normal 3.75-block sweep
+# still cuts the close cells, while radius-five and endpoint-only cells stay.
+mods target/mods/alexscaves.mmc
+config-file ../fixtures/alexscaves-tremorzilla-terrain/reduced.toml alexscaves-general.toml
+datapack tests/fixtures/alexscaves-tremorzilla-terrain/tag beam-tag
+start
+steps alexscaves-tremorzilla-terrain
+cmd setblock 17 157 9 minecraft:stone
+cmd gamerule minecraft:mob_griefing true
+await-cmd 6 ^Test passed$ && execute if block 16 157 8 minecraft:air if block 17 157 9 minecraft:air
+await-cmd 6 ^Test passed$ && execute if block 19 157 8 minecraft:stone if block 18 157 27 minecraft:stone if block 15 157 27 minecraft:bedrock if block 22 157 8 minecraft:stone if block 14 158 8 minecraft:obsidian if block 15 158 8 minecraft:copper_block
+reject-log (?i)panicked|\[bot\] error
+stop

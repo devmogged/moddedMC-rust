@@ -20,12 +20,23 @@ pub(crate) struct Quote {
 }
 
 pub(crate) fn projected(chain: &[Rung]) -> Option<Vec<u32>> {
+    cumulative(chain, |rung| rung.count)
+}
+
+/// CompressionInventoryPart gives each finer rung its own capacity plus every
+/// coarser capacity in the finer units. Fullness must use this number, not the
+/// item count of a physical pile or the narrowed network projection.
+pub(crate) fn projected_capacity(chain: &[Rung]) -> Option<Vec<u32>> {
+    cumulative(chain, |rung| rung.capacity)
+}
+
+fn cumulative(chain: &[Rung], read: impl Fn(&Rung) -> u32) -> Option<Vec<u32>> {
     valid(chain)?;
     let mut output = Vec::with_capacity(chain.len());
-    let mut cumulative = 0u64;
+    let mut total = 0u64;
     for rung in chain {
-        cumulative = (cumulative * u64::from(rung.ratio) + u64::from(rung.count)).min(MAX_COUNT);
-        output.push(u32::try_from(cumulative).ok()?);
+        total = (total * u64::from(rung.ratio) + u64::from(read(rung))).min(MAX_COUNT);
+        output.push(u32::try_from(total).ok()?);
     }
     Some(output)
 }
@@ -279,6 +290,24 @@ fn preserves_mass(chain: &[Rung], selected: usize, quote: &Quote, direction: Dir
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_full_fine_pile_is_not_a_full_projected_denomination() {
+        let chain = [
+            Rung {
+                count: 7,
+                capacity: 64,
+                ratio: 1,
+            },
+            Rung {
+                count: 64,
+                capacity: 64,
+                ratio: 4,
+            },
+        ];
+        assert_eq!(projected(&chain), Some(vec![7, 92]));
+        assert_eq!(projected_capacity(&chain), Some(vec![64, 320]));
+    }
+
     use super::*;
 
     fn r(count: u32, capacity: u32, ratio: u32) -> Rung {

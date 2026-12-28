@@ -4,6 +4,7 @@ area -8 148 -8 8 164 8
 properties gamemode=survival
 properties save-player-data=true
 gamerules deterministic
+config-file ../fixtures/quark-parrot-eggs/laying.json quark/parrot-eggs.json
 start
 cmd difficulty peaceful
 cmd time set noon
@@ -14,6 +15,27 @@ client join
 client wait_resource_pack
 client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":20}
 client wait_chunks
+# The real Java click feeds a normal tame Parrot, not a logical carrier or an injected timer.
+cmd summon minecraft:parrot 0.5 150 3.5 {NoAI:1b,Owner:[I;24,81,8,22],Variant:4,Tags:["stock_fed_parrot"]}
+cmd item replace entity TestClient hotbar.0 with minecraft:beetroot_seeds[minecraft:custom_data={Marker:503}] 2
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":17}
+client wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client-step 10 use {"ticks":1}
+client assert_sound {"id":"minecraft:entity.parrot.eat","since_tick":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:beetroot_seeds",count:1,components:{"minecraft:custom_data":{Marker:503}}}]
+expect ^Test passed$
+client-step 90 wait_ticks {"ticks":100}
+cmd execute positioned 0.5 150 3.5 if entity @e[type=minecraft:item,distance=..1]
+expect ^Test passed\. Count: 1$
+client assert_sound {"id":"quark:entity.parrot.egg","since_tick":0}
+cmd kill @e[type=minecraft:parrot,tag=stock_fed_parrot]
+client-step 30 wait_ticks {"ticks":32}
+cmd execute unless entity @e[type=minecraft:parrot,tag=stock_fed_parrot]
+expect ^Test passed$
+# An actual wall beyond the use ray, so the Java player throws into clear air.
+cmd fill -1 150 7 2 153 7 minecraft:smooth_stone
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":8}
 # Expose the vanilla display ancestors, never grant the Quark goal under test.
 cmd advancement grant TestClient until minecraft:husbandry/breed_an_animal
 cmd execute if entity @a[name=TestClient,advancements={quark:content/throw_parrot_egg=false}]
@@ -21,13 +43,20 @@ expect ^Test passed
 cmd item replace entity TestClient hotbar.0 with quark:egg_parrot_green 2
 client-step 10 wait_ticks {"ticks":10}
 client hotbar_select {"slot":0}
-client-step 10 use {"ticks":1}
-client assert_sound {"id":"minecraft:entity.egg.throw","since_tick":0}
-client assert_particle {"id":"minecraft:item","since_tick":0,"item_stack":{"item":"minecraft:paper","model":"quark:egg_parrot_green","count":1,"name":"Green Parrot Egg","sprite":"quark:item/egg_parrot_green"}}
+client look_at {"pos":[0.5,150.70,7.1]}
+client assert_result {"pointer":"/target","equals":null}
+cmd clear TestClient quark:egg_parrot_green 0
+expect Found 2 matching item
+client-step 14 use {"ticks":1}
 cmd clear TestClient quark:egg_parrot_green 0
 expect Found 1 matching item
+client assert_sound {"id":"minecraft:entity.egg.throw","since_tick":0}
+client assert_particle {"id":"minecraft:item","since_tick":0,"item_stack":{"item":"minecraft:paper","model":"quark:egg_parrot_green","count":1,"name":"Green Parrot Egg","sprite":"minecraft:item/egg"}}
 cmd execute if entity @e[type=minecraft:parrot,nbt={Variant:2}]
 expect ^Test passed\. Count: 1$
+
+cmd execute if data entity @e[type=minecraft:parrot,limit=1,nbt={Variant:2}] Age
+expect ^Test passed$
 cmd execute if entity @a[name=TestClient,advancements={quark:content/throw_parrot_egg=true}]
 expect ^Test passed
 client assert_chat {"text":"Just the Parrots"}
@@ -41,6 +70,9 @@ cmd clear TestClient quark:egg_parrot_green 0
 expect Found 1 matching item
 cmd execute if entity @e[type=minecraft:parrot,nbt={Variant:2}]
 expect ^Test passed\. Count: 1$
+
+cmd execute if data entity @e[type=minecraft:parrot,limit=1,nbt={Variant:2}] Age
+expect ^Test passed$
 client open_screen {"screen":"advancements","tab":"minecraft:husbandry/root"}
 client read_screen {"advancement":"quark:content/throw_parrot_egg"}
 client assert_result {"pointer":"/advancement_done","equals":true}

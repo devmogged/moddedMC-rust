@@ -1,0 +1,80 @@
+# A real paid Survival hit binds the living target, not the nearest mob or item name.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1055
+await-cmd 40 ^Test passed$ && execute if loaded 1032 150 1032
+cmd fill 1026 149 1026 1044 149 1044 minecraft:smooth_stone
+cmd fill 1026 150 1026 1044 156 1044 minecraft:air
+botstart pilot
+await 30 \[bot\] joined as pilot
+bot physics manual
+cmd gamemode survival pilot
+cmd tp pilot 1033.5 150 1035.1 180 0
+await 12 \[bot\] teleported to .*1033\.5.*1035\.1
+cmd summon minecraft:cow 1033.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["totem_subject"],UUID:[I;0,0,0,815]}
+cmd summon minecraft:cow 1037.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["totem_bystander"],UUID:[I;0,0,0,816]}
+cmd attribute @e[tag=totem_subject,limit=1] minecraft:max_health base set 50
+cmd attribute @e[tag=totem_subject,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=totem_subject,limit=1] {Health:50f}
+cmd item replace entity pilot hotbar.0 with alexscaves:totem_of_possession[minecraft:custom_data={PaidTotem:81}]
+bot hotbar 0
+bot look 180 0
+wait 5
+bot attack minecraft:cow 1033.5 150 1032.5
+await 8 \[bot\] did: attack
+await-cmd 10 following entity data: (?:[1-9]|[1-4][0-9])(?:\.[0-9]+)?f$ && data get entity @e[tag=totem_subject,limit=1] Health
+await-cmd 10 ^Test passed$ && execute if data entity pilot Inventory[{id:"alexscaves:totem_of_possession",components:{"minecraft:custom_data":{PaidTotem:81,BoundEntityUUID:[I;0,0,0,815]}}}]
+# Real held-use pays durability and directs a live navigation body; release stops payment.
+cmd tp pilot 1033.5 150 1035.1 180 18
+bot look 180 18
+# Let vanilla hurt/panic expire while the exact bound body is still immobile.
+wait 7
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 1033.5 150 1032.5 if entity @e[tag=totem_subject,distance=..0.25]
+cmd data merge entity @e[tag=totem_subject,limit=1] {NoAI:0b}
+bot use-item main
+await-cmd 12 following entity data: (?:[1-9]|[1-9][0-9]+)$ && data get entity pilot Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 14 ^Test passed\. Count: 1$ && execute positioned 1033.5 150 1031.45 if entity @e[tag=totem_subject,distance=..0.65]
+bot release-item
+await 8 \[bot\] did: release-item
+await-cmd 8 following entity data: (?:[1-9]|[1-9][0-9]+)$ && data get entity pilot Inventory[{Slot:0b}].components."minecraft:damage"
+cmd data modify storage alexscaves:totem_test wear set from entity pilot Inventory[{Slot:0b}].components."minecraft:damage"
+await 6 Modified storage alexscaves:totem_test
+wait 2
+cmd data modify storage alexscaves:totem_test wear set from entity pilot Inventory[{Slot:0b}].components."minecraft:damage"
+await 6 Nothing changed
+# Same physical marked item cannot start through a closed wall or retarget a bystander.
+cmd data merge entity @e[tag=totem_subject,limit=1] {NoAI:1b}
+cmd fill 1031 150 1033 1036 153 1033 minecraft:stone
+bot look 180 0
+bot use-item main
+wait 2
+bot release-item
+cmd data modify storage alexscaves:totem_test wear set from entity pilot Inventory[{Slot:0b}].components."minecraft:damage"
+await 6 Nothing changed
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 1037.5 150 1032.5 if entity @e[tag=totem_bystander,distance=..0.25]
+await-cmd 8 ^Test passed$ && execute if data entity pilot Inventory[{id:"alexscaves:totem_of_possession",components:{"minecraft:custom_data":{PaidTotem:81,BoundEntityUUID:[I;0,0,0,815]}}}]
+bot quit
+stop
+# Cold reopen keeps the UUID on the same held item; a dead subject clears only binding.
+start
+cmd forceload add 1024 1024 1055 1055
+await-cmd 40 ^Test passed$ && execute if loaded 1032 150 1032
+botstart pilot
+await 25 \[bot\] joined as pilot
+bot physics manual
+bot hotbar 0
+await-cmd 8 ^Test passed$ && execute if data entity pilot Inventory[{id:"alexscaves:totem_of_possession",components:{"minecraft:custom_data":{PaidTotem:81,BoundEntityUUID:[I;0,0,0,815]}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[tag=totem_subject,nbt={UUID:[I;0,0,0,815]}]
+await-cmd 8 following entity data: (?:[1-9]|[1-9][0-9]+)$ && data get entity pilot Inventory[{Slot:0b}].components."minecraft:damage"
+cmd data modify storage alexscaves:totem_test cold_wear set from entity pilot Inventory[{Slot:0b}].components."minecraft:damage"
+await 6 Modified storage alexscaves:totem_test
+cmd kill @e[tag=totem_subject,limit=1]
+wait 1
+bot use-item main
+await-cmd 10 ^Test passed$ && execute if data entity pilot Inventory[{id:"alexscaves:totem_of_possession",components:{"minecraft:custom_data":{PaidTotem:81}}}] unless data entity pilot Inventory[{Slot:0b}].components."minecraft:custom_data".BoundEntityUUID
+cmd data modify storage alexscaves:totem_test cold_wear set from entity pilot Inventory[{Slot:0b}].components."minecraft:damage"
+await 6 Nothing changed
+bot quit
+stop

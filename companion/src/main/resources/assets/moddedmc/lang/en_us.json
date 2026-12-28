@@ -1,4 +1,8 @@
 {
+  "item.sophisticatedcore.ender_linker.tooltip.blank": "Right-click a compatible storage or craft with one",
+  "item.sophisticatedcore.ender_linker.tooltip.bound": "Right-click or craft with an unlinked compatible storage to add it",
+  "item.sophisticatedcore.ender_linker.tooltip.linker_target": "Linked to: %s",
+  "item.sophisticatedcore.ender_linker.tooltip.linker_pending": "Linked when crafted",
   "moddedmc.mount.adjust_range": "%s + mouse wheel to set range",
   "moddedmc.mount.load_bolt": "%s with a bolt in hand to load",
   "moddedmc.mount.draw_or_fire": "%s to draw or fire",

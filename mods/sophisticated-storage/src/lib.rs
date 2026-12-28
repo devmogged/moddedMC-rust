@@ -3,6 +3,7 @@ mod auto_cooking;
 mod automation;
 mod barrel_material;
 mod barrel_material_brush;
+mod barrel_visual;
 mod blocks;
 mod compacting;
 mod compression;
@@ -22,12 +23,15 @@ mod general_config;
 mod group_packing;
 mod hopper_menu;
 mod hopper_upgrades;
+mod infinity;
 mod inventory;
 mod jukebox;
 mod limited;
 mod limited_config;
 mod limited_visual;
 mod linked_storage;
+#[path = "../../../shared/sophisticated-linker-presentation.rs"]
+mod linker_presentation;
 mod links;
 mod lock_visual;
 mod locking;
@@ -38,13 +42,17 @@ mod packing;
 mod pages;
 mod paintbrush;
 mod release_block_components;
+mod release_block_defaults;
 mod release_catalog;
 mod release_comparators;
 mod release_conditions;
 mod release_finishers;
 mod release_item_conditions;
+mod release_machine_owners;
 mod release_placement;
+mod release_scalar_components;
 mod release_settings;
+mod release_startup_id_lists;
 mod release_tool_properties;
 mod shulkers;
 mod sort_order;
@@ -61,6 +69,9 @@ mod upgrade_menu;
 mod upgrade_slots;
 mod upgrade_visual;
 mod voiding;
+mod wash_paint;
+#[path = "../../../shared/sophisticated-water-wash.rs"]
+mod water_wash;
 mod wood;
 mod workstation;
 mod xp_pump;
@@ -218,6 +229,7 @@ impl Mod for SophisticatedStorage {
             tanks::placed(event);
             decoration::placed(event);
             barrel_material::placed(event);
+            barrel_visual::refresh(event.world, event.position);
             barrel_material_brush::placed_holder(event);
             controller::automatic::placed(event.world, event.position);
         })?;
@@ -249,12 +261,18 @@ impl Mod for SophisticatedStorage {
             pages::action,
             valid_menu,
             |context, slot, stack| {
+                if infinity::is_context(context) {
+                    return false;
+                }
                 decoration::accepts(context, slot, stack)
                     .or_else(|| workstation::accepts(context, slot, stack))
                     .or_else(|| upgrade_menu::accepts(context, slot, stack))
                     .unwrap_or_else(|| shulkers::allows_menu(context, slot, stack))
             },
             |context, stack| {
+                if infinity::is_context(context) {
+                    return 0;
+                }
                 decoration::routes(context, stack)
                     .or_else(|| workstation::route(context))
                     .or_else(|| upgrade_menu::route(context, stack))
@@ -277,6 +295,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     upgrade_slots::tick(world, events);
     if time.is_multiple_of(20) {
         filter_menu::prune(world);
+        infinity::prune(world);
     }
     hopper_upgrades::tick(world, time, events);
     magnets::tick(world, time, events);
@@ -294,6 +313,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     lock_visual::tick(world, events);
     upgrade_visual::tick(world, events);
     tier_visual::tick(world, events);
+    barrel_visual::tick(world, events);
     tanks::tick(world, time, events);
     xp_pump::tick(world, time, events);
     compacting::tick(world);
@@ -501,6 +521,9 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
             BlockUseResult::Pass
         };
     };
+    if let Some(result) = infinity::use_storage(event, storage, &snapshot) {
+        return result;
+    }
     if packing::is_packed_bytes(&snapshot.nbt) {
         if event.with_item
             && event
@@ -737,10 +760,30 @@ fn open_view(
         load,
     );
     if view.compression {
-        return opened
+        if opened
+            && mask != 0
+            && let Ok(actions) = inventory_menu::require_hotbar_actions()
+        {
+            actions.allow(player, menu, view.menu_id(), mask);
+        }
+        if opened
+            && mask != 0
+            && let Ok(actions) = moddedmc_api::multi_entity_cas::require_menu_offhand_debit()
+        {
+            actions.allow(player, menu, view.menu_id(), mask);
+        }
+        let ready = opened
             && (mask == 0
                 || inventory_menu::require_result_actions()
                     .is_ok_and(|actions| actions.allow(player, menu, view.menu_id(), mask)));
+        if ready
+            && mask != 0
+            && container.shared_bank().is_some()
+            && let Ok(debit) = moddedmc_api::multi_entity_cas::require_menu_cursor_debit()
+        {
+            debit.allow(player, menu, view.menu_id(), mask);
+        }
+        return ready;
     }
     if opened
         && let Some(slot) = page.filter_slot()
@@ -748,10 +791,55 @@ fn open_view(
     {
         actions.allow(player, menu, view.menu_id(), 1 << slot);
     }
-    opened && (view.upgrade_slots < 2 || api.routes.enable(player, menu, view.menu_id()))
+    let opened =
+        opened && (view.upgrade_slots < 2 || api.routes.enable(player, menu, view.menu_id()));
+    if opened && !storage.is_limited() && page.item_count() > 0 {
+        let search = memory::search_settings(inventory.entity_data());
+        moddedmc_api::native_screen::physical_search_input::<StorageSearch>(
+            player,
+            menu,
+            view.menu_id(),
+            (1u64 << page.item_count()) - 1,
+            sophisticated_template_data::SearchSettings::MAX_UNITS,
+            search.initial_phrase(|| templates::remember_for(player)),
+        );
+    }
+    opened
+}
+
+struct StorageSearch;
+impl moddedmc_api::native_screen::PhysicalSearch for StorageSearch {
+    fn submit(world: World<'_>, player: &Player<'_>, context: &[u8], phrase: &str) {
+        let update = || {
+            if !sophisticated_template_data::SearchSettings::valid(phrase) {
+                return None;
+            }
+            let view = View::decode(context)?;
+            if view.compression || view.is_tank() || !view.reachable(player) {
+                return None;
+            }
+            let container = Container::load(world, view.position)?;
+            let page = container.page(view.page)?;
+            if container.storage.is_limited() || container.view(page) != view {
+                return None;
+            }
+            let mut inventory = container.inventory()?;
+            let mut search = memory::search_settings(inventory.entity_data());
+            if search.remembers(|| templates::remember_for(player)) && search.phrase != phrase {
+                search.phrase = phrase.to_owned();
+                memory::set_search_settings(inventory.entity_data_mut(), search);
+                container.commit(world, inventory).then_some(())?;
+            }
+            Some(())
+        };
+        let _ = update();
+    }
 }
 
 fn menu_capacity(context: &[u8], slot: u8, stack: &[u8], native: u32) -> u32 {
+    if infinity::is_context(context) {
+        return 0;
+    }
     View::decode(context).map_or(native, |view| {
         if view.upgrade_range().contains(&usize::from(slot)) {
             1
@@ -762,6 +850,9 @@ fn menu_capacity(context: &[u8], slot: u8, stack: &[u8], native: u32) -> u32 {
 }
 
 fn valid_menu(event: Validity<'_>) -> bool {
+    if infinity::is_view(event.inventory) {
+        return infinity::valid(&event);
+    }
     if decoration::is_menu(event.inventory) {
         return decoration::valid(&event);
     }
@@ -809,6 +900,10 @@ fn valid_menu(event: Validity<'_>) -> bool {
 }
 
 fn change_inventory(mut event: ManagedChange<'_>) {
+    // This read-only result view never accepts a legacy managed slot edit.
+    if infinity::is_view(event.change.inventory) || infinity::is_context(event.context) {
+        return;
+    }
     if memory::is_editor(event.change.inventory) || templates::is_editor(event.change.inventory) {
         return;
     }
@@ -852,8 +947,17 @@ fn change_inventory(mut event: ManagedChange<'_>) {
             if change.hopper {
                 hopper_upgrades::changed(world, container.position);
             }
+            if change.cooking {
+                cooking::changed(world, container.position);
+            }
+            if change.feeding {
+                feeding::changed(world, container.position);
+            }
             if change.view {
                 pages::schedule_view_mode(world, event.change.player_uuid, view);
+            }
+            if change.voided {
+                pages::schedule_refresh(world, container.position);
             }
             upgrade_visual::refresh(world, container.position);
             container.update_comparators(world);
@@ -962,6 +1066,9 @@ fn comparator(world: World<'_>, pos: Pos, state: u32) -> u8 {
                 (container.inventory()?, container.storage)
             }
         };
+        if infinity::has(inventory.entity_data()) {
+            return infinity::comparator(profile, &inventory);
+        }
         let mut fill = 0.0;
         let base_limit = stack_upgrades::base_limit(profile, inventory.entity_data());
         for (count, template) in inventory.batches() {
@@ -992,7 +1099,7 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
     {
         return;
     }
-    let Some(inventory) = Inventory::read_storage(&saved, before) else {
+    let Some(mut inventory) = Inventory::read_storage(&saved, before) else {
         return;
     };
     // Journaled replacements publish their new entity before notifying content
@@ -1001,6 +1108,10 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
     {
         return;
     }
+    // The retained image above is the actual replaced ordinary block, so
+    // known paid ordinary auxiliary layouts may return their real compression
+    // wrappers too. Linked, paired and portable images remain strict.
+    inventory.admit_ordinary_auxiliary_layout(before, &saved);
     let pos = event.position;
     let origin = [
         f64::from(pos.x) + 0.5,

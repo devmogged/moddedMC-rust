@@ -1,0 +1,39 @@
+# Disabled Quark modules must not add ghost requirements or change vanilla combat.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-world/no-mob-advancement-module.json quark/wraiths.json
+config-file ../fixtures/quark-world/no-mob-advancement-module.json quark/forgotten.json
+config-file ../fixtures/quark-world/no-mob-advancement-module.json quark/foxhounds.json
+start
+await 15 moddedmc: loaded quark
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd difficulty normal
+cmd forceload add 128 128
+await-cmd 40 ^Test passed && execute if loaded 132 150 132
+cmd fill 128 149 128 143 149 143 minecraft:stone
+cmd fill 128 150 128 143 154 143 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+# Negative probes: a ghost criterion would accept the grant and fail the test.
+cmd advancement grant tester only minecraft:adventure/kill_a_mob quark:wraith
+await 8 The advancement \[Monster Hunter\] does not contain the criterion 'quark:wraith'$
+cmd advancement grant tester only minecraft:adventure/kill_all_mobs quark:forgotten
+await 8 The advancement \[Monsters Hunted\] does not contain the criterion 'quark:forgotten'$
+cmd advancement grant tester only minecraft:adventure/kill_all_mobs quark:foxhound
+await 8 The advancement \[Monsters Hunted\] does not contain the criterion 'quark:foxhound'$
+cmd advancement grant tester only minecraft:husbandry/bred_all_animals quark:foxhound
+await 8 The advancement \[Two by Two\] does not contain the criterion 'quark:foxhound'$
+cmd tp tester 132.5 150 130.5 0 0
+cmd gamemode survival tester
+cmd effect give tester minecraft:strength 60 100 true
+cmd item replace entity tester hotbar.0 with minecraft:diamond_sword
+bot hotbar 0
+cmd summon minecraft:zombie 132.5 150 132.5 {NoAI:1b,PersistenceRequired:1b,Tags:["vanilla_control"]}
+await-cmd 10 \[Server\] Q_ADV_VANILLA_SPAWNED$ && execute if entity @e[type=minecraft:zombie,tag=vanilla_control] run say Q_ADV_VANILLA_SPAWNED
+wait 1.2
+bot attack minecraft:zombie 132.5 150 132.5
+await-cmd 12 \[Server\] Q_ADV_VANILLA_PAID$ && execute unless entity @e[tag=vanilla_control] if data entity tester Inventory[{Slot:0b}].components."minecraft:damage" if entity @a[name=tester,advancements={minecraft:adventure/kill_a_mob=true}] run say Q_ADV_VANILLA_PAID
+reject-log (?i)panicked|trapped at|failed to register|\[bot\] error|rejected startup advancement
+bot quit
+stop

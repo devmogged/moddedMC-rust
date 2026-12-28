@@ -62,7 +62,12 @@ impl Cargo {
             | u64::from(mob.id() as u32)
     }
 
-    fn stacks(&self, state: Tamed, capacity: usize) -> Option<Vec<Option<Vec<u8>>>> {
+    fn stacks(
+        &self,
+        state: Tamed,
+        entity: i32,
+        context: &[u8; 18],
+    ) -> Option<Vec<Option<Vec<u8>>>> {
         let mut stacks = vec![Stack::new(); SLOTS];
         if state.saddle {
             stacks[0] = attachment(SADDLE);
@@ -71,7 +76,12 @@ impl Cargo {
             stacks[1] = attachment(CHEST);
             stacks[2..2 + MAX_CARGO].clone_from_slice(&self.slots);
         }
-        stacks[STATE_SLOT] = screen_marker(state, capacity);
+        stacks[STATE_SLOT] = screen_marker(
+            state,
+            usize::from(context[16]),
+            entity,
+            *context.first_chunk::<16>()?,
+        );
         stacks
             .iter()
             .map(|stack| {
@@ -85,7 +95,7 @@ impl Cargo {
     }
 }
 
-fn screen_marker(state: Tamed, capacity: usize) -> Stack {
+fn screen_marker(state: Tamed, capacity: usize, entity: i32, uuid: [u8; 16]) -> Stack {
     let mut stack = attachment("minecraft:paper");
     stack.insert(
         "components".into(),
@@ -94,6 +104,11 @@ fn screen_marker(state: Tamed, capacity: usize) -> Stack {
             Value::Compound(HashMap::from([(
                 "moddedmc:screen_state".into(),
                 Value::Compound(HashMap::from([
+                    ("entity".into(), Value::Int(entity)),
+                    (
+                        "uuid".into(),
+                        Value::String(format!("{:032x}", u128::from_be_bytes(uuid))),
+                    ),
                     ("hide_cargo".into(), Value::Int(i32::from(!state.chest))),
                     (
                         "hide_last_row".into(),
@@ -131,6 +146,7 @@ fn item(stack: &Stack) -> Option<&str> {
 fn capacity(mob: Entity<'_>) -> Option<usize> {
     match MOBS.get()?.kind(mob)? {
         "saintsdragons:cindervane" | "saintsdragons:stegonaut" => Some(15),
+        "saintsdragons:sylvestria" => Some(15),
         "saintsdragons:atroxiia" => Some(10),
         _ => None,
     }
@@ -198,6 +214,20 @@ pub(crate) fn open(world: World<'_>, rider: Entity<'_>, mob: Entity<'_>) {
     if mobs.passengers(mob).first() != Some(&rider.id()) {
         return;
     }
+    open_checked(world, rider, mob);
+}
+
+pub(super) fn open_sylvestria_equipment(world: World<'_>, rider: Entity<'_>, mob: Entity<'_>) {
+    let Some(mobs) = MOBS.get() else { return };
+    if mobs.kind(mob) == Some("saintsdragons:sylvestria")
+        && !crate::eggs::is_juvenile(mob)
+        && tamed(mob).is_some_and(|s| !s.saddle && mobs.uuid(rider) == Some(s.owner))
+    {
+        open_checked(world, rider, mob);
+    }
+}
+
+fn open_checked(world: World<'_>, rider: Entity<'_>, mob: Entity<'_>) {
     let Some((menus, kind)) = crate::crucible::managed_menu() else {
         return;
     };
@@ -230,7 +260,7 @@ pub(crate) fn open(world: World<'_>, rider: Entity<'_>, mob: Entity<'_>) {
             let current = Cargo::load(mob)?;
             let state = tamed(mob)?;
             (current.inventory(mob, state) == inventory)
-                .then(|| current.stacks(state, usize::from(context[16])))
+                .then(|| current.stacks(state, mob.id(), &context))
                 .flatten()
         },
     );
@@ -469,6 +499,54 @@ pub(super) fn drop_stacks(world: World<'_>, mob: Entity<'_>, stacks: Vec<Stack>)
     for stack in stacks.iter().filter(|stack| !stack.is_empty()) {
         if let Ok(bytes) = fastnbt::to_bytes(stack) {
             api.spawn(world, view.position, [0.0; 3], &bytes);
+        }
+    }
+}
+
+#[cfg(test)]
+mod presentation_tests {
+    use super::*;
+
+    #[test]
+    fn marker_preserves_identity_and_cargo_visibility() {
+        let uuid = 0x000102030405060708090a0b0c0d0e0f_u128.to_be_bytes();
+        for (capacity, chest, two, three) in
+            [(10_u8, false, 0, 0), (10, true, 1, 0), (15, true, 0, 1)]
+        {
+            let mut bytes = [0_u8; 24];
+            bytes[0] = 1;
+            bytes[2] = 1;
+            bytes[23] = u8::from(chest);
+            let state = Tamed::decode(&bytes).unwrap();
+            let mut context = [0_u8; 18];
+            context[..16].copy_from_slice(&uuid);
+            context[16] = capacity;
+            context[17] = 1 | (u8::from(chest) << 1);
+            let stacks = Cargo::default().stacks(state, 731, &context).unwrap();
+            let marker: Stack = fastnbt::from_bytes(stacks[STATE_SLOT].as_ref().unwrap()).unwrap();
+            let Value::Compound(components) = &marker["components"] else {
+                panic!("missing components");
+            };
+            let Value::Compound(custom) = &components["minecraft:custom_data"] else {
+                panic!("missing custom data");
+            };
+            let Value::Compound(data) = &custom["moddedmc:screen_state"] else {
+                panic!("missing screen state");
+            };
+            assert_eq!(data["entity"], Value::Int(731));
+            assert_eq!(
+                data["uuid"],
+                Value::String("000102030405060708090a0b0c0d0e0f".into())
+            );
+            assert_eq!(data["cargo_two_rows"], Value::Int(two));
+            assert_eq!(data["cargo_three_rows"], Value::Int(three));
+            assert_eq!(data["hide_cargo"], Value::Int(i32::from(!chest)));
+            assert_eq!(
+                data["hide_last_row"],
+                Value::Int(i32::from(!chest || capacity < 15))
+            );
+            let reserved = access(&context)[STATE_SLOT];
+            assert!(!reserved.take && !reserved.insert);
         }
     }
 }

@@ -1,0 +1,21 @@
+{
+  "criteria": {
+    "crafted": {
+      "trigger": "minecraft:recipe_crafted",
+      "conditions": {
+        "recipes": "xp_fixture:paid_potato",
+        "ingredients": [
+          {
+            "items": "minecraft:bedrock"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "crafted"
+    ]
+  ],
+  "sends_telemetry_event": false
+}

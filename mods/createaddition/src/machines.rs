@@ -31,14 +31,15 @@ use crate::{
     release_layouts::{
         ELECTRIC_MOTOR_SCROLL, ELECTRIC_MOTOR_TARGET, ELECTRIC_PUMP_SCROLL, ELECTRIC_PUMP_TARGET,
     },
+    release_saved_fields::SavedFields as Charge,
     wire_graph::{BlockPos, NodeRotation},
 };
 
-pub(crate) const MOTOR: &str = "createaddition:electric_motor";
-pub(crate) const ALTERNATOR: &str = "createaddition:alternator";
-const CREATIVE: &str = "createaddition:creative_energy";
-pub(crate) const PUMP: &str = "createaddition:electric_pump";
-pub(crate) const SERVO: &str = "createaddition:servo_motor";
+pub(crate) const MOTOR: &str = crate::release_machine_owners::ELECTRIC_MOTOR[0];
+pub(crate) const ALTERNATOR: &str = crate::release_machine_owners::ALTERNATOR[0];
+const CREATIVE: &str = crate::release_machine_owners::CREATIVE_ENERGY[0];
+pub(crate) const PUMP: &str = crate::release_machine_owners::ELECTRIC_PUMP[0];
+pub(crate) const SERVO: &str = crate::release_machine_owners::SERVO_MOTOR[0];
 pub(crate) const MOUNTED_KINETIC_IDS: [&str; 2] = [MOTOR, ALTERNATOR];
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const OFFSETS: [[i32; 3]; 6] = [
@@ -320,9 +321,7 @@ impl Machine {
         let mut machine = Self::new(kind, incarnation);
         machine.restore_pending = true;
         if let Ok(data) = fastnbt::from_bytes::<HashMap<String, Value>>(nbt) {
-            if let Some(Value::Int(energy)) = data.get("energy") {
-                machine.energy.energy = *energy;
-            }
+            machine.energy.energy = Charge::read(&data).charge;
             if let Some(Value::Int(rpm)) = data.get("ScrollValue") {
                 machine.rpm = kind.clamp_rpm(*rpm);
             }
@@ -346,7 +345,10 @@ impl Machine {
             self.servo.save(data);
         }
         if !matches!(self.kind, Kind::Creative) {
-            data.insert("energy".into(), Value::Int(self.energy.energy));
+            Charge {
+                charge: self.energy.energy,
+            }
+            .write_to(data);
         }
         if matches!(self.kind, Kind::Motor { .. }) {
             data.insert("ScrollValue".into(), Value::Int(self.rpm));
@@ -971,6 +973,28 @@ fn register_pump(content: &Content, registry: &mut Registry<'_>) -> Result<(), R
     )
 }
 
+type MotorRegistrationPose = (u8, String, (&'static str, i16, i16));
+
+// The released pose selectors are complete; powered is the existing native flag,
+// not an additional model selector. Reuse each pose for both native motor rows.
+fn motor_registration_poses(id: &str, motor: bool) -> Option<Vec<MotorRegistrationPose>> {
+    let powered: &[bool] = if motor { &[false, true] } else { &[false] };
+    let mut rows =
+        Vec::with_capacity(crate::release_models::MOTOR_NATIVE_POSE_ROWS.len() * powered.len());
+    for (facing, selector) in crate::release_models::MOTOR_NATIVE_POSE_ROWS {
+        let pose = crate::release_models::pose(id, selector)?;
+        for &powered in powered {
+            let properties = if motor {
+                format!("{selector},powered={powered}")
+            } else {
+                selector.to_owned()
+            };
+            rows.push((facing, properties, pose));
+        }
+    }
+    Some(rows)
+}
+
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let content = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
     let settings = SETTINGS.get().ok_or(RegistrationError::InvalidDefinition)?;
@@ -993,42 +1017,12 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         (MOTOR, "Electric Motor", true),
         (ALTERNATOR, "Alternator", false),
     ] {
-        let kinds: Vec<_> = (0..6)
-            .flat_map(|facing| {
-                if motor {
-                    vec![
-                        Kind::Motor {
-                            facing,
-                            powered: false,
-                        },
-                        Kind::Motor {
-                            facing,
-                            powered: true,
-                        },
-                    ]
-                } else {
-                    vec![Kind::Alternator { facing }]
-                }
-            })
-            .collect();
-        let props: Vec<_> = kinds
+        let rows =
+            motor_registration_poses(id, motor).ok_or(RegistrationError::InvalidDefinition)?;
+        let shapes: Vec<_> = rows
             .iter()
-            .map(|kind| {
-                kind.selector()
-                    .split_once('[')
-                    .unwrap()
-                    .1
-                    .trim_end_matches(']')
-                    .to_owned()
-            })
-            .collect();
-        let shapes: Vec<_> = kinds
-            .iter()
-            .map(|kind| {
-                let facing = match kind {
-                    Kind::Motor { facing, .. } | Kind::Alternator { facing } => *facing,
-                    _ => unreachable!(),
-                };
+            .map(|(facing, _, _)| {
+                let facing = *facing;
                 if motor {
                     [
                         shape_box([0, 5, 0], [16, 11, 16], facing),
@@ -1047,33 +1041,20 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         } else {
             "createaddition:item/alternator"
         };
-        let states: Vec<_> = kinds
+        let states: Vec<_> = rows
             .iter()
-            .zip(&props)
             .zip(&shapes)
-            .map(|((kind, properties), shape)| {
-                let facing = match kind {
-                    Kind::Motor { facing, .. } | Kind::Alternator { facing } => *facing,
-                    _ => unreachable!(),
-                };
-                // Powered is a native simulation flag; both values use the original facing selector.
-                let released = properties
-                    .split_once(',')
-                    .map_or(properties.as_str(), |(face, _)| face);
-                let (model, x, y) = crate::release_models::pose(id, released)?;
-                Some(State {
-                    properties,
-                    physical: "minecraft:gold_block",
-                    model,
-                    rotating_model: "create:block/shaft_half",
-                    x,
-                    y,
-                    orientation: orientation(facing),
-                    shape,
-                })
+            .map(|((facing, properties, (model, x, y)), shape)| State {
+                properties,
+                physical: "minecraft:gold_block",
+                model,
+                rotating_model: "create:block/shaft_half",
+                x: *x,
+                y: *y,
+                orientation: orientation(*facing),
+                shape,
             })
-            .collect::<Option<_>>()
-            .ok_or(RegistrationError::InvalidDefinition)?;
+            .collect();
         content.add_block(
             registry,
             &Block {
@@ -1129,11 +1110,11 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         MOTOR,
         ALTERNATOR,
         CREATIVE,
-        PUMP,
+        crate::release_machine_owners::ELECTRIC_PUMP_ENERGY_PORTS[0],
         SERVO,
         "createaddition:modular_accumulator",
-        "createaddition:portable_energy_interface",
-        "createaddition:tesla_coil",
+        crate::release_machine_owners::PORTABLE_ENERGY_INTERFACE_ENERGY_PORTS[0],
+        crate::release_machine_owners::TESLA_COIL_ENERGY_PORTS[0],
         "createaddition:connector",
         "createaddition:small_light_connector",
         "createaddition:large_connector",
@@ -1588,6 +1569,7 @@ fn commit_motor_power(world: World<'_>, pos: Pos, machine: &mut Machine, next: K
 
 fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     let kinetics = KINETICS.get().unwrap();
+    crate::portable_energy::visual_events(world, events);
     tick_machines(world, events, kinetics);
     crate::rolling_runtime::tick(world, tick, events, *kinetics);
     crate::accumulator::tick(world, tick, events);
@@ -2405,6 +2387,54 @@ mod mounted_tests {
     use super::*;
 
     #[test]
+    fn released_charge_codec_preserves_machine_native_missing_malformed_and_signed_values() {
+        for kind in [
+            Kind::Motor {
+                facing: 2,
+                powered: false,
+            },
+            Kind::Alternator { facing: 2 },
+            Kind::Pump {
+                facing: 2,
+                powered: false,
+                wet: false,
+            },
+            Kind::Servo {
+                facing: 2,
+                powered: false,
+                roll: 0,
+            },
+            Kind::Creative,
+        ] {
+            for (raw, expected) in [
+                (None, 0),
+                (Some(Value::Long(42)), 0),
+                (Some(Value::Int(-9)), -9),
+                (Some(Value::Int(i32::MAX)), i32::MAX),
+            ] {
+                let source: HashMap<String, Value> =
+                    raw.map(|v| ("energy".into(), v)).into_iter().collect();
+                let restored = Machine::restore(kind, 1, &fastnbt::to_bytes(&source).unwrap());
+                assert_eq!(restored.energy.energy, expected);
+                let mut saved = HashMap::from([
+                    ("energy".into(), Value::Int(91)),
+                    ("unrelated".into(), Value::Int(77)),
+                ]);
+                restored.save_fields(&mut saved);
+                assert_eq!(
+                    saved.get("energy"),
+                    Some(&Value::Int(if kind == Kind::Creative {
+                        91
+                    } else {
+                        expected
+                    }))
+                );
+                assert_eq!(saved.get("unrelated"), Some(&Value::Int(77)));
+            }
+        }
+    }
+
+    #[test]
     fn mounted_motor_power_rejects_missing_or_replaced_sources() {
         let snapshot = EntitySnapshot {
             state: 18,
@@ -2448,6 +2478,38 @@ mod mounted_tests {
         assert_eq!(motor.mounted_rotation(3, 1), None);
         assert_eq!(alternator.mounted_rotation(1, 4), None);
         assert_eq!(Kind::Creative.mounted_rotation(1, 1), None);
+    }
+
+    #[test]
+    fn generated_motor_pose_rows_preserve_native_registration_order() -> Result<(), &'static str> {
+        for (id, motor) in [(MOTOR, true), (ALTERNATOR, false)] {
+            let rows = motor_registration_poses(id, motor).ok_or("generated poses")?;
+            let mut old = Vec::new();
+            for facing in 0..6 {
+                for &powered in if motor {
+                    &[false, true][..]
+                } else {
+                    &[false][..]
+                } {
+                    let kind = if motor {
+                        Kind::Motor { facing, powered }
+                    } else {
+                        Kind::Alternator { facing }
+                    };
+                    let selector = kind.selector();
+                    let (_, properties) = selector.split_once('[').ok_or("native selector")?;
+                    let properties = properties.strip_suffix(']').ok_or("closing selector")?;
+                    let released = properties
+                        .split_once(',')
+                        .map_or(properties, |(face, _)| face);
+                    let pose = crate::release_models::pose(id, released).ok_or("previous pose")?;
+                    old.push((facing, properties.to_owned(), pose));
+                }
+            }
+            assert_eq!(rows, old);
+        }
+        assert!(motor_registration_poses("minecraft:stone", false).is_none());
+        Ok(())
     }
 
     #[test]

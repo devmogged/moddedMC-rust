@@ -7,10 +7,11 @@ import java.util.Set;
 import java.util.UUID;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.nbt.ByteTag;
 import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.IntTag;
@@ -82,6 +83,9 @@ public final class MountedAbilityHud {
     private static Byte bit(CompoundTag tag,String key){return key!=null && tag.get(key) instanceof ByteTag ? tag.getByteOr(key,(byte)-1):null;}
     private static void clear(){world=null;mount=null;definition=null;state=null;modeNotice=null;}
     public static void register() {
+        // DisplayRigs references GeckoLib. A client without that optional dependency
+        // must still start and join servers that have no animated mounts.
+        if (!FabricLoader.getInstance().isModLoaded("geckolib")) return;
         ClientTickEvents.END_CLIENT_TICK.register(MountedAbilityHud::tick);
         ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->{DisplayRigs.clearHudBody();clear();});
     }
@@ -101,7 +105,8 @@ public final class MountedAbilityHud {
     }
     public static boolean toggle(Minecraft client,String action) {
         if (client.player == null || client.level == null || client.gui.screen() != null
-                || !action.endsWith(":toggle_dragon_ui")) return false;
+                || !action.endsWith(":toggle_dragon_ui")
+                || !FabricLoader.getInstance().isModLoaded("geckolib")) return false;
         // The original F4 preference can be set on foot. It does not draw over ordinary mounts.
         return visibility.toggle(action, DisplayRigs.mountedHudToggles());
     }
@@ -126,7 +131,7 @@ public final class MountedAbilityHud {
         if (!visibility.visible(d.toggle())) return;
         state.paint(d.kind(),(role,x,y,u,v,w,h,tw,th,a)->{
             int tint=(Math.clamp(Math.round(255*a),0,255)<<24)|0xffffff;
-            g.blit(RenderPipelines.GUI_TEXTURED,d.sprites().get(role),x,y,u,v,w,h,tw,th,tint);
+            g.blit(GuiPipeline.TEXTURED,d.sprites().get(role),x,y,u,v,w,h,tw,th,tint);
         },g.guiWidth(),g.guiHeight(),partial, System.currentTimeMillis());
     }
 }

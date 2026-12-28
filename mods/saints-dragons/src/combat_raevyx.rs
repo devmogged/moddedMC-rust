@@ -16,8 +16,10 @@ pub const COMBAT: u64 = 121;
 pub const STORM_COMMAND: u64 = 130;
 const DATA: &str = "saintsdragons:raevyx_combat";
 const RANGE: f64 = 64.0;
-// RaevyxStatProfile.GroundCombatBehaviour: edge-to-edge, not center distance.
+// Released RaevyxGroundCombatBehaviour: edge-to-edge prey range.
 const BITE_ONLY_PREY_RANGE: f64 = 1.35;
+const ROAR_FIRST_STRIKE: i32 = 7;
+const ROAR_LAST_STRIKE: i32 = 28;
 const STORM_DURATION: i32 = 1200;
 const STORM_COOLDOWN: i32 = 4800;
 const MAX_HEALTH: &str = "minecraft:max_health";
@@ -183,7 +185,7 @@ impl Default for State {
             landed_recovery_until: 0,
             saved_flying: false,
             saved_landed_ticks: 0,
-            roar_next: 6,
+            roar_next: ROAR_FIRST_STRIKE,
             roar_strikes: 0,
             roar_targets: Vec::new(),
             roar_cursor: 0,
@@ -304,6 +306,25 @@ impl State {
         for id in hits {
             self.note_aggro(id, now);
         }
+    }
+
+    fn take_roar_strike(&mut self, age: i32) -> bool {
+        if !(ROAR_FIRST_STRIKE..=ROAR_LAST_STRIKE).contains(&age)
+            || age < self.roar_next
+            || self.roar_strikes <= 0
+        {
+            return false;
+        }
+        self.roar_strikes -= 1;
+        if self.roar_strikes > 0 {
+            // Java distributes remaining strikes over the remaining active ticks.
+            self.roar_next = age + ((ROAR_LAST_STRIKE - age) / self.roar_strikes).max(1);
+        }
+        true
+    }
+
+    fn roar_damage(&self) -> f32 {
+        5.0 * self.damage_multiplier()
     }
 
     fn damage_multiplier(&self) -> f32 {
@@ -862,7 +883,7 @@ fn start_roar(
     state.roar_strikes =
         roar_strike_count(state.roar_targets.len(), random(2), state.supercharge > 0);
     state.roar_cursor = 0;
-    state.roar_next = 6;
+    state.roar_next = ROAR_FIRST_STRIKE;
 }
 
 fn roar_unit() -> f64 {
@@ -1306,6 +1327,12 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     let mut state = State::load(mob);
+    let combat_source = |id| {
+        if crate::senses::set_combat_target(ai, world, mob, Some(id)) || ai.target(mob) == Some(id)
+        {
+            crate::hunt::clear_raevyx_selection(mob.id());
+        }
+    };
     let valid = |id| {
         target_view(world, mob, id).is_some_and(|v| distance(view.position, v.position) <= RANGE)
     };
@@ -1324,19 +1351,19 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         && valid(id)
     {
         state.last_owner_hurt = Some(stamp);
-        crate::senses::set_combat_target(ai, world, mob, Some(id));
+        combat_source(id);
     } else if let Some(id) = crate::senses::owner_attack(world, mob, valid) {
-        crate::senses::set_combat_target(ai, world, mob, Some(id));
+        combat_source(id);
     } else if let Some(threat) = crate::family::defend(world, mob) {
         if let Some(id) = threat.filter(|id| valid(*id)) {
-            crate::senses::set_combat_target(ai, world, mob, Some(id));
+            combat_source(id);
         }
     } else if let Some((id, stamp)) = ai.last_hurt_by(mob)
         && state.last_hurt != Some(stamp)
         && valid(id)
     {
         state.last_hurt = Some(stamp);
-        crate::senses::set_combat_target(ai, world, mob, Some(id));
+        combat_source(id);
     }
     state.save(mob);
     false
@@ -1528,8 +1555,6 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             let mut choice = match air_control {
                 air::Control::Flying(choice) => choice,
-                // RaevyxGroundCombatBehaviour skips pressure, roar, beam,
-                // dash, rend and gore for explicitly selected passive prey.
                 air::Control::Ground if visible && passive_hunt => (gap <= BITE_ONLY_PREY_RANGE
                     && state.ready(Attack::Bite))
                 .then_some(Attack::Bite),
@@ -2059,9 +2084,7 @@ fn tick_attack(
                 }
             }
         }
-        Attack::Roar
-            if (6..18).contains(&age) && age >= state.roar_next && state.roar_strikes > 0 =>
-        {
+        Attack::Roar if state.take_roar_strike(age) => {
             if let Some(entities) = ENTITIES.get() {
                 let count = state.roar_targets.len();
                 for _ in 0..count {
@@ -2076,7 +2099,7 @@ fn tick_attack(
                         at[2] += roar_unit() * 2.0 - 1.0;
                         effects.spawn_visual_lightning(world, at);
                     }
-                    lightning(world, mob, id, 5.0, false);
+                    lightning(world, mob, id, state.roar_damage(), false);
                     entities.with_entity(world, id, |t| {
                         t.add_effect("minecraft:slowness", 30, 5, false, true);
                         t.add_effect("minecraft:weakness", 30, 0, false, true);
@@ -2086,8 +2109,6 @@ fn tick_attack(
                     break;
                 }
             }
-            state.roar_strikes -= 1;
-            state.roar_next = age + 7 + random(6) as i32;
         }
         Attack::Dash => {
             if state.rider.is_some() {
@@ -4060,4 +4081,48 @@ pub fn reactive_air_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> boo
         crate::senses::set_combat_target(ai, world, mob, Some(id));
     }
     true
+}
+
+#[cfg(test)]
+mod storms_wrath_tests {
+    use super::{Attack, State, roar_strike_count};
+
+    fn strike_ages(targets: usize, roll: u64, charged: bool) -> Vec<i32> {
+        let mut state = State {
+            roar_strikes: roar_strike_count(targets, roll, charged),
+            ..State::default()
+        };
+        let ages = (1..=Attack::Roar.duration(0))
+            .filter(|&age| state.take_roar_strike(age))
+            .collect();
+        assert_eq!(state.roar_strikes, 0);
+        ages
+    }
+
+    #[test]
+    fn single_and_multi_target_strikes_span_the_active_section() {
+        assert_eq!(strike_ages(1, 0, false), [7, 28]);
+        assert_eq!(strike_ages(1, 1, false), [7, 17, 28]);
+        assert_eq!(strike_ages(2, 0, false), [7, 14, 21, 28]);
+        assert_eq!(strike_ages(6, 0, false), [7, 11, 15, 19, 23, 28]);
+    }
+
+    #[test]
+    fn charged_roar_delivers_the_full_strike_budget() {
+        assert_eq!(strike_ages(2, 0, true), [7, 10, 13, 16, 19, 22, 25, 28]);
+        assert_eq!(
+            strike_ages(6, 0, true),
+            [7, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28]
+        );
+    }
+
+    #[test]
+    fn roar_damage_tracks_live_supercharge() {
+        let mut state = State::default();
+        assert!((state.roar_damage() - 5.0).abs() < f32::EPSILON);
+        state.supercharge = 1;
+        assert!((state.roar_damage() - 10.0).abs() < f32::EPSILON);
+        state.supercharge = 0;
+        assert!((state.roar_damage() - 5.0).abs() < f32::EPSILON);
+    }
 }

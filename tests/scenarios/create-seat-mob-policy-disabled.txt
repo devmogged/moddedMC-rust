@@ -9,6 +9,6 @@ cmd tp tester 2456.5 101 2451.5
 wait 0.5
 bot use 2456 101 2449 south
 await-cmd 8 \bseat_policy_player_boards$ && execute as tester on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}] run say seat_policy_player_boards
-reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+reject-log (?i)\bpanicked\b|\btrapped\b|could not save|\[bot\] error:
 bot quit
 stop

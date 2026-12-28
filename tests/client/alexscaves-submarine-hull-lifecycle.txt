@@ -1,0 +1,92 @@
+# The original patina and sounds, actual Survival hand and Attack actions,
+# a lost hull and native copper salvage. Do not inflict the damage by command.
+seed 12345
+area 1024 198 1024 1053 208 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd forceload add 1024 1024 1055 1039
+cmd fill 1024 199 1024 1053 199 1039 minecraft:bedrock
+cmd fill 1024 200 1024 1053 208 1039 minecraft:air
+cmd setworldspawn 1030 200 1031
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd summon alexscaves:submarine 1030.5 200 1027.5 {DamageLevel:3,Oxidization:0,OxidizeTime:7}
+cmd tag @e[type=alexscaves:submarine,x=1030.5,y=200,z=1027.5,distance=..1,limit=1] add stock_hull
+cmd setblock 1030 200 1030 minecraft:smooth_stone
+cmd tp TestClient 1030.5 201 1030.25 180 26
+client wait_position {"pos":[1030.5,201,1030.25],"tolerance":0.3}
+client wait_chunks
+tick 20
+cmd execute at @e[tag=stock_hull,limit=1] if entity @e[type=minecraft:item_display,distance=..3,nbt={item:{id:"alexscaves:submarine_display_exposed"}}]
+expect ^Test passed\. Count: 1$
+client look_at {"yaw":180,"pitch":26}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+cmd fill 1033 201 1033 1037 201 1036 minecraft:smooth_stone
+cmd tp TestClient 1035.5 202 1034.5
+client wait_position {"pos":[1035.5,202,1034.5],"tolerance":0.3}
+client look_at {"pos":[1030.5,201.9,1027.5]}
+client screenshot {"name":"submarine-patina-after-legitimate-loaded-aging"}
+cmd tp TestClient 1030.5 201 1030.25 180 26
+client wait_position {"pos":[1030.5,201,1030.25],"tolerance":0.3}
+cmd item replace entity TestClient hotbar.0 with minecraft:honeycomb 2
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":4}
+client look_at {"yaw":180,"pitch":26}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"phase":"tap"}
+client-step 6 wait_ticks {"ticks":8}
+cmd data get entity @e[tag=stock_hull,limit=1] UUID
+cmd data get entity TestClient Inventory
+cmd execute unless data entity @e[tag=stock_hull,limit=1] Passengers
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,nbt={Inventory:[{Slot:0b,id:"minecraft:honeycomb",count:1}]}]
+expect ^Test passed\. Count: 1$
+client assert_sound {"id":"minecraft:item.honeycomb.wax_on","since_tick":0}
+cmd item replace entity TestClient hotbar.1 with minecraft:iron_axe
+client hotbar_select {"slot":1}
+client-step 5 wait_ticks {"ticks":4}
+client look_at {"yaw":180,"pitch":26}
+client-step 8 use {"phase":"tap"}
+client-step 6 wait_ticks {"ticks":8}
+client assert_sound {"id":"minecraft:item.axe.wax_off","since_tick":0}
+client-step 8 use {"phase":"tap"}
+client-step 6 wait_ticks {"ticks":8}
+client assert_sound {"id":"minecraft:item.axe.scrape","since_tick":0}
+cmd execute at @e[tag=stock_hull,limit=1] if entity @e[type=minecraft:item_display,distance=..3,nbt={item:{id:"alexscaves:submarine_display_new"}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @a[name=TestClient,nbt={Inventory:[{Slot:1b,id:"minecraft:iron_axe",components:{"minecraft:damage":2}}]}]
+expect ^Test passed\. Count: 1$
+cmd effect give TestClient minecraft:strength 60 3 true
+tick 24
+client-step 8 attack {"ticks":1}
+client assert_sound {"id":"alexscaves:submarine_hit","since_tick":0}
+cmd execute if entity @e[tag=stock_hull,limit=1]
+expect ^Test passed\. Count: 1$
+cmd item replace entity TestClient hotbar.2 with minecraft:copper_ingot 2
+client hotbar_select {"slot":2}
+client-step 5 wait_ticks {"ticks":4}
+client look_at {"yaw":180,"pitch":26}
+client-step 8 use {"phase":"tap"}
+client-step 6 wait_ticks {"ticks":8}
+client assert_sound {"id":"alexscaves:submarine_repair","since_tick":0}
+cmd execute if entity @a[name=TestClient,nbt={Inventory:[{Slot:2b,id:"minecraft:copper_ingot",count:1}]}]
+expect ^Test passed\. Count: 1$
+client hotbar_select {"slot":1}
+tick 24
+client-step 8 attack {"ticks":1}
+client assert_sound {"id":"alexscaves:submarine_hit","since_tick":0}
+cmd execute if entity @e[tag=stock_hull,limit=1]
+expect ^Test passed\. Count: 1$
+tick 24
+client-step 8 attack {"ticks":1}
+client assert_sound {"id":"alexscaves:submarine_destroy","since_tick":0}
+cmd execute unless entity @e[tag=stock_hull] positioned 1030.5 200 1027.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"minecraft:copper_ingot"}},limit=1]
+expect ^Test passed\. Count: 1$
+client assert_no_render_errors
+stop

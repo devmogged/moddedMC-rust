@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
@@ -17,8 +17,19 @@ const UNMARKED: [f64; 3] = [3004.5, 301.0, 3000.5];
 static MARKED_COUNT: AtomicU32 = AtomicU32::new(0);
 static UNMARKED_COUNT: AtomicU32 = AtomicU32::new(0);
 static ERRORS: AtomicU32 = AtomicU32::new(0);
+static OBSERVE_WEATHER: AtomicBool = AtomicBool::new(false);
 
 fn observe(world: World<'_>, position: [f64; 3], marker: Option<u64>) {
+    // Optional separate weather-only world: no command or mod creates a bolt after arming.
+    if OBSERVE_WEATHER.load(Ordering::Relaxed)
+        && world.dimension_id() == Some("minecraft:overworld")
+        && world.is_thundering()
+        && position.into_iter().all(f64::is_finite)
+    {
+        moddedmc_api::info(&format!(
+            "abi lightning weather first strike marker={marker:?} position={position:?}"
+        ));
+    }
     let (rod, valid) = if position == MARKED {
         MARKED_COUNT.fetch_add(1, Ordering::Relaxed);
         (ROD, marker == Some(0))
@@ -58,7 +69,8 @@ impl Mod for Fixture {
             0,
         )?;
         reg.add_command("abi_lightning_count", "Verify first strikes", 1)?;
-        reg.add_command("abi_lightning_nether", "Verify Nether dimension flags", 2)
+        reg.add_command("abi_lightning_nether", "Verify Nether dimension flags", 2)?;
+        reg.add_command("abi_lightning_watch", "Observe actual weather strikes", 3)
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
@@ -100,6 +112,12 @@ impl Mod for Fixture {
                             skylight: false,
                             ceiling: true,
                         })
+                }
+                3 => {
+                    let ready = world.dimension_id() == Some("minecraft:overworld")
+                        && world.is_thundering();
+                    OBSERVE_WEATHER.store(ready, Ordering::Relaxed);
+                    ready
                 }
                 _ => false,
             });

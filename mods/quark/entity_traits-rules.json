@@ -1,0 +1,30 @@
+{
+  "archive": {
+    "file": "Quark-4.1-489.jar",
+    "sha256": "bd7e38bc3ea20b9643b93868bfd1b0dac7673974e7f698395a6183a9c8af651b"
+  },
+  "factories": {
+    "zeta": {
+      "org/violetmoon/quark/content/mobs/module/CrabsModule": "crabType",
+      "org/violetmoon/quark/content/mobs/module/ForgottenModule": "forgottenType",
+      "org/violetmoon/quark/content/mobs/module/FoxhoundModule": "foxhoundType",
+      "org/violetmoon/quark/content/mobs/module/ShibaModule": "shibaType",
+      "org/violetmoon/quark/content/mobs/module/StonelingsModule": "stonelingType",
+      "org/violetmoon/quark/content/mobs/module/ToretoiseModule": "toretoiseType",
+      "org/violetmoon/quark/content/mobs/module/WraithModule": "wraithType"
+    }
+  },
+  "ids": [
+    "crab",
+    "forgotten",
+    "foxhound",
+    "shiba",
+    "stoneling",
+    "toretoise",
+    "wraith"
+  ],
+  "namespace": "quark",
+  "traits": {
+    "enemy": "net/minecraft/world/entity/monster/Enemy"
+  }
+}

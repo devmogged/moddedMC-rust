@@ -3,6 +3,7 @@ use moddedmc_api::{RegistrationError, Registry, items};
 
 use crate::{
     cave_gear::melee_modifier,
+    release_drink_timing::HOT_CHOCOLATE,
     static_materials::{consume_effect, register_item},
 };
 
@@ -30,7 +31,7 @@ const FOODS: &[Food] = &[
         nutrition: 4,
         saturation: 0.25,
         stack: 16,
-        remainder: "",
+        remainder: "minecraft:glass_bottle",
     },
     Food {
         path: "sundae",
@@ -85,7 +86,14 @@ const FOODS: &[Food] = &[
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let defaults = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
     for food in FOODS {
-        let drink = food.path == "purple_soda_bottle";
+        let (ticks, animation) = match food.path {
+            "hot_chocolate_bottle" => HOT_CHOCOLATE,
+            "purple_soda_bottle" => (32, "drink"),
+            _ => (32, "eat"),
+        };
+        let drink = animation == "drink";
+        // DrinkableBottledItem's released explicit use starts even at full hunger.
+        let always = matches!(food.path, "hot_chocolate_bottle" | "darkened_apple");
         let effects = if food.path == "alex_meal" {
             vec![
                 consume_effect("minecraft:nausea", 200, 1.0),
@@ -99,12 +107,12 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             "minecraft:food": {
                 "nutrition": food.nutrition,
                 "saturation": 2.0 * food.nutrition as f32 * food.saturation,
-                "can_always_eat": i8::from(food.path == "darkened_apple"),
+                "can_always_eat": i8::from(always),
             },
             "minecraft:consumable": {
-                "animation": if drink { "drink" } else { "eat" },
+                "animation": animation,
                 "sound": if drink { "minecraft:entity.generic.drink" } else { "minecraft:entity.generic.eat" },
-                "consume_seconds": 1.6f32,
+                "consume_seconds": f32::from(ticks) / 20.0,
                 "has_consume_particles": i8::from(!drink),
                 "on_consume_effects": effects,
             },

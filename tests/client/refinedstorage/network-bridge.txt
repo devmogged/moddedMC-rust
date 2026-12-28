@@ -41,8 +41,9 @@ expect No items were found
 client assert_model {"pos":[1,150,0],"expected":"refinedstorage:block/network_transmitter/purple"}
 client-step 10 use {"ticks":1}
 client-step 10 wait_ticks {"ticks":10}
-client read_screen
-client assert_result {"pointer":"/title","equals":"Network Transmitter - Transmitting - 4.0 blocks"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","tooltip_slot":4}
+client assert_result {"pointer":"/title","equals":"Network Transmitter"}
+client assert_result {"pointer":"/slots/4/tooltip/0","equals":"4 block(s)"}
 client assert_result {"pointer":"/slots/0/count","equals":1}
 client screenshot {"name":"bridge-active"}
 client close_screen

@@ -409,7 +409,7 @@ impl Container {
         let storage = storage(snapshot.state)?;
         let api = API.get()?;
         let data: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
-        if packing::is_packed(&data) {
+        if packing::is_packed(&data) || crate::infinity::has(&data) {
             return None;
         }
         let slots = crate::upgrade_slots::inventory_count(storage, &data);
@@ -563,6 +563,8 @@ impl Container {
         let mut inventory = Inventory::read_storage(&self.snapshot.nbt, self.storage)?;
         if let Some((_, other)) = &self.other {
             inventory.append(Inventory::read_storage(&other.nbt, self.storage)?);
+        } else if crate::compression::ordinary_layout_authority(self) {
+            inventory.admit_ordinary_auxiliary_layout(self.storage, &self.snapshot.nbt);
         }
         Some(inventory)
     }
@@ -644,8 +646,14 @@ impl Container {
             secondary_slots: self.secondary_slots as u8,
             compression,
             compression_mask: if compression {
-                data.as_ref()
-                    .map_or(u64::MAX, |d| crate::compression::page_mask(d, page.range()))
+                data.as_ref().map_or(u64::MAX, |d| {
+                    crate::compression::page_mask_for_view(
+                        d,
+                        page.range(),
+                        crate::compression::ordinary_layout_authority(self)
+                            && crate::compression::ordinary_auxiliary_holder(self.storage, d),
+                    )
+                })
             } else {
                 0
             },

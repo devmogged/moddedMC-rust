@@ -1,0 +1,58 @@
+# Released ordinary and Glow Ink Bombs: exact held-hand payment and real timed clouds.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1055
+await-cmd 30 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1035 200 1031
+cmd fill 1025 199 1025 1042 199 1044 minecraft:stone
+cmd fill 1025 200 1025 1042 204 1044 minecraft:air
+botstart ink_caver
+await 20 \[bot\] joined as ink_caver
+bot physics on
+cmd gamemode survival ink_caver
+cmd tp ink_caver 1030.5 200.25 1028.5 0 37
+await 15 \[bot\] teleported to .*1030\.5.*1028\.5
+wait 0.75
+cmd summon minecraft:cow 1030.5 200 1030.8 {NoAI:1b,PersistenceRequired:1b,Tags:["direct-ink-target"]}
+cmd attribute @e[tag=direct-ink-target,limit=1] minecraft:scale base set 1.8
+cmd effect give @e[tag=direct-ink-target,limit=1] minecraft:night_vision 60 0 true
+cmd effect give @e[tag=direct-ink-target,limit=1] minecraft:conduit_power 60 0 true
+cmd item replace entity ink_caver hotbar.0 with alexscaves:ink_bomb[minecraft:custom_data={InkPaid:77}] 2
+bot hotbar 0
+bot look 0 37
+bot use-item main
+await-cmd 12 ^Test passed$ && execute if data entity ink_caver Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkPaid:77}}}]
+await-cmd 8 ^Test passed$ && execute if data entity @e[tag=direct-ink-target,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[tag=direct-ink-target,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity @e[tag=direct-ink-target,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[tag=direct-ink-target,limit=1] active_effects[{id:"minecraft:glowing"}]
+# Aim at the floor alongside a distinct living recipient, so both effects
+# have to come from one physical glowing cloud, not a direct role shortcut.
+cmd tp ink_caver 1037.5 200 1028.5 0 53
+await 15 \[bot\] teleported to .*1037\.5.*1028\.5
+cmd summon minecraft:cow 1038.25 200 1031.3 {NoAI:1b,PersistenceRequired:1b,Tags:["glow-ink-target"]}
+cmd item replace entity ink_caver hotbar.1 with minecraft:air
+cmd item replace entity ink_caver weapon.offhand with alexscaves:glow_ink_bomb[minecraft:custom_data={InkPaid:88}] 2
+bot hotbar 1
+bot look 0 53
+bot use-item off
+await-cmd 12 ^Test passed$ && execute if data entity ink_caver Inventory[{id:"alexscaves:glow_ink_bomb",count:1,components:{"minecraft:custom_data":{InkPaid:88}}}]
+await-cmd 8 ^Test passed$ && execute if data entity @e[tag=glow-ink-target,limit=1] active_effects[{id:"minecraft:blindness"}] if data entity @e[tag=glow-ink-target,limit=1] active_effects[{id:"minecraft:glowing"}]
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart ink_caver
+await 20 \[bot\] joined as ink_caver
+await-cmd 8 ^Test passed$ && execute if data entity ink_caver Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkPaid:77}}}] if data entity ink_caver Inventory[{id:"alexscaves:glow_ink_bomb",count:1,components:{"minecraft:custom_data":{InkPaid:88}}}]
+# A real Creative throw launches the marked native flight item without debiting it.
+bot physics on
+cmd gamemode creative ink_caver
+cmd tp ink_caver 1036.5 200.1 1034.5 0 -45
+await 15 \[bot\] teleported to .*1036\.5.*1034\.5
+bot hotbar 1
+bot look 0 -45
+bot use-item off
+await-cmd 5 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=minecraft:snowball,nbt={Item:{id:"alexscaves:glow_ink_bomb",count:1}}] if data entity ink_caver Inventory[{id:"alexscaves:glow_ink_bomb",count:1,components:{"minecraft:custom_data":{InkPaid:88}}}]
+bot quit
+reject-log (?i)panicked|failed to register|\[bot\] error
+stop

@@ -14,5 +14,9 @@
   "MYSTERY_CAVE_PAINTING": {
     "advancement": "alexscaves:alexscaves/mystery_cave_painting",
     "trigger": "alexscaves:mystery_cave_painting"
+  },
+  "FROSTMINT_EXPLOSION": {
+    "advancement": "alexscaves:alexscaves/frostmint_explosion",
+    "trigger": "alexscaves:frostmint_explosion"
   }
 }

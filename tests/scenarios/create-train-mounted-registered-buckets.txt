@@ -1,0 +1,95 @@
+# One paid route pours registered Honey, picks up a separate Honey source
+# with every return slot occupied, keeps a blocked marked bucket intact,
+# and tries a flowing mouth without draining its adjacent source.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+cmd setblock 2451 101 2449 minecraft:slime_block
+cmd setblock 2452 101 2449 minecraft:slime_block
+cmd setblock 2453 101 2449 minecraft:slime_block
+cmd setblock 2453 102 2449 minecraft:slime_block
+cmd setblock 2451 102 2449 minecraft:dispenser[facing=north,triggered=false]
+cmd setblock 2452 102 2449 minecraft:dispenser[facing=south,triggered=false]
+cmd setblock 2453 103 2449 minecraft:dispenser[facing=north,triggered=false]
+cmd setblock 2454 102 2449 minecraft:dispenser[facing=north,triggered=false]
+cmd item replace block 2454 102 2449 container.3 with minecraft:bucket[minecraft:custom_data={FlowFare:6}] 2
+cmd item replace block 2451 102 2449 container.4 with create:honey_bucket
+cmd item replace block 2452 102 2449 container.4 with minecraft:water_bucket[minecraft:custom_data={RefusedCarriageBucket:1b}]
+cmd item replace block 2453 103 2449 container.0 with minecraft:bucket[minecraft:custom_data={HoneyFare:0}] 1
+cmd item replace block 2453 103 2449 container.1 with minecraft:bucket[minecraft:custom_data={HoneyFare:1}] 1
+cmd item replace block 2453 103 2449 container.2 with minecraft:bucket[minecraft:custom_data={HoneyFare:2}] 1
+cmd item replace block 2453 103 2449 container.3 with minecraft:bucket[minecraft:custom_data={HoneyFare:3}] 1
+cmd item replace block 2453 103 2449 container.4 with minecraft:bucket[minecraft:custom_data={HoneyFare:4}] 2
+cmd item replace block 2453 103 2449 container.5 with minecraft:bucket[minecraft:custom_data={HoneyFare:5}] 1
+cmd item replace block 2453 103 2449 container.6 with minecraft:bucket[minecraft:custom_data={HoneyFare:6}] 1
+cmd item replace block 2453 103 2449 container.7 with minecraft:bucket[minecraft:custom_data={HoneyFare:7}] 1
+cmd item replace block 2453 103 2449 container.8 with minecraft:bucket[minecraft:custom_data={HoneyFare:8}] 1
+steps create-assemble-train
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+cmd gamemode survival tester
+await-cmd 8 ^Test passed$ && execute if block 2451 102 2449 minecraft:air if block 2452 102 2449 minecraft:air if block 2454 102 2449 minecraft:air
+# Two opposing outlets: lower support and outer wall for the north trench,
+# solid blocks beyond the south outlet through the first full carriage visit.
+cmd fill 2439 101 2448 2453 101 2448 minecraft:stone
+cmd fill 2439 102 2447 2453 102 2447 minecraft:glass
+cmd fill 2447 102 2450 2452 102 2450 minecraft:stone
+cmd fill 2445 103 2448 2452 103 2448 minecraft:stone
+cmd setblock 2453 103 2447 minecraft:stone
+cmd setblock 2454 103 2448 minecraft:stone
+cmd setblock 2453 103 2448 create:honey[level=0]
+# Feed the non-source flow continuously from behind its faced cell.
+cmd setblock 2453 102 2448 minecraft:stone
+cmd setblock 2455 102 2448 minecraft:stone
+cmd setblock 2454 101 2447 minecraft:stone
+cmd setblock 2454 101 2448 minecraft:stone
+cmd setblock 2454 102 2447 minecraft:water[level=0]
+cmd setblock 2454 102 2448 minecraft:water[level=1]
+await-cmd 8 ^Test passed$ && execute if block 2453 103 2448 create:honey[level=0] if block 2454 102 2448 minecraft:water[level=1]
+cmd item replace entity tester hotbar.0 with create:schedule
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot use 2440 100 2450
+await 8 Destination selected
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await-cmd 8 No items were found && clear tester create:schedule 0
+cmd tp tester 2443.5 101 2453.5 180 35
+await 8 \[bot\] teleported to .*2443\.5.*2453\.5
+await-cmd 25 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+await-cmd 10 ^Test passed$ && execute if block 2451 102 2448 create:honey[level=0] if block 2452 102 2450 minecraft:stone
+await-cmd 10 ^Test passed$ && execute if block 2453 103 2448 minecraft:air if block 2452 103 2448 minecraft:stone if block 2454 102 2447 minecraft:water[level=0] if block 2454 102 2448 minecraft:water[level=1]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{RefusedCarriageBucket:1b}}}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"create:honey_bucket",count:1}}]
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot hotbar 8
+bot input sneak
+wait 0.4
+bot use 2440 100 2450
+await 8 Reclaimed the Train Schedule
+bot input none
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+bot hotbar 7
+bot input sneak
+wait 0.4
+bot use 2440 100 2450
+bot input none
+await-cmd 10 ^Test passed$ && execute if block 2441 102 2449 minecraft:dispenser[facing=north,triggered=false] if data block 2441 102 2449 Items[{Slot:4b,id:"minecraft:bucket",count:1}] if block 2442 102 2449 minecraft:dispenser[facing=south,triggered=false] unless data block 2442 102 2449 Items[{id:"minecraft:water_bucket"}]
+await-cmd 10 ^Test passed$ && execute if block 2443 103 2449 minecraft:dispenser[facing=north,triggered=false] if data block 2443 103 2449 Items[{Slot:4b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{HoneyFare:4}}}] if data block 2443 103 2449 Items[{Slot:8b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{HoneyFare:8}}}] unless data block 2443 103 2449 Items[{id:"create:honey_bucket"}]
+await-cmd 10 ^Test passed$ && execute if block 2444 102 2449 minecraft:dispenser[facing=north] if data block 2444 102 2449 Items[{Slot:3b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{FlowFare:6}}}] unless data block 2444 102 2449 Items[{id:"minecraft:water_bucket"}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{RefusedCarriageBucket:1b}}}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"create:honey_bucket",count:1}}]
+wait 1.2
+cmd execute at @e[type=minecraft:item,nbt={Item:{id:"create:honey_bucket",count:1}},limit=1] run tp tester ~ ~ ~
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{id:"create:honey_bucket",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:honey_bucket"}}]
+bot quit
+stop
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:

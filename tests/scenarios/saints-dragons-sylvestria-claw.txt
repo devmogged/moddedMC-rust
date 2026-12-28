@@ -1,0 +1,52 @@
+# Sylvestria 1.0.0c, real selected prey and collateral control.
+# At hunger 60 the two ground claw events each deal 10 damage.
+# The second strike must overcome only its own preceding successful hit.
+mods target/mods/saints-dragons.mmc
+start
+expect loaded saints-dragons
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd weather clear
+cmd forceload add 1013 1013 1037 1037
+await-cmd 45 ^Test passed$ && execute if loaded 1013 300 1013 if loaded 1037 300 1037
+cmd fill 1013 299 1013 1037 299 1037 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1013 300 1013 1037 310 1037 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1013 304 1013 1037 304 1037 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+await-cmd 20 ^Test passed$ && execute if block 1025 299 1025 minecraft:stone if block 1025 300 1025 minecraft:air if block 1025 304 1025 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1034.5 300 1029.5
+await 10 Teleported tester
+await-cmd 12 ^Test passed && execute if entity @a[name=tester,gamemode=creative,x=1034.5,y=300,z=1029.5,distance=..0.5]
+cmd tick rate 4
+await 10 (?i)(?:tick.*4\.0|4\.0.*tick)
+wait 0.5
+cmd saintsdragons spawn sylvestria 1025 300 1025
+await 30 saintsdragons:sylvestria: spawned
+cmd tag @e[nbt={data:{moddedmc:{mob:"saintsdragons:sylvestria"}}},x=1025.5,y=300,z=1025.5,distance=..2,limit=1] add sd_syl
+await 10 Added tag
+cmd tp @e[tag=sd_syl,limit=1] 1025.5 300 1025.5 0 0
+await-cmd 15 ^Test passed && execute if entity @e[tag=sd_syl,nbt={OnGround:1b}]
+cmd data merge entity @e[tag=sd_syl,limit=1] {data:{"saintsdragons:hunger":{Hunger:60}}}
+await-cmd 10 following entity data: 60$ && data get entity @e[tag=sd_syl,limit=1] data."saintsdragons:hunger".Hunger
+cmd summon minecraft:pig 1025.5 300 1028 {NoAI:1b,PersistenceRequired:1b,Tags:["sd_prey"],attributes:[{id:"minecraft:max_health",base:500d},{id:"minecraft:knockback_resistance",base:1d}],Health:500f}
+await 10 Summoned new Pig
+cmd summon minecraft:pig 1026.5 300 1030 {NoAI:1b,PersistenceRequired:1b,Tags:["sd_other"],attributes:[{id:"minecraft:max_health",base:500d},{id:"minecraft:knockback_resistance",base:1d}],Health:500f}
+await 10 Summoned new Pig
+await-cmd 10 following entity data: 500(?:\.0+)?f$ && data get entity @e[tag=sd_prey,limit=1] Health
+await-cmd 10 following entity data: 500(?:\.0+)?f$ && data get entity @e[tag=sd_other,limit=1] Health
+await-cmd 65 ^Test passed && execute as @e[tag=sd_syl,limit=1] on target if entity @s[tag=sd_prey]
+await-cmd 30 following entity data: 490(?:\.0+)?f$ && data get entity @e[tag=sd_prey,limit=1] Health
+await-cmd 10 following entity data: 480(?:\.0+)?f$ && data get entity @e[tag=sd_prey,limit=1] Health
+await-cmd 10 following entity data: 500(?:\.0+)?f$ && data get entity @e[tag=sd_other,limit=1] Health
+await-cmd 15 following entity data: (?:[1-9]|10)$ && data get entity @e[tag=sd_syl,limit=1] data."saintsdragons:sylvestria_combat".claw
+await-cmd 10 following entity data: 0$ && data get entity @e[tag=sd_syl,limit=1] data."saintsdragons:sylvestria_combat".flare
+cmd tick rate 20
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

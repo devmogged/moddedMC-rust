@@ -217,7 +217,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         WorldExtension::Dimension,
         WorldExtension::DescribeState,
         WorldExtension::Survival,
-        WorldExtension::EntityBlockBreak,
+        WorldExtension::Destroy,
         WorldExtension::DimensionMinimumY,
         WorldExtension::Random,
     ] {
@@ -582,9 +582,9 @@ fn step(world: World<'_>, mob: Entity<'_>, now: i64, at: Pos, area: Area, drill:
     if (view.position[1] - drill.dip - surface).abs() >= 1.1 {
         return;
     }
-    if let Some(expected) = world.block_state(target)
-        && world.break_block_as_entity(mob, target, expected, true) == Some(true)
-    {
+    // The released Smasher is a placed machine, not a griefing mob. Use
+    // Level.destroyBlock's native drops and protected-cell handling.
+    if cell(world, target, tags).is_some_and(Cell::mineable) && world.destroy(target, true) {
         drill.last_strike = Some((target, now));
         if let Ok(audio) = effects::require() {
             audio.play_sound(
@@ -706,6 +706,114 @@ fn idle(mob: Entity<'_>) {
     }
 }
 
+#[derive(Default)]
+struct Wear {
+    amount: i32,
+    settling: bool,
+}
+static WEAR: Mutex<Option<HashMap<ActorKey, Wear>>> = Mutex::new(None);
+
+fn advance_wear(key: ActorKey, age: i32) {
+    if age % 500 != 0 {
+        return;
+    }
+    let mut wear = WEAR.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(wear) = wear.as_mut().and_then(|records| records.get_mut(&key))
+        && !wear.settling
+        && wear.amount > 0
+    {
+        wear.amount -= 1;
+    }
+}
+
+fn forget_wear(key: ActorKey) {
+    if let Some(records) = WEAR.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+        records.remove(&key);
+    }
+}
+
+pub(crate) fn hurt(event: &native_entity::DamageEvent<'_>) -> Option<bool> {
+    let actors = native_entity::require().ok()?;
+    let before = actors.data(event.actor)?;
+    let payload: Payload = serde_json::from_slice(&before).ok()?;
+    if payload.kind != SMASHER {
+        return None;
+    }
+    let Some((dimension, uuid, view)) = event
+        .world
+        .dimension_id()
+        .zip(mobs::require().ok().and_then(|mobs| mobs.uuid(event.actor)))
+        .zip(event.actor.view())
+        .map(|((dimension, uuid), view)| (dimension, uuid, view))
+    else {
+        return Some(false);
+    };
+    if event.actor.flags() & moddedmc_api::abi::ENTITY_ALIVE == 0
+        || !event.amount.is_finite()
+        || event.amount < 0.
+    {
+        return Some(false);
+    }
+    let key = (dimension, uuid);
+    {
+        let mut map = WEAR.lock().unwrap_or_else(PoisonError::into_inner);
+        let wear = map.get_or_insert_with(HashMap::new).entry(key).or_default();
+        if wear.settling {
+            return Some(false);
+        }
+        let next = (wear.amount as f32 + event.amount) as i32;
+        if next < 10 {
+            wear.amount = next;
+            return Some(true);
+        }
+        wear.settling = true;
+    }
+    let loot = [
+        "alexscaves:azure_neodymium_ingot",
+        "alexscaves:scarlet_neodymium_ingot",
+    ]
+    .map(|id| {
+        // Native settlement accepts the complete ItemStack codec, not a
+        // convenient shorthand that could silently discard saved components.
+        fastnbt::to_bytes(&fastnbt::nbt!({"id": id, "count": 1_i32, "components": {}})).ok()
+    });
+    let paid = match loot {
+        [Some(azure), Some(scarlet)] => {
+            moddedmc_api::player_transactions::require_actor_item_return().is_ok_and(|settle| {
+                settle.retire_to_ground(
+                    event.world,
+                    event.actor,
+                    &uuid,
+                    &before,
+                    &[&azure, &scarlet],
+                )
+            })
+        }
+        _ => false,
+    };
+    if paid {
+        forget_wear(key);
+        if let Ok(audio) = effects::require() {
+            audio.play_sound(
+                event.world,
+                view.position,
+                "minecraft:entity.item.break",
+                effects::SOUND_NEUTRAL,
+                1.,
+                1.,
+            );
+        }
+    } else if let Some(wear) = WEAR
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+        .and_then(|records| records.get_mut(&key))
+    {
+        wear.settling = false;
+    }
+    Some(paid)
+}
+
 pub(crate) fn actor_event(event: &Event<'_>) -> bool {
     let Some(mut payload) = event
         .actor
@@ -721,6 +829,7 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
     let key = (dimension, event.actor.uuid);
     let entity = event.actor.entity;
     if matches!(event.phase, Phase::Removed | Phase::Unloaded) {
+        forget_wear(key);
         if let Some(pos) = payload.pos() {
             release_site((dimension, pos), event.actor.uuid);
         }
@@ -753,6 +862,9 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
     }
     if event.phase != Phase::Tick {
         return false;
+    }
+    if let Some(age) = entity.age() {
+        advance_wear(key, age);
     }
     let mut drill = DRILLS
         .lock()

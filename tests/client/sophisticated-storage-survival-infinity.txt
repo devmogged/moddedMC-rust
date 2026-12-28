@@ -1,0 +1,272 @@
+# Stock Java 26.3 actual paid Survival Infinity wrapper and native item result. Real finite seed retained; real number-key and cursor, occupied refusal, cold, and ordinary finite return.
+# Same exact physical conjunctions and aggregate totals as paired Native, no original Infinity glyph or automation parity claim.
+seed 2093
+area 1024 95 1024 1039 106 1039
+gamerules deterministic
+properties save-player-data=true
+config-file ../fixtures/sophisticated-storage-survival-infinity/storage-slots.json sophisticated-storage/storage-slots.json
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+tick 20
+cmd execute if loaded 1024 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1024 if loaded 1039 100 1039 run say INFINITY_ARENA_LOADED
+expect \bINFINITY_ARENA_LOADED$
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 105 1039 minecraft:air
+cmd setworldspawn 1028 100 1025
+cmd setblock 1028 100 1028 sophisticatedstorage:diamond_barrel[facing=north]
+cmd setblock 1034 100 1028 sophisticatedstorage:iron_barrel[facing=north]
+cmd setblock 1028 100 1029 minecraft:comparator[facing=north]
+cmd execute if block 1028 99 1028 minecraft:smooth_stone if block 1034 99 1028 minecraft:smooth_stone if block 1028 100 1028 sophisticatedstorage:diamond_barrel[facing=north] if block 1034 100 1028 sophisticatedstorage:iron_barrel[facing=north] if block 1028 100 1029 minecraft:comparator[facing=north] run say INFINITY_ARENA_READY
+expect \bINFINITY_ARENA_READY$
+client join {"timeout_ms":300000}
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd deop TestClient
+cmd tp TestClient 1028.5 100 1025.5 0 25
+client wait_position {"pos":[1028.5,100,1025.5],"tolerance":0.15}
+client wait_chunks
+tick 8
+cmd execute if data block 1028 100 1028 {storageInventorySlots:9,storageUpgradeSlots:2b} if data block 1034 100 1028 {storageInventorySlots:9,storageUpgradeSlots:2b} run say INFINITY_REAL_PROFILE
+expect \bINFINITY_REAL_PROFILE$
+# Real second viewer holds the old ordinary view while the Java player pays the wrapper.
+bot join Witness
+cmd gamemode survival Witness
+cmd tp Witness 1029.5 100 1025.5 0 25
+bot Witness await-teleport
+cmd item replace entity Witness hotbar.0 with minecraft:emerald[minecraft:custom_data={SeedWitness:302}]
+bot Witness hotbar 8
+tick 5
+cmd execute if data entity Witness {SelectedItemSlot:8} unless data entity Witness Inventory[{Slot:8b}] if data entity Witness Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SeedWitness:302}}}] unless data entity Witness Inventory[{id:"minecraft:diamond"}] unless data entity Witness Inventory[{id:"sophisticatedstorage:survival_infinity_upgrade"}] run say INFINITY_WITNESS_EMPTY_HAND
+expect \bINFINITY_WITNESS_EMPTY_HAND$
+bot Witness use 1028 100 1028 north
+tick 20
+bot Witness expect slot 45 minecraft:emerald 1
+bot Witness expect slot 36 minecraft:air 0
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:survival_infinity_upgrade[minecraft:custom_data={Seed:300}]
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] unless data block 1028 100 1028 UpgradeItems[0] run say INFINITY_REAL_SURVIVAL_WRAPPER_PAYER
+expect \bINFINITY_REAL_SURVIVAL_WRAPPER_PAYER$
+client-step 8 sneak {"phase":"hold","ticks":4}
+client look_at {"pos":[1028.5,100.5,1028.2]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 24 use {"ticks":1}
+client-step 8 sneak {"phase":"release","ticks":4}
+cmd execute if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] unless data block 1028 100 1028 UpgradeItems[1] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:survival_infinity_upgrade"}] unless data block 1028 100 1028 Items[0] run say INFINITY_WRAPPER_PAID
+expect \bINFINITY_WRAPPER_PAID$
+# The actual native validity tick retires the old view. Index36 was air in
+# the genuine preinstall view and is now the physical base hotbar0.
+tick 10
+bot Witness expect slot 36 minecraft:emerald 1
+cmd execute if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] if data entity Witness Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SeedWitness:302}}}] unless data entity Witness Inventory[{id:"minecraft:diamond"}] unless data entity Witness Inventory[{id:"sophisticatedstorage:survival_infinity_upgrade"}] run say INFINITY_OLD_VIEW_RETIRED
+expect \bINFINITY_OLD_VIEW_RETIRED$
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond[minecraft:custom_data={Seed:301}] 2
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:8} if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Seed:301}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data block 1028 100 1028 Items[0] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] unless data block 1028 100 1028 UpgradeItems[1] run say INFINITY_REAL_SEED_PAYER
+expect \bINFINITY_REAL_SEED_PAYER$
+client look_at {"pos":[1028.5,100.5,1028.2]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/53/index","equals":53}
+client assert_result {"pointer":"/title","equals":"Survival Infinity Upgrade"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client assert_result {"pointer":"/slots/9/properties/model","equals":"sophisticatedstorage:survival_infinity_upgrade"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/48/count","equals":2}
+client-step 20 slot_click {"slot":48,"button":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/53/index","equals":53}
+client assert_result {"pointer":"/title","equals":"Survival Infinity Upgrade"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/48/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Seed:301}}}] unless data block 1028 100 1028 Items[1] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] unless data block 1028 100 1028 UpgradeItems[1] unless data entity TestClient Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:survival_infinity_upgrade"}}] run say INFINITY_REAL_SEED_PAID
+expect \bINFINITY_REAL_SEED_PAID$
+cmd data get block 1028 100 1029 OutputSignal
+expect has the following block data: 2$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/46/count","equals":0}
+client-step 20 slot_click {"slot":0,"button":1,"mode":"swap"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/46/count","equals":64}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Seed:301}}}] unless data block 1028 100 1028 Items[1] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] unless data block 1028 100 1028 UpgradeItems[1] unless data entity TestClient Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:survival_infinity_upgrade"}}] run say INFINITY_FIRST_PAID
+expect \bINFINITY_FIRST_PAID$
+client-step 20 slot_click {"slot":0,"button":1,"mode":"swap"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/46/count","equals":64}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Seed:301}}}] unless data block 1028 100 1028 Items[1] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] unless data block 1028 100 1028 UpgradeItems[1] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:survival_infinity_upgrade"}}] run say INFINITY_OCCUPIED_REFUSAL
+expect \bINFINITY_OCCUPIED_REFUSAL$
+cmd clear TestClient minecraft:diamond 0
+expect Found 64 matching item
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/50/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":64}
+client-step 20 slot_click {"slot":50,"button":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/50/count","equals":64}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Seed:301}}}] unless data block 1028 100 1028 Items[1] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] unless data block 1028 100 1028 UpgradeItems[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:survival_infinity_upgrade"}}] run say INFINITY_SECOND_PAID
+expect \bINFINITY_SECOND_PAID$
+cmd data get block 1028 100 1029 OutputSignal
+expect has the following block data: 2$
+cmd clear TestClient minecraft:diamond 0
+expect Found 128 matching item
+client-step 8 close_screen
+client assert_no_render_errors
+client disconnect
+restart
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+cmd forceload add 1024 1024 1039 1039
+tick 20
+cmd tp TestClient 1028.5 100 1025.5 0 25
+client wait_position {"pos":[1028.5,100,1025.5],"tolerance":0.15}
+client wait_chunks
+tick 8
+cmd execute if loaded 1024 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1024 if loaded 1039 100 1039 if block 1028 99 1028 minecraft:smooth_stone if block 1028 100 1028 sophisticatedstorage:diamond_barrel[facing=north] if block 1028 100 1029 minecraft:comparator[facing=north] run say INFINITY_COLD_LOADED
+expect \bINFINITY_COLD_LOADED$
+bot join Witness
+cmd execute if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] if data entity Witness Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SeedWitness:302}}}] unless data entity Witness Inventory[{id:"minecraft:diamond"}] unless data entity Witness Inventory[{id:"sophisticatedstorage:survival_infinity_upgrade"}] run say INFINITY_WITNESS_COLD_NO_COPY
+expect \bINFINITY_WITNESS_COLD_NO_COPY$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Seed:301}}}] unless data block 1028 100 1028 Items[1] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] unless data block 1028 100 1028 UpgradeItems[1] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:survival_infinity_upgrade"}}] run say INFINITY_COLD_CUSTODY
+expect \bINFINITY_COLD_CUSTODY$
+cmd data get block 1028 100 1029 OutputSignal
+expect has the following block data: 2$
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1028.5,100.5,1028.2]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/53/index","equals":53}
+client assert_result {"pointer":"/title","equals":"Survival Infinity Upgrade"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client assert_result {"pointer":"/slots/9/properties/model","equals":"sophisticatedstorage:survival_infinity_upgrade"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/48/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":64}
+client-step 20 slot_click {"slot":48,"button":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/48/count","equals":64}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Seed:301}}}] unless data block 1028 100 1028 Items[1] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] unless data block 1028 100 1028 UpgradeItems[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:survival_infinity_upgrade"}}] run say INFINITY_COLD_PAID
+expect \bINFINITY_COLD_PAID$
+cmd clear TestClient minecraft:diamond 0
+expect Found 192 matching item
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/45/count","equals":0}
+client-step 20 slot_click {"slot":9,"button":0,"mode":"swap"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/53/index","equals":53}
+client assert_result {"pointer":"/title","equals":"Diamond Barrel"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/45/properties/model","equals":"sophisticatedstorage:survival_infinity_upgrade"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] unless data block 1028 100 1028 UpgradeItems[0] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Seed:301}}}] unless data block 1028 100 1028 Items[1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:survival_infinity_upgrade"}}] run say INFINITY_WRAPPER_RETURNED
+expect \bINFINITY_WRAPPER_RETURNED$
+cmd data get block 1028 100 1029 OutputSignal
+expect has the following block data: 1$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/52/count","equals":0}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 20 slot_click {"slot":52,"button":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/52/count","equals":2}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:survival_infinity_upgrade",count:1,components:{"minecraft:custom_data":{Seed:300}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{Seed:301}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Seed:301}}}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:8b}] unless data block 1028 100 1028 Items[0] unless data block 1028 100 1028 UpgradeItems[0] unless data block 1034 100 1028 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:survival_infinity_upgrade"}}] run say INFINITY_FINITE_SEED_RETURNED
+expect \bINFINITY_FINITE_SEED_RETURNED$
+client-step 8 close_screen
+cmd data get block 1028 100 1029 OutputSignal
+expect has the following block data: 0$
+cmd clear TestClient minecraft:diamond 0
+expect Found 194 matching item
+cmd clear TestClient sophisticatedstorage:survival_infinity_upgrade 0
+expect Found 1 matching item
+cmd execute if data entity Witness Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SeedWitness:302}}}] unless data entity Witness Inventory[{id:"minecraft:diamond"}] unless data entity Witness Inventory[{id:"sophisticatedstorage:survival_infinity_upgrade"}] run say INFINITY_WITNESS_FINAL_NO_COPY
+expect \bINFINITY_WITNESS_FINAL_NO_COPY$
+cmd clear Witness minecraft:emerald 0
+expect Found 1 matching item
+client assert_no_render_errors
+client disconnect
+stop

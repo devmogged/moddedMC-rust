@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "111",
+    "111",
+    "111"
+  ],
+  "key": {
+    "1": "saintsdragons:varasuchus_scale"
+  },
+  "result": {
+    "id": "saintsdragons:varasuchus_scale_block"
+  }
+}

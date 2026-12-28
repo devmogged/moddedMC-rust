@@ -1,69 +1,120 @@
-# Fluid External Storage shares the Grid with digital storage and keeps its policy over restart.
+# Refined 3.2.1: External fluid allowlist constrains input without hiding stored fluid.
+config-file ../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
 mods target/mods/refinedstorage.mmc target/mods/sophisticated-storage.mmc
 start
-expect moddedmc: loaded refinedstorage
-expect moddedmc: loaded sophisticated-storage
+await 30 moddedmc: loaded refinedstorage
+await 30 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
 cmd forceload add 1020 1020 1031 1031
-await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+await-cmd 30 \bRF_EXTERNAL_FLUID_LOADED$ && execute if loaded 1025 100 1025 if loaded 1027 100 1025 if loaded 1025 100 1024 run say RF_EXTERNAL_FLUID_LOADED
 cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
 cmd fill 1020 100 1020 1031 104 1031 minecraft:air
-cmd setblock 1025 100 1025 refinedstorage:creative_controller
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:90000L}
 cmd setblock 1025 100 1024 refinedstorage:grid[facing=north]
 cmd setblock 1026 100 1025 refinedstorage:external_storage[facing=east]
 cmd setblock 1027 100 1025 sophisticatedstorage:tank[facing=north]
 cmd setblock 1024 100 1025 refinedstorage:64b_fluid_storage_block
 botstart tester
-await 20 \[bot\] joined as tester
+await 30 \[bot\] joined as tester
 cmd gamemode survival tester
 cmd tp tester 1026.5 100 1023.5
-await Teleported tester
-bot hotbar 0
-cmd item replace entity tester hotbar.1 with minecraft:water_bucket
+await 12 \[bot\] teleported to
+wait 1
+bot hotbar 8
 bot use 1026 100 1025 north
-wait 0.5
-bot inventory-click 45 left
 wait 0.4
 bot inventory-click 48 left
+wait 0.5
+bot inventory-close
+await-cmd 8 \bRF_EXTERNAL_FLUID_PRIORITY$ && execute if data block 1026 100 1025 {refinedstorage_external:{priority:1,allow:0b,insert:1b,extract:1b}} run say RF_EXTERNAL_FLUID_PRIORITY
+cmd item replace entity tester hotbar.0 with minecraft:lava_bucket
+bot hotbar 0
+bot use 1025 100 1024 north
+await-cmd 12 \bRF_EXTERNAL_FLUID_REAL_FUNDS$ && execute if data block 1027 100 1025 {tankFluid:{id:"minecraft:lava",amount:1000}} unless data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] run say RF_EXTERNAL_FLUID_REAL_FUNDS
+bot hotbar 8
+bot use 1025 100 1024 north
+wait 0.4
+bot inventory-click 48 left
+wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:lava_bucket 1
+await 8 expect inventory ok slot 0 lava_bucket 1
+bot inventory-close
+# The ordinary visible Lava row is now deliberately excluded from future insertion.
+cmd item replace entity tester hotbar.1 with minecraft:water_bucket
+bot use 1026 100 1025 north
+wait 0.4
+bot inventory-click 45 left
 wait 0.4
 bot inventory-click 52 left
 wait 0.4
 bot inventory-click 82 left
-wait 0.4
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 8 expect inventory ok cursor water_bucket 1
 bot inventory-click 0 left
-wait 0.4
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 8 expect inventory ok cursor water_bucket 1
 bot inventory-click 82 left
-wait 0.4
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
 bot inventory-close
-await-cmd 10 ^Test passed$ && execute if data block 1026 100 1025 {refinedstorage_external:{priority:1,allow:1b,fluid_edit:1b,fluid_filters:[{id:"minecraft:water"}]}}
-cmd item replace entity tester hotbar.0 with minecraft:water_bucket
-bot use 1025 100 1024 north
-await-cmd 10 ^Test passed$ && execute if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}]
-cmd item replace entity tester hotbar.0 with minecraft:lava_bucket
-bot use 1025 100 1024 north
-await-cmd 10 ^Test passed$ && execute if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:1000}}
-bot quit
-stop
-
-start
-await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
-await-cmd 10 ^Test passed$ && execute if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:1000}} if data block 1026 100 1025 {refinedstorage_external:{fluid_filters:[{id:"minecraft:water"}]}}
-cmd data merge block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:600}}
-cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{fluids:[{id:"minecraft:water",amount:800L}]}}
-botstart tester
-await 20 \[bot\] joined as tester
+await-cmd 10 \bRF_EXTERNAL_FLUID_REAL_FILTER$ && execute if data block 1026 100 1025 {refinedstorage_external:{priority:1,allow:1b,fluid_edit:1b,fluid_filters:[{id:"minecraft:water"}]}} if data block 1027 100 1025 {tankFluid:{id:"minecraft:lava",amount:1000}} if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] run say RF_EXTERNAL_FLUID_REAL_FILTER
 bot hotbar 8
 bot use 1025 100 1024 north
-wait 0.5
+wait 0.4
 bot inventory-click 48 left
 wait 0.5
-bot expect slot 0 minecraft:water_bucket 1
+# Reopened physical Grid begins ordinary; actual OPEN control resolves fluid rows.
+bot expect inventory-within 8 slot 0 minecraft:lava_bucket 1
+await 8 expect inventory ok slot 0 lava_bucket 1
+# Genuine OLD RED only if previous warm/physical config controls all passed.
 bot inventory-click 0 left
-wait 0.5
-await 8 Extracted 1000 mB
+bot expect inventory-within 8 cursor minecraft:lava_bucket 1
+await 8 expect inventory ok cursor lava_bucket 1
+bot inventory-click 81 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
 bot inventory-close
-await-cmd 10 ^Found no elements matching tankFluid$ && data get block 1027 100 1025 tankFluid
-await-cmd 10 ^Test passed$ && execute if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}]
-await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}]
-reject (?i)panicked|trapped|failed to register|\[bot\] error
+await-cmd 10 \bRF_EXTERNAL_FLUID_TAKEN$ && execute unless data block 1027 100 1025 tankFluid if data entity tester Inventory[{Slot:0b,id:"minecraft:lava_bucket",count:1}] run say RF_EXTERNAL_FLUID_TAKEN
+# Real Lava return belongs in digital; only Water matches current physical input policy.
+bot hotbar 0
+bot use 1025 100 1024 north
+await-cmd 12 \bRF_EXTERNAL_FLUID_DENIED_INPUT_PAID_DIGITAL$ && execute unless data block 1027 100 1025 tankFluid if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] run say RF_EXTERNAL_FLUID_DENIED_INPUT_PAID_DIGITAL
+bot hotbar 1
+bot use 1025 100 1024 north
+await-cmd 12 \bRF_EXTERNAL_FLUID_ALLOWED_INPUT_PAID_TANK$ && execute if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:1000}} if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] run say RF_EXTERNAL_FLUID_ALLOWED_INPUT_PAID_TANK
 bot quit
 stop
+start
+await 30 moddedmc: loaded refinedstorage
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 \bRF_EXTERNAL_FLUID_COLD$ && execute if data block 1026 100 1025 {refinedstorage_external:{priority:1,allow:1b,fluid_edit:1b,fluid_filters:[{id:"minecraft:water"}]}} if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:1000}} if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] run say RF_EXTERNAL_FLUID_COLD
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 \bRF_EXTERNAL_FLUID_PLAYER_COLD$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:lava_bucket"}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] run say RF_EXTERNAL_FLUID_PLAYER_COLD
+# Preserve the prior exact split withdrawal across a physical Tank and owned
+# bank after the released insertion-filter/cold preservation controls.
+cmd data merge block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:600}}
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{fluids:[{id:"minecraft:water",amount:800L}]}}
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd tp tester 1026.5 100 1023.5
+await 12 \[bot\] teleported to
+wait 0.5
+bot hotbar 8
+bot use 1025 100 1024 north
+wait 0.4
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+await 8 expect inventory ok slot 0 water_bucket 1
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 8 expect inventory ok cursor water_bucket 1
+bot inventory-click 81 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
+bot inventory-close
+await-cmd 12 \bRF_EXTERNAL_FLUID_COLD_SPLIT$ && execute unless data block 1027 100 1025 tankFluid if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] run say RF_EXTERNAL_FLUID_COLD_SPLIT
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

@@ -1,0 +1,111 @@
+# Exact released Core input-filter route; no stock, Memory or linked holder at first.
+mods target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd forceload add 0 0 15 15
+await-cmd 25 ^Test passed$ && execute if loaded 5 150 5
+cmd fill 1 149 1 13 149 13 minecraft:smooth_stone
+cmd fill 1 150 1 13 155 13 minecraft:air
+cmd setblock 4 150 5 sophisticatedstorage:copper_barrel[facing=north]
+cmd setblock 6 150 5 sophisticatedstorage:copper_barrel[facing=north]
+cmd setblock 5 150 6 sophisticatedstorage:copper_barrel[facing=south]
+botstart Hauler
+await 25 \[bot\] joined as Hauler
+cmd gamemode survival Hauler
+cmd tp Hauler 5.5 150 2.5 0 25
+await 10 \[bot\] teleported to .*5\.5.*2\.5
+cmd item replace entity Hauler hotbar.0 with sophisticatedstorage:controller[minecraft:custom_data={ControllerFilter:981}]
+bot hotbar 0
+bot place 5 149 5 up
+await-cmd 12 \bFILTER_CONTROLLER_PAID$ && execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data entity Hauler Inventory[{Slot:0b}] run say FILTER_CONTROLLER_PAID
+cmd item replace entity Hauler hotbar.0 with minecraft:copper_ingot[minecraft:custom_data={ControllerFilterOffer:982}] 5
+await-cmd 12 \bFILTER_FIRST_OFFER_READY$ && execute if data entity Hauler Inventory[{Slot:0b,id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{ControllerFilterOffer:982}}}] run say FILTER_FIRST_OFFER_READY
+bot hotbar 0
+bot use 5 150 5 north
+wait 1
+await-cmd 12 \bFILTER_EMPTY_UNSELECTED$ && execute if data entity Hauler Inventory[{Slot:0b,id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{ControllerFilterOffer:982}}}] unless data block 4 150 5 Items[0] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] run say FILTER_EMPTY_UNSELECTED
+cmd item replace entity Hauler hotbar.1 with sophisticatedstorage:advanced_filter_upgrade[minecraft:custom_data={ControllerFilter:983,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{ControllerFilterOffer:982}}},"1":{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ControllerFilterOffer:985}}},"2":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ControllerFilterOffer:986}}},"3":{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{ControllerFilterOffer:987}}}}}}]
+cmd tp Hauler 6.5 150 2.5 0 25
+await 10 \[bot\] teleported to .*6\.5.*2\.5
+bot hotbar 1
+bot use 6 150 5 north
+await-cmd 12 \bFILTER_EAST_UPGRADE_PAID$ && execute if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",components:{"minecraft:custom_data":{ControllerFilter:983}}}] unless data entity Hauler Inventory[{Slot:1b}] run say FILTER_EAST_UPGRADE_PAID
+cmd item replace entity Hauler hotbar.1 with sophisticatedstorage:advanced_filter_upgrade[minecraft:custom_data={ControllerFilter:989,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ControllerFilterOffer:986}}},"1":{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{ControllerFilterOffer:987}}}}}}]
+cmd tp Hauler 5.5 150 9.5 180 25
+await 10 \[bot\] teleported to .*5\.5.*9\.5
+bot hotbar 1
+bot use 5 150 6 south
+await-cmd 12 \bFILTER_SOUTH_UPGRADE_PAID$ && execute if data block 5 150 6 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",components:{"minecraft:custom_data":{ControllerFilter:989}}}] unless data entity Hauler Inventory[{Slot:1b}] run say FILTER_SOUTH_UPGRADE_PAID
+cmd tp Hauler 5.5 150 2.5 0 25
+await 10 \[bot\] teleported to .*5\.5.*2\.5
+cmd item replace entity Hauler hotbar.2 with minecraft:copper_ingot[minecraft:custom_data={ControllerFilterOffer:984}] 2
+await-cmd 12 \bFILTER_WRONG_OFFER_READY$ && execute if data entity Hauler Inventory[{Slot:2b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:984}}}] run say FILTER_WRONG_OFFER_READY
+bot hotbar 2
+bot use 5 150 5 north
+wait 1
+await-cmd 12 \bFILTER_WRONG_COMPONENT_STAYS$ && execute if data entity Hauler Inventory[{Slot:2b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:984}}}] unless data block 4 150 5 Items[0] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] run say FILTER_WRONG_COMPONENT_STAYS
+bot hotbar 0
+bot use 5 150 5 north
+await-cmd 12 \bFILTER_PAID_EMPTY_HAND$ && execute unless data entity Hauler Inventory[{Slot:0b}] if data block 6 150 5 Items[{id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{ControllerFilterOffer:982}}}] unless data block 4 150 5 Items[0] unless data block 5 150 6 Items[0] run say FILTER_PAID_EMPTY_HAND
+cmd setblock 5 151 5 minecraft:hopper[facing=down]
+cmd item replace block 5 151 5 container.0 with minecraft:iron_ingot[minecraft:custom_data={ControllerFilterOffer:985}] 2
+await-cmd 12 \bFILTER_NATIVE_RANKED_PAID$ && execute unless data block 5 151 5 Items[0] if data block 6 150 5 Items[{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:985}}}] if data block 6 150 5 Items[{id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{ControllerFilterOffer:982}}}] unless data block 4 150 5 Items[0] unless data block 5 150 6 Items[0] run say FILTER_NATIVE_RANKED_PAID
+# Both real input filters admit this exact new item; the two equally distant
+# members use the released Y,Z,X natural-position tie, east before south.
+cmd item replace entity Hauler hotbar.3 with minecraft:diamond[minecraft:custom_data={ControllerFilterOffer:986}] 3
+await-cmd 12 \bFILTER_TIE_OFFER_READY$ && execute if data entity Hauler Inventory[{Slot:3b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{ControllerFilterOffer:986}}}] run say FILTER_TIE_OFFER_READY
+bot hotbar 3
+bot use 5 150 5 north
+await-cmd 12 \bFILTER_TIE_HAND_EAST$ && execute unless data entity Hauler Inventory[{Slot:3b}] if data block 6 150 5 Items[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{ControllerFilterOffer:986}}}] unless data block 4 150 5 Items[0] unless data block 5 150 6 Items[0] run say FILTER_TIE_HAND_EAST
+cmd item replace block 5 151 5 container.0 with minecraft:amethyst_shard[minecraft:custom_data={ControllerFilterOffer:987}] 2
+await-cmd 12 \bFILTER_TIE_NATIVE_EAST$ && execute unless data block 5 151 5 Items[0] if data block 6 150 5 Items[{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:987}}}] unless data block 4 150 5 Items[0] unless data block 5 150 6 Items[0] run say FILTER_TIE_NATIVE_EAST
+cmd item replace block 5 151 5 container.0 with minecraft:gold_ingot[minecraft:custom_data={ControllerFilterOffer:988}] 2
+await-cmd 12 \bFILTER_UNMATCHED_AUTO_FALLBACK$ && execute unless data block 5 151 5 Items[0] if data block 4 150 5 Items[{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:988}}}] unless data block 5 150 6 Items[0] run say FILTER_UNMATCHED_AUTO_FALLBACK
+bot quit
+stop
+
+start
+cmd forceload add 0 0 15 15
+await-cmd 25 ^Test passed$ && execute if loaded 5 150 5
+botstart Hauler
+await 30 \[bot\] joined as Hauler
+await-cmd 12 \bFILTER_COLD_EXACT$ && execute if data block 6 150 5 Items[{id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{ControllerFilterOffer:982}}}] if data block 6 150 5 Items[{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:985}}}] if data block 6 150 5 Items[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{ControllerFilterOffer:986}}}] if data block 6 150 5 Items[{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:987}}}] if data block 4 150 5 Items[{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:988}}}] if data entity Hauler Inventory[{Slot:2b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:984}}}] unless data block 5 150 6 Items[0] unless data block 5 151 5 Items[0] run say FILTER_COLD_EXACT
+cmd tp Hauler 6.5 150 2.5 0 25
+await 10 \[bot\] teleported to .*6\.5.*2\.5
+bot hotbar 8
+bot use 6 150 5 north
+bot expect inventory-within 10 slot 0 minecraft:copper_ingot 5
+await 12 expect inventory ok slot 0 copper_ingot 5
+bot inventory-click 0 shift-left
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 expect inventory ok slot 0 air 0
+bot expect inventory-within 10 slot 1 minecraft:iron_ingot 2
+await 12 expect inventory ok slot 1 iron_ingot 2
+bot inventory-click 1 shift-left
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 12 expect inventory ok slot 1 air 0
+bot expect inventory-within 10 slot 2 minecraft:diamond 3
+await 12 expect inventory ok slot 2 diamond 3
+bot inventory-click 2 shift-left
+bot expect inventory-within 10 slot 2 minecraft:air 0
+await 12 expect inventory ok slot 2 air 0
+bot expect inventory-within 10 slot 3 minecraft:amethyst_shard 2
+await 12 expect inventory ok slot 3 amethyst_shard 2
+bot inventory-click 3 shift-left
+bot expect inventory-within 10 slot 3 minecraft:air 0
+await 12 expect inventory ok slot 3 air 0
+bot inventory-close
+cmd tp Hauler 4.5 150 2.5 0 25
+await 10 \[bot\] teleported to .*4\.5.*2\.5
+bot use 4 150 5 north
+bot expect inventory-within 10 slot 0 minecraft:gold_ingot 2
+await 12 expect inventory ok slot 0 gold_ingot 2
+bot inventory-click 0 shift-left
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 expect inventory ok slot 0 air 0
+bot inventory-close
+await-cmd 12 \bFILTER_COLD_NO_COPY$ && execute unless data block 4 150 5 Items[0] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless data block 5 151 5 Items[0] if data entity Hauler Inventory[{id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{ControllerFilterOffer:982}}}] if data entity Hauler Inventory[{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:985}}}] if data entity Hauler Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{ControllerFilterOffer:986}}}] if data entity Hauler Inventory[{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:987}}}] if data entity Hauler Inventory[{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:988}}}] if data entity Hauler Inventory[{id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{ControllerFilterOffer:984}}}] run say FILTER_COLD_NO_COPY
+reject-log (?i)panicked|failed to commit|\[bot\] error:
+bot quit
+stop

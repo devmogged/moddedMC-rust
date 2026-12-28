@@ -7,6 +7,69 @@ use crate::{
     guard, require_interface, s,
 };
 
+/// Exact release armor material facts. Slot order is feet, legs, chest, head.
+/// Durability belongs to the item factory when its material does not provide it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ArmorDefaults {
+    pub defense: [u16; 4],
+    pub durability: Option<[u16; 4]>,
+    pub enchantability: i32,
+    pub toughness: f32,
+    pub knockback: f32,
+}
+
+/// Human armor equipment slots in the released material array order.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
+pub enum ArmorSlot {
+    Feet,
+    Legs,
+    Chest,
+    Head,
+}
+
+impl ArmorSlot {
+    pub const ALL: [Self; 4] = [Self::Feet, Self::Legs, Self::Chest, Self::Head];
+
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Feet => "feet",
+            Self::Legs => "legs",
+            Self::Chest => "chest",
+            Self::Head => "head",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ArmorPieceDefaults {
+    pub slot: ArmorSlot,
+    pub defense: u16,
+    pub durability: Option<u16>,
+    pub enchantability: i32,
+    pub toughness: f32,
+    pub knockback: f32,
+}
+
+impl ArmorDefaults {
+    #[must_use]
+    pub const fn at(self, slot: ArmorSlot) -> ArmorPieceDefaults {
+        let index = slot as usize;
+        ArmorPieceDefaults {
+            slot,
+            defense: self.defense[index],
+            durability: match self.durability {
+                Some(wear) => Some(wear[index]),
+                None => None,
+            },
+            enchantability: self.enchantability,
+            toughness: self.toughness,
+            knockback: self.knockback,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Items(InterfacePrefix<abi::ItemsV1>);
 
@@ -263,6 +326,15 @@ pub struct ItemWearGauge<'a> {
     pub offset: u16,
 }
 
+/// Read-only charge presentation using a typed long in synchronized custom data.
+/// Register only when the consumer's energy requirement is enabled.
+pub struct ItemEnergyGauge<'a> {
+    pub data_key: &'a str,
+    pub capacity: i64,
+    /// Optional localization key accepting stored, capacity and percentage arguments.
+    pub tooltip_key: &'a str,
+}
+
 impl Item<'_> {
     fn definition(&self) -> abi::ContentItemDefinition {
         abi::ContentItemDefinition {
@@ -362,6 +434,69 @@ impl Items {
         // SAFETY: the field is size-checked and the definition is borrowed for this call.
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).item_wear_gauge).read())(reg.reg, s(item), &definition)
+        })
+    }
+
+    /// Check for the optional long energy presentation tail before registration.
+    pub fn require_item_energy_gauge(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ItemsV1, item_energy_gauge))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::ITEMS,
+                version: 1,
+            })
+    }
+
+    /// Always show a charge bar while a valid long amount is present (missing is zero).
+    /// Does not make the stack damageable or alter any authoritative energy value.
+    pub fn item_energy_gauge(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        gauge: &ItemEnergyGauge<'_>,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ItemsV1, item_energy_gauge))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let definition = abi::ItemEnergyGaugeDefinition {
+            data_key: s(gauge.data_key),
+            capacity: gauge.capacity,
+            tooltip_key: s(gauge.tooltip_key),
+        };
+        // SAFETY: the complete table field is checked and all descriptors are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).item_energy_gauge).read())(reg.reg, s(item), &definition)
+        })
+    }
+
+    /// Check whether the host supports explicit Creative catalog exclusion.
+    pub fn require_hide_from_creative(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ItemsV1, hide_from_creative))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::ITEMS,
+                version: 1,
+            })
+    }
+
+    /// Keep a standalone item staged by this registrar out of the Server Mods
+    /// Creative catalog, even if its plain or component-variant entry is listed.
+    /// Registration, models, ordinary item access and commands remain unchanged.
+    pub fn hide_from_creative(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ItemsV1, hide_from_creative))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the table field is size checked and both arguments are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).hide_from_creative).read())(reg.reg, s(item))
         })
     }
 

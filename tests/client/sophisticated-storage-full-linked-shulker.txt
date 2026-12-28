@@ -1,0 +1,128 @@
+# Stock Survival swaps an admissible singleton when its real linked bank has no legal destination.
+seed 2091
+area 1024 98 1024 1039 107 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd setworldspawn 1028 100 1026
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setblock 1028 100 1028 sophisticatedstorage:shulker_box[facing=north]
+cmd data merge block 1028 100 1028 {Items:[{Slot:0b,id:"minecraft:cobblestone",count:64},{Slot:1b,id:"minecraft:cobblestone",count:64},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+cmd setblock 1034 100 1028 sophisticatedstorage:shulker_box[facing=north]
+cmd data merge block 1034 100 1028 {Items:[{Slot:1b,id:"minecraft:packed_ice",count:2}]}
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client camera {"pos":[1028.5,100,1025.5],"yaw":0,"pitch":24}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with sophisticatedcore:ender_linker
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:shulker_box[minecraft:custom_data={FullShell:898}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[1028.5,100.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1028 100 1028 "sophisticatedstorage:shared_bank" if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client-step 16 key_press {"mapping":"key.inventory","ticks":1}
+client-step 16 slot_click {"slot":36,"button":0}
+client-step 16 slot_click {"slot":38,"button":1}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:shulker_box",components:{"minecraft:custom_data":{FullShell:898}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}]
+expect ^Test passed$
+client close_screen
+client hotbar_select {"slot":8}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/26/count","equals":64}
+client close_screen
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond[minecraft:custom_data={FullOffer:899}]
+client-step 16 key_press {"mapping":"key.inventory","ticks":1}
+client-step 16 slot_click {"slot":37,"button":0}
+client-step 16 slot_click {"slot":38,"button":1}
+client-step 16 slot_click {"slot":39,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FullOffer:899}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:shulker_box",components:{"minecraft:custom_data":{FullShell:898}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank"
+expect ^Test passed$
+client-step 16 slot_click {"slot":39,"button":0}
+client-step 16 slot_click {"slot":38,"button":1}
+client-step 16 slot_click {"slot":37,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FullOffer:899}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:shulker_box",components:{"minecraft:custom_data":{FullShell:898}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank"
+expect ^Test passed$
+client close_screen
+
+client camera {"pos":[1034.5,100,1025.5],"yaw":0,"pitch":24}
+client wait_chunks
+client look_at {"pos":[1034.5,100.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1028]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={FullPartition:900}]
+client hotbar_select {"slot":8}
+client-step 18 use {"ticks":1}
+client-step 18 slot_click {"slot":63,"button":0,"mode":"quick_move"}
+cmd execute if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FullPartition:900}}}] unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed$
+client close_screen
+cmd data merge block 1034 100 1028 {Items:[{Slot:1b,id:"minecraft:packed_ice",count:2},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedcore:ender_linker
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:shulker_box[minecraft:custom_data={FullShell:901}]
+client hotbar_select {"slot":0}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1034 100 1028 "sophisticatedstorage:shared_bank" if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client-step 16 key_press {"mapping":"key.inventory","ticks":1}
+client-step 16 slot_click {"slot":36,"button":0}
+client-step 16 slot_click {"slot":40,"button":1}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:shulker_box",components:{"minecraft:custom_data":{FullShell:901}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}]
+expect ^Test passed$
+client close_screen
+client hotbar_select {"slot":8}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":18}
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/26/count","equals":64}
+client close_screen
+cmd item replace entity TestClient hotbar.5 with minecraft:redstone[minecraft:custom_data={FullPartition:902}]
+client-step 16 key_press {"mapping":"key.inventory","ticks":1}
+client-step 16 slot_click {"slot":40,"button":0}
+client-step 16 slot_click {"slot":41,"button":1}
+client-step 16 slot_click {"slot":40,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:redstone",count:1,components:{"minecraft:custom_data":{FullPartition:902}}}] if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedstorage:shulker_box",components:{"minecraft:custom_data":{FullShell:901}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank"
+expect ^Test passed$
+client close_screen
+client disconnect
+restart
+
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client camera {"pos":[1034.5,100,1025.5],"yaw":0,"pitch":24}
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{FullOffer:899}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:redstone",count:1,components:{"minecraft:custom_data":{FullPartition:902}}}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client look_at {"pos":[1034.5,100.5,1028.02]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":18}
+client assert_result {"pointer":"/slots/26/count","equals":64}
+client close_screen
+client camera {"pos":[1028.5,100,1025.5],"yaw":0,"pitch":24}
+client wait_chunks
+client look_at {"pos":[1028.5,100.5,1028.02]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client assert_result {"pointer":"/slots/26/count","equals":64}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

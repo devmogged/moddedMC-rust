@@ -5,7 +5,7 @@ from collections import defaultdict
 import re
 
 import port_crafting
-from port_jar import CONDITIONS, REGISTRY_RENAMES
+from port_jar import CONDITIONS, REGISTRY_RENAMES, resource_items
 
 
 def rewards(value):
@@ -252,7 +252,7 @@ def example(path, value, tags, validate=None):
 def collect(port, release, dependencies, resources, review, validate, conditions):
     tags = None
     cases = []
-    for path, (value, raw) in sorted(release.data.items()):
+    for path, (value, raw) in resource_items(release.data, "advancement", ordered=True):
         if not recipe_unlock(path, value):
             continue
         try:

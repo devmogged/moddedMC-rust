@@ -1,0 +1,70 @@
+# Stock 26.3 Survival: fight the real wounded Lux from a raised ledge.
+# A normal herd scatters and the ground stays lit after the boss and reboot.
+seed 12345
+area 1009 148 1009 1070 171 1070
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1008 1008 1071 1071
+cmd fill 1009 149 1009 1070 149 1070 minecraft:netherrack
+cmd fill 1009 150 1009 1070 156 1070 minecraft:air
+cmd fill 1026 157 1026 1062 169 1062 minecraft:air
+cmd fill 1039 153 1053 1041 153 1057 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd attribute TestClient minecraft:max_health base set 300
+cmd attribute TestClient minecraft:knockback_resistance base set 1
+cmd tp TestClient 1040.5 154 1054.5 180 0
+client wait_position {"pos":[1040.5,154,1054.5],"tolerance":0.25}
+client wait_chunks
+cmd effect give TestClient minecraft:instant_health 1 8 true
+tick 4
+cmd data get entity TestClient Health
+expect following entity data: 300f$
+cmd summon alexscaves:luxtructosaurus 1040.5 150 1040.5 {Health:149f,PersistenceRequired:1b,Tags:["stock_roar_lux"]}
+cmd attribute @e[tag=stock_roar_lux,limit=1] minecraft:movement_speed base set 0
+cmd summon minecraft:cow 1035.5 150 1039.5 {PersistenceRequired:1b,Tags:["stock_roar_wild"]}
+cmd attribute @e[tag=stock_roar_wild,limit=1] minecraft:movement_speed base set 0.35
+cmd summon minecraft:pig 1045.5 150 1039.5 {PersistenceRequired:1b,Tags:["stock_roar_opposite"]}
+cmd attribute @e[tag=stock_roar_opposite,limit=1] minecraft:movement_speed base set 0.35
+cmd summon minecraft:wolf 1048.5 150 1035.5 {Owner:[I;1,2,3,4],Sitting:1b,PersistenceRequired:1b,Tags:["stock_roar_sitting"]}
+cmd summon alexscaves:tremorsaurus 1052.5 150 1035.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_roar_resistant"]}
+client look_at {"pos":[1040.5,153.5,1040.5]}
+live 65000
+client wait_ticks {"ticks":130}
+freeze
+client assert_sound {"id":"alexscaves:luxtructosaurus_roar","since_tick":0}
+cmd execute positioned 1040.5 150 1040.5 if entity @e[tag=stock_roar_wild,distance=9..] if entity @e[tag=stock_roar_opposite,distance=9..]
+expect ^Test passed\. Count: 1$
+cmd execute positioned 1048.5 150 1035.5 if entity @e[tag=stock_roar_sitting,distance=..1] positioned 1052.5 150 1035.5 if entity @e[tag=stock_roar_resistant,distance=..1]
+expect ^Test passed\. Count: 1$
+live 65000
+client wait_ticks {"ticks":110}
+client wait_ticks {"ticks":110}
+freeze
+cmd data get entity TestClient Health
+expect following entity data: (?:[1-9][0-9]?|1[0-9][0-9]|2[0-9][0-9])(?:\.[0-9]+)?f$
+cmd execute if block 1040 149 1059 minecraft:netherrack if block 1040 150 1031 minecraft:air
+expect ^Test passed$
+# Frame, don't create, the already-ignited ground.
+cmd gamemode spectator TestClient
+client camera {"pos":[1049.5,155.75,1061.5],"yaw":133,"pitch":13}
+client look_at {"pos":[1041,151.9,1048]}
+client wait_chunks
+client-step 8 wait_ticks {"ticks":8}
+client screenshot {"name":"luxtructosaurus-native-breath-fires"}
+client assert_no_render_errors
+cmd kill @e[tag=stock_roar_lux,limit=1]
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd fill 1029 150 1050 1060 150 1061 minecraft:air replace minecraft:fire
+expect Successfully filled [1-9][0-9]* block\(s\)
+stop

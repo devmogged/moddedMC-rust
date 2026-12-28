@@ -19,7 +19,7 @@ use std::{
     sync::{Mutex, OnceLock, PoisonError},
 };
 
-pub(crate) const ID: &str = "createaddition:tesla_coil";
+pub(crate) const ID: &str = crate::release_machine_owners::TESLA_COIL[0];
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const OFFSETS: [[i32; 3]; 6] = [
     [0, -1, 0],
@@ -397,7 +397,7 @@ fn discharge(world: World<'_>, p: Pos, face: u8) {
                 return;
             }
             e.hurt(
-                "createaddition:tesla_coil",
+                crate::release_damage_keys::TESLA_COIL,
                 if player {
                     cfg.tesla_player_damage
                 } else {

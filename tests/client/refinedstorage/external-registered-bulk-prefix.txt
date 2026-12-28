@@ -1,0 +1,102 @@
+# Exact same ordinary two-slot registered provider paid prefix through actual Java 26.3.
+seed 46
+area -8 95 -8 8 111 8
+properties gamemode=survival
+properties save-player-data=true
+config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+config-file ../../fixtures/refinedstorage/external-bulk-two-slots.json sophisticated-storage/storage-slots.json
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add -8 -8 7 7
+cmd fill -6 99 -6 6 99 6 minecraft:stone
+cmd fill -6 100 -6 6 106 6 minecraft:air
+cmd setblock 0 100 0 refinedstorage:controller
+cmd data merge block 0 100 0 {stored:90000L}
+cmd setblock -1 100 0 refinedstorage:1k_storage_block
+cmd setblock 0 100 -1 refinedstorage:grid[facing=north]
+cmd setblock 0 100 1 refinedstorage:external_storage[facing=south]
+cmd setblock 0 100 2 sophisticatedstorage:barrel[facing=north]
+cmd setworldspawn 2 100 2
+tick 24
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+cmd data merge block 0 100 0 {stored:90000L}
+cmd item replace entity TestClient hotbar.2 with minecraft:stone[minecraft:custom_data={PrefixMark:4821}] 64
+cmd item replace entity TestClient hotbar.3 with minecraft:stone[minecraft:custom_data={PrefixMark:4821}] 60
+cmd item replace entity TestClient hotbar.4 with minecraft:stone[minecraft:custom_data={PrefixMark:4821}] 7
+cmd item replace entity TestClient hotbar.5 with minecraft:stone 5
+client camera {"pos":[2.5,100,1.5],"yaw":90,"pitch":24}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,100.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,1]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:gold_nugget"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client-step 20 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute if data block 0 100 1 {refinedstorage_external:{priority:1,allow:0b,insert:1b,extract:1b}} if data block 0 100 2 {storageInventorySlots:2} run say RF_STOCK_BULK_PRIORITY
+expect \bRF_STOCK_BULK_PRIORITY$
+client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":24}
+client wait_chunks
+client look_at {"pos":[0.5,100.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,-1]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/83/count","equals":64}
+client-step 20 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+cmd execute if data block 0 100 2 Items[{Slot:0b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PrefixMark:4821}}}] unless data block 0 100 2 Items[{Slot:1b}] unless data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"}}] run say RF_STOCK_BULK_WHOLE_FIRST
+expect \bRF_STOCK_BULK_WHOLE_FIRST$
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/84/count","equals":60}
+client-step 20 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+cmd execute if data block 0 100 2 Items[{Slot:0b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PrefixMark:4821}}}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:60,components:{"minecraft:custom_data":{PrefixMark:4821}}}] unless data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"}}] run say RF_STOCK_BULK_ROOM_FOUR
+expect \bRF_STOCK_BULK_ROOM_FOUR$
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/85/count","equals":7}
+client-step 20 slot_click {"slot":85,"button":0,"mode":"quick_move"}
+cmd execute if data block 0 100 2 Items[{Slot:0b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PrefixMark:4821}}}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PrefixMark:4821}}}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PrefixMark:4821}}},amount:3L}] unless data entity TestClient Inventory[{Slot:4b}] run say RF_STOCK_BULK_EXACT_REMAINDER
+expect \bRF_STOCK_BULK_EXACT_REMAINDER$
+client read_screen
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/86/count","equals":5}
+client-step 20 slot_click {"slot":86,"button":0,"mode":"quick_move"}
+cmd execute if data block 0 100 2 Items[{Slot:0b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PrefixMark:4821}}}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PrefixMark:4821}}}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PrefixMark:4821}}},amount:3L}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:5L}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] run say RF_STOCK_BULK_MARKED_AND_PLAIN
+expect \bRF_STOCK_BULK_MARKED_AND_PLAIN$
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/1/count","equals":64}
+client-step 20 slot_click {"slot":1,"button":1,"mode":"pickup"}
+client-step 20 slot_click {"slot":83,"button":0,"mode":"pickup"}
+cmd execute if data block 0 100 2 Items[{Slot:0b,id:"minecraft:stone",count:32,components:{"minecraft:custom_data":{PrefixMark:4821}}}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PrefixMark:4821}}}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PrefixMark:4821}}},amount:3L}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:5L}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:32,components:{"minecraft:custom_data":{PrefixMark:4821}}}] run say RF_STOCK_BULK_HALF
+expect \bRF_STOCK_BULK_HALF$
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/1/count","equals":64}
+client-step 20 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":84,"button":0,"mode":"pickup"}
+cmd execute unless data block 0 100 2 Items[{Slot:0b}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:32,components:{"minecraft:custom_data":{PrefixMark:4821}}}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PrefixMark:4821}}},amount:3L}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:5L}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:32,components:{"minecraft:custom_data":{PrefixMark:4821}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PrefixMark:4821}}}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] run say RF_STOCK_BULK_TWO_SLOT_DEBIT
+expect \bRF_STOCK_BULK_TWO_SLOT_DEBIT$
+client close_screen
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd forceload add -8 -8 7 7
+cmd data merge block 0 100 0 {stored:90000L}
+tick 24
+cmd execute if data block 0 100 1 {refinedstorage_external:{priority:1,allow:0b,insert:1b,extract:1b}} if data block 0 100 2 {storageInventorySlots:2} unless data block 0 100 2 Items[{Slot:0b}] if data block 0 100 2 Items[{Slot:1b,id:"minecraft:stone",count:32,components:{"minecraft:custom_data":{PrefixMark:4821}}}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PrefixMark:4821}}},amount:3L}] if data block -1 100 0 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"},amount:5L}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:32,components:{"minecraft:custom_data":{PrefixMark:4821}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PrefixMark:4821}}}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] run say RF_STOCK_BULK_COLD
+expect \bRF_STOCK_BULK_COLD$
+client assert_no_render_errors
+client disconnect
+stop

@@ -250,6 +250,20 @@ impl Section {
     }
 }
 
+// SweptBreathStream enumerates every living entity intersecting a section.
+fn breath_candidates(
+    bounds: CollisionBox,
+    emitter: i32,
+    query: impl FnOnce(Vec3, Vec3, i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    query(
+        bounds.min,
+        bounds.max,
+        emitter,
+        moddedmc_api::abi::ENTITY_NON_LIVING,
+    )
+}
+
 fn target_kind_allowed(kind: &str, juvenile: bool) -> bool {
     !abilities::village_defender(kind) && !(kind == "saintsdragons:ignivorus" && juvenile)
 }
@@ -284,7 +298,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         let mut break_seen = HashSet::new();
         let mut ignition = Vec::new();
         let damage =
-            (crate::dragon_config::damage("ignivorus", "fire_breath", 80.0) * 0.5).max(0.0);
+            (crate::dragon_config::damage("ignivorus", "infernal_breath", 80.0) * 0.5).max(0.0);
         for section in &mut stream.sections {
             if section.finished() {
                 continue;
@@ -307,7 +321,10 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                     ignition.push(point);
                 }
             }
-            for id in entities.entities_in(world, bounds.min, bounds.max, mob.id()) {
+            let candidates = breath_candidates(bounds, mob.id(), |min, max, except, exclude| {
+                entities.entities_matching(world, min, max, except, exclude)
+            });
+            for id in candidates {
                 entities.with_entity(world, id, |target| {
                     if !abilities::enemy(world, mob, target) {
                         return;
@@ -523,5 +540,27 @@ fn ignite_impact(world: World<'_>, point: Vec3) {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CollisionBox, breath_candidates};
+
+    #[test]
+    fn breath_query_keeps_section_bounds_and_all_returned_living_candidates() {
+        let bounds = CollisionBox {
+            min: [-7.25, 61.0, 2.0],
+            max: [5.5, 71.75, 12.0],
+        };
+        let ids: Vec<_> = (1000..1300).collect();
+        let actual = breath_candidates(bounds, 42, |min, max, except, exclude| {
+            assert_eq!(min, bounds.min);
+            assert_eq!(max, bounds.max);
+            assert_eq!(except, 42);
+            assert_eq!(exclude, moddedmc_api::abi::ENTITY_NON_LIVING);
+            ids.clone()
+        });
+        assert_eq!(actual, ids);
     }
 }

@@ -1,0 +1,60 @@
+# The installed tuned Train whistle follows only the driver's real Sprint input. -Seed 20261210
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+cmd setblock 2451 101 2449 create:fluid_tank
+cmd setblock 2451 102 2449 create:steam_whistle[facing=east,powered=false,size=large,wall=false]
+cmd setblock 2451 103 2449 create:steam_whistle_extension[shape=double_connected,size=large]
+cmd setblock 2451 104 2449 create:steam_whistle_extension[shape=double,size=large]
+await-cmd 8 following block data: 4$ && data get block 2451 102 2449 Pitch
+cmd item replace entity tester weapon.mainhand with create:super_glue
+await 6 Replaced a slot on tester with \[Super Glue\]
+bot use 2450 101 2449 south
+wait 0.5
+bot use 2451 101 2449 south
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2451,y=101,z=2449.5,distance=..0.25]
+steps create-assemble-train
+await-cmd 8 ^Test passed$ && execute if block 2451 102 2449 minecraft:air
+cmd gamemode survival tester
+cmd setblock 2450 100 2451 minecraft:stone
+cmd tp tester 2450.5 101 2451.5 180 0
+await 8 \[bot\] teleported to .*2450\.5.*2451\.5
+cmd setblock 2448 101 2447 minecraft:sculk_sensor
+bot input sprint
+wait 1.8
+reject \[bot\] entity audio:.*"key":"create:whistle_train_manual
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create:train_whistle=false}]
+await-cmd 6 following block data: 0$ && data get block 2448 101 2447 last_vibration_frequency
+bot input none
+bot look-at 2450.5 102.5 2449.5
+bot use-item main
+await 8 Drive with W/S
+bot expect riding minecraft:item_display
+await 8 \[bot\] expect riding ok minecraft:item_display
+wait 1.8
+reject \[bot\] entity audio:.*"key":"create:whistle_train_manual
+bot input sprint
+await 8 \[bot\] entity audio:.*"key":"create:whistle_train_manual_low".*"pitch":0\.7937[0-9]*.*"loop":true
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create:train_whistle=true}]
+await-cmd 7 following block data: 15$ && data get block 2448 101 2447 last_vibration_frequency
+bot input none
+await-all 8 \[bot\] entity audio:.*"key":"create:whistle_train_manual_low".*"stop":true && \[bot\] entity audio:.*"key":"create:whistle_train_manual_low_end".*"volume":1\.0,.*"pitch":0\.7937[0-9]*.*"loop":false
+wait 2.5
+reject \[bot\] entity audio:.*"key":"create:whistle_train_manual_low".*"loop":true
+bot input sneak
+wait 0.5
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+bot input none
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create:train_whistle=true}]
+await-cmd 7 following block data: 15$ && data get block 2448 101 2447 last_vibration_frequency
+wait 1.8
+reject \[bot\] entity audio:.*"key":"create:whistle_train_manual
+reject-log (?i)panicked|trapped|failed to save|\[bot\] error:
+bot quit
+stop

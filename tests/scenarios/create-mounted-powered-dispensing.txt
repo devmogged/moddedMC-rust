@@ -1,0 +1,45 @@
+# The pending stationary pulse belongs to its old coordinate, not the moved machine.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2707.5 130 2720.5
+cmd forceload add 2695 2716 2712 2725
+await-cmd 24 ^Test passed$ && execute if loaded 2695 129 2716 if loaded 2712 138 2725
+cmd fill 2695 130 2716 2712 138 2725 minecraft:air
+cmd fill 2695 129 2716 2712 129 2725 minecraft:stone
+cmd setblock 2700 130 2720 create:creative_motor[facing=up]
+await-cmd 8 Speed=0 Stress= && kinetics 2700 130 2720 0
+cmd setblock 2700 131 2720 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2697 131 2720 2699 131 2720 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 2701 131 2720 minecraft:slime_block
+cmd setblock 2701 132 2720 minecraft:dispenser[facing=south,triggered=false]
+cmd item replace block 2701 132 2720 container.4 with minecraft:wooden_hoe[minecraft:custom_data={PoweredMove:1b}]
+cmd tick freeze
+await 8 The game is frozen
+cmd setblock 2701 133 2720 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 2701 132 2720 minecraft:dispenser[facing=south,triggered=true] if data block 2701 132 2720 Items[{Slot:4b,id:"minecraft:wooden_hoe",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:wooden_hoe"}}]
+cmd kinetics 2700 130 2720 -128
+cmd tick unfreeze
+await-cmd 18 ^Test passed$ && execute if block 2700 131 2720 create:sticky_mechanical_piston[state=extended] if block 2701 132 2720 minecraft:air if block 2704 132 2720 minecraft:dispenser[facing=south,triggered=false] if block 2701 133 2720 minecraft:redstone_block
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2702.5,y=132.5,z=2721.5,distance=..8,nbt={Item:{id:"minecraft:wooden_hoe",count:1,components:{"minecraft:custom_data":{PoweredMove:1b}}}}]
+await-cmd 8 ^Test passed$ && execute unless data block 2704 132 2720 Items[{id:"minecraft:wooden_hoe"}]
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2702.5,y=132.5,z=2721.5,distance=..8,nbt={Item:{id:"minecraft:wooden_hoe",count:1,components:{"minecraft:custom_data":{PoweredMove:1b}}}}]
+await-cmd 8 ^Test passed$ && execute if block 2704 132 2720 minecraft:dispenser[facing=south,triggered=false] unless data block 2704 132 2720 Items[{id:"minecraft:wooden_hoe"}]
+# The placed machine can accept a fresh real pulse at its own address;
+# the old pending pulse has not left it latched or duplicated the first tool.
+cmd item replace block 2704 132 2720 container.4 with minecraft:wooden_hoe[minecraft:custom_data={PoweredAtDestination:2b}]
+cmd setblock 2704 133 2720 minecraft:redstone_block
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:wooden_hoe",count:1,components:{"minecraft:custom_data":{PoweredAtDestination:2b}}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:wooden_hoe",count:1,components:{"minecraft:custom_data":{PoweredMove:1b}}}}]
+await-cmd 8 ^Test passed$ && execute if block 2704 132 2720 minecraft:dispenser[facing=south,triggered=true] unless data block 2704 132 2720 Items[{id:"minecraft:wooden_hoe"}]
+bot quit
+stop
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:

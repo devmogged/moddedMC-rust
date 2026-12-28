@@ -1,0 +1,13 @@
+cmd attribute @e[tag=ChargeBison,limit=1] minecraft:attack_damage base set 11
+cmd attribute @e[tag=ChargeBison,limit=1] minecraft:attack_damage modifier add moddedmc:charge_attack_check 5 add_value
+await-cmd 5 value of attribute .* is 16(?:\.0)?$ && attribute @e[tag=ChargeBison,limit=1] minecraft:attack_damage get
+cmd attribute @e[tag=ChargeTarget,limit=1] minecraft:max_health base set 100
+cmd data merge entity @e[tag=ChargeTarget,limit=1] {Health:100f}
+cmd attribute @e[tag=ChargeTarget,limit=1] minecraft:armor base set 0
+await-cmd 8 following entity data: 100f$ && data get entity @e[tag=ChargeTarget,limit=1] Health
+cmd damage @e[tag=ChargeBison,limit=1] 2 minecraft:mob_attack by @e[tag=ChargeTarget,limit=1]
+cmd tick unfreeze
+await-cmd 12 value of attribute .* is 0\.6499[0-9]+$|value of attribute .* is 0\.65$ && attribute @e[tag=ChargeBison,limit=1] minecraft:movement_speed base get
+cmd tick freeze
+cmd execute at @e[tag=ChargeBison,limit=1] run tp @e[tag=ChargeTarget,limit=1] ~ ~ ~1.5
+cmd tick unfreeze

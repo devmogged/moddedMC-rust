@@ -36,6 +36,33 @@ class ProtocolTest {
         assertEquals(0, http.flags() & mask);
     }
 
+    @Test void coldArchiveSlicesAreAnOptionalBoundedExtension() {
+        int archive = Protocol.GAME_PACK_ARCHIVE_SLICES;
+        int old = Protocol.GAME_PACK_ASSETS | Protocol.HASHED_ASSETS;
+        assertNotEquals(0, ByteBuffer.wrap(Protocol.hello()).getInt(Short.BYTES) & archive);
+        var legacy = Protocol.answer(ByteBuffer.allocate(Protocol.HEADER_SIZE + 52)
+                .putShort(Protocol.VERSION).putInt(old).array());
+        assertNotNull(legacy);
+        assertEquals(0, legacy.archiveBytes());
+        assertNull(Protocol.answer(ByteBuffer.allocate(Protocol.HEADER_SIZE + 52)
+                .putShort(Protocol.VERSION).putInt(old | archive).array()));
+        assertNull(Protocol.answer(ByteBuffer.allocate(Protocol.HEADER_SIZE + 56)
+                .putShort(Protocol.VERSION).putInt(Protocol.HASHED_ASSETS | archive)
+                .position(Protocol.HEADER_SIZE + 52).putInt(1024).array()));
+        for (int size : new int[]{0, -1, PackFrames.MAX_ARCHIVE_BYTES + 1}) {
+            assertNull(Protocol.answer(ByteBuffer.allocate(Protocol.HEADER_SIZE + 56)
+                    .putShort(Protocol.VERSION).putInt(old | archive)
+                    .position(Protocol.HEADER_SIZE + 52).putInt(size).array()));
+        }
+        var negotiated = Protocol.answer(ByteBuffer.allocate(Protocol.HEADER_SIZE + 56)
+                .putShort(Protocol.VERSION).putInt(old | archive)
+                .position(Protocol.HEADER_SIZE + 52).putInt(20_688_184).array());
+        assertNotNull(negotiated);
+        assertEquals(old | archive, negotiated.flags());
+        assertEquals(20_688_184, negotiated.archiveBytes());
+        assertNotNull(negotiated.offer().manifest());
+    }
+
     @Test void helloAdvertisesExtendedEntityLeasesAndAnswerMasksIt() {
         var hello = ByteBuffer.wrap(Protocol.hello());
         assertEquals(Protocol.VERSION, hello.getShort());

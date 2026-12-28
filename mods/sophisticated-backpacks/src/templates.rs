@@ -67,6 +67,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn preserves_live_search_phrase_and_context() {
+        let mut bag = super::super::Bag::new(0);
+        bag.settings = serde_json::from_value(serde_json::json!({
+            "search": {"phrase": "@minecraft #field Pocket", "context": "container"}
+        }))
+        .unwrap();
+        let snbt = export_settings(&bag).unwrap();
+        assert!(snbt.contains(r#""searchPhrase":"@minecraft #field Pocket""#));
+        assert!(snbt.contains(r#""mainSettingsContext":"container""#));
+    }
+
+    #[test]
     fn a_public_no_sort_preset_does_not_change_the_bags_other_settings() {
         let mut bag = super::super::Bag::new(0);
         bag.settings.another_player_can_open = false;
@@ -74,7 +86,10 @@ mod tests {
         bag.settings.ignore_components = false;
         let template = sophisticated_template_data::Template {
             memory: None,
-            no_sort: Some(vec![2, 99]),
+            no_sort: Some(sophisticated_template_data::NoSort {
+                slots: vec![2, 99],
+                color: Default::default(),
+            }),
             item_display: None,
         };
         let saved = pack_settings(&bag, &template).unwrap();
@@ -147,9 +162,29 @@ const BACK: u64 = 7601;
 const PREV: u64 = 7602;
 const NEXT: u64 = 7603;
 const APPLY: u64 = 7604;
+const EXPORT: u64 = 7605;
+const MAIN_CONTEXT: u64 = 7606;
+const REMEMBER: u64 = 7607;
 const LOAD: u64 = 7620;
 const SAVE: u64 = 7680;
 const NAMED_PER_PAGE: usize = 18;
+
+static SEARCH_PREFS: std::sync::OnceLock<sophisticated_template_data::PlayerSearchPreferences> =
+    std::sync::OnceLock::new();
+
+pub(super) fn register(
+    reg: &mut moddedmc_api::Registry<'_>,
+) -> Result<(), moddedmc_api::RegistrationError> {
+    SEARCH_PREFS
+        .set(sophisticated_template_data::PlayerSearchPreferences::register(reg)?)
+        .map_err(|_| moddedmc_api::RegistrationError::DuplicateId)
+}
+
+pub(super) fn remember_for(world: super::World<'_>, owner: [u8; 16]) -> bool {
+    SEARCH_PREFS
+        .get()
+        .is_some_and(|prefs| prefs.enabled(world, owner))
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct PackChoice {
@@ -160,6 +195,7 @@ pub(super) struct PackChoice {
 #[derive(Clone, Copy)]
 pub(super) enum View {
     List(usize),
+    Export(usize),
     Preview {
         list: usize,
         index: usize,
@@ -173,6 +209,39 @@ enum Key {
     Number(usize),
     Name(String),
     Pack(PackChoice, String),
+}
+
+fn export_settings(bag: &super::Bag) -> Option<String> {
+    use sophisticated_template_data::{
+        DisplaySide, DisplaySlot, ItemDisplay, Memory, NoSort, Template, encode_settings_snbt,
+    };
+    let settings = fit(bag.settings.clone(), bag.items.len());
+    let display = settings
+        .display
+        .slot
+        .map(|index| DisplaySlot {
+            index,
+            rotation: settings.display.rotation,
+            depth: settings.display.depth,
+        })
+        .into_iter()
+        .collect();
+    let template = Template {
+        memory: Some(Memory::from_settings_samples(
+            settings.ignore_components,
+            settings.memory,
+        )?),
+        no_sort: Some(NoSort {
+            slots: settings.no_sort.into_iter().collect(),
+            color: settings.no_sort_color,
+        }),
+        item_display: Some(ItemDisplay {
+            color: settings.display.color,
+            slots: display,
+            side: DisplaySide::Front,
+        }),
+    };
+    encode_settings_snbt(&template, settings.search.context, &settings.search.phrase)
 }
 
 fn pack_settings(
@@ -190,8 +259,10 @@ fn pack_settings(
             .map(|(slot, sample)| (slot, sample.raw.clone()))
             .collect();
     }
-    if let Some(slots) = &template.no_sort {
-        setting.no_sort = slots
+    if let Some(selection) = &template.no_sort {
+        setting.no_sort_color = selection.color;
+        setting.no_sort = selection
+            .slots
             .iter()
             .copied()
             .filter(|&slot| slot < bag.items.len())
@@ -221,13 +292,20 @@ pub(super) struct Screen {
     rows: Vec<Option<(Key, Settings)>>,
     next: bool,
     capacity: usize,
+    main_context: sophisticated_template_data::MainSettingsContext,
+    remember_search: Option<bool>,
 }
 
 impl Screen {
-    pub(super) fn new(view: View, source: &PlayerTemplates, bag: &super::Bag) -> Option<Self> {
+    pub(super) fn new(
+        view: View,
+        source: &PlayerTemplates,
+        bag: &super::Bag,
+        remember_search: Option<bool>,
+    ) -> Option<Self> {
         let capacity = bag.items.len();
         let list = match view {
-            View::List(n) | View::Preview { list: n, .. } => n,
+            View::List(n) | View::Export(n) | View::Preview { list: n, .. } => n,
         };
         let offset = list.saturating_mul(NAMED_PER_PAGE);
         let mut rows: Vec<_> = (0..NUMBERED_SLOTS)
@@ -286,6 +364,8 @@ impl Screen {
             rows,
             next: total.saturating_sub(offset) > NAMED_PER_PAGE,
             capacity,
+            main_context: bag.settings.search.context,
+            remember_search,
         })
     }
 
@@ -301,21 +381,36 @@ impl Screen {
             Some(Key::Number(n)) => format!("Preview template {}", n + 1),
             Some(Key::Name(name)) => format!("Preview: {name}"),
             Some(Key::Pack(_, name)) => sophisticated_template_data::preview_title(name),
+            None if matches!(self.view, View::Export(_)) => "Export Backpack settings".into(),
             None => "Personal settings templates".into(),
         }
     }
 
     pub(super) fn allows_name(&self) -> bool {
-        matches!(self.view, View::List(_))
+        matches!(self.view, View::List(_) | View::Export(_))
+    }
+
+    pub(super) fn preview_mask(&self) -> Option<u64> {
+        let View::Preview { page, .. } = self.view else {
+            return None;
+        };
+        let count = self
+            .capacity
+            .saturating_sub(page.saturating_mul(super::PAGE_SIZE))
+            .min(super::PAGE_SIZE);
+        (count != 0).then_some((1_u64 << count) - 1)
     }
 
     pub(super) fn draw(
         &self,
-        capacity: usize,
+        cargo: &[super::Stack],
         stacks: &mut [super::Stack],
         controls: &mut Vec<super::Control>,
+        can_export: bool,
     ) {
         use super::processing::icon;
+        use sophisticated_template_data::{SlotImage, no_sort_sample};
+        let capacity = cargo.len();
         let mut control = |slot: usize, tag, item, label: &str| {
             stacks[slot] = icon(item, label);
             controls.push(super::Control {
@@ -364,6 +459,30 @@ impl Screen {
                         _ => (),
                     }
                 }
+                if can_export {
+                    control(
+                        50,
+                        EXPORT,
+                        "minecraft:writable_book",
+                        "Export current settings to the world's datapack",
+                    );
+                }
+                control(
+                    48,
+                    MAIN_CONTEXT,
+                    "minecraft:compass",
+                    self.main_context.label(),
+                );
+                if let Some(remember_search) = self.remember_search {
+                    control(
+                        51,
+                        REMEMBER,
+                        sophisticated_template_data::SearchSettings::remember_icon(remember_search),
+                        sophisticated_template_data::SearchSettings::remember_label(
+                            remember_search,
+                        ),
+                    );
+                }
                 control(
                     49,
                     BACK,
@@ -372,6 +491,13 @@ impl Screen {
                 );
                 // The help icon has no action.
                 controls.pop();
+            }
+            View::Export(_) => {
+                control(45, BACK, "minecraft:arrow", "Back to personal templates");
+                stacks[49] = icon(
+                    "minecraft:name_tag",
+                    "Type a filename to export these settings",
+                );
             }
             View::Preview { page, .. } => {
                 control(45, BACK, "minecraft:arrow", "Back to personal templates");
@@ -389,18 +515,30 @@ impl Screen {
                         "Apply these settings (does not move items)",
                     );
                     let start = page.saturating_mul(super::PAGE_SIZE);
-                    for i in start..capacity.min(start.saturating_add(super::PAGE_SIZE)) {
+                    for (i, cargo_stack) in
+                        cargo.iter().enumerate().skip(start).take(super::PAGE_SIZE)
+                    {
                         let slot = i - start;
-                        stacks[slot] = settings.memory.get(&i).cloned().or_else(|| {
-                            let item = if settings.display.slot == Some(i) {
-                                "minecraft:item_frame"
-                            } else if settings.no_sort.contains(&i) {
-                                "minecraft:red_stained_glass_pane"
-                            } else {
-                                "minecraft:gray_stained_glass_pane"
-                            };
-                            super::marker(item)
-                        });
+                        let color = settings
+                            .no_sort
+                            .contains(&i)
+                            .then_some(settings.no_sort_color);
+                        let item = settings
+                            .memory
+                            .get(&i)
+                            .or_else(|| color.and(cargo_stack.as_ref()));
+                        let item = if let Some(item) = item {
+                            no_sort_sample(item, color, SlotImage::Item)
+                        } else if settings.display.slot == Some(i) {
+                            super::marker("minecraft:item_frame")
+                                .and_then(|raw| no_sort_sample(&raw, color, SlotImage::Item))
+                        } else if let Some(color) = color {
+                            super::marker(&format!("minecraft:{}_stained_glass_pane", color.name()))
+                                .and_then(|raw| no_sort_sample(&raw, Some(color), SlotImage::Empty))
+                        } else {
+                            super::marker("minecraft:gray_stained_glass_pane")
+                        };
+                        stacks[slot] = item;
                     }
                 }
             }
@@ -431,6 +569,8 @@ enum Edit<'a> {
     Number(usize),
     Name(&'a str),
     Apply(&'a Key, &'a Settings),
+    ToggleMainContext,
+    ToggleRememberSearch,
 }
 
 fn edit(world: super::World<'_>, ctx: super::Context, edit: Edit<'_>) -> Option<()> {
@@ -475,6 +615,21 @@ fn edit(world: super::World<'_>, ctx: super::Context, edit: Edit<'_>) -> Option<
                 return None;
             }
         }
+        Edit::ToggleMainContext => {
+            bag.settings.search.context = bag.settings.search.context.toggled();
+        }
+        Edit::ToggleRememberSearch => {
+            use sophisticated_template_data::MainSettingsContext;
+            let search = &mut bag.settings.search;
+            match search.context {
+                MainSettingsContext::Player => {
+                    return SEARCH_PREFS.get()?.toggle(world, ctx.owner.uuid);
+                }
+                MainSettingsContext::Container => {
+                    search.forget_in_container = !search.forget_in_container;
+                }
+            }
+        }
         Edit::Apply(key, settings) => {
             let current = match key {
                 Key::Number(n) => store.templates.get(&player)?.numbered().get(*n)?.clone(),
@@ -487,14 +642,41 @@ fn edit(world: super::World<'_>, ctx: super::Context, edit: Edit<'_>) -> Option<
             if *settings != current {
                 return None;
             }
+            // Core overwrites the slot setting categories only, not the
+            // wrapper's Main Settings or its separate search phrase.
+            let search = bag.settings.search.clone();
             bag.settings = if matches!(key, Key::Pack(..)) {
                 current
             } else {
                 fit(current, bag.items.len())
             };
+            bag.settings.search = search;
         }
     }
     super::write(world, &store).then_some(())
+}
+
+fn current_export(world: super::World<'_>, ctx: super::Context) -> Option<String> {
+    if ctx.guest_holder.is_some() {
+        return None;
+    }
+    let _lock = super::STORE_LOCK.lock().ok()?;
+    let expected = {
+        let views = super::ACTIVE.lock().ok()?;
+        let active = views.get(&ctx.root().0)?;
+        (active.context == ctx).then_some(active.bag.as_ref()?.settings.clone())?
+    };
+    let store = super::read(world)?;
+    if !store.valid_context(ctx)
+        || ctx.placed.is_some_and(|cell| {
+            !super::placed_transfer::live_session(world, &store, ctx.root().0, ctx.root().1, cell)
+        })
+    {
+        return None;
+    }
+    let bag = store.bags.get(&store.canonical(ctx.bag))?;
+    (bag.settings == expected).then_some(())?;
+    export_settings(bag)
 }
 
 pub(super) fn action(event: &super::Action<'_>, ctx: super::Context) {
@@ -539,6 +721,22 @@ pub(super) fn action(event: &super::Action<'_>, ctx: super::Context) {
                 navigate(world, ctx, View::List(list));
             }
         }
+        (View::List(list), MAIN_CONTEXT) if ctx.guest_holder.is_none() => {
+            if edit(world, ctx, Edit::ToggleMainContext).is_some() {
+                navigate(world, ctx, View::List(list));
+            }
+        }
+        (View::List(list), REMEMBER) if ctx.guest_holder.is_none() => {
+            if edit(world, ctx, Edit::ToggleRememberSearch).is_some() {
+                navigate(world, ctx, View::List(list));
+            }
+        }
+        (View::List(list), EXPORT)
+            if ctx.guest_holder.is_none() && sophisticated_template_data::supports_export() =>
+        {
+            navigate(world, ctx, View::Export(list));
+        }
+        (View::Export(list), BACK) => navigate(world, ctx, View::List(list)),
         (View::Preview { list, .. }, BACK) => navigate(world, ctx, View::List(list)),
         (
             View::Preview {
@@ -598,14 +796,8 @@ pub(super) fn action(event: &super::Action<'_>, ctx: super::Context) {
     }
 }
 
-pub(super) fn save_named_from_screen(world: super::World<'_>, context: &[u8], name: &str) {
-    let Ok(ctx) = serde_json::from_slice::<super::Context>(context) else {
-        return;
-    };
+pub(super) fn save_named_from_screen(world: super::World<'_>, ctx: super::Context, name: &str) {
     let Some(screen) = active_screen(ctx) else {
-        return;
-    };
-    let View::List(list) = screen.view else {
         return;
     };
     let Some(host) = super::HOST.get() else {
@@ -613,11 +805,28 @@ pub(super) fn save_named_from_screen(world: super::World<'_>, context: &[u8], na
     };
     host.entities
         .with_entity(world, ctx.owner.entity, |entity| {
-            if ctx.owner.matches(entity)
-                && super::authorized_context(world, entity, ctx)
-                && edit(world, ctx, Edit::Name(name)).is_some()
-            {
-                navigate(world, ctx, View::List(list));
+            if !ctx.owner.matches(entity) || !super::authorized_context(world, entity, ctx) {
+                return;
+            }
+            match screen.view {
+                View::List(list) if edit(world, ctx, Edit::Name(name)).is_some() => {
+                    navigate(world, ctx, View::List(list));
+                }
+                View::Export(list) if ctx.guest_holder.is_none() => {
+                    let Some(player) = entity.as_player() else {
+                        return;
+                    };
+                    let published = current_export(world, ctx).is_some_and(|source| {
+                        sophisticated_template_data::publish(world, &player, name, &source)
+                    });
+                    if published {
+                        player.action_bar("Exported Backpack settings to this world's datapack.");
+                        navigate(world, ctx, View::List(list));
+                    } else {
+                        player.action_bar("Couldn't export these Backpack settings.");
+                    }
+                }
+                _ => {}
             }
         });
 }

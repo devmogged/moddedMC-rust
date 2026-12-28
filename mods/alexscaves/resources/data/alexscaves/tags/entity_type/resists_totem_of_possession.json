@@ -1,0 +1,15 @@
+{
+  "replace": false,
+  "values": [
+    {"id": "#forge:bosses", "required": false},
+    {"id": "#c:bosses", "required": false},
+    "minecraft:ender_dragon",
+    "minecraft:wither",
+    "minecraft:warden",
+    "minecraft:armor_stand",
+    "alexscaves:hullbreaker",
+    "alexscaves:forsaken",
+    "alexscaves:atlatitan",
+    "alexscaves:tremorzilla"
+  ]
+}

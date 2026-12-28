@@ -1,6 +1,9 @@
 //! Sleeping upgrade crafting and the temporary bed owned by a physical backpack.
 use super::*;
 use crate::release_factories::{BLOCK_SLEEPING_BAG, SLEEPING_UPGRADE};
+#[cfg(test)]
+use crate::release_scalar_components::SLEEPING_BAG_COLOR as COLOR;
+use crate::release_scalar_components::{read_sleeping_bag_color, write_stack_sleeping_bag_color};
 
 pub(super) const RECIPES: [&str; 2] = [
     "sophisticated-backpacks:sleeping_upgrade",
@@ -10,7 +13,6 @@ const PREVIEW: (&str, &str) = (
     "sophisticatedbackpacks:sleeping_bag_preview",
     "Sleeping Bag Preview",
 );
-const COLOR: &str = "sophisticatedbackpacks:sleeping_bag_color";
 const DEPLOYMENT: &str = "sophisticatedbackpacks:sleeping_bag_deployment";
 
 pub(super) fn finish(finish: &Finish<'_>) -> Option<Finished> {
@@ -60,11 +62,7 @@ fn finish_with_dye_component(
         if data.contains_key(DEPLOYMENT) {
             return None;
         }
-        let base = match data.get(COLOR) {
-            None => u32::MAX,
-            Some(Value::Int(color)) => *color as u32,
-            _ => return None,
-        };
+        let base = read_sleeping_bag_color(&data)?.map_or(u32::MAX, |color| color as u32);
         colored(raw, dye::blend(base, u32::MAX, &dyes))?
     } else if let Some(rgb) = matching_color(&wool) {
         colored(finish.result, rgb)?
@@ -116,20 +114,7 @@ fn matching_color(wool: &[&[u8]]) -> Option<u32> {
 fn colored(raw: &[u8], rgb: u32) -> Option<Vec<u8>> {
     let mut fields = stack_fields(raw)?;
     fields.insert("count".into(), Value::Int(1));
-    let Value::Compound(components) = fields
-        .entry("components".into())
-        .or_insert_with(|| Value::Compound(HashMap::new()))
-    else {
-        return None;
-    };
-    components.remove("!minecraft:custom_data");
-    let Value::Compound(data) = components
-        .entry("minecraft:custom_data".into())
-        .or_insert_with(|| Value::Compound(HashMap::new()))
-    else {
-        return None;
-    };
-    data.insert(COLOR.into(), Value::Int((rgb & 0xffffff) as i32));
+    write_stack_sleeping_bag_color(&mut fields, (rgb & 0xffffff) as i32)?;
     fastnbt::to_bytes(&fields).ok()
 }
 
@@ -237,10 +222,9 @@ pub(super) fn unchanged(before: &[Stack], after: &[Stack]) -> bool {
 
 fn color(bag: &Bag) -> Option<i32> {
     let raw = bag.upgrades.iter().find(|s| upgrade(s))?.as_deref()?;
-    match custom_data(raw).unwrap_or_default().get(COLOR) {
-        Some(Value::Int(rgb)) => Some(rgb & 0xffffff),
+    match read_sleeping_bag_color(&custom_data(raw).unwrap_or_default())? {
+        Some(rgb) => Some(rgb & 0xffffff),
         None => Some(DEFAULT_COLOR),
-        _ => None,
     }
 }
 
@@ -372,24 +356,44 @@ struct Carried {
     inventory: Vec<Vec<u8>>,
 }
 
+struct InventorySource {
+    slot: usize,
+    tier: u8,
+    hit: Option<moddedmc_api::abi::OutlineHit>,
+}
+
+enum Site {
+    Carried(InventorySource),
+    Placed(Pos),
+}
+
+struct Camp {
+    id: u64,
+    site: Site,
+    menu: Option<Context>,
+}
+
 fn plan_carried(
     world: World<'_>,
     actor: Entity<'_>,
-    ctx: Context,
+    camp: &Camp,
+    source: &InventorySource,
     store: &mut Store,
     snapshot: &player_transactions::InventorySnapshot,
     facing: HorizontalFacing,
 ) -> Option<Carried> {
     let creative = HOST.get()?.mobs.game_mode(actor)? == 1;
-    if creative && ctx.link.is_some() {
+    let id = camp.id;
+    let InventorySource { slot, tier, hit } = *source;
+    if single_bag(snapshot.slots.get(slot)?)? != (id, tier)
+        || (creative && store.group_view(id, tier).is_some())
+    {
         return None;
     }
-    let slot = snapshot
-        .slots
-        .iter()
-        .position(|raw| single_bag(raw) == Some((ctx.bag, ctx.carrier_tier())))?;
-    let range = actor.attribute_value("minecraft:block_interaction_range")?;
-    let Some((_, hit)) = placed_transfer::aimed_block(world, actor, range) else {
+    let Some(hit) = hit.or_else(|| {
+        let range = actor.attribute_value("minecraft:block_interaction_range")?;
+        placed_transfer::aimed_block(world, actor, range).map(|(_, hit)| hit)
+    }) else {
         actor
             .as_player()?
             .action_bar("Look at the ground to deploy the sleeping bag.");
@@ -402,11 +406,7 @@ fn plan_carried(
     };
     let state = content::require()
         .ok()?
-        .state(&placed_transfer::state_selector(
-            ctx.carrier_tier(),
-            facing,
-            false,
-        )?)?;
+        .state(&placed_transfer::state_selector(tier, facing, false)?)?;
     let origins: Vec<_> = std::iter::once(first)
         .chain(DIRECTIONS.map(|d| offset(first, d)))
         .filter(|&pos| {
@@ -427,6 +427,14 @@ fn plan_carried(
         facing,
         waterlogged: false,
         stack: snapshot.slots[slot].clone(),
+        pickup_return: if creative {
+            None
+        } else {
+            Some(PickupReturn {
+                owner: Owner::capture(actor)?.uuid,
+                slot: u8::try_from(slot).ok()?,
+            })
+        },
     };
     let (id, inventory) =
         store.plan_placement_mode(placed, &snapshot.slots, slot, &snapshot.cursor, creative)?;
@@ -469,7 +477,7 @@ pub(super) fn toggle(world: World<'_>, actor: Entity<'_>, ctx: Context) -> Optio
     if ctx.page != UPGRADES
         || ctx.parent.is_some()
         || !ctx.owner.matches(actor)
-        || !active(ctx)
+        || !controls_active(ctx)
         || !authorized_context(world, actor, ctx)
         || !actor.may_build()
         || ctx
@@ -481,9 +489,12 @@ pub(super) fn toggle(world: World<'_>, actor: Entity<'_>, ctx: Context) -> Optio
     }
     let _lock = STORE_LOCK.try_lock().ok()?;
     let key = *KEY.get()?;
-    let mut before = host.transfers.read(world, key)??;
+    let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
-    if !store.live_context(world, ctx) || !active(ctx) || store.canonical(ctx.bag) != ctx.bag {
+    if !store.live_context(world, ctx)
+        || !controls_active(ctx)
+        || store.canonical(ctx.bag) != ctx.bag
+    {
         return None;
     }
     if store.sleeping.contains_key(&ctx.bag) {
@@ -491,22 +502,61 @@ pub(super) fn toggle(world: World<'_>, actor: Entity<'_>, ctx: Context) -> Optio
         pack(world, &mut store, &before, ctx.bag, Some(actor))?;
         return Some(true);
     }
-    let rgb = color(store.bags.get(&ctx.bag)?)?;
     let snapshot = host.transfers.snapshot(actor)?;
+    let site = if let Some(cell) = ctx.placed {
+        Site::Placed(cell.pos())
+    } else {
+        let tier = ctx.carrier_tier();
+        let slot = snapshot
+            .slots
+            .iter()
+            .position(|raw| single_bag(raw) == Some((ctx.bag, tier)))?;
+        Site::Carried(InventorySource {
+            slot,
+            tier,
+            hit: None,
+        })
+    };
+    deploy(
+        world,
+        actor,
+        Camp {
+            id: ctx.bag,
+            site,
+            menu: Some(ctx),
+        },
+        before,
+        store,
+        &snapshot,
+    )
+}
+
+// The upgrade UI and the in-world Inventory Interaction key must pay the same
+// carrier and publish the same three cells, not simulate a menu click.
+fn deploy(
+    world: World<'_>,
+    actor: Entity<'_>,
+    camp: Camp,
+    mut before: Vec<u8>,
+    mut store: Store,
+    snapshot: &player_transactions::InventorySnapshot,
+) -> Option<bool> {
     if !snapshot.cursor.is_empty() {
         return None;
     }
+    let player = actor.as_player()?;
+    let key = *KEY.get()?;
+    let rgb = color(store.bags.get(&camp.id)?)?;
     let facing = placed_transfer::placement_facing(actor.view()?.yaw);
-    let carried = if ctx.placed.is_none() {
-        Some(plan_carried(
-            world, actor, ctx, &mut store, &snapshot, facing,
-        )?)
-    } else {
-        None
+    let carried = match &camp.site {
+        Site::Carried(source) => Some(plan_carried(
+            world, actor, &camp, source, &mut store, snapshot, facing,
+        )?),
+        Site::Placed(_) => None,
     };
-    let id = carried.as_ref().map_or(ctx.bag, |plan| plan.id);
+    let id = carried.as_ref().map_or(camp.id, |plan| plan.id);
     let slots = if let Some(plan) = &carried {
-        placed_transfer::inventory_edits(&snapshot, &plan.inventory)
+        placed_transfer::inventory_edits(snapshot, &plan.inventory)
     } else {
         let held = snapshot.slots.get(usize::from(snapshot.selected))?;
         vec![SlotEdit {
@@ -518,9 +568,10 @@ pub(super) fn toggle(world: World<'_>, actor: Entity<'_>, ctx: Context) -> Optio
     let preferred = opposite(facing);
     let air = content::require().ok()?.state("minecraft:air")?;
     store.transfer_revision = store.transfer_revision.checked_add(1)?;
-    let origins = match &carried {
-        Some(plan) => plan.origins.as_slice(),
-        None => &[ctx.placed?.pos()],
+    let origins = match (&camp.site, &carried) {
+        (_, Some(plan)) => plan.origins.as_slice(),
+        (Site::Placed(pos), None) => std::slice::from_ref(pos),
+        (Site::Carried(_), None) => return None,
     };
     let mut candidates: Vec<_> = origins
         .iter()
@@ -657,7 +708,8 @@ pub(super) fn toggle(world: World<'_>, actor: Entity<'_>, ctx: Context) -> Optio
                 // Never replay its inventory debit against another candidate.
                 player.action_bar("Sleeping area changed. Pick up the backpack and try again.");
             }
-            if let Ok(mut views) = ACTIVE.lock()
+            if let Some(ctx) = camp.menu
+                && let Ok(mut views) = ACTIVE.lock()
                 && views.get(&ctx.bag).is_some_and(|view| view.context == ctx)
             {
                 views.remove(&ctx.bag);
@@ -887,6 +939,102 @@ pub(super) fn key_roll(world: World<'_>, actor: Entity<'_>) -> Option<()> {
     pack(world, &mut store, &before, id, Some(actor))
 }
 
+// Released base Block and GrassBlock registrations come from constructors,
+// not resource names or geometry. Keep the explicit terrain override,
+// while importing passive classes from the exact supported mod releases.
+fn simple_terrain(world: World<'_>, actor: Entity<'_>, pos: Pos) -> Option<()> {
+    let id = storage_config::interaction_block(world.block_state(pos)?)?;
+    let containers = containers::require().ok()?;
+    let tags = HOST.get()?.tags;
+    let passive = tags.contains("block", "sophisticatedbackpacks:sleeping_terrain", &id)
+        || tags.contains("block", "sophisticatedbackpacks:released_camp_terrain", &id);
+    (passive
+        && accessible(world, actor, pos)
+        && world.entity_snapshot(pos).is_none()
+        && !(0..=containers::NO_FACE).any(|face| containers.has_handler(world, pos, face)))
+    .then_some(())
+}
+
+pub(super) fn key_deploy(world: World<'_>, actor: Entity<'_>) -> Option<()> {
+    actor.as_player()?;
+    if !actor.may_build() {
+        return None;
+    }
+    let range = actor.attribute_value("minecraft:block_interaction_range")?;
+    let (from, hit) = placed_transfer::aimed_block(world, actor, range)?;
+    if world
+        .raycast(from, hit.location.0, Some(actor.id()))?
+        .1
+        .is_some()
+    {
+        return None;
+    }
+    simple_terrain(world, actor, hit.block)?;
+    let host = HOST.get()?;
+    let key = *KEY.get()?;
+    let snapshot = host.transfers.snapshot(actor)?;
+    if !snapshot.cursor.is_empty() {
+        return None;
+    }
+    let has_camp = |store: &Store, id, tier| {
+        store.canonical(id) == id
+            && store.root_lockout(id, tier).is_none()
+            && !store.sleeping.contains_key(&id)
+            && store.bags.get(&id).and_then(color).is_some()
+    };
+    let view = read_shared(world)?;
+    let bag = worn::find(
+        world,
+        actor,
+        |slot| {
+            snapshot
+                .slots
+                .get(slot as usize)
+                .cloned()
+                .filter(|raw| !raw.is_empty())
+        },
+        |bag| match bag.identity {
+            Identity::Existing(id) => has_camp(&view, id, bag.tier),
+            Identity::Fresh => false,
+        },
+    )?;
+    let (worn::Location::Inventory(slot), Identity::Existing(id)) = (bag.location, bag.identity)
+    else {
+        // The placement decision pays one ordinary inventory slot. An
+        // accessory must not be replaced or ignored as if it were that slot.
+        return None;
+    };
+    if !closed_root(host, world, actor, id)?
+        || !has_unique_loaded_carrier(world, actor, id, bag.tier)
+    {
+        return None;
+    }
+    let _lock = STORE_LOCK.try_lock().ok()?;
+    let before = host.transfers.read(world, key)??;
+    let store = Store::decode(&before)?;
+    if !has_camp(&store, id, bag.tier) {
+        return None;
+    }
+    simple_terrain(world, actor, hit.block)?;
+    deploy(
+        world,
+        actor,
+        Camp {
+            id,
+            site: Site::Carried(InventorySource {
+                slot: slot as usize,
+                tier: bag.tier,
+                hit: Some(hit),
+            }),
+            menu: None,
+        },
+        before,
+        store,
+        &snapshot,
+    )?
+    .then_some(())
+}
+
 pub(super) fn pack(
     world: World<'_>,
     store: &mut Store,
@@ -1107,6 +1255,91 @@ mod dye_component_tests {
         let data = custom_data(&result.result).unwrap();
         assert_eq!(data.get(COLOR), Some(&Value::Int(rgb as i32)));
         assert_eq!(data.get("kept_marker"), Some(&Value::Int(17)));
+    }
+
+    #[test]
+    fn generated_native_sleeping_color_preserves_whole_stack_and_revive_policy() {
+        fn legacy_write(fields: &mut HashMap<String, Value>, rgb: u32) -> Option<()> {
+            let Value::Compound(parts) = fields
+                .entry("components".into())
+                .or_insert_with(|| Value::Compound(HashMap::new()))
+            else {
+                return None;
+            };
+            parts.remove("!minecraft:custom_data");
+            let Value::Compound(data) = parts
+                .entry("minecraft:custom_data".into())
+                .or_insert_with(|| Value::Compound(HashMap::new()))
+            else {
+                return None;
+            };
+            data.insert(COLOR.into(), Value::Int((rgb & 0xffffff) as i32));
+            Some(())
+        }
+
+        let Value::Compound(base) = fastnbt::nbt!({
+            "id": "sophisticatedbackpacks:sleeping_upgrade", "count": 2i32, "future_root": 19i32,
+            "components": {
+                "minecraft:damage": 3i32, "!minecraft:custom_data": {},
+                "minecraft:custom_data": {
+                    "sophisticatedbackpacks:sleeping_bag_color": 5i32,
+                    "unrelated": {"marker": 83i32}
+                }
+            }
+        }) else {
+            unreachable!()
+        };
+        let mut cases = vec![base.clone()];
+        for value in [None, Some(Value::Byte(1))] {
+            let mut root = base.clone();
+            let Some(Value::Compound(parts)) = root.get_mut("components") else {
+                unreachable!()
+            };
+            if let Some(value) = value {
+                parts.insert("minecraft:custom_data".into(), value);
+            } else {
+                parts.remove("minecraft:custom_data");
+            }
+            cases.push(root);
+        }
+        for value in [None, Some(Value::Int(1))] {
+            let mut root = base.clone();
+            if let Some(value) = value {
+                root.insert("components".into(), value);
+            } else {
+                root.remove("components");
+            }
+            cases.push(root);
+        }
+        let mut malformed_color = base;
+        let Some(Value::Compound(parts)) = malformed_color.get_mut("components") else {
+            unreachable!()
+        };
+        let Some(Value::Compound(data)) = parts.get_mut("minecraft:custom_data") else {
+            unreachable!()
+        };
+        data.insert(COLOR.into(), Value::Long(5));
+        cases.push(malformed_color);
+        for fields in cases {
+            for rgb in [0, 0x0023_4567, 0xff12_3456] {
+                let bytes = fastnbt::to_bytes(&fields).unwrap();
+                let mut expected = fields.clone();
+                expected.insert("count".into(), Value::Int(1));
+                let mut raw_generated = expected.clone();
+                let old = legacy_write(&mut expected, rgb);
+                let new =
+                    write_stack_sleeping_bag_color(&mut raw_generated, (rgb & 0xffffff) as i32)
+                        .map(|_| ());
+                assert_eq!(new, old);
+                // Also compare transient rejection state: the old removed marker
+                // was cleared before inspecting a malformed existing inner compound.
+                assert_eq!(raw_generated, expected);
+                let actual = colored(&bytes, rgb).map(|raw| stack_fields(&raw).unwrap());
+                assert_eq!(actual, old.map(|_| expected));
+                assert_eq!(stack_fields(&bytes), Some(fields.clone()));
+            }
+        }
+        assert!(colored(b"not NBT", 7).is_none());
     }
 
     #[test]

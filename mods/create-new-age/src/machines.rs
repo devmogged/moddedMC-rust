@@ -19,8 +19,8 @@ use moddedmc_api::{
 
 use crate::generator_coil::{Axis, GeneratorCoil, magnet_offsets, stress_with_magnets};
 
-pub const COIL: &str = "create_new_age:generator_coil";
-pub const BRUSH: &str = "create_new_age:carbon_brushes";
+pub const COIL: &str = crate::release_machine_owners::GENERATOR_COIL[0];
+pub const BRUSH: &str = crate::release_machine_owners::CARBON_BRUSHES[0];
 use crate::release_stress::GENERATOR_COIL_IMPACT as BASE_STRESS;
 const AXES: [&str; 3] = ["x", "y", "z"];
 pub(crate) const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];

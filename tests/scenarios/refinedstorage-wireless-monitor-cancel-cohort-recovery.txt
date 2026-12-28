@@ -1,0 +1,266 @@
+# One actual local Wireless Cancel All must commit every connected bounded provider plus its one fee before process loss.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add -6 -6 6 6
+await-cmd 30 \bRF_MC_LOADED$ && execute if loaded 0 150 0 run say RF_MC_LOADED
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd setworldspawn 0 150 3
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock -1 150 0 refinedstorage:1k_storage_block
+cmd setblock 0 150 1 refinedstorage:grid[facing=south]
+cmd setblock -1 150 -1 refinedstorage:pattern_grid[facing=north]
+cmd setblock 1 150 -1 refinedstorage:pattern_grid[facing=north]
+cmd setblock 0 151 0 refinedstorage:autocrafter[facing=up]
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock -1 150 1 refinedstorage:wireless_transmitter[facing=east]
+cmd setblock 1 150 1 refinedstorage:autocrafting_monitor[facing=south]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 -3.5
+await 12 \[bot\] teleported to
+wait 0.7
+bot hotbar 8
+cmd item replace entity tester hotbar.1 with minecraft:cobblestone
+wait 0.4
+cmd item replace entity tester hotbar.2 with minecraft:stone
+wait 0.4
+bot use -1 150 -1 north
+wait 0.6
+bot inventory-click 48 left
+wait 0.6
+bot expect inventory-within 8 slot 82 minecraft:cobblestone 1
+await 8 \[bot\] expect inventory ok slot 82 cobblestone 1
+bot inventory-click 82 left
+wait 0.6
+bot inventory-click 0 left
+wait 0.6
+bot inventory-click 82 left
+wait 0.6
+bot expect inventory-within 8 slot 83 minecraft:stone 1
+await 8 \[bot\] expect inventory ok slot 83 stone 1
+bot inventory-click 83 left
+wait 0.6
+bot inventory-click 9 left
+wait 0.6
+bot inventory-click 83 left
+wait 0.6
+bot inventory-close
+cmd item replace entity tester hotbar.1 with minecraft:air
+wait 0.4
+cmd item replace entity tester hotbar.2 with minecraft:air
+wait 0.4
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern[minecraft:custom_data={MonitorPattern:1503}]
+wait 0.4
+bot hotbar 0
+bot use -1 150 -1 north
+wait 0.6
+await 10 Refined Storage processing Pattern encoded
+bot use 0 151 0 north
+wait 0.6
+await 10 Autocrafter Pattern installed
+await-cmd 12 \bRF_MC_PATTERN_1503$ && execute if data block 0 151 0 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{MonitorPattern:1503}}}}] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{MonitorPattern:1503}}}] run say RF_MC_PATTERN_1503
+bot hotbar 8
+cmd item replace entity tester hotbar.1 with minecraft:clay_ball
+wait 0.4
+cmd item replace entity tester hotbar.2 with minecraft:brick
+wait 0.4
+bot use 1 150 -1 north
+wait 0.6
+bot inventory-click 48 left
+wait 0.6
+bot expect inventory-within 8 slot 82 minecraft:clay_ball 1
+await 8 \[bot\] expect inventory ok slot 82 clay_ball 1
+bot inventory-click 82 left
+wait 0.6
+bot inventory-click 0 left
+wait 0.6
+bot inventory-click 82 left
+wait 0.6
+bot expect inventory-within 8 slot 83 minecraft:brick 1
+await 8 \[bot\] expect inventory ok slot 83 brick 1
+bot inventory-click 83 left
+wait 0.6
+bot inventory-click 9 left
+wait 0.6
+bot inventory-click 83 left
+wait 0.6
+bot inventory-close
+cmd item replace entity tester hotbar.1 with minecraft:air
+wait 0.4
+cmd item replace entity tester hotbar.2 with minecraft:air
+wait 0.4
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern[minecraft:custom_data={MonitorPattern:1504}]
+wait 0.4
+bot hotbar 0
+bot use 1 150 -1 north
+wait 0.6
+await 10 Refined Storage processing Pattern encoded
+bot use 1 150 0 north
+wait 0.6
+await 10 Autocrafter Pattern installed
+await-cmd 12 \bRF_MC_PATTERN_1504$ && execute if data block 1 150 0 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{MonitorPattern:1504}}}}] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{MonitorPattern:1504}}}] run say RF_MC_PATTERN_1504
+cmd tp tester 0.5 150 3.5
+await 12 \[bot\] teleported to
+wait 0.7
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with minecraft:cobblestone 2
+wait 0.4
+bot use 0 150 1 south
+wait 0.6
+await 10 Stored 2 items
+await-cmd 12 \bRF_MC_FUNDED_COBBLESTONE$ && execute if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"},amount:2L}] unless data entity tester Inventory[{id:"minecraft:cobblestone"}] run say RF_MC_FUNDED_COBBLESTONE
+cmd item replace entity tester hotbar.0 with minecraft:clay_ball 2
+wait 0.4
+bot use 0 150 1 south
+wait 0.6
+await 10 Stored 2 items
+await-cmd 12 \bRF_MC_FUNDED_CLAY_BALL$ && execute if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:clay_ball"},amount:2L}] unless data entity tester Inventory[{id:"minecraft:clay_ball"}] run say RF_MC_FUNDED_CLAY_BALL
+cmd item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_data={MonitorDecoy:1502}] 7
+wait 0.4
+bot use 0 150 1 south
+wait 0.6
+await 10 Stored 7 items
+await-cmd 12 \bRF_MC_FUNDED_DIAMOND$ && execute if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{MonitorDecoy:1502}}},amount:7L}] unless data entity tester Inventory[{id:"minecraft:diamond"}] run say RF_MC_FUNDED_DIAMOND
+bot hotbar 8
+cmd tp tester 0.5 150 -2.5
+await 12 \[bot\] teleported to
+wait 0.7
+bot use 0 151 0 north
+wait 0.6
+bot expect inventory-within 8 slot 0 minecraft:stone 1
+await 8 \[bot\] expect inventory ok slot 0 stone 1
+bot inventory-click 0 left
+wait 0.6
+bot expect inventory-within 8 slot 0 minecraft:stone 1
+await 8 \[bot\] expect inventory ok slot 0 stone 1
+bot inventory-click 0 left
+wait 0.6
+bot inventory-close
+bot use 1 150 0 north
+wait 0.6
+bot expect inventory-within 8 slot 0 minecraft:brick 1
+await 8 \[bot\] expect inventory ok slot 0 brick 1
+bot inventory-click 0 left
+wait 0.6
+bot expect inventory-within 8 slot 0 minecraft:brick 1
+await 8 \[bot\] expect inventory ok slot 0 brick 1
+bot inventory-click 0 left
+wait 0.6
+bot inventory-close
+await-cmd 20 \bRF_MC_FOUR_RESERVED$ && execute if data block 0 151 0 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone"},amount:1L}] if data block 0 151 0 refinedstorage_autocrafting.tasks[1].internal[{item:{id:"minecraft:cobblestone"},amount:1L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:clay_ball"},amount:1L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[1].internal[{item:{id:"minecraft:clay_ball"},amount:1L}] unless data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"}}] unless data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:clay_ball"}}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{MonitorDecoy:1502}}},amount:7L}] run say RF_MC_FOUR_RESERVED
+cmd item replace entity tester hotbar.1 with refinedstorage:wireless_autocrafting_monitor[minecraft:custom_data={"refinedstorage:energy":25L,MonitorCohort:1501}]
+wait 0.4
+bot hotbar 1
+bot use 0 150 0 north
+wait 0.6
+await 10 Wireless Autocrafting Monitor bound to this Controller
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:stone 1
+await 8 \[bot\] expect inventory ok slot 0 stone 1
+bot expect inventory-within 8 slot 1 minecraft:stone 1
+await 8 \[bot\] expect inventory ok slot 1 stone 1
+bot expect inventory-within 8 slot 2 minecraft:brick 1
+await 8 \[bot\] expect inventory ok slot 2 brick 1
+bot expect inventory-within 8 slot 3 minecraft:brick 1
+await 8 \[bot\] expect inventory ok slot 3 brick 1
+bot expect inventory-within 8 slot 50 minecraft:tnt 1
+await 8 \[bot\] expect inventory ok slot 50 tnt 1
+await-cmd 12 \bRF_MC_WARM_OPEN$ && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":20L,MonitorCohort:1501}}}] unless data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"}}] unless data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:clay_ball"}}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{MonitorDecoy:1502}}},amount:7L}] run say RF_MC_WARM_OPEN
+bot inventory-click 0 left
+wait 0.6
+bot expect inventory-within 8 slot 48 minecraft:barrier 1
+await 8 \[bot\] expect inventory ok slot 48 barrier 1
+await-cmd 12 \bRF_MC_SELECTION_UNPAID$ && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":20L,MonitorCohort:1501}}}] run say RF_MC_SELECTION_UNPAID
+bot inventory-click 48 left
+wait 0.6
+await-cmd 20 \bRF_MC_WARM_SINGLE$ && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":15L,MonitorCohort:1501}}}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"},amount:1L}] unless data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:clay_ball"}}] if data block 0 151 0 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone"},amount:1L}] unless data block 0 151 0 refinedstorage_autocrafting.tasks[1] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:clay_ball"},amount:1L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[1].internal[{item:{id:"minecraft:clay_ball"},amount:1L}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{MonitorDecoy:1502}}},amount:7L}] run say RF_MC_WARM_SINGLE
+bot inventory-close
+bot hotbar 1
+bot swap-hands
+await-cmd 12 \bRF_MC_OFFHAND$ && execute if data entity tester Inventory[{Slot:-106b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":15L,MonitorCohort:1501}}}] unless data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor"}] run say RF_MC_OFFHAND
+bot quit
+await 15 (?i)tester.*(lost connection|left the game)
+cmd save-all flush
+await 60 Saved the game
+stop
+start-crash host_after_transfer_commit
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add -6 -6 6 6
+await-cmd 30 \bRF_MC_CRASH_READY$ && execute if loaded 0 150 0 if data block 0 151 0 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone"},amount:1L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:clay_ball"},amount:1L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[1].internal[{item:{id:"minecraft:clay_ball"},amount:1L}] run say RF_MC_CRASH_READY
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 0.5 150 -2.5
+await 12 \[bot\] teleported to
+wait 0.7
+bot hotbar 8
+bot use-item off
+bot expect inventory-within 8 slot 0 minecraft:stone 1
+await 8 \[bot\] expect inventory ok slot 0 stone 1
+bot expect inventory-within 8 slot 1 minecraft:brick 1
+await 8 \[bot\] expect inventory ok slot 1 brick 1
+bot expect inventory-within 8 slot 2 minecraft:brick 1
+await 8 \[bot\] expect inventory ok slot 2 brick 1
+bot expect inventory-within 8 slot 50 minecraft:tnt 1
+await 8 \[bot\] expect inventory ok slot 50 tnt 1
+await-cmd 12 \bRF_MC_CRASH_OPEN$ && execute if data entity tester Inventory[{Slot:-106b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":10L,MonitorCohort:1501}}}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"},amount:1L}] unless data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:clay_ball"}}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{MonitorDecoy:1502}}},amount:7L}] run say RF_MC_CRASH_OPEN
+bot inventory-click 50 left
+await-crash 30
+expect injected process termination at host_after_transfer_commit
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add -6 -6 6 6
+botstart tester
+await 30 \[bot\] joined as tester
+cmd data get block 0 151 0 refinedstorage_autocrafting.tasks
+cmd data get block 1 150 0 refinedstorage_autocrafting.tasks
+cmd data get block -1 150 0 refinedstorage_storage_block.items
+cmd data get entity tester Inventory[{Slot:-106b}]
+await-cmd 20 \bRF_MC_COHORT_REPLAY$ && execute if data entity tester Inventory[{Slot:-106b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":5L,MonitorCohort:1501}}}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"},amount:2L}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:clay_ball"},amount:2L}] unless data block 0 151 0 refinedstorage_autocrafting.tasks[0] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block 0 151 0 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{MonitorPattern:1503}}}}] if data block 1 150 0 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{MonitorPattern:1504}}}}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{MonitorDecoy:1502}}},amount:7L}] run say RF_MC_COHORT_REPLAY
+cmd tp tester 0.5 150 -2.5
+await 12 \[bot\] teleported to
+wait 0.7
+bot hotbar 8
+bot use 0 151 0 north
+wait 0.6
+bot expect inventory-within 8 slot 0 minecraft:stone 1
+await 8 \[bot\] expect inventory ok slot 0 stone 1
+bot inventory-click 0 left
+wait 0.6
+bot inventory-close
+bot use 1 150 0 north
+wait 0.6
+bot expect inventory-within 8 slot 0 minecraft:brick 1
+await 8 \[bot\] expect inventory ok slot 0 brick 1
+bot inventory-click 0 left
+wait 0.6
+bot inventory-close
+await-cmd 20 \bRF_MC_WIRED_RESERVED$ && execute if data entity tester Inventory[{Slot:-106b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":5L,MonitorCohort:1501}}}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"},amount:1L}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:clay_ball"},amount:1L}] if data block 0 151 0 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone"},amount:1L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:clay_ball"},amount:1L}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{MonitorDecoy:1502}}},amount:7L}] run say RF_MC_WIRED_RESERVED
+cmd tp tester 1.5 150 3.5
+await 12 \[bot\] teleported to
+wait 0.7
+bot use 1 150 1 south
+wait 0.6
+bot expect inventory-within 8 slot 0 minecraft:stone 1
+await 8 \[bot\] expect inventory ok slot 0 stone 1
+bot expect inventory-within 8 slot 1 minecraft:brick 1
+await 8 \[bot\] expect inventory ok slot 1 brick 1
+bot expect inventory-within 8 slot 50 minecraft:tnt 1
+await 8 \[bot\] expect inventory ok slot 50 tnt 1
+bot inventory-click 50 left
+wait 0.6
+await-cmd 20 \bRF_MC_WIRED_ALL$ && execute if data entity tester Inventory[{Slot:-106b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":5L,MonitorCohort:1501}}}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"},amount:2L}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:clay_ball"},amount:2L}] unless data block 0 151 0 refinedstorage_autocrafting.tasks[0] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block 0 151 0 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{MonitorPattern:1503}}}}] if data block 1 150 0 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{MonitorPattern:1504}}}}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{MonitorDecoy:1502}}},amount:7L}] run say RF_MC_WIRED_ALL
+bot inventory-close
+bot quit
+stop
+start
+await 30 moddedmc: loaded refinedstorage
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 20 \bRF_MC_FINAL_NO_REPLAY$ && execute if data entity tester Inventory[{Slot:-106b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":5L,MonitorCohort:1501}}}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"},amount:2L}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:clay_ball"},amount:2L}] unless data block 0 151 0 refinedstorage_autocrafting.tasks[0] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block 0 151 0 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{MonitorPattern:1503}}}}] if data block 1 150 0 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{MonitorPattern:1504}}}}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{MonitorDecoy:1502}}},amount:7L}] run say RF_MC_FINAL_NO_REPLAY
+bot quit
+stop
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:

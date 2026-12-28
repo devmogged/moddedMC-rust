@@ -1,0 +1,141 @@
+# Stock Survival: a paid train pours native Create Honey and returns its real empty bucket.
+seed 20261207
+area -15 145 -8 15 160 10
+gamerules deterministic
+config-file ../fixtures/create-train-mounted-actors/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -15 151 -8 15 157 10 minecraft:air
+cmd fill -15 150 -8 15 150 10 minecraft:smooth_stone
+cmd fill -10 151 0 10 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+tick 20
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:track_station 2
+client camera {"pos":[-4.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[-6.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[-5.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station -6 151 1
+expect Track Station targets -7 151 0 Connected
+client camera {"pos":[5.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[3.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[5.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected .* Assembling$
+cmd item replace entity TestClient hotbar.0 with create:railway_casing
+client look_at {"pos":[4.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 4 152 0 create:small_bogey[axis=x]
+expect ^Test passed$
+cmd setblock 4 153 0 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 4 153 1 minecraft:slime_block
+cmd setblock 4 153 2 minecraft:dispenser[facing=south,triggered=false]
+cmd setblock 6 151 1 minecraft:stone
+cmd item replace entity TestClient hotbar.3 with create:honey_bucket[minecraft:custom_data={HoneyTrain:84}]
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client camera {"pos":[4.5,151,4.5],"yaw":180,"pitch":-20}
+client look_at {"pos":[4.5,153.5,2.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,153,2]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Dispenser"}
+client-step 4 slot_click {"slot":39,"button":0}
+client-step 4 slot_click {"slot":6,"button":0}
+client close_screen
+cmd execute if data block 4 153 2 Items[{Slot:6b,id:"create:honey_bucket",count:1,components:{"minecraft:custom_data":{HoneyTrain:84}}}] unless data entity TestClient Inventory[{id:"create:honey_bucket"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with create:super_glue
+client camera {"pos":[4.5,151,-1.5],"yaw":0,"pitch":10}
+client look_at {"pos":[4.5,152.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,152,0]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[4.5,153.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,153,0]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=4.5,y=152,z=0.5,distance=..0.25]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd station 5 151 1
+expect Docked Carriages=1 WheelPoints=2$
+cmd execute if block 4 153 1 minecraft:air if block 4 153 2 minecraft:air if block 4 154 1 minecraft:air
+expect ^Test passed$
+# The north/south walls keep the one player-perceptible Honey source in its basin.
+cmd setblock 4 152 3 minecraft:smooth_stone
+cmd setblock 3 153 3 minecraft:smooth_stone
+cmd setblock 5 153 3 minecraft:smooth_stone
+cmd setblock 4 153 4 minecraft:smooth_stone
+cmd item replace entity TestClient hotbar.0 with create:schedule
+client hotbar_select {"slot":0}
+cmd tp TestClient -5.5 151 3.5 180 35
+tick 10
+client camera {"pos":[-5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-5.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,151,1]}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect entity data: \[B;
+cmd tp TestClient 5.5 151 3.5 180 35
+tick 10
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[5.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
+client-step 8 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:0b,id:"create:schedule"}]
+expect ^Test passed$
+tick 260
+cmd execute if block 4 153 3 create:honey[level=0] if block 3 153 3 minecraft:smooth_stone
+expect ^Test passed$
+tick 190
+cmd station -6 151 1
+expect Docked Carriages=1 WheelPoints=2 Schedule complete$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 20
+cmd station -6 151 1
+expect Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd execute if block 4 153 3 create:honey[level=0] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:honey_bucket"}}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client camera {"pos":[-5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-5.5,151.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,151,1]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd clear TestClient create:schedule 0
+expect Found 1 matching item
+client hotbar_select {"slot":7}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd execute if data block -6 153 2 Items[{Slot:6b,id:"minecraft:bucket",count:1}]
+expect ^Test passed$
+client camera {"pos":[-5.5,151,4.5],"yaw":180,"pitch":-20}
+client look_at {"pos":[-5.5,153.5,2.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,153,2]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Dispenser"}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+client-step 4 slot_click {"slot":6,"button":0}
+client-step 4 slot_click {"slot":39,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data block -6 153 2 Items[0]
+expect ^Test passed$
+client assert_no_render_errors
+stop

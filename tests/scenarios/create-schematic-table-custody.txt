@@ -1,0 +1,55 @@
+# An ordinary native Table accepts only blank inputs, keeps them cold, and drops them once. -Seed 9912
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2560.5 151 2557.5 0 16
+await-cmd 20 ^Test passed$ && execute if loaded 2560 151 2560
+cmd fill 2557 151 2555 2563 154 2563 minecraft:air
+cmd fill 2557 150 2555 2563 150 2563 minecraft:smooth_stone
+cmd setblock 2560 151 2560 create:schematic_table[facing=north]
+cmd tp tester 2560.5 151 2557.5 0 16
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:empty_schematic[minecraft:custom_data={TablePayer:881}] 2
+cmd item replace entity tester hotbar.1 with minecraft:iron_ingot[minecraft:custom_data={ForeignItem:882}] 3
+await 8 Replaced a slot on tester with .*Iron Ingot
+bot look-at 2560.5 151.55 2560.16
+bot use 2560 151 2560 north
+bot expect inventory-within 6 menu 45
+await 8 expect inventory ok menu 45
+bot expect inventory-within 5 slot 36 create:empty_schematic 2
+await 8 expect inventory ok slot 36 create:empty_schematic 2
+bot expect inventory-within 5 slot 0 minecraft:air 0
+await 8 expect inventory ok slot 0 air 0
+bot inventory-click 37 shift-left
+bot expect slot 37 minecraft:iron_ingot 3
+await 8 expect inventory ok slot 37 iron_ingot 3
+bot inventory-click 36 shift-left
+bot expect inventory-within 5 slot 0 create:empty_schematic 2
+await 8 expect inventory ok slot 0 create:empty_schematic 2
+bot expect slot 1 minecraft:air 0
+await 8 expect inventory ok slot 1 air 0
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if data block 2560 151 2560 SchematicTable.blank{count:2,components:{"minecraft:custom_data":{TablePayer:881}}} unless data entity tester Inventory[{id:"create:empty_schematic"}]
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+bot look-at 2560.5 151.55 2560.16
+bot use 2560 151 2560 north
+bot expect inventory-within 5 slot 0 create:empty_schematic 2
+await 8 expect inventory ok slot 0 create:empty_schematic 2
+bot inventory-close
+cmd item replace entity tester hotbar.0 with minecraft:netherite_axe
+await 8 Replaced a slot on tester with .*Netherite Axe
+bot dig start 2560 151 2560 north
+wait 2.5
+bot dig finish
+await-cmd 12 ^Test passed\. Count: 1$ && execute positioned 2560.5 151 2560.5 if block 2560 151 2560 minecraft:air if entity @e[type=minecraft:item,distance=..2,nbt={Item:{id:"create:empty_schematic",count:2,components:{"minecraft:custom_data":{TablePayer:881}}}}]
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to save|\[bot\] error:

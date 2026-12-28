@@ -7,7 +7,7 @@ use moddedmc_api::{
 use std::sync::OnceLock;
 
 const ACCUMULATOR: &str = "createaddition:modular_accumulator";
-const ADAPTER: &str = "createaddition:digital_adapter";
+const ADAPTER: &str = crate::release_machine_owners::DIGITAL_ADAPTER[0];
 const MAX_LINES: u32 = 16;
 static DISPLAY: OnceLock<display::DisplaySources> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();

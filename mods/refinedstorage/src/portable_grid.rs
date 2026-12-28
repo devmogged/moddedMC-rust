@@ -77,7 +77,7 @@ impl State {
             }
             _ => return None,
         };
-        let energy = stored_energy(root, portable_energy().capacity)?;
+        let energy = energy::stored_energy(root, portable_energy().capacity)?;
         let redstone = match root.get("rm") {
             None => Redstone::Ignore,
             Some(Value::Int(mode)) => Redstone::from_id(i8::try_from(*mode).ok()?)?,
@@ -99,7 +99,7 @@ impl State {
         } else {
             root.remove("inv");
         }
-        root.insert("stored".into(), Value::Long(self.energy));
+        energy::write_stored_energy(root, self.energy);
         root.insert("rm".into(), Value::Int(self.redstone.id().into()));
         Some(())
     }
@@ -119,14 +119,6 @@ impl State {
     fn disk_changed(&mut self, disk: &Disk) -> Option<()> {
         self.disk = Some(disk::replace_cartridge_contents(self.disk.as_ref()?, disk)?);
         Some(())
-    }
-}
-
-fn stored_energy(root: &Compound, capacity: i64) -> Option<i64> {
-    match root.get("stored") {
-        None => Some(0),
-        Some(Value::Long(stored)) if *stored >= 0 => Some((*stored).min(capacity)),
-        _ => None,
     }
 }
 
@@ -429,13 +421,13 @@ impl Grid {
         ctx: &GhostClick<'_>,
         entity: Entity<'_>,
     ) -> Option<()> {
-        let action = Action {
-            player: ctx.player,
-            world: ctx.world,
-            inventory: ctx.inventory,
-            tag: 0,
-            quick_move: ctx.kind == GhostClickKind::QuickMove,
-        };
+        let action = Action::click(
+            ctx.player,
+            ctx.world,
+            ctx.inventory,
+            0,
+            ctx.kind == GhostClickKind::QuickMove,
+        );
         let carrier = self.carrier.live(api, ctx.world, entity, &ctx.player)?;
         let mut state = carrier.state()?;
         let creative = carrier.creative(api);
@@ -599,13 +591,7 @@ impl Grid {
         let Some(source) = ContainerSource::shift(ctx) else {
             return;
         };
-        let action = Action {
-            player: ctx.player,
-            world: ctx.world,
-            inventory: ctx.inventory,
-            tag: 0,
-            quick_move: true,
-        };
+        let action = Action::click(ctx.player, ctx.world, ctx.inventory, 0, true);
         let _ = ctx.player.with_entity_context(|_, entity| {
             self.container_click(api, &action, entity, source, None, FluidClick::Entire)
         });
@@ -874,10 +860,13 @@ impl Grid {
         slot: usize,
         mode: FluidClick,
     ) {
-        let action = Action {
-            tag: CONTENT + slot as u64,
-            ..*ctx
-        };
+        let action = Action::click(
+            ctx.player,
+            ctx.world,
+            ctx.inventory,
+            CONTENT + slot as u64,
+            ctx.quick_move,
+        );
         let _ = ctx
             .player
             .with_entity_context(|_, entity| self.handle(api, &action, entity, page, mode));
@@ -902,8 +891,7 @@ impl Grid {
             return None;
         }
         if self.container_fluid() && !cursor.is_empty() {
-            if !ctx.quick_move
-                && let Some(index) = ctx.tag.checked_sub(CONTENT).map(|index| index as usize)
+            if let Some(index) = ctx.tag.checked_sub(CONTENT).map(|index| index as usize)
                 && index < catalogue::CAPACITY
             {
                 let record = match self.entries.get(index) {
@@ -1599,5 +1587,28 @@ pub(crate) fn tick(api: Runtime, world: World<'_>, now: u64, events: &[ContentEv
         {
             refresh(api, world, site, &saved, &state);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn portable_grid_charge_uses_released_codec_without_rewriting_other_data() {
+        let mut root = Compound::from([("marker".into(), Value::Int(73))]);
+        assert_eq!(State::read(&root).unwrap().energy, 0);
+        root.insert("stored".into(), Value::Int(7));
+        assert!(State::read(&root).is_none());
+        root.insert("stored".into(), Value::Long(-1));
+        assert!(State::read(&root).is_none());
+        root.insert("stored".into(), Value::Long(7));
+        let state = State::read(&root).unwrap();
+        assert_eq!(state.energy, 7.min(portable_energy().capacity));
+        assert_eq!(state.write(&mut root), Some(()));
+        assert_eq!(root.get("stored"), Some(&Value::Long(state.energy)));
+        assert_eq!(root.get("marker"), Some(&Value::Int(73)));
+        assert_eq!(root.get("rm"), Some(&Value::Int(0)));
+        assert!(!root.contains_key("inv"));
     }
 }

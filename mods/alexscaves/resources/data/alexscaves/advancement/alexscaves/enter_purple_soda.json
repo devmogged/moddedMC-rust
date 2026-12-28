@@ -1,0 +1,24 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:purple_soda_bucket"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.enter_purple_soda.title",
+      "fallback": "Carbonated Swim"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.enter_purple_soda.desc",
+      "fallback": "Take a nice swim in a Purple Soda river"
+    }
+  },
+  "parent": "alexscaves:alexscaves/walk_on_rock_candy",
+  "criteria": {
+    "in_purple_soda": {
+      "trigger": "minecraft:enter_block",
+      "conditions": {
+        "block": "alexscaves:purple_soda"
+      }
+    }
+  }
+}

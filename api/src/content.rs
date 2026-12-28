@@ -2,6 +2,7 @@
 
 pub mod loaded_worlds;
 pub mod placement;
+mod seeded_biome;
 pub mod state_properties;
 
 use std::{ffi::c_void, marker::PhantomData, sync::OnceLock};
@@ -1635,8 +1636,8 @@ impl Content {
             })
     }
 
-    /// Bind a staged single-state flower pot to a plant item.
-    /// The flower pot has no generated item and its pick stack is the plant.
+    /// Bind a staged flower pot to a plant item. Multiple states must share the native
+    /// potted-plant physical template. The pot has no generated item and picks the plant.
     pub fn set_potted_plant(
         self,
         reg: &mut Registry<'_>,
@@ -3424,25 +3425,17 @@ impl World<'_> {
         }
     }
 
-    /// Match the seeded biome that vanilla selects for a block position.
-    /// Older hosts without this entry use their raw loaded quart, retaining prior behavior.
-    /// A host that supports this entry but lacks its selected neighboring sample returns
-    /// `None` rather than silently substituting the origin quart.
+    /// Query the exact seeded block biome, with a raw-quart fallback only when
+    /// the host does not expose a usable standalone v1 table. An unloaded
+    /// sample on a host that supports the capability stays unknown.
     pub fn in_seeded_biome_or_raw(self, pos: Pos, biomes: &str) -> Option<bool> {
-        let Some(api) = self
-            .api
-            .upto(std::mem::offset_of!(abi::BlockWorldV1, in_seeded_biome))
-        else {
-            return self.in_biome(pos, biomes);
-        };
-        // SAFETY: the optional field is size-checked and the world and input are borrowed.
-        match unsafe {
-            ((&raw const (*api).in_seeded_biome).read())(self.raw, pos, crate::s(biomes))
-        } {
-            0 => Some(false),
-            1 => Some(true),
-            _ => None,
-        }
+        seeded_biome::result(
+            seeded_biome::table().map(|api| {
+                // SAFETY: self.raw and selector live for the callback.
+                unsafe { (api.contains)(self.raw, pos, crate::s(biomes)) }
+            }),
+            || self.in_biome(pos, biomes),
+        )
     }
 
     /// Replace the containing loaded section's 4×4×4 quart-biome palette.
@@ -3585,6 +3578,36 @@ impl World<'_> {
         u8::try_from(result).ok()
     }
 
+    /// Bottle an exact, full native hive without assigning a player or mob as
+    /// the raider. Settle the already-admitted container and its return in
+    /// `pay`; this callback cannot reenter or modify the target hive.
+    pub fn bottle_full_beehive<F: FnOnce() -> bool>(self, pos: Pos, expected: u32, pay: F) -> bool {
+        unsafe extern "C" fn dispatch<F: FnOnce() -> bool>(ctx: *mut std::ffi::c_void) -> bool {
+            crate::guard("native hive bottling payment", false, || {
+                // SAFETY: this synchronous invocation borrows the initialized option.
+                unsafe { ctx.cast::<Option<F>>().as_mut() }
+                    .is_some_and(|pay| pay.take().is_some_and(|pay| pay()))
+            })
+        }
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, bottle_full_beehive))
+        else {
+            return false;
+        };
+        let mut context = Some(pay);
+        // SAFETY: the suffix and synchronous one-shot payment context are live.
+        unsafe {
+            ((&raw const (*api).bottle_full_beehive).read())(
+                self.raw,
+                pos,
+                expected,
+                dispatch::<F>,
+                (&raw mut context).cast(),
+            )
+        }
+    }
+
     /// Native rain exposure, including sky, shelter and biome precipitation.
     /// Returns None when the host field or the cell is unavailable.
     pub fn raining_at(self, pos: Pos) -> Option<bool> {
@@ -3636,47 +3659,5 @@ impl World<'_> {
 
     pub fn id(self) -> usize {
         self.raw as usize
-    }
-}
-
-#[cfg(test)]
-mod seeded_biome_tests {
-    use super::*;
-
-    #[test]
-    fn old_host_fallback_does_not_mask_unavailable_seeded_samples() {
-        use std::mem::{MaybeUninit, offset_of, size_of};
-        unsafe extern "C" fn raw(_: abi::WorldRef, _: Pos, _: abi::Str) -> i32 {
-            1
-        }
-        unsafe extern "C" fn seeded(_: abi::WorldRef, pos: Pos, _: abi::Str) -> i32 {
-            pos.x
-        }
-        let mut storage = MaybeUninit::<abi::BlockWorldV1>::uninit();
-        let ptr = storage.as_mut_ptr();
-        // SAFETY: only these two entries are read; no reference to the full mock table is made.
-        unsafe {
-            (&raw mut (*ptr).in_biome).write(raw);
-            (&raw mut (*ptr).in_seeded_biome).write(seeded);
-        }
-        let world = |size| World {
-            raw: std::ptr::null(),
-            api: InterfacePrefix { ptr, size },
-            scope: PhantomData,
-        };
-        let start = offset_of!(abi::BlockWorldV1, in_seeded_biome);
-        assert_eq!(
-            start,
-            offset_of!(abi::BlockWorldV1, state_light_emission) + size_of::<usize>()
-        );
-        let end = start + size_of::<usize>();
-        assert!(end <= size_of::<abi::BlockWorldV1>());
-        for (x, expected) in [(-1, None), (0, Some(false)), (1, Some(true))] {
-            let pos = Pos { x, y: 0, z: 0 };
-            assert_eq!(world(start).in_seeded_biome_or_raw(pos, "#x"), Some(true));
-            assert_eq!(world(end - 1).in_seeded_biome_or_raw(pos, "#x"), Some(true));
-            assert_eq!(world(end).in_seeded_biome_or_raw(pos, "#x"), expected);
-            assert_eq!(world(end).in_biome(pos, "#x"), Some(true));
-        }
     }
 }

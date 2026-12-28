@@ -241,6 +241,7 @@ pub(crate) fn typed_child_output(
     }
     let container = api.containers.at(io.world, origin.pos, origin.face)?;
     let slots = container.slots().filter(|&n| n <= 256)?;
+    let mut refused = false;
     for slot in 0..slots {
         let Some((item, quota)) = slot_offer(io, origin, &container, port, slot) else {
             continue;
@@ -255,6 +256,9 @@ pub(crate) fn typed_child_output(
         let Some((state, preimage, offered)) =
             quote_source(io.world, &container, origin, slot, &item, quota)
         else {
+            // A real matching guarded child is not an invitation to let an
+            // unverified legacy callback pay the same receipt instead.
+            refused |= waiting.guarded_output(&key, false);
             continue;
         };
         let plan =
@@ -289,5 +293,93 @@ pub(crate) fn typed_child_output(
                 ),
         );
     }
-    None
+    refused.then_some(false)
+}
+
+/// Local owned-digital root receipt for a previously admitted item Processing
+/// job. The caller uses this only with no external or linked destinations,
+/// preserving the actual configured order. The exact donor, accepted bank
+/// transaction and all paid root receipts share the existing journal.
+pub(crate) fn guarded_root_output(
+    api: Runtime,
+    io: &mut Live<'_>,
+    origin: Endpoint,
+    port: &Port,
+    net: &crate::network::Network,
+    destinations: &[MachineProvider<'_>],
+    waiting: &crate::Waiting,
+) -> Option<bool> {
+    use crate::{autocrafting::Resource, fluid_processing::ResourceReceipts};
+    use moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS;
+
+    let container = api.containers.at(io.world, origin.pos, origin.face)?;
+    let slots = container.slots().filter(|&count| count <= 256)?;
+    let mut refused = false;
+    for slot in 0..slots {
+        let Some((item, quota)) = slot_offer(io, origin, &container, port, slot) else {
+            continue;
+        };
+        let key = Resource::Item(item.clone());
+        if !waiting.guarded_output(&key, true) {
+            continue;
+        }
+        refused = true;
+        let Some((state, preimage, offered)) =
+            quote_source(io.world, &container, origin, slot, &item, quota)
+        else {
+            continue;
+        };
+        for destination in destinations {
+            let (Provider::Digital(target), None) = (&destination.provider, destination.link)
+            else {
+                return Some(false);
+            };
+            let Some((before, replacement, change)) =
+                target.prepare_move_as(io.world, &item, offered.count, true, Some(ACTOR))
+            else {
+                continue;
+            };
+            if change.accepted == 0 {
+                continue;
+            }
+            // The ordinary item's released RootStorage after-insert receives
+            // accepted, not retained. A configured Void may accept more than
+            // it stores, unlike the Empty-mode dispatch or refund contract.
+            let source_edit = usize::from(io.world.entity_snapshot(origin.pos).is_some());
+            let receipts =
+                ResourceReceipts::accepted_item_root(io.world, net, key.clone(), change.accepted);
+            let Some(cells) = receipts.finish(
+                change.accepted,
+                MAX_MULTI_ENTITY_CAS_PARTICIPANTS - source_edit - 1,
+            ) else {
+                return Some(false);
+            };
+            if cells.is_empty() || cells.iter().any(|cell| cell.site == target.site) {
+                return Some(false);
+            }
+            let edits: Vec<_> = std::iter::once(Participant {
+                position: target.site,
+                expected: &before,
+                replacement: &replacement,
+            })
+            .chain(cells.iter().map(|cell| Participant {
+                position: cell.site,
+                expected: &cell.before,
+                replacement: &cell.replacement,
+            }))
+            .collect();
+            // Never try another target after an actual exact compare refusal.
+            return Some(settle_source(
+                api,
+                io.world,
+                &container,
+                origin,
+                (slot, state, &preimage),
+                &item,
+                change.accepted,
+                &edits,
+            ));
+        }
+    }
+    refused.then_some(false)
 }

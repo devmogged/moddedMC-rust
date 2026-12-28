@@ -26,6 +26,56 @@ class MobContainersTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             containers.render({**binder(), "creative_single_use": "yes"})
 
+    def test_air_release_is_explicit_and_reuses_same_recovery_checks(self):
+        fixture = TESTS / "fixtures/saints-dragons-binder-creative-air-journal.toml"
+        self.assertEqual(containers.generate(fixture, TESTS / "scenarios", False), [])
+        row = tomllib.loads(fixture.read_text(encoding="utf-8"))
+        body = containers.render(row).decode()
+        self.assertEqual(body.count("bot use-item off"), 4)
+        self.assertEqual(body.count("bot fly on"), 4)
+        self.assertEqual(body.count("cmd tp tester 1027.5 204 1026.5 0 0"), 4)
+        self.assertEqual(body.count("execute positioned 1027.5 204 1026.5 if entity"), 4)
+        self.assertEqual(body.count("if block 1027 204 1031 minecraft:air"), 3)
+        self.assertIn("if block 1027 204 1031 minecraft:stone", body)
+        self.assertIn(r"Could\ not\ release\ Ember\ here", body)
+        retained = 'if data entity @e[tag=binder_recovery,limit=1] data."saintsdragons:binder_air_release"'
+        consumed = 'unless data entity @e[tag=binder_recovery,limit=1] data."saintsdragons:binder_air_release"'
+        self.assertEqual(body.count(retained), 3)
+        self.assertEqual(body.count("following entity data: 1b$ && data get entity @e[tag=binder_recovery,limit=1] NoAI"), 3)
+        self.assertEqual(body.count(consumed), 2)
+        resume = "cmd data merge entity @e[tag=binder_recovery,limit=1] {NoAI:0b}"
+        self.assertEqual(body.count(resume), 1)
+        self.assertLess(body.rindex(retained), body.index(resume))
+        self.assertLess(body.index(resume), body.index(consumed))
+        self.assertIn("unless data entity @e[tag=binder_recovery,limit=1] NoAI", body)
+        self.assertIn("await 10 Modified entity data of Ember", body)
+        self.assertNotIn("bot use 1027 199 1027 up off", body)
+        self.assertIn("CindervaneData.UUID", body)
+        self.assertIn('execute if entity @a[name=tester,gamemode=creative]', body)
+        self.assertEqual(body.count("recover-crash host_before_transfer_retirement"), 2)
+        with self.assertRaises(ValueError):
+            containers.render(binder() | {"air_release": True})
+        with self.assertRaises(ValueError):
+            containers.render(row | {"air_release": "yes"})
+        for change in ({"air_obstruction_ack": ".*"}, {"air_recovery_key": 'qa:bad"key'}, {"air_release": False}):
+            with self.subTest(change), self.assertRaises(ValueError):
+                containers.render(row | change)
+
+    def test_older_host_control_refuses_creative_but_releases_same_pet_in_survival(self):
+        fixture = TESTS / "fixtures/saints-dragons-binder-older-host.toml"
+        self.assertEqual(containers.generate(fixture, TESTS / "scenarios", False), [])
+        row = tomllib.loads(fixture.read_text(encoding="utf-8"))
+        body = containers.render(row).decode()
+        self.assertNotIn("start-crash", body)
+        self.assertEqual(body.count("bot use 1027 199 1027 up off"), 2)
+        self.assertIn("newer\\ host", body)
+        self.assertIn('execute if entity @a[name=tester,gamemode=survival]', body)
+        self.assertIn("CindervaneData.UUID", body)
+        with self.assertRaises(ValueError):
+            containers.render(row | {"older_host_ack": ".*"})
+        with self.assertRaises(ValueError):
+            containers.render(binder() | {"older_host_ack": "Unsupported"})
+
     def test_binder_matches_the_checked_in_scenario(self):
         self.assertEqual(containers.generate(BINDER, TESTS / "scenarios", False), [])
         body = containers.render(binder()).decode()

@@ -1,6 +1,8 @@
 //! Ordinary Vesper ambush and orbit, from VesperEntity and VesperAttackGoal 2.0.2.
+mod ambient;
+
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     sync::{Mutex, OnceLock},
 };
 
@@ -15,6 +17,7 @@ use moddedmc_api::{
     entities::{self, EntitiesExtension, Entity},
     mob_ai::{self, Goal, MobAi, MobAiExtension, NativeGoal, StatefulGoal, goal_control},
     mobs::{self, MobMoveTarget},
+    worldgen_lookup,
 };
 
 use crate::{
@@ -29,7 +32,16 @@ const BITE_FRAME: i64 = 8;
 const BITE_LENGTH: i64 = 15;
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
-    content.require_extension(WorldExtension::GameTime)?;
+    for extension in [
+        WorldExtension::GameTime,
+        WorldExtension::Surface,
+        WorldExtension::BlockSolid,
+        WorldExtension::FluidId,
+        WorldExtension::ClipColliders,
+    ] {
+        content.require_extension(extension)?;
+    }
+    worldgen_lookup::require()?;
     let es = entities::require()?;
     for extension in [
         EntitiesExtension::Movement,
@@ -110,6 +122,15 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             kind: VESPER,
             key: 0x7665_7370_6269_7465,
             priority: 1,
+            controls: goal_control::MOVE,
+        },
+    )?;
+    goals.add::<ambient::Ambient>(
+        reg,
+        &Goal {
+            kind: VESPER,
+            key: 0x7665_7370_726f_616d,
+            priority: 3,
             controls: goal_control::MOVE,
         },
     )
@@ -260,7 +281,7 @@ impl<const PLAYER: bool> StatefulGoal for Acquire<PLAYER> {
     }
 }
 
-// Only the owning attack goal can claim this temporary move controller. Its
+// Only the owning flight goal can claim this temporary move controller. Its
 // drop hook also clears the lease when an active actor unloads or despawns.
 fn airborne<T>(f: impl FnOnce(&mut HashSet<[u8; 16]>) -> T) -> T {
     static FLIGHT: OnceLock<Mutex<HashSet<[u8; 16]>>> = OnceLock::new();
@@ -268,6 +289,32 @@ fn airborne<T>(f: impl FnOnce(&mut HashSet<[u8; 16]>) -> T) -> T {
         .get_or_init(Mutex::default)
         .lock()
         .unwrap_or_else(|lock| lock.into_inner()))
+}
+
+fn grounding() -> &'static Mutex<HashMap<[u8; 16], i64>> {
+    static ENDS: OnceLock<Mutex<HashMap<[u8; 16], i64>>> = OnceLock::new();
+    ENDS.get_or_init(Mutex::default)
+}
+
+fn ground(mob: Entity<'_>, now: i64, until: i64) {
+    if let Some(id) = mobs::require().ok().and_then(|native| native.uuid(mob)) {
+        let mut ends = grounding().lock().unwrap_or_else(|lock| lock.into_inner());
+        ends.retain(|_, end| *end > now);
+        ends.insert(id, until);
+    }
+}
+
+fn is_grounded(mob: Entity<'_>, now: i64) -> bool {
+    let Some(id) = mobs::require().ok().and_then(|native| native.uuid(mob)) else {
+        return false;
+    };
+    let mut ends = grounding().lock().unwrap_or_else(|lock| lock.into_inner());
+    if ends.get(&id).is_some_and(|&until| until > now) {
+        true
+    } else {
+        ends.remove(&id);
+        false
+    }
 }
 
 #[derive(Default)]
@@ -385,7 +432,6 @@ struct Ambush {
     depart: Option<i64>,
     strike: Option<(i32, i64)>,
     orbit: Option<Orbit>,
-    grounded_until: i64,
 }
 
 fn retained(mob: Entity<'_>) -> Option<i32> {
@@ -421,7 +467,7 @@ impl StatefulGoal for Ambush {
             self.target = Some(id);
             self.strike = None;
         }
-        let flying = now >= self.grounded_until;
+        let flying = !is_grounded(mob, now);
         if flying && self.flight.lease.is_none() {
             self.depart = Some(now);
         }
@@ -477,7 +523,7 @@ impl StatefulGoal for Ambush {
                     let hit = ai.attack(world, mob, id, damage as f32);
                     if hit && lured && target.flags() & ENTITY_ALIVE == 0 {
                         if let Some(extra) = mob.combat_random_int(40) {
-                            self.grounded_until = now + 100 + i64::from(extra);
+                            ground(mob, now, now + 100 + i64::from(extra));
                         }
                         self.flight.set(mob, ai, false);
                         self.depart = None;
@@ -499,7 +545,7 @@ impl StatefulGoal for Ambush {
                             target.player_damage_blocking_item(wear);
                         }
                         if let Some(extra) = mob.combat_random_int(40) {
-                            self.grounded_until = now + 60 + i64::from(extra);
+                            ground(mob, now, now + 60 + i64::from(extra));
                         }
                         self.flight.set(mob, ai, false);
                         self.depart = None;

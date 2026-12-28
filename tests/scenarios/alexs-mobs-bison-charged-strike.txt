@@ -1,0 +1,27 @@
+# Real charged strikes with base attack 11 and effective value 16.
+# Each charge is established by the reprisal and charge speed before moving its target into reach.
+mods target/mods/alexs-mobs.mmc
+start frozen
+steps alexs-mobs-bison-charge-arena
+cmd summon alexsmobs:bison 1028.5 150 1028.5 {Tags:["ChargeBison"],PersistenceRequired:1b}
+cmd summon minecraft:cow 1048.5 150 1028.5 {Tags:["ChargeTarget"],NoAI:1b,PersistenceRequired:1b}
+await-cmd 8 ^Test passed && execute if entity @e[type=alexsmobs:bison,tag=ChargeBison] if entity @e[type=minecraft:cow,tag=ChargeTarget]
+steps alexs-mobs-bison-charged-strike
+await-cmd 12 following entity data: 86f$ && data get entity @e[tag=ChargeTarget,limit=1] Health
+cmd tick freeze
+await-cmd 5 value of attribute .* is 0\.25$ && attribute @e[tag=ChargeBison,limit=1] minecraft:movement_speed base get
+cmd kill @e[tag=ChargeBison]
+cmd kill @e[tag=ChargeTarget]
+cmd tick step 50
+wait 3
+await-cmd 5 ^Test passed && execute unless entity @e[tag=ChargeBison] unless entity @e[tag=ChargeTarget]
+cmd summon alexsmobs:bison 1028.5 150 1028.5 {Tags:["ChargeBison"],PersistenceRequired:1b}
+cmd summon minecraft:wolf 1048.5 150 1028.5 {Tags:["ChargeTarget"],NoAI:1b,PersistenceRequired:1b}
+await-cmd 8 ^Test passed && execute if entity @e[type=alexsmobs:bison,tag=ChargeBison] if entity @e[type=minecraft:wolf,tag=ChargeTarget]
+steps alexs-mobs-bison-charged-strike
+await-cmd 12 following entity data: 95f$ && data get entity @e[tag=ChargeTarget,limit=1] Health
+cmd tick freeze
+await-cmd 5 value of attribute .* is 0\.25$ && attribute @e[tag=ChargeBison,limit=1] minecraft:movement_speed base get
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

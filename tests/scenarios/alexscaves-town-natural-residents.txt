@@ -1,0 +1,98 @@
+# Unmodified Candy Cavity site: only native natural spawning.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty hard
+cmd gamerule minecraft:spawn_mobs true
+cmd forceload add -2528 -1680 -2449 -1601
+await-cmd 90 ^Test passed$ && execute if loaded -2501 -15 -1653 if loaded -2496 -15 -1666
+cmd execute positioned -2260 -30 -1464 run locate structure alexscaves:gingerbread_town
+await 20 alexscaves:gingerbread_town is at \[-2496, ~, -1648\]
+await-cmd 15 ^Test passed$ && execute if biome -2496 -30 -1648 alexscaves:candy_cavity if block -2501 -15 -1653 alexscaves:gingerbarrel[facing=south]
+botstart townwatch
+await 30 \[bot\] joined as townwatch
+bot physics manual
+cmd gamemode survival townwatch
+cmd effect give townwatch minecraft:resistance 600 4 true
+cmd setblock -2496 -14 -1679 alexscaves:rock_candy_yellow
+cmd tp townwatch -2495.5 -13 -1678.5 0 0
+await 20 \[bot\] teleported
+cmd tick sprint 1000
+await 90 commands.tick.sprint.report
+await-cmd 15 ^Test passed\. Count: [1-9][0-9]*$ && execute if entity @e[type=alexscaves:gingerbread_man,x=-2496,y=-16,z=-1648,distance=..36]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @a[name=townwatch,advancements={alexscaves:alexscaves/walk_on_rock_candy=true,alexscaves:alexscaves/gingerbread_town=false}]
+cmd gamerule minecraft:spawn_mobs false
+cmd tp townwatch -2491.5 -15 -1643.5 0 40
+await 20 \[bot\] teleported to .*-2491\.5.*-1643\.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @a[name=townwatch,advancements={alexscaves:alexscaves/gingerbread_town=true,alexscaves:alexscaves/gingerbread_crumbs=false}]
+# Take actual canonically generated crumbs, not a granted advancement or reward item.
+cmd tp townwatch -2490.5 -14 -1642.5 0 40
+await 20 \[bot\] teleported to .*-2490\.5.*-1642\.5
+bot use -2491 -15 -1643 up
+await-cmd 15 ^Test passed$ && execute if data block -2491 -15 -1643 Items[{Slot:4b,id:"alexscaves:gingerbread_crumbs",count:1}] if data block -2491 -15 -1643 Items[{Slot:5b,id:"alexscaves:gingerbread_crumbs",count:1}] if data block -2491 -15 -1643 Items[{Slot:8b,id:"alexscaves:gingerbread_crumbs",count:1}]
+bot inventory-click 4 left
+await-cmd 15 ^Test passed\. Count: 1$ && execute unless data entity townwatch Inventory[{id:"alexscaves:gingerbread_crumbs"}] if entity @a[name=townwatch,advancements={alexscaves:alexscaves/gingerbread_crumbs=false}]
+bot inventory-click 36 left
+bot inventory-click 5 left
+bot inventory-click 36 left
+bot inventory-click 8 left
+bot inventory-click 36 left
+await-cmd 15 ^Test passed$ && execute if data entity townwatch Inventory[{Slot:0b,id:"alexscaves:gingerbread_crumbs",count:3}] unless data block -2491 -15 -1643 Items[{id:"alexscaves:gingerbread_crumbs"}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @a[name=townwatch,advancements={alexscaves:alexscaves/gingerbread_crumbs=true,alexscaves:alexscaves/confection_oven=false,alexscaves:alexscaves/gingerbread_armor=false}]
+bot inventory-close
+cmd tp townwatch -2500.5 -14 -1642.5 0 40
+await 20 \[bot\] teleported to .*-2500\.5.*-1642\.5
+bot use -2501 -15 -1643 up
+await-cmd 15 ^Test passed$ && execute if data block -2501 -15 -1643 Items[{Slot:3b,id:"alexscaves:gingerbread_crumbs",count:2}]
+bot inventory-click 3 right
+bot inventory-click 36 left
+await-cmd 15 ^Test passed$ && execute if data entity townwatch Inventory[{Slot:0b,id:"alexscaves:gingerbread_crumbs",count:4}] if data block -2501 -15 -1643 Items[{Slot:3b,id:"alexscaves:gingerbread_crumbs",count:1}]
+bot inventory-close
+# An ordinary crafting surface is staged outside the site; all four crumbs are Town loot.
+cmd fill -2497 -14 -1682 -2493 -14 -1678 minecraft:stone
+cmd fill -2497 -13 -1682 -2493 -10 -1678 minecraft:air
+cmd setblock -2496 -13 -1681 minecraft:crafting_table
+cmd tp townwatch -2495.5 -13 -1678.5 180 30
+await 20 \[bot\] teleported to .*-2495\.5.*-1678\.5
+cmd item replace entity townwatch hotbar.1 with alexscaves:radiant_essence
+cmd item replace entity townwatch hotbar.2 with alexscaves:candy_cane 2
+cmd item replace entity townwatch hotbar.3 with minecraft:smoker
+cmd item replace entity townwatch hotbar.4 with minecraft:redstone
+bot hotbar 8
+bot look-at -2495.5 -12.45 -1680.03
+bot use -2496 -13 -1681 south
+wait 0.8
+bot expect slot 37 alexscaves:gingerbread_crumbs 4
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 3 right
+bot inventory-click 7 right
+bot inventory-click 9 right
+bot inventory-click 38 left
+bot inventory-click 2 left
+bot inventory-click 39 left
+bot inventory-click 4 right
+bot inventory-click 6 right
+bot inventory-click 40 left
+bot inventory-click 5 left
+bot inventory-click 41 left
+bot inventory-click 8 left
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-close
+await-cmd 15 ^Test passed$ && execute if data entity townwatch Inventory[{Slot:0b,id:"alexscaves:confection_oven",count:1}] unless data entity townwatch Inventory[{id:"alexscaves:gingerbread_crumbs"}] unless data entity townwatch Inventory[{id:"alexscaves:radiant_essence"}] unless data entity townwatch Inventory[{id:"alexscaves:candy_cane"}] unless data entity townwatch Inventory[{id:"minecraft:smoker"}] unless data entity townwatch Inventory[{id:"minecraft:redstone"}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @a[name=townwatch,advancements={alexscaves:alexscaves/walk_on_rock_candy=true,alexscaves:alexscaves/gingerbread_town=true,alexscaves:alexscaves/gingerbread_crumbs=true,alexscaves:alexscaves/confection_oven=true,alexscaves:alexscaves/gingerbread_armor=false}]
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+
+start
+cmd forceload add -2528 -1680 -2449 -1601
+await-cmd 90 ^Test passed$ && execute if loaded -2491 -15 -1643 if loaded -2501 -15 -1643
+botstart townwatch
+await 30 \[bot\] joined as townwatch
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @a[name=townwatch,advancements={alexscaves:alexscaves/walk_on_rock_candy=true,alexscaves:alexscaves/gingerbread_town=true,alexscaves:alexscaves/gingerbread_crumbs=true,alexscaves:alexscaves/confection_oven=true,alexscaves:alexscaves/gingerbread_armor=false}]
+await-cmd 15 ^Test passed$ && execute if data entity townwatch Inventory[{Slot:0b,id:"alexscaves:confection_oven",count:1}] unless data block -2491 -15 -1643 Items[{id:"alexscaves:gingerbread_crumbs"}] if data block -2501 -15 -1643 Items[{Slot:3b,id:"alexscaves:gingerbread_crumbs",count:1}]
+reject-log (?i)failed to register|panicked
+bot quit
+stop

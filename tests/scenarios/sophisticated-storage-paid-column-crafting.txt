@@ -1,0 +1,218 @@
+# Whole real packed two-high Tank goes in the exact Core paid grid as one item.
+mods target/mods/sophisticated-backpacks.mmc target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-tank-config/tanks.json sophisticated-storage/tanks.json
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 COMPACT_LINK_LOADED && execute if loaded 1025 100 1025 run say COMPACT_LINK_LOADED
+cmd fill 1020 99 1020 1031 99 1031 minecraft:smooth_stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1024 100 1025 minecraft:crafting_table
+botstart Taller
+await 20 \[bot\] joined as Taller
+cmd gamemode survival Taller
+cmd tp Taller 1025.5 100 1023.5 0 25
+await 10 Teleported Taller
+cmd item replace entity Taller hotbar.0 with sophisticatedstorage:tank 2
+bot hotbar 0
+bot place 1025 99 1025 up
+await-cmd 12 COMPACT_LINK_FIRST_PAID && execute if block 1025 100 1025 sophisticatedstorage:tank if data entity Taller Inventory[{Slot:0b,id:"sophisticatedstorage:tank",count:1}] run say COMPACT_LINK_FIRST_PAID
+bot place 1025 100 1025 up
+await-cmd 12 COMPACT_LINK_BOTH_PAID && execute if block 1025 100 1025 sophisticatedstorage:tank[form=bottom] if block 1025 101 1025 sophisticatedstorage:tank[form=top] unless data entity Taller Inventory[{Slot:0b}] run say COMPACT_LINK_BOTH_PAID
+cmd item replace entity Taller hotbar.1 with minecraft:water_bucket
+cmd item replace entity Taller hotbar.2 with minecraft:water_bucket
+cmd item replace entity Taller hotbar.3 with minecraft:water_bucket
+cmd item replace entity Taller hotbar.4 with minecraft:water_bucket
+bot hotbar 1
+bot use 1025 101 1025 north
+await-cmd 12 COMPACT_PAID_1000 && execute if data block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity Taller Inventory[{Slot:1b,id:"minecraft:bucket"}] run say COMPACT_PAID_1000
+bot hotbar 2
+bot use 1025 101 1025 north
+await-cmd 12 COMPACT_PAID_2000 && execute if data block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:2000}} if data entity Taller Inventory[{Slot:2b,id:"minecraft:bucket"}] run say COMPACT_PAID_2000
+bot hotbar 3
+bot use 1025 101 1025 north
+await-cmd 12 COMPACT_PAID_3000 && execute if data block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:3000}} if data entity Taller Inventory[{Slot:3b,id:"minecraft:bucket"}] run say COMPACT_PAID_3000
+bot hotbar 4
+bot use 1025 101 1025 north
+await-cmd 12 COMPACT_PAID_4000 && execute if data block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:3000}} if data block 1025 101 1025 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity Taller Inventory[{Slot:4b,id:"minecraft:bucket"}] run say COMPACT_PAID_4000
+cmd item replace entity Taller hotbar.5 with sophisticatedstorage:packing_tape
+cmd item replace entity Taller hotbar.6 with minecraft:diamond_pickaxe
+cmd item replace entity Taller hotbar.7 with sophisticatedcore:ender_linker[minecraft:custom_name="Column workshop key",minecraft:custom_data={ColumnKey:801}]
+bot hotbar 5
+bot use 1025 101 1025 north
+await-cmd 12 COMPACT_TAPE_PAID && execute if data block 1025 100 1025 {packed:1b} if data block 1025 101 1025 {packed:1b} if data entity Taller Inventory[{Slot:5b,id:"sophisticatedstorage:packing_tape",components:{"minecraft:damage":1}}] run say COMPACT_TAPE_PAID
+bot hotbar 6
+bot dig start 1025 101 1025 north
+wait 3
+bot dig finish
+await-cmd 12 COMPACT_PHYSICAL_DROP && execute if block 1025 100 1025 minecraft:air if block 1025 101 1025 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:tank",count:1}}] run say COMPACT_PHYSICAL_DROP
+cmd tp Taller 1025.5 100 1025.5
+await-cmd 12 COMPACT_PAID_HAND && execute if data entity Taller Inventory[{Slot:0b,id:"sophisticatedstorage:tank",count:1}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[0].tankFluid{id:"minecraft:water",amount:3000} if data entity Taller Inventory[{Slot:0b,id:"sophisticatedstorage:tank",count:1}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[1].tankFluid{id:"minecraft:water",amount:1000} run say COMPACT_PAID_HAND
+# A genuine charged key must not consume the filled packed prospective member.
+cmd item replace entity Taller hotbar.8 with sophisticatedstorage:gold_tank
+bot hotbar 8
+bot place 1023 99 1025 up
+await-cmd 12 COMPACT_OTHER_BANK_PLACED && execute if block 1023 100 1025 sophisticatedstorage:gold_tank unless data entity Taller Inventory[{Slot:8b}] run say COMPACT_OTHER_BANK_PLACED
+cmd item replace entity Taller hotbar.8 with sophisticatedcore:ender_linker[minecraft:custom_data={ColumnKey:803}]
+bot use 1023 100 1025 east
+await-cmd 12 COMPACT_OTHER_KEY_PAID && execute if data block 1023 100 1025 tankFluid.Member if data entity Taller Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{ColumnKey:803}}}].components."minecraft:custom_data"."moddedmc:data" run say COMPACT_OTHER_KEY_PAID
+cmd tp Taller 1025.5 100 1023.5 0 25
+bot hotbar 1
+bot use 1024 100 1025 north
+bot expect inventory-within 10 slot 37 sophisticatedstorage:tank 1
+await 12 \[bot\] expect inventory ok slot 37 .*tank 1
+bot inventory-click 45 left
+bot inventory-click 1 left
+bot inventory-click 37 left
+bot inventory-click 2 left
+bot expect inventory-within 10 slot 2 sophisticatedstorage:tank 1
+await 12 \[bot\] expect inventory ok slot 2 .*tank 1
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor air 0
+bot inventory-click 1 left
+bot inventory-click 11 left
+bot inventory-click 2 left
+bot inventory-click 37 left
+await-cmd 12 COMPACT_OTHER_KEY_RETAINED && execute if data entity Taller Inventory[{Slot:10b,id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{ColumnKey:803}}}].components."minecraft:custom_data"."moddedmc:data" if data entity Taller Inventory[{Slot:0b,id:"sophisticatedstorage:tank",count:1}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[0].tankFluid{id:"minecraft:water",amount:3000} if data entity Taller Inventory[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[1].tankFluid{id:"minecraft:water",amount:1000} run say COMPACT_OTHER_KEY_RETAINED
+
+bot inventory-click 44 left
+bot inventory-click 1 left
+bot inventory-click 37 left
+bot inventory-click 2 left
+bot expect inventory-within 10 slot 1 sophisticatedcore:ender_linker 1
+await 12 \[bot\] expect inventory ok slot 1 .*ender_linker 1
+bot expect inventory-within 10 slot 2 sophisticatedstorage:tank 1
+await 12 \[bot\] expect inventory ok slot 2 .*tank 1
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 12 \[bot\] expect inventory ok cursor .*ender_linker 1
+bot inventory-click 44 left
+bot inventory-click 2 left
+bot inventory-click 37 left
+await-cmd 12 COMPACT_PRIMARY_PAID && execute if data entity Taller Inventory[{Slot:7b,id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{ColumnKey:801}}}].components."minecraft:custom_data"."moddedmc:data" if data entity Taller Inventory[{Slot:0b,id:"sophisticatedstorage:tank",count:1}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[0].tankFluid.Member if data entity Taller Inventory[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[1].tankFluid.Member unless data entity Taller Inventory[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[].tankFluid.amount run say COMPACT_PRIMARY_PAID
+
+# A second paid blank binds the same original two-cell carrier.
+cmd item replace entity Taller hotbar.8 with sophisticatedcore:ender_linker[minecraft:custom_data={ColumnKey:802}]
+bot expect inventory-within 10 slot 45 sophisticatedcore:ender_linker 1
+await 12 \[bot\] expect inventory ok slot 45 .*ender_linker 1
+bot inventory-click 45 left
+bot inventory-click 1 left
+bot inventory-click 37 left
+bot inventory-click 2 left
+bot expect inventory-within 10 slot 0 sophisticatedcore:ender_linker 1
+await 12 \[bot\] expect inventory ok slot 0 .*ender_linker 1
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 12 \[bot\] expect inventory ok cursor .*ender_linker 1
+bot inventory-click 45 left
+bot inventory-click 2 left
+bot inventory-click 37 left
+await-cmd 12 COMPACT_SPARE_PAID && execute if data entity Taller Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{ColumnKey:802}}}].components."minecraft:custom_data"."moddedmc:data" if data entity Taller Inventory[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[1].tankFluid.Member run say COMPACT_SPARE_PAID
+bot inventory-click 45 left
+bot inventory-click 1 left
+bot inventory-click 37 left
+bot inventory-click 2 left
+bot expect inventory-within 10 slot 2 sophisticatedstorage:tank 1
+await 12 \[bot\] expect inventory ok slot 2 .*tank 1
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor air 0
+bot inventory-click 1 left
+bot inventory-click 45 left
+bot inventory-click 2 left
+bot inventory-click 37 left
+# Keep the fourth returned bucket in a real player pocket while buying the secondary.
+bot inventory-click 41 left
+bot inventory-click 10 left
+bot inventory-close
+await 12 \[bot\] did: inventory-close
+await-cmd 12 COMPACT_OLD_PAYER_STAYS && execute if data entity Taller Inventory[{Slot:9b,id:"minecraft:bucket",count:1}] if data entity Taller Inventory[{Slot:8b}].components."minecraft:custom_data"."moddedmc:data" if data entity Taller Inventory[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[1].tankFluid.Member run say COMPACT_OLD_PAYER_STAYS
+
+# Buy two real Copper blocks, tape their separate column, and recover one physical
+# two-cell empty carrier. Pay the spare key into this different tier by Shift.
+cmd item replace entity Taller hotbar.4 with sophisticatedstorage:copper_tank 2
+bot hotbar 4
+bot place 1027 99 1025 up
+await-cmd 12 COMPACT_GUEST_FIRST && execute if block 1027 100 1025 sophisticatedstorage:copper_tank if data entity Taller Inventory[{Slot:4b,id:"sophisticatedstorage:copper_tank",count:1}] run say COMPACT_GUEST_FIRST
+bot place 1027 100 1025 up
+await-cmd 12 COMPACT_GUEST_FORMED && execute if block 1027 100 1025 sophisticatedstorage:copper_tank[form=bottom] if block 1027 101 1025 sophisticatedstorage:copper_tank[form=top] unless data entity Taller Inventory[{Slot:4b}] run say COMPACT_GUEST_FORMED
+bot hotbar 5
+bot use 1027 101 1025 north
+await-cmd 12 COMPACT_GUEST_TAPED && execute if data block 1027 101 1025 {packed:1b} if data entity Taller Inventory[{Slot:5b,id:"sophisticatedstorage:packing_tape",components:{"minecraft:damage":2}}] run say COMPACT_GUEST_TAPED
+bot hotbar 6
+bot dig start 1027 101 1025 north
+wait 3
+bot dig finish
+await-cmd 12 COMPACT_GUEST_DROP && execute if block 1027 100 1025 minecraft:air if block 1027 101 1025 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:copper_tank",count:1}}] run say COMPACT_GUEST_DROP
+# The exact paid item may bounce laterally; stabilize only its world motion
+# and pickup delay, never its stack, for deterministic ground pickup.
+cmd data merge entity @e[type=minecraft:item,x=1027.5,y=101,z=1025.5,distance=..4,nbt={Item:{id:"sophisticatedstorage:copper_tank",count:1}},limit=1] {PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+cmd execute at @e[type=minecraft:item,x=1027.5,y=101,z=1025.5,distance=..4,nbt={Item:{id:"sophisticatedstorage:copper_tank",count:1}},limit=1] run tp Taller ~ ~ ~
+wait 1
+cmd data get entity Taller Inventory
+await-cmd 12 COMPACT_GUEST_HAND && execute if data entity Taller Inventory[{Slot:4b,id:"sophisticatedstorage:copper_tank",count:1}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[1] unless data entity Taller Inventory[{Slot:4b}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[].tankFluid.amount run say COMPACT_GUEST_HAND
+cmd tp Taller 1025.5 100 1023.5 0 25
+bot hotbar 1
+bot use 1024 100 1025 north
+bot expect inventory-within 10 slot 41 sophisticatedstorage:copper_tank 1
+await 12 \[bot\] expect inventory ok slot 41 .*copper_tank 1
+bot inventory-click 45 left
+bot inventory-click 1 left
+bot inventory-click 41 left
+bot inventory-click 2 left
+bot expect inventory-within 10 slot 0 sophisticatedstorage:copper_tank 1
+await 12 \[bot\] expect inventory ok slot 0 .*copper_tank 1
+bot inventory-click 0 shift-left
+# Native CraftingMenu puts an independent paid result in its last empty hotbar slot.
+bot expect inventory-within 10 slot 45 sophisticatedstorage:copper_tank 1
+await 12 \[bot\] expect inventory ok slot 45 .*copper_tank 1
+bot inventory-click 45 left
+bot inventory-click 41 left
+bot inventory-click 10 left
+bot inventory-click 45 left
+bot inventory-close
+await 12 \[bot\] did: inventory-close
+await-cmd 12 COMPACT_GUEST_ENROLLED && execute unless data entity Taller Inventory[{components:{"minecraft:custom_data":{ColumnKey:802}}}] if data entity Taller Inventory[{Slot:4b,id:"sophisticatedstorage:copper_tank",count:1}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[0].tankFluid.Member if data entity Taller Inventory[{Slot:4b}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[1].tankFluid.Member if data entity Taller Inventory[{Slot:8b,id:"minecraft:bucket",count:1}] run say COMPACT_GUEST_ENROLLED
+
+# The linked carrier is not allowed to place half its geometry.
+cmd setblock 1025 101 1025 minecraft:stone
+bot hotbar 0
+bot place 1025 99 1025 up
+wait 0.5
+await-cmd 12 COMPACT_BLOCKED_UNPAID && execute if block 1025 100 1025 minecraft:air if block 1025 101 1025 minecraft:stone if data entity Taller Inventory[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:packed_group".cells[1].tankFluid.Member run say COMPACT_BLOCKED_UNPAID
+cmd setblock 1025 101 1025 minecraft:air
+bot place 1025 99 1025 up
+await-cmd 12 COMPACT_PRIMARY_PLACED && execute if block 1025 100 1025 sophisticatedstorage:tank[form=bottom] if block 1025 101 1025 sophisticatedstorage:tank[form=top] if data block 1025 101 1025 tankFluid.Member unless data block 1025 100 1025 tankFluid.amount run say COMPACT_PRIMARY_PLACED
+bot hotbar 4
+bot place 1027 99 1025 up
+await-cmd 12 COMPACT_GUEST_PLACED && execute if block 1027 100 1025 sophisticatedstorage:copper_tank[form=bottom] if block 1027 101 1025 sophisticatedstorage:copper_tank[form=top] if data block 1027 101 1025 tankFluid.Member unless data block 1027 100 1025 tankFluid.amount run say COMPACT_GUEST_PLACED
+bot quit
+stop
+
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart Taller
+await 20 \[bot\] joined as Taller
+cmd tp Taller 1026.5 100 1023.5 0 25
+bot hotbar 1
+bot use 1027 101 1025 north
+await-cmd 12 COMPACT_COLD_WATER_1 && execute if data entity Taller Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] run say COMPACT_COLD_WATER_1
+bot hotbar 2
+bot use 1027 101 1025 north
+await-cmd 12 COMPACT_COLD_WATER_2 && execute if data entity Taller Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] run say COMPACT_COLD_WATER_2
+bot hotbar 3
+bot use 1027 101 1025 north
+await-cmd 12 COMPACT_COLD_WATER_3 && execute if data entity Taller Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] run say COMPACT_COLD_WATER_3
+bot hotbar 8
+bot use 1027 101 1025 north
+await-cmd 12 COMPACT_COLD_WATER_4 && execute if data entity Taller Inventory[{Slot:8b,id:"minecraft:water_bucket",count:1}] run say COMPACT_COLD_WATER_4
+cmd item replace entity Taller hotbar.4 with minecraft:bucket
+bot hotbar 4
+bot use 1025 100 1025 north
+wait 0.8
+await-cmd 12 COMPACT_NO_FIFTH && execute if data entity Taller Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data block 1025 101 1025 tankFluid.Member if data block 1027 101 1025 tankFluid.Member unless data block 1025 100 1025 tankFluid.amount unless data block 1027 101 1025 tankFluid.amount if data block 1023 100 1025 tankFluid.Member if data entity Taller Inventory[{Slot:10b,id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{ColumnKey:803}}}].components."minecraft:custom_data"."moddedmc:data" run say COMPACT_NO_FIFTH
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+bot quit
+stop

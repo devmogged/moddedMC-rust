@@ -1,5 +1,7 @@
 //! Quark 4.1-490 ParrotEggItem / ParrotEgg. The native actor owns the
 //! single thrown item, including its variant, across unload and restart.
+
+mod laying;
 use std::{
     collections::HashMap,
     sync::{LazyLock, Mutex, OnceLock, PoisonError},
@@ -7,13 +9,16 @@ use std::{
 
 use crate::actors;
 use moddedmc_api::{
-    InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
+    InterfaceUnavailable, RegistrationError, Registry, abi,
     content::{Content, World, WorldExtension},
     effects::{self, Effects, SOUND_PLAYERS},
     entities::{self, Entities, EntitiesExtension},
-    interaction::{self, InteractionExtension, ItemUse, ItemUseResult, ItemUseStagePhase},
-    mobs::{self, EffectProjectileContact, Mobs, MobsExtension, SpawnEggs},
+    interaction::{
+        self, InteractionExtension, ItemUse, ItemUseResult, ItemUseStagePhase, UseMob, UseResult,
+    },
+    mobs::{self, EffectProjectileContact, Mobs, MobsExtension},
     native_entity::{self, ActorKind, Event, Phase, Spawn, StagedActorDebit},
+    native_mobs::{self, NativeMobs},
     projectile_world::{self, NamedActors, ProjectileContext, ProjectileFactory, Summon},
     resources,
     stacks::{self, Displays, ItemBillboards, ItemDisplay},
@@ -23,6 +28,9 @@ const ID: &str = "quark:parrot_egg";
 const TRIGGER: &str = "quark:throw_parrot_egg";
 const ADVANCEMENT: &str = "quark:advancement/content/throw_parrot_egg.json";
 const SIZE: f32 = 0.4;
+const PARROT: &str = "minecraft:parrot";
+const VARIANT: &str = "minecraft:parrot/variant";
+const COLORS: [&str; 5] = ["red_blue", "blue", "green", "yellow_blue", "gray"];
 pub(crate) const PREFIX: &[u8; 5] = b"QPEG\x01";
 const EGGS: [&str; 5] = [
     "quark:egg_parrot_red_blue",
@@ -36,7 +44,8 @@ struct Host {
     entities: Entities,
     mobs: Mobs,
     effects: Effects,
-    hatch: SpawnEggs,
+    hatch: NativeMobs,
+    laying: laying::Laying,
     debit: StagedActorDebit,
     named: NamedActors,
     contacts: ProjectileContext,
@@ -58,7 +67,10 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         resources::require()?;
         return Ok(());
     }
-    interaction::require()?.require_extension(InteractionExtension::ItemUseStages)?;
+    let interaction = interaction::require()?;
+    interaction.require_extension(InteractionExtension::ItemUseStages)?;
+    interaction.require_extension(InteractionExtension::PreLivingUse)?;
+    interaction.require_extension(InteractionExtension::BlockUse)?;
     content.require_extension(WorldExtension::Random)?;
     content.require_extension(WorldExtension::RandomDistributions)?;
     content.require_extension(WorldExtension::DimensionMinimumY)?;
@@ -67,6 +79,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         EntitiesExtension::MobGeometry,
         EntitiesExtension::CollisionBox,
         EntitiesExtension::WaterContact,
+        EntitiesExtension::Data,
     ] {
         entities.require_extension(ext)?;
     }
@@ -78,8 +91,8 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     ] {
         mobs.require_extension(ext)?;
     }
-    let hatch = mobs::require_spawn_eggs()?;
-    hatch.require_spawn()?;
+    let hatch = native_mobs::require()?;
+    let laying = laying::Laying::require()?;
     let effects = effects::require()?;
     effects.require_projectile_owner()?;
     effects.require_item_stack_particles()?;
@@ -89,6 +102,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         entities,
         mobs,
         hatch,
+        laying,
         effects,
         debit: native_entity::require_staged_actor_debit()?,
         named: projectile_world::require_named_actors()?,
@@ -109,9 +123,14 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     let kind = actors::kind(reg, native_entity::require().map_err(|_| invalid)?)?;
     KIND.set(kind).map_err(|_| RegistrationError::DuplicateId)?;
     host.mobs.register_criterion_trigger(reg, TRIGGER)?;
+    host.hatch.on_tick(reg, PARROT, laying::tick)?;
     projectile_world::require_named_commands()
         .map_err(|_| invalid)?
         .register::<Flight>(reg, ID, SIZE, SIZE)
+}
+
+pub(crate) fn feed(context: &mut UseMob<'_>) -> UseResult {
+    laying::feed(context)
 }
 
 pub(crate) fn variant(item: &str) -> Option<u8> {
@@ -374,8 +393,7 @@ impl Host {
                 if let Some((block, _)) = block_face {
                     self.contacts.block_impact(actor, block, position);
                 }
-                // Stay outside the solid face when rounding a contact on a block boundary.
-                std::array::from_fn(|i| position[i] - flight.velocity[i].signum() * 1.0e-5)
+                position
             }
             EffectProjectileContact::Entity { position, target } => {
                 self.entities.with_entity(world, target, |victim| {
@@ -387,34 +405,26 @@ impl Host {
                 position
             }
         };
-        self.hatch(world, position, flight.variant);
+        let yaw = flight.velocity[0].atan2(flight.velocity[2]).to_degrees() as f32;
+        self.hatch(world, position, yaw, flight.variant);
         self.effects
             .item_stack_particles(world, stack, position, [0.; 3], 0.08, 8, None);
         None
     }
 
-    fn hatch(&self, world: World<'_>, [x, y, z]: [f64; 3], variant: u8) {
-        // SpawnEggs keeps the variant, but the 26.3 backend centers the bird on
-        // this cell and excludes parrots from its age NBT loader. The negative
-        // starting age below is the 4.1-490 value, not a claim it was applied.
-        let cell = Pos {
-            x: x.floor() as i32,
-            y: y.floor() as i32,
-            z: z.floor() as i32,
-        };
-        let stack = fastnbt::nbt!({
-            "id": "minecraft:parrot_spawn_egg",
-            "count": 1i32,
-            "components": {
-                "minecraft:entity_data": {
-                    "id": "minecraft:parrot",
-                    "Variant": i32::from(variant),
-                    "Age": -24000i32
-                }
-            }
-        });
-        if let Ok(bytes) = fastnbt::to_bytes(&stack) {
-            self.hatch.spawn(world, cell, &bytes);
+    fn hatch(&self, world: World<'_>, position: [f64; 3], yaw: f32, color: u8) {
+        if let Some(variant) = COLORS.get(usize::from(color)) {
+            self.hatch.hatch(
+                world,
+                PARROT,
+                &native_mobs::Hatch {
+                    position,
+                    yaw,
+                    age: -24000,
+                    variant_component: VARIANT,
+                    variant,
+                },
+            );
         }
     }
 }

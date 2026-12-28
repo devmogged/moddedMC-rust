@@ -67,13 +67,16 @@ pub mod mob_ai;
 pub mod mob_replacement;
 pub mod mobs;
 pub mod multi_entity_cas;
+pub mod named_actor_presentation;
 pub mod native_block_rules;
 pub mod native_entity;
 pub mod native_item_use;
 pub mod native_minecarts;
+pub mod native_mobs;
 pub mod native_screen;
 pub mod placement_presentation;
 pub mod player_actions;
+pub mod player_block_mining;
 pub mod player_block_placements;
 pub mod player_damage;
 pub mod player_death;
@@ -93,6 +96,7 @@ pub mod stack_interactions;
 pub mod stacks;
 pub mod structure_cells;
 pub mod tags;
+pub mod target_primary_melee;
 pub mod text_localization;
 pub mod vanilla_target_melee;
 pub mod villager_trades;
@@ -113,6 +117,7 @@ pub mod worldgen_piece_chests;
 pub mod worldgen_procedural_structures;
 pub mod worldgen_sampling;
 pub mod worldgen_structure_replacements;
+pub mod worn_armor;
 
 use std::{
     collections::HashMap,
@@ -562,6 +567,19 @@ impl<'a> Player<'a> {
             raw,
             _call: PhantomData,
         })
+    }
+
+    /// Normalized language of this player's active client, not an account or country lookup.
+    /// Older hosts or unsupported client codes return None.
+    pub fn locale(&self) -> Option<String> {
+        // SAFETY: host-owned, complete named v1 table; the player lives for this callback.
+        let api =
+            unsafe { require_interface::<abi::PlayerLocaleV1>(abi::PLAYER_LOCALE, 1) }.ok()?;
+        let mut buf = [0; 16];
+        // SAFETY: the host receives only this live player and a writable, fixed-size array.
+        let n = usize::from(unsafe { (api.read)(self.raw, &raw mut buf) });
+        let text = std::str::from_utf8(buf.get(..n)?).ok()?;
+        guide::locale_key(text)
     }
 
     pub fn name(&self) -> &'a str {

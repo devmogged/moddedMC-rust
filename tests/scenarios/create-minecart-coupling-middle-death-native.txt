@@ -1,0 +1,147 @@
+# Actual paid ordinary middle-cart destruction retires both reciprocal links and returns one coupling at each midpoint.
+# The original payer can then join the surviving loaded carts without stale constraints.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd forceload add 2565 2568 2588 2574
+await-cmd 30 CouplingDeathArenaLoaded$ && execute if loaded 2565 100 2568 if loaded 2588 100 2568 if loaded 2565 100 2574 if loaded 2588 100 2574 run say CouplingDeathArenaLoaded
+cmd fill 2565 100 2568 2588 100 2574 minecraft:stone
+cmd fill 2565 101 2568 2588 105 2574 minecraft:air
+cmd fill 2566 101 2570 2587 101 2570 minecraft:rail[shape=east_west]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:minecart_coupling[minecraft:custom_data={CouplingDeathPayer:71}] 3
+cmd item replace entity tester hotbar.1 with minecraft:netherite_sword[minecraft:custom_data={CouplingBreakTool:72}]
+cmd item replace entity tester hotbar.2 with create:wrench[minecraft:custom_data={CouplingRecoveryTool:73}]
+cmd summon minecraft:minecart 2567.5 101.0625 2570.5 {Tags:["coupling_death_left"]}
+cmd summon minecraft:minecart 2569.5 101.0625 2570.5 {Tags:["coupling_death_middle"]}
+cmd summon minecraft:minecart 2571.5 101.0625 2570.5 {Tags:["coupling_death_right"]}
+cmd tp tester 2568.5 101 2568.5 0 20
+await 8 \[bot\] teleported to .*2568\.5.*2568\.5
+await-cmd 15 CouplingDeathPhysicalReady$ && execute if block 2567 100 2570 minecraft:stone if block 2569 100 2570 minecraft:stone if block 2571 100 2570 minecraft:stone if block 2567 101 2570 minecraft:rail[shape=east_west] if block 2569 101 2570 minecraft:rail[shape=east_west] if block 2571 101 2570 minecraft:rail[shape=east_west] if entity @e[type=minecraft:minecart,tag=coupling_death_left,x=2567.5,y=101.0625,z=2570.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_death_middle,x=2569.5,y=101.0625,z=2570.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_death_right,x=2571.5,y=101.0625,z=2570.5,distance=..0.4] if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:3,components:{"minecraft:custom_data":{CouplingDeathPayer:71}}}] run say CouplingDeathPhysicalReady
+bot expect entity-within 10 minecraft:minecart near 2567.5 101.0625 2570.5 within 0.4 count 1
+await 15 ^\[bot\] expect entity ok minecraft:minecart
+bot expect entity-within 10 minecraft:minecart near 2569.5 101.0625 2570.5 within 0.4 count 1
+await 15 ^\[bot\] expect entity ok minecraft:minecart
+bot expect entity-within 10 minecraft:minecart near 2571.5 101.0625 2570.5 within 0.4 count 1
+await 15 ^\[bot\] expect entity ok minecraft:minecart
+cmd tick freeze
+await 8 The game is frozen
+bot hotbar 0
+await-cmd 8 CouplingDeathPayerSelected$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"create:minecart_coupling",count:3,components:{"minecraft:custom_data":{CouplingDeathPayer:71}}}]} run say CouplingDeathPayerSelected
+bot look-at 2567.5 101.35 2570.5
+await 8 ^\[bot\] did: look-at
+bot use-entity minecraft:minecart 2567.5 101.0625 2570.5 main
+await 8 ^\[bot\] did: use-entity minecraft:minecart
+await-cmd 8 CouplingDeathFirstSelectionUnspent$ && execute if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:3,components:{"minecraft:custom_data":{CouplingDeathPayer:71}}}] run say CouplingDeathFirstSelectionUnspent
+bot look-at 2569.5 101.35 2570.5
+await 8 ^\[bot\] did: look-at
+bot use-entity minecraft:minecart 2569.5 101.0625 2570.5 main
+await 8 ^\[bot\] did: use-entity minecraft:minecart
+await-cmd 8 CouplingDeathFirstLinkPaid$ && execute if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:2,components:{"minecraft:custom_data":{CouplingDeathPayer:71}}}] run say CouplingDeathFirstLinkPaid
+cmd tp tester 2570.5 101 2568.5 0 20
+await 8 \[bot\] teleported to .*2570\.5.*2568\.5
+bot look-at 2569.5 101.35 2570.5
+await 8 ^\[bot\] did: look-at
+bot use-entity minecraft:minecart 2569.5 101.0625 2570.5 main
+await 8 ^\[bot\] did: use-entity minecraft:minecart
+await-cmd 8 CouplingDeathSecondSelectionUnspent$ && execute if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:2,components:{"minecraft:custom_data":{CouplingDeathPayer:71}}}] run say CouplingDeathSecondSelectionUnspent
+bot look-at 2571.5 101.35 2570.5
+await 8 ^\[bot\] did: look-at
+bot use-entity minecraft:minecart 2571.5 101.0625 2570.5 main
+await 8 ^\[bot\] did: use-entity minecraft:minecart
+await-cmd 8 CouplingDeathTwoLinksPaid$ && execute if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingDeathPayer:71}}}] if entity @e[type=minecraft:minecart,tag=coupling_death_left] if entity @e[type=minecraft:minecart,tag=coupling_death_middle] if entity @e[type=minecraft:minecart,tag=coupling_death_right] run say CouplingDeathTwoLinksPaid
+await-cmd 8 Found 1 matching item && clear tester create:minecart_coupling 0
+bot quit
+stop
+# Both real paid reciprocal connections persist into a normal cold boot.
+start frozen
+cmd forceload add 2565 2568 2588 2574
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2569.5 101 2568.5 0 20
+await 8 \[bot\] teleported to .*2569\.5.*2568\.5
+await-cmd 30 CouplingDeathColdPaidReady$ && execute if loaded 2565 100 2568 if loaded 2588 100 2568 if loaded 2565 100 2574 if loaded 2588 100 2574 if entity @e[type=minecraft:minecart,tag=coupling_death_left,x=2567.5,y=101.0625,z=2570.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_death_middle,x=2569.5,y=101.0625,z=2570.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_death_right,x=2571.5,y=101.0625,z=2570.5,distance=..0.4] if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingDeathPayer:71}}}] run say CouplingDeathColdPaidReady
+bot hotbar 1
+await-cmd 8 CouplingDeathSwordSelected$ && execute if data entity tester {SelectedItemSlot:1,Inventory:[{Slot:1b,id:"minecraft:netherite_sword",components:{"minecraft:custom_data":{CouplingBreakTool:72}}}]} run say CouplingDeathSwordSelected
+# Twenty real bounded game ticks for the normal attack cooldown, not a guessed wall delay.
+cmd tick step 20
+await 8 Stepping 20 tick\(s\)
+wait 1.4
+bot expect entity-within 10 minecraft:minecart near 2569.5 101.0625 2570.5 within 0.4 count 1
+await 15 ^\[bot\] expect entity ok minecraft:minecart
+await-cmd 8 CouplingDeathMiddleTargetReady$ && execute if entity @e[type=minecraft:minecart,tag=coupling_death_middle,x=2569.5,y=101.0625,z=2570.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_death_left,x=2567.5,y=101.0625,z=2570.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_death_right,x=2571.5,y=101.0625,z=2570.5,distance=..0.4] if data entity tester {SelectedItemSlot:1} run say CouplingDeathMiddleTargetReady
+bot look-at 2569.5 101.35 2570.5
+await 8 ^\[bot\] did: look-at
+bot attack minecraft:minecart 2569.5 101.0625 2570.5
+await 8 ^\[bot\] did: attack minecraft:minecart
+await-cmd 12 CouplingDeathMiddleActuallyBroken$ && execute unless entity @e[type=minecraft:minecart,tag=coupling_death_middle] if entity @e[type=minecraft:minecart,tag=coupling_death_left] if entity @e[type=minecraft:minecart,tag=coupling_death_right] if entity @e[type=minecraft:item,x=2569.5,y=101,z=2570.5,distance=..1.2,nbt={Item:{id:"minecraft:minecart",count:1}}] run say CouplingDeathMiddleActuallyBroken
+# Observe the exact distinct midpoint publications before any further physical game tick.
+await-cmd 15 CouplingDeathBothMidpointRefunds$ && execute if entity @e[type=minecraft:item,x=2568.5,y=101.0625,z=2570.5,distance=..0.5,nbt={Item:{id:"create:minecart_coupling",count:1}}] if entity @e[type=minecraft:item,x=2570.5,y=101.0625,z=2570.5,distance=..0.5,nbt={Item:{id:"create:minecart_coupling",count:1}}] unless entity @e[type=minecraft:minecart,tag=coupling_death_middle] if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingDeathPayer:71}}}] run say CouplingDeathBothMidpointRefunds
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=2569.5,y=101,z=2570.5,distance=..5,nbt={Item:{id:"create:minecart_coupling",count:1}}]
+await-cmd 8 Found 1 matching item && clear tester create:minecart_coupling 0
+bot quit
+stop
+# Frozen cold boot preserves the physically returned actors at both midpoints and the two surviving carts.
+start frozen
+cmd forceload add 2565 2568 2588 2574
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2568.5 101 2568.5 0 20
+await 8 \[bot\] teleported to .*2568\.5.*2568\.5
+await-cmd 30 CouplingDeathColdBothRefunds$ && execute if loaded 2565 100 2568 if loaded 2588 100 2568 if loaded 2565 100 2574 if loaded 2588 100 2574 unless entity @e[type=minecraft:minecart,tag=coupling_death_middle] if entity @e[type=minecraft:minecart,tag=coupling_death_left,x=2567.5,y=101.0625,z=2570.5,distance=..0.4] if entity @e[type=minecraft:minecart,tag=coupling_death_right,x=2571.5,y=101.0625,z=2570.5,distance=..0.4] if entity @e[type=minecraft:item,x=2568.5,y=101.0625,z=2570.5,distance=..0.5,nbt={Item:{id:"create:minecart_coupling",count:1}}] if entity @e[type=minecraft:item,x=2570.5,y=101.0625,z=2570.5,distance=..0.5,nbt={Item:{id:"create:minecart_coupling",count:1}}] if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingDeathPayer:71}}}] run say CouplingDeathColdBothRefunds
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=2569.5,y=101,z=2570.5,distance=..5,nbt={Item:{id:"create:minecart_coupling",count:1}}]
+bot hotbar 0
+await-cmd 8 CouplingDeathColdPayerReady$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingDeathPayer:71}}}]} run say CouplingDeathColdPayerReady
+bot look-at 2567.5 101.35 2570.5
+await 8 ^\[bot\] did: look-at
+bot use-entity minecraft:minecart 2567.5 101.0625 2570.5 main
+await 8 ^\[bot\] did: use-entity minecraft:minecart
+await-cmd 8 CouplingDeathRelinkFirstUnspent$ && execute if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingDeathPayer:71}}}] run say CouplingDeathRelinkFirstUnspent
+cmd tp tester 2570.5 101 2568.5 0 20
+await 8 \[bot\] teleported to .*2570\.5.*2568\.5
+bot look-at 2571.5 101.35 2570.5
+await 8 ^\[bot\] did: look-at
+bot use-entity minecraft:minecart 2571.5 101.0625 2570.5 main
+await 8 ^\[bot\] did: use-entity minecraft:minecart
+await-cmd 8 CouplingDeathSurvivorRelinkPaid$ && execute unless data entity tester Inventory[{id:"create:minecart_coupling"}] unless entity @e[type=minecraft:minecart,tag=coupling_death_middle] if entity @e[type=minecraft:minecart,tag=coupling_death_left] if entity @e[type=minecraft:minecart,tag=coupling_death_right] run say CouplingDeathSurvivorRelinkPaid
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=2569.5,y=101,z=2570.5,distance=..5,nbt={Item:{id:"create:minecart_coupling",count:1}}]
+# Wrench returns only the genuinely new paid link; no stale refund remains on either survivor.
+bot hotbar 2
+await-cmd 8 CouplingDeathWrenchSelected$ && execute if data entity tester {SelectedItemSlot:2,Inventory:[{Slot:2b,id:"create:wrench",components:{"minecraft:custom_data":{CouplingRecoveryTool:73}}}]} run say CouplingDeathWrenchSelected
+bot look-at 2571.5 101.35 2570.5
+await 8 ^\[bot\] did: look-at
+bot use-entity minecraft:minecart 2571.5 101.0625 2570.5 main
+await 8 ^\[bot\] did: use-entity minecraft:minecart
+await-cmd 8 Found 1 matching item && clear tester create:minecart_coupling 0
+cmd tp tester 2568.5 101 2568.5 0 20
+await 8 \[bot\] teleported to .*2568\.5.*2568\.5
+bot look-at 2567.5 101.35 2570.5
+await 8 ^\[bot\] did: look-at
+bot use-entity minecraft:minecart 2567.5 101.0625 2570.5 main
+await 8 ^\[bot\] did: use-entity minecraft:minecart
+await-cmd 8 Found 1 matching item && clear tester create:minecart_coupling 0
+await-cmd 8 CouplingDeathOnlyNewLinkRefunded$ && execute if data entity tester Inventory[{id:"create:minecart_coupling",count:1,components:{}}] if entity @e[type=minecraft:item,x=2568.5,y=101.0625,z=2570.5,distance=..0.5,nbt={Item:{id:"create:minecart_coupling",count:1}}] if entity @e[type=minecraft:item,x=2570.5,y=101.0625,z=2570.5,distance=..0.5,nbt={Item:{id:"create:minecart_coupling",count:1}}] run say CouplingDeathOnlyNewLinkRefunded
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=2569.5,y=101,z=2570.5,distance=..5,nbt={Item:{id:"create:minecart_coupling",count:1}}]
+bot quit
+stop
+# Neither reciprocal link nor payout can revive on another cold boot.
+start frozen
+cmd forceload add 2565 2568 2588 2574
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2568.5 101 2568.5 0 20
+await 8 \[bot\] teleported to .*2568\.5.*2568\.5
+await-cmd 30 CouplingDeathFinalColdCustody$ && execute if loaded 2565 100 2568 if loaded 2588 100 2568 if loaded 2565 100 2574 if loaded 2588 100 2574 unless entity @e[type=minecraft:minecart,tag=coupling_death_middle] if entity @e[type=minecraft:minecart,tag=coupling_death_left] if entity @e[type=minecraft:minecart,tag=coupling_death_right] if entity @e[type=minecraft:item,x=2568.5,y=101.0625,z=2570.5,distance=..0.5,nbt={Item:{id:"create:minecart_coupling",count:1}}] if entity @e[type=minecraft:item,x=2570.5,y=101.0625,z=2570.5,distance=..0.5,nbt={Item:{id:"create:minecart_coupling",count:1}}] if data entity tester Inventory[{id:"create:minecart_coupling",count:1,components:{}}] run say CouplingDeathFinalColdCustody
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=2569.5,y=101,z=2570.5,distance=..5,nbt={Item:{id:"create:minecart_coupling",count:1}}]
+bot hotbar 2
+bot look-at 2567.5 101.35 2570.5
+await 8 ^\[bot\] did: look-at
+bot use-entity minecraft:minecart 2567.5 101.0625 2570.5 main
+await 8 ^\[bot\] did: use-entity minecraft:minecart
+await-cmd 8 Found 1 matching item && clear tester create:minecart_coupling 0
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=2569.5,y=101,z=2570.5,distance=..5,nbt={Item:{id:"create:minecart_coupling",count:1}}]
+reject-log (?i)panicked|trapped|could not save|failed to register|\[bot\] error
+bot quit
+stop

@@ -1,0 +1,16 @@
+{
+  "namespace": "sophisticatedstorage",
+  "archive": {
+    "file": "sophisticatedstorage-26.3-1.5.137.2257.jar",
+    "sha256": "a7dfcf7613d6a268c4edee29d9b0ccf53c84fc7c94d983ca034dbe4a8e8b0b49"
+  },
+  "bindings": {
+    "flat_top": {
+      "owner": "net/p3pp3rf1y/sophisticatedstorage/init/ModDataComponents",
+      "field": "FLAT_TOP",
+      "registry": "DATA_COMPONENT_TYPES",
+      "kind": "bool",
+      "dialect": "deferred_supplier"
+    }
+  }
+}

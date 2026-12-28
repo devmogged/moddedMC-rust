@@ -9,9 +9,10 @@ use crate::{
     Runtime, Stack, blocks,
     constructor::AUTOCRAFTING_UPGRADE,
     fluid_storage::{self, BUCKET, Record},
+    release_layouts::INTERFACE_SLOTS as FILTER_SLOTS,
     settings::{Compound, Settings},
     storage_policy::Redstone,
-    transfer::{FILTER_SLOTS, matches_filter},
+    transfer::matches_filter,
 };
 use fastnbt::Value;
 use moddedmc_api::{
@@ -19,7 +20,7 @@ use moddedmc_api::{
     content::{NativeBlockDrop, World},
 };
 
-pub(crate) const ID: &str = "refinedstorage:interface";
+pub(crate) const ID: &str = crate::release_machine_owners::INTERFACE[0];
 const KEY: &str = "refinedstorage_interface";
 pub(crate) const FLUID_LIMIT: u64 = BUCKET * 16;
 

@@ -1,6 +1,15 @@
 //! The engine crafting matcher exposed to mods.
 
 mod catalog;
+mod native_serializers;
+pub use native_serializers::{NativeRegistration, register_native_serializers};
+use native_serializers::{
+    install_native_matcher, register_fallback_serializer, register_native_serializer,
+    register_native_serializer_exact, regular_serializer_registered,
+};
+mod paid;
+pub use paid::{PaidRegistration, register_paid_recipes};
+pub mod machine_recipe_view;
 mod recipe_keys;
 mod selection;
 pub mod transfer;
@@ -8,7 +17,6 @@ pub use recipe_keys::attach as attach_recipe_keys;
 pub use selection::RECIPE_SELECTION;
 
 use std::{
-    cell::Cell,
     collections::{HashMap, HashSet},
     sync::{LazyLock, PoisonError, RwLock},
 };
@@ -27,10 +35,9 @@ use pumpkin_inventory::crafting::{
     crafting_inventory::CraftingInventory,
     crafting_screen_handler::{
         RecipeResult, crafting_recipe_identity, for_each_matching_crafting_recipe,
-        match_crafting_recipe, match_crafting_recipe_with,
+        match_crafting_recipe_with,
     },
     recipe_provider::{GenericRecipe, IngredientRef},
-    recipes::RecipeInputInventory,
 };
 
 use pumpkin_inventory::stonecutter_screen_handler::get_stonecutter_recipes;
@@ -1560,11 +1567,40 @@ unsafe extern "C" fn cooking_recipe(raw: WorldRef, kind: u8, input: Str, out: Si
     true
 }
 
+unsafe extern "C" fn cooking_experience_by_id(raw: WorldRef, key: Str, out: *mut f32) -> bool {
+    if key.len == 0 || key.len > 512 {
+        return false;
+    }
+    // SAFETY: the SDK lends the live world, recipe key and output for this call.
+    let (Some(world), Ok(id), Some(out)) = (
+        unsafe { world(raw) },
+        std::str::from_utf8(unsafe { key.bytes() }),
+        unsafe { out.as_mut() },
+    ) else {
+        return false;
+    };
+    if !id.contains(':') {
+        return false;
+    }
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    let provider = server.recipe_manager.as_ref();
+    let Some(amount) = cooking_at_one_revision(provider, || provider.cooking_experience(id)) else {
+        return false;
+    };
+    if !amount.is_finite() || amount < 0.0 {
+        return false;
+    }
+    *out = amount;
+    true
+}
+
 unsafe extern "C" fn cooking_fuel(kind: u8, input: Str, out: Sink) -> u32 {
     let (Some(_), Some(stack)) = (cooking_kind(kind), read_stack(input)) else {
         return 0;
     };
-    let ticks = u32::from(stack.cooking_fuel_ticks(kind != 0).unwrap_or(0));
+    let ticks = stack.cooking_fuel_ticks(kind != 0).unwrap_or(0);
     if ticks == 0 {
         return 0;
     }
@@ -1706,218 +1742,10 @@ pub static CRAFTING: abi::CraftingV1 = abi::CraftingV1 {
     menu_context,
     select_recipe_id,
     register_fallback_serializer,
+    cooking_experience_by_id,
+    register_paid_recipe: paid::register,
+    register_matched_paid_recipe: paid::register_matched,
 };
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum NativeRecipeMode {
-    Regular,
-    ExactRemainders,
-    Fallback,
-}
-
-pub struct NativeRegistration {
-    serializer: String,
-    anchor: String,
-    callback: abi::CraftingMatchFn,
-    mode: NativeRecipeMode,
-}
-
-static NATIVE_SERIALIZERS: LazyLock<RwLock<HashMap<String, NativeRegistration>>> =
-    LazyLock::new(RwLock::default);
-
-unsafe extern "C" fn register_native_serializer(
-    reg: abi::Reg,
-    serializer: Str,
-    anchor: Str,
-    callback: abi::CraftingMatchFn,
-) -> i32 {
-    // SAFETY: the registration and both strings are borrowed for the call.
-    unsafe { stage_native_serializer(reg, serializer, anchor, callback, NativeRecipeMode::Regular) }
-}
-
-unsafe extern "C" fn register_native_serializer_exact(
-    reg: abi::Reg,
-    serializer: Str,
-    anchor: Str,
-    callback: abi::CraftingMatchFn,
-) -> i32 {
-    // SAFETY: the registration and both strings are borrowed for the call.
-    unsafe {
-        stage_native_serializer(
-            reg,
-            serializer,
-            anchor,
-            callback,
-            NativeRecipeMode::ExactRemainders,
-        )
-    }
-}
-
-unsafe extern "C" fn register_fallback_serializer(
-    reg: abi::Reg,
-    serializer: Str,
-    anchor: Str,
-    callback: abi::CraftingMatchFn,
-) -> i32 {
-    // SAFETY: the registration and both strings are borrowed for the call.
-    unsafe {
-        stage_native_serializer(
-            reg,
-            serializer,
-            anchor,
-            callback,
-            NativeRecipeMode::Fallback,
-        )
-    }
-}
-
-unsafe fn stage_native_serializer(
-    reg: abi::Reg,
-    serializer: Str,
-    anchor: Str,
-    callback: abi::CraftingMatchFn,
-    mode: NativeRecipeMode,
-) -> i32 {
-    if serializer.len > 256 || anchor.len > 256 {
-        return abi::code::INVALID_DEFINITION;
-    }
-    // SAFETY: the caller lends the staging handle and strings for this call.
-    let (staging, serializer, anchor) = unsafe {
-        (
-            crate::native::staging(reg),
-            std::str::from_utf8(serializer.bytes()),
-            std::str::from_utf8(anchor.bytes()),
-        )
-    };
-    let (Ok(serializer), Ok(anchor)) = (serializer, anchor) else {
-        return abi::code::INVALID_DEFINITION;
-    };
-    let Some((namespace, _)) = serializer.split_once(':') else {
-        return abi::code::INVALID_DEFINITION;
-    };
-    let owns_anchor = anchor
-        .split_once(':')
-        .is_some_and(|(owner, _)| owner == namespace)
-        && crate::content::staged_item(staging, anchor);
-    if namespace == "minecraft"
-        || !crate::valid_resource_id(serializer)
-        || (!anchor.is_empty()
-            && (!crate::valid_resource_id(anchor) || !crate::content::known_item(staging, anchor)))
-        || (!owns_anchor
-            && crate::module(staging.mod_idx).is_none_or(|module| module.id != namespace))
-    {
-        return abi::code::INVALID_DEFINITION;
-    }
-    if staging
-        .native_crafting
-        .iter()
-        .any(|entry| entry.serializer == serializer)
-        || native_serializer_registered(serializer)
-    {
-        return abi::code::DUPLICATE_ID;
-    }
-    staging.native_crafting.push(NativeRegistration {
-        serializer: serializer.into(),
-        anchor: anchor.into(),
-        callback,
-        mode,
-    });
-    abi::code::OK
-}
-
-fn native_serializer_registered(serializer: &str) -> bool {
-    NATIVE_SERIALIZERS
-        .read()
-        .unwrap_or_else(PoisonError::into_inner)
-        .contains_key(serializer)
-}
-
-pub fn register_native_serializers(registrations: Vec<NativeRegistration>) {
-    if registrations.is_empty() {
-        return;
-    }
-    let _ = pumpkin_inventory::crafting::crafting_screen_handler::set_native_crafting_matcher(
-        native_serializer_registered,
-        match_native,
-    );
-    let mut serializers = NATIVE_SERIALIZERS
-        .write()
-        .unwrap_or_else(PoisonError::into_inner);
-    for entry in registrations {
-        serializers.insert(entry.serializer.clone(), entry);
-    }
-}
-
-fn match_native(
-    serializer: &str,
-    recipe: &str,
-    inventory: &dyn RecipeInputInventory,
-) -> Option<RecipeResult> {
-    let (width, height) = (inventory.get_width(), inventory.get_height());
-    if !(1..=usize::from(abi::MAX_CRAFTING_SIDE)).contains(&width)
-        || !(1..=usize::from(abi::MAX_CRAFTING_SIDE)).contains(&height)
-        || width * height != inventory.size()
-    {
-        return None;
-    }
-    let (anchor, callback, mode) = {
-        let serializers = NATIVE_SERIALIZERS
-            .read()
-            .unwrap_or_else(PoisonError::into_inner);
-        let entry = serializers.get(serializer)?;
-        let anchor = if entry.anchor.is_empty() {
-            None
-        } else {
-            Some(Item::from_registry_key(&entry.anchor)?)
-        };
-        (anchor, entry.callback, entry.mode)
-    };
-    if mode == NativeRecipeMode::Fallback && CHECKING_REGULAR_RECIPES.get() {
-        return None;
-    }
-    let grid: Vec<_> = (0..inventory.size())
-        .map(|slot| inventory.get_stack(slot))
-        .collect();
-    if anchor.is_some_and(|item| {
-        !grid
-            .iter()
-            .any(|stack| !stack.is_empty() && stack.item == item)
-    }) {
-        return None;
-    }
-    let saved: Vec<_> = grid.iter().map(encode_grid_stack).collect::<Option<_>>()?;
-    let views: Vec<_> = saved.iter().map(|bytes| Str::new(bytes)).collect();
-    let mut out = CraftResultSink::new(grid.len());
-    // SAFETY: input and output views last through the synchronous callback.
-    unsafe {
-        callback(
-            serializer.into(),
-            recipe.into(),
-            width as u8,
-            height as u8,
-            views.as_ptr(),
-            out.sink(),
-        )
-    }
-    .then_some(())?;
-    let result = out.finish(mode == NativeRecipeMode::ExactRemainders)?;
-    if mode == NativeRecipeMode::Fallback {
-        let server = crate::native::SERVER.get()?;
-        if CHECKING_REGULAR_RECIPES.with(|checking| {
-            checking.set(true);
-            let found = match_crafting_recipe(inventory, Some(server.recipe_manager.as_ref()));
-            checking.set(false);
-            found.is_some()
-        }) {
-            return None;
-        }
-    }
-    Some(result)
-}
-
-thread_local! {
-    static CHECKING_REGULAR_RECIPES: Cell<bool> = const { Cell::new(false) };
-}
 
 fn encode_grid_stack(stack: &ItemStack) -> Option<bytes::Bytes> {
     if stack.is_empty() {

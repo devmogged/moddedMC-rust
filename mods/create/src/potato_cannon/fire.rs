@@ -27,7 +27,6 @@ use super::{
 
 const OFFHAND: u32 = 40;
 const SWAP: &str = "create:shaper_swap";
-const BACKTANK_SHOTS: i32 = 200;
 const WIDTH: f32 = 0.25;
 const HEIGHT: f32 = 0.25;
 const MAX_PROJECTILES_PER_SHOT: i32 = 64;
@@ -231,6 +230,7 @@ fn launch(world: World<'_>, player: Entity<'_>, owner: [u8; 16], shot: Shot) -> 
     let data = projectile.encode()?;
     let settings = spawn_settings(uuid(), launch.origin, &data);
 
+    let mut air_warning = 0;
     let spawned = if shot.creative {
         if !actors.spawn(&world, kind, &settings) {
             return None;
@@ -243,11 +243,13 @@ fn launch(world: World<'_>, player: Entity<'_>, owner: [u8; 16], shot: Shot) -> 
         }
         true
     } else {
-        if let Some((slot, expected, replacement)) =
-            crate::backtank::spend_tool_air(player, BACKTANK_SHOTS)
-        {
-            equipped.changes.insert(slot, (expected, replacement));
-        } else if equipped.slot != ammunition.slot {
+        let uses = crate::server_settings::max_potato_cannon_shots();
+        if let Some(debit) = crate::backtank::spend_tool_air(player, uses) {
+            air_warning = debit.warnings();
+            equipped
+                .changes
+                .insert(debit.slot, (debit.expected, debit.replacement));
+        } else if uses > 0 && equipped.slot != ammunition.slot {
             let damage_input = equipped
                 .changes
                 .get(&equipped.slot)
@@ -269,6 +271,7 @@ fn launch(world: World<'_>, player: Entity<'_>, owner: [u8; 16], shot: Shot) -> 
     if !spawned {
         return None;
     }
+    crate::backtank::PaidAir::play(world, player, air_warning);
 
     let cooldown = ammo::reload_ticks(ty.reload_ticks, equipped.dual);
     if cooldown > 0 {
@@ -399,20 +402,31 @@ fn write_swap(
 }
 
 fn enchantment(item: &Value, id: &str) -> i32 {
-    let level = match item {
-        Value::Compound(stack) => stack.get("components"),
-        _ => None,
-    }
-    .and_then(|components| match components {
-        Value::Compound(fields) => fields.get("minecraft:enchantments"),
-        _ => None,
-    })
-    .and_then(|enchantments| match enchantments {
-        Value::Compound(levels) => levels.get(id),
-        _ => None,
-    });
-    match level {
-        Some(Value::Int(level)) => *level,
-        _ => 0,
+    use moddedmc_processing_results::enchantment_levels::{APPLIED, Format, Levels};
+    let Value::Compound(stack) = item else {
+        return 0;
+    };
+    Levels::from_stack(stack, APPLIED, Format::Retained)
+        .and_then(|levels| levels.level(id))
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn potato_recovery_reads_flat_and_retained_legacy_enchantment_levels() {
+        for parts in [
+            fastnbt::nbt!({"create:potato_recovery": 3i32}),
+            fastnbt::nbt!({"levels": {"create:potato_recovery": 3i16}, "show_in_tooltip": 0i8}),
+        ] {
+            let item = fastnbt::nbt!({
+                "id": "create:potato_cannon",
+                "components": {"minecraft:enchantments": (parts)}
+            });
+            assert_eq!(enchantment(&item, "create:potato_recovery"), 3);
+            assert_eq!(enchantment(&item, "minecraft:mending"), 0);
+        }
     }
 }

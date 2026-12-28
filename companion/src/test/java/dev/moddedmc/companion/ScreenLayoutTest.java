@@ -5,6 +5,51 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ScreenLayoutTest {
     @Test
+    void mountedPreviewRequiresAReservedMarkerAndBoundedCoordinates() {
+        String json = """
+            {"menu":{"version":1,"title":"Inventory","width":176,"height":166,
+              "texture":"textures/gui/menu.png","textureWidth":256,"textureHeight":256,
+              "containerSlots":18,"stateSlot":17,"slots":[],
+              "inventory":{"x":8,"y":84,"hotbarY":142},
+              "layers":[],"buttons":[],"labels":[],
+              "mountedPreview":{"x":26,"y":18,"width":52,"height":52,
+                "scale":10,"originX":25,"originY":42,"mouseY":18}}}
+            """;
+        var layout = ScreenLayout.parse(json, "menu");
+        assertNotNull(layout);
+        var p = layout.mountedPreview();
+        assertEquals(51, p.x() + p.originX());
+        assertEquals(60, p.y() + p.originY());
+        assertEquals(36, p.y() + p.mouseY());
+        assertNull(ScreenLayout.parse(json.replace("\"stateSlot\":17", "\"stateSlot\":-1"), "menu"));
+        assertNull(ScreenLayout.parse(json.replace("\"scale\":10", "\"scale\":0"), "menu"));
+        assertNull(ScreenLayout.parse(json.replace("\"originX\":25", "\"originX\":53"), "menu"));
+        assertNull(ScreenLayout.parse(json.replace("\"originY\":42", "\"originY\":-1"), "menu"));
+        assertNull(ScreenLayout.parse(json.replace("\"mouseY\":18", "\"mouseY\":53"), "menu"));
+        assertNull(ScreenLayout.parse(json.replace("\"x\":26", "\"x\":150"), "menu"));
+        assertNull(ScreenLayout.parse(json.replace("\"mountedPreview\":",
+                "\"preview\":{\"model\":\"demo:actor\",\"x\":1,\"y\":1,"
+                + "\"width\":20,\"height\":20,\"scale\":8},\"mountedPreview\":"), "menu"));
+    }
+
+    @Test
+    void independentFixedModelPreviewsRemainValid() {
+        String json = """
+            {"menu":{"version":1,"title":"Inventory","width":176,"height":166,
+              "texture":"textures/gui/menu.png","textureWidth":256,"textureHeight":256,
+              "containerSlots":18,"stateSlot":17,"slots":[],
+              "inventory":{"x":8,"y":84,"hotbarY":142},
+              "layers":[],"buttons":[],"labels":[],
+              "preview":{"model":"demo:actor","x":25,"y":7,
+                "width":52,"height":67,"scale":28}}}
+            """;
+        var layout = ScreenLayout.parse(json, "menu");
+        assertNotNull(layout);
+        assertNull(layout.mountedPreview());
+        assertEquals("demo:actor", layout.preview().model());
+    }
+
+    @Test
     void exactMaximumRemainsSelectableOnAFullIntegerRangeBoard() {
         var state = com.google.gson.JsonParser.parseString("""
             {"title":"Settings","action":"create:board/1","target":[1,2,3],"face":1,

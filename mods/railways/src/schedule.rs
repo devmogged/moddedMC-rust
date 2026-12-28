@@ -15,6 +15,11 @@ pub(super) fn register() -> Result<(), RegistrationError> {
     ) {
         return Err(RegistrationError::InvalidDefinition);
     }
+    if !service.enable_instruction("railways:redstone_link")
+        || !service.enable_instruction("railways:waypoint_destination")
+    {
+        return Err(RegistrationError::InvalidDefinition);
+    }
     Ok(())
 }
 

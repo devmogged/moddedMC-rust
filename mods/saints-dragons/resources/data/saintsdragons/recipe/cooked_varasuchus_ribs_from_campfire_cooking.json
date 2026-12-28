@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:campfire_cooking",
+  "category": "food",
+  "ingredient": "saintsdragons:raw_varasuchus_ribs",
+  "result": {
+    "id": "saintsdragons:cooked_varasuchus_ribs"
+  },
+  "experience": 0.35,
+  "cookingtime": 600
+}

@@ -12,13 +12,16 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{LOADED, MOVED_STATE_CHANGED, UNLOADED},
+    block_physics::{self, SoundProfile},
     container_loot::{self, ContainerLoot},
+    containers::{self, MixedItemTransfer},
     content::{Block, Content, ContentEvent, EntitySnapshot, Placement, State, World},
     effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension},
     interaction::{BlockUseResult, UseBlock},
     inventory_menu::{self, Access, Cursor, Managed, ManagedChange, ManagedSlots, Validity},
-    item_input::{Offer, Take},
+    item_input::{self, HopperTransfer, Offer, Take},
+    multi_entity_cas::Participant,
     stacks::{self, ItemStacks},
 };
 use rand::Rng;
@@ -55,6 +58,7 @@ const ACCESS: [Access; SIZE] = [Access {
 
 struct Host {
     menus: Managed,
+    automation: MixedItemTransfer,
     cursor: Cursor,
     stacks: ItemStacks,
     effects: Effects,
@@ -172,13 +176,16 @@ fn images(slots: &Slots) -> Option<Vec<Option<Vec<u8>>>> {
 }
 
 pub(super) fn start() -> Result<(), InterfaceUnavailable> {
+    block_physics::require()?.require_sound_profile()?;
     inventory_menu::require_durable_checkpoint()?;
     inventory_menu::require_before_slots()?;
+    item_input::require()?.require_hopper_transfer()?;
     let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::Movement)?;
     entities.require_extension(EntitiesExtension::Players)?;
     let _ = HOST.set(Host {
         menus: inventory_menu::require_managed()?,
+        automation: containers::require_ticking_mixed_item_transfer()?,
         cursor: inventory_menu::require_cursor()?,
         stacks: stacks::require()?,
         effects: effects::require()?,
@@ -188,7 +195,46 @@ pub(super) fn start() -> Result<(), InterfaceUnavailable> {
     Ok(())
 }
 
+// The released cabinets otherwise copy BARREL. Only these four declarations
+// replace its wood sound type; do not override hardness, shape or storage.
+fn cabinet_sound_profile(id: &str) -> Option<SoundProfile<'static>> {
+    let [break_sound, step_sound, place_sound, hit_sound, fall_sound] = match id {
+        "farmersdelight:cherry_cabinet" => [
+            "minecraft:block.cherry_wood.break",
+            "minecraft:block.cherry_wood.step",
+            "minecraft:block.cherry_wood.place",
+            "minecraft:block.cherry_wood.hit",
+            "minecraft:block.cherry_wood.fall",
+        ],
+        "farmersdelight:bamboo_cabinet" => [
+            "minecraft:block.bamboo_wood.break",
+            "minecraft:block.bamboo_wood.step",
+            "minecraft:block.bamboo_wood.place",
+            "minecraft:block.bamboo_wood.hit",
+            "minecraft:block.bamboo_wood.fall",
+        ],
+        "farmersdelight:crimson_cabinet" | "farmersdelight:warped_cabinet" => [
+            "minecraft:block.nether_wood.break",
+            "minecraft:block.nether_wood.step",
+            "minecraft:block.nether_wood.place",
+            "minecraft:block.nether_wood.hit",
+            "minecraft:block.nether_wood.fall",
+        ],
+        _ => return None,
+    };
+    Some(SoundProfile {
+        break_sound,
+        step_sound,
+        place_sound,
+        hit_sound,
+        fall_sound,
+        volume: 1.0,
+        pitch: 1.0,
+    })
+}
+
 pub(super) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let physics = block_physics::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for (id, wood) in IDS.into_iter().zip(WOODS) {
         let path = id.trim_start_matches("farmersdelight:");
         let model = format!("farmersdelight:block/{path}");
@@ -226,6 +272,9 @@ pub(super) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
             },
             Some(crate::place_block),
         )?;
+        if let Some(profile) = cabinet_sound_profile(id) {
+            physics.set_sound_profile(reg, id, profile)?;
+        }
     }
     Ok(())
 }
@@ -518,10 +567,30 @@ fn commit(
     before: &EntitySnapshot,
     data: Saved,
     slots: &Slots,
+    transfer: Option<&HopperTransfer<'_>>,
 ) -> Option<()> {
     let bytes = data.encode(slots)?;
+    let automation = HOST.get()?.automation;
     refresh_slots(world, pos, before, slots, || {
-        world.compare_entity(pos, before, &bytes)
+        let Some(request) = transfer else {
+            return world.compare_entity(pos, before, &bytes);
+        };
+        // The menu revision and comparator change only if both exact inventories commit.
+        automation.compare_at(
+            world,
+            request.hopper,
+            containers::NO_FACE,
+            request.hopper_slot,
+            request.hopper_state,
+            request.expected,
+            request.item,
+            request.output_slot.is_some(),
+            &[Participant {
+                position: pos,
+                expected: before,
+                replacement: &bytes,
+            }],
+        )
     })
 }
 
@@ -547,7 +616,7 @@ fn refresh_slots(
     Some(())
 }
 
-pub(super) fn receive(offer: Offer<'_>) -> Option<u32> {
+pub(super) fn receive(offer: Offer<'_>, transfer: Option<&HopperTransfer<'_>>) -> Option<u32> {
     storage_id(offer.state)?;
     let host = HOST.get()?;
     let before = offer.world.entity_snapshot(offer.position)?;
@@ -576,12 +645,12 @@ pub(super) fn receive(offer: Offer<'_>) -> Option<u32> {
         }
         let count = slots[slot].as_ref().map_or(1, |stack| stack.count + 1);
         slots[slot] = Some(item.with_count(count));
-        commit(offer.world, offer.position, &before, data, &slots)?;
+        commit(offer.world, offer.position, &before, data, &slots, transfer)?;
     }
     Some(1)
 }
 
-pub(super) fn extract(take: Take<'_>) -> Option<Vec<u8>> {
+pub(super) fn extract(take: Take<'_>, transfer: Option<&HopperTransfer<'_>>) -> Option<Vec<u8>> {
     storage_id(take.state)?;
     let before = take.world.entity_snapshot(take.position)?;
     if before.state != take.state {
@@ -590,13 +659,56 @@ pub(super) fn extract(take: Take<'_>) -> Option<Vec<u8>> {
     let (data, mut slots) = Saved::decode(&before.nbt)?;
     let slot = slots.get_mut(take.slot as usize)?;
     let current = slot.as_ref()?;
-    if let Some(expected) = take.expected
-        && !current.same_item(&Stack::read(expected)?)
-    {
+    let extracted = current.clone().with_count(1).bytes()?;
+    // Hoppers inspect candidates before checking destination capacity and
+    // event cancellation. Only the second call supplies the selected item.
+    let Some(expected) = take.expected else {
+        return Some(extracted);
+    };
+    if !current.same_item(&Stack::read(expected)?) {
         return None;
     }
-    let extracted = current.clone().with_count(1).bytes()?;
     *slot = (current.count > 1).then(|| current.clone().with_count(current.count - 1));
-    commit(take.world, take.position, &before, data, &slots)?;
+    commit(take.world, take.position, &before, data, &slots, transfer)?;
     Some(extracted)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{IDS, cabinet_sound_profile};
+
+    #[test]
+    fn only_released_special_cabinets_override_the_barrel_sound_profile() {
+        let explicit = [
+            ("farmersdelight:cherry_cabinet", "cherry_wood"),
+            ("farmersdelight:bamboo_cabinet", "bamboo_wood"),
+            ("farmersdelight:crimson_cabinet", "nether_wood"),
+            ("farmersdelight:warped_cabinet", "nether_wood"),
+        ];
+        let mut observed = 0;
+        for id in IDS {
+            let expected = explicit.iter().find(|(name, _)| *name == id);
+            match (expected, cabinet_sound_profile(id)) {
+                (None, None) => {}
+                (Some((_, family)), Some(profile)) => {
+                    observed += 1;
+                    for (sound, role) in [
+                        (profile.break_sound, "break"),
+                        (profile.step_sound, "step"),
+                        (profile.place_sound, "place"),
+                        (profile.hit_sound, "hit"),
+                        (profile.fall_sound, "fall"),
+                    ] {
+                        assert_eq!(sound, format!("minecraft:block.{family}.{role}"));
+                    }
+                    assert_eq!(profile.volume, 1.0);
+                    assert_eq!(profile.pitch, 1.0);
+                }
+                _ => panic!("unexpected cabinet sound declaration for {id}"),
+            }
+        }
+        assert_eq!(observed, explicit.len());
+        assert!(cabinet_sound_profile("farmersdelight:bamboo_basket").is_none());
+        assert!(cabinet_sound_profile("minecraft:barrel").is_none());
+    }
 }

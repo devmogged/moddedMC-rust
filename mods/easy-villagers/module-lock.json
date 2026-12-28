@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "mods": [
+    "easy_villagers"
+  ],
+  "modules": {
+    "machine_owners": {
+      "path": "src/release_machine_owners.rs",
+      "rules": {
+        "machine_owners-rules.json": "e2294f8ab05ebb2d29932a256fa346f9a844ad8d844bd44ed1a4dce208641931"
+      },
+      "sha256": "006bef5a188796d4d6e7979be2e7b04a21527253004cf7e6f8bf40fb95635313"
+    },
+    "startup_id_lists": {
+      "path": "src/release_startup_id_lists.rs",
+      "rules": {
+        "startup_id_lists-rules.json": "4b3512993732a37493a6e797dcbdeabacb8e63bcd90da53d5222692246083dcf"
+      },
+      "sha256": "0b6f33fa589041c93b6125be2aa515b22763f2f33df42f08f34c2bd651de75dc"
+    }
+  },
+  "package": "easy-villagers",
+  "sha256": "7048cf85f7661b9f085924afb7a0b9478103e96b4a34a581444b1b2a95084ff4"
+}

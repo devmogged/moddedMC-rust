@@ -9,6 +9,9 @@ use crate::{
     content::World, guard,
 };
 
+mod catalog;
+use catalog::{SourcedCatalogCollector, collect_definition, collect_sourced_definition};
+
 pub use abi::{MAX_CRAFTING_CHOICES, MAX_CRAFTING_SIDE};
 
 #[derive(Clone, Copy)]
@@ -58,6 +61,28 @@ pub struct RecipeCatalogEntry {
     pub recipe: RecipeDefinition,
     /// The fixed crafting output item, when exposed by the host.
     pub output: Option<String>,
+}
+
+/// The origin of a fixed crafting row in the native provider.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NativeCraftingCatalogSource {
+    Compiled,
+    Dynamic,
+}
+
+/// Ordered, membership-checked operands when their exact native source is known.
+#[derive(Debug, PartialEq, Eq)]
+pub struct OrderedCraftingCatalogSource {
+    pub origin: NativeCraftingCatalogSource,
+    /// None means order unavailable for that cell, an empty vector means an empty cell.
+    pub ordered_ingredients: Vec<Option<Vec<String>>>,
+}
+
+#[derive(Debug)]
+pub struct SourcedRecipeCatalogEntry {
+    pub entry: RecipeCatalogEntry,
+    /// Absent when the host does not supply this optional catalog extension.
+    pub source: Option<OrderedCraftingCatalogSource>,
 }
 
 /// Ingredient alternatives and effective remainder for an original grid cell.
@@ -112,6 +137,19 @@ pub struct CookingRecipe {
     pub id: String,
     pub ticks: u32,
     pub experience: f32,
+}
+
+/// Round the actual cooking take's fractional experience and retain any unpaid fraction.
+pub fn take_cooking_experience(stored: &mut f32) -> u32 {
+    use std::hash::{BuildHasher, RandomState};
+    let draw = RandomState::new().hash_one(0u8) >> 11;
+    let unit = draw as f64 / (1u64 << 53) as f64;
+    let mut paid = stored.floor() as u32;
+    if unit < f64::from(stored.fract()) {
+        paid = paid.saturating_add(1);
+    }
+    *stored = (*stored - paid as f32).max(0.0);
+    paid
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -280,7 +318,8 @@ pub type OnMatch = fn(&NativeRecipe<'_>) -> Option<Finished>;
 const REGULAR: usize = 0;
 const EXACT_REMAINDERS: usize = 1;
 const FALLBACK: usize = 2;
-static ON_MATCH: [OnceLock<OnMatch>; 3] = [const { OnceLock::new() }; 3];
+const PAID_PREVIEW: usize = 3;
+static ON_MATCH: [OnceLock<OnMatch>; 4] = [const { OnceLock::new() }; 4];
 
 fn register_matchers<const MODE: usize>(
     registry: &mut Registry<'_>,
@@ -340,6 +379,164 @@ unsafe extern "C" fn dispatch_match<const MODE: usize>(
             return false;
         };
         emit_finished(&finished, input.grid.len(), out)
+    })
+}
+
+/// Read a pair of nonempty physical ingredients in original grid order.
+pub fn exact_pair<'a>(grid: &[&'a [u8]]) -> Option<[(usize, &'a [u8]); 2]> {
+    let mut filled = grid
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|(_, raw)| !raw.is_empty());
+    let pair = [filled.next()?, filled.next()?];
+    filled.next().is_none().then_some(pair)
+}
+
+/// One actual authorized native crafting take. This is never called by matching,
+/// recipe lookup, or by another mod's machine/virtual crafting grid.
+pub struct PaidCrafting<'a> {
+    pub recipe: &'a str,
+    pub player: [u8; 16],
+    pub width: u8,
+    pub height: u8,
+    pub grid: Vec<&'a [u8]>,
+    pub archive: Option<&'a [u8]>,
+}
+
+pub struct PaidCraftingResult {
+    pub finished: Finished,
+    pub archive: Vec<u8>,
+}
+
+pub type OnPaidCrafting = fn(&PaidCrafting<'_>) -> Option<PaidCraftingResult>;
+static ON_PAID_CRAFTING: OnceLock<OnPaidCrafting> = OnceLock::new();
+static ON_MATCHED_PAID_CRAFTING: OnceLock<OnPaidCrafting> = OnceLock::new();
+
+pub enum MatchedPaidPreview {
+    Ordinary,
+    Rejected,
+    Paid(Finished),
+}
+
+pub type OnMatchedPaidPreview = fn(&Finish<'_>) -> MatchedPaidPreview;
+static ON_MATCHED_PAID_PREVIEW: OnceLock<OnMatchedPaidPreview> = OnceLock::new();
+
+unsafe extern "C" fn preview_matched_paid_crafting(
+    recipe: abi::Str,
+    grid: *const abi::Str,
+    count: usize,
+    result: abi::Str,
+    out: abi::Sink,
+) -> i32 {
+    guard(
+        "matched paid craft preview",
+        abi::MATCHED_CRAFT_REJECTED,
+        || {
+            let Some(preview) = ON_MATCHED_PAID_PREVIEW.get() else {
+                return abi::MATCHED_CRAFT_REJECTED;
+            };
+            if !(1..=usize::from(abi::MAX_CRAFTING_SIDE).pow(2)).contains(&count) || grid.is_null()
+            {
+                return abi::MATCHED_CRAFT_REJECTED;
+            }
+            // SAFETY: the host lends the exact matched recipe, bounded grid and ordinary result.
+            let finish = unsafe {
+                Finish {
+                    recipe: recipe.str(),
+                    grid: std::slice::from_raw_parts(grid, count)
+                        .iter()
+                        .map(|slot| slot.bytes())
+                        .collect(),
+                    result: result.bytes(),
+                }
+            };
+            match preview(&finish) {
+                MatchedPaidPreview::Ordinary => abi::MATCHED_CRAFT_ORDINARY,
+                MatchedPaidPreview::Paid(finished) if emit_finished(&finished, count, out) => {
+                    abi::MATCHED_CRAFT_PAID
+                }
+                _ => abi::MATCHED_CRAFT_REJECTED,
+            }
+        },
+    )
+}
+
+pub struct MatchedPaidCraftingRoute<'a> {
+    pub recipe: &'a str,
+    pub anchor: &'a str,
+    pub result: &'a str,
+    pub archive: crate::saved_data::Key,
+}
+
+unsafe extern "C" fn plan_paid_crafting<const MATCHED: bool>(
+    raw: *const abi::PaidCraftingRequest,
+    out: abi::Sink,
+) -> bool {
+    guard("paid native craft plan", false, || {
+        // SAFETY: the registered host borrows this record and its bounded spans until return.
+        let Some(request) = (unsafe { raw.as_ref() }) else {
+            return false;
+        };
+        let width = request.width;
+        let height = request.height;
+        if !(1..=abi::MAX_CRAFTING_SIDE).contains(&width)
+            || !(1..=abi::MAX_CRAFTING_SIDE).contains(&height)
+            || request.grid.is_null()
+            || request.archive.len > abi::MAX_SAVED_DATA_BYTES
+            || request.recipe.len == 0
+        {
+            return false;
+        }
+        let len = usize::from(width) * usize::from(height);
+        // SAFETY: the host passes one initialized span for each actual native grid slot.
+        let native = unsafe { std::slice::from_raw_parts(request.grid, len) };
+        if native
+            .iter()
+            .any(|slot| slot.len > abi::MAX_STACK_BYTES || slot.len != 0 && slot.ptr.is_null())
+        {
+            return false;
+        }
+        // SAFETY: initialized recipe ID, grid and archive are owned by the calling host.
+        let input = unsafe {
+            PaidCrafting {
+                recipe: request.recipe.str(),
+                player: request.player,
+                width,
+                height,
+                grid: native.iter().map(|slot| slot.bytes()).collect(),
+                archive: (request.archive.len != 0).then(|| request.archive.bytes()),
+            }
+        };
+        let planner = if MATCHED {
+            &ON_MATCHED_PAID_CRAFTING
+        } else {
+            &ON_PAID_CRAFTING
+        };
+        let Some(result) = planner.get().and_then(|plan| plan(&input)) else {
+            return false;
+        };
+        if !(1..=abi::MAX_SAVED_DATA_BYTES).contains(&result.archive.len())
+            || !emit_finished(
+                &result.finished,
+                len,
+                abi::Sink {
+                    ctx: out.ctx,
+                    put: out.put,
+                },
+            )
+        {
+            return false;
+        }
+        // SAFETY: the sink copies the one complete owner archive during this call.
+        unsafe {
+            (out.put)(
+                out.ctx,
+                abi::PAID_CRAFTING_ARCHIVE_KEY,
+                abi::Str::new(&result.archive),
+            )
+        };
+        true
     })
 }
 
@@ -701,49 +898,6 @@ unsafe extern "C" fn matched_choice(ctx: *mut std::ffi::c_void, key: u64, value:
     }
 }
 
-unsafe extern "C" fn collect_definition(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
-    // SAFETY: the caller lends a local Vec and the host lends the buffer during the call.
-    let (recipes, value) = unsafe { (&mut *ctx.cast::<Vec<RecipeCatalogEntry>>(), value.bytes()) };
-    if key == 0 {
-        let [kind, width, height, cells, id @ ..] = value else {
-            return;
-        };
-        let kind = match kind {
-            0 => RecipeKind::Crafting,
-            1 => RecipeKind::Smelting,
-            2 => RecipeKind::Blasting,
-            3 => RecipeKind::Smoking,
-            4 => RecipeKind::Smithing,
-            _ => return,
-        };
-        let Ok(id) = std::str::from_utf8(id) else {
-            return;
-        };
-        recipes.push(RecipeCatalogEntry {
-            recipe: RecipeDefinition {
-                id: id.to_owned(),
-                kind,
-                shape: (*width != 0 && *height != 0).then_some((*width, *height)),
-                ingredients: vec![Some(Vec::new()); usize::from(*cells)],
-            },
-            output: None,
-        });
-    } else if key == abi::RECIPE_CATALOG_OUTPUT_KEY {
-        if let (Some(recipe), Ok(id)) = (recipes.last_mut(), std::str::from_utf8(value)) {
-            recipe.output = Some(id.to_owned());
-        }
-    } else if let Some(cell) = recipes
-        .last_mut()
-        .and_then(|entry| entry.recipe.ingredients.get_mut((key - 1) as usize))
-    {
-        if value.is_empty() {
-            *cell = None;
-        } else if let (Some(alternatives), Ok(id)) = (cell, std::str::from_utf8(value)) {
-            alternatives.push(id.to_owned());
-        }
-    }
-}
-
 fn collect_choices(
     limit: u16,
     needs_menu: bool,
@@ -868,6 +1022,33 @@ impl Crafting {
             && recipe.experience.is_finite()
             && recipe.experience >= 0.0)
             .then_some(recipe)
+    }
+
+    pub fn require_cooking_experience_by_id(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, cooking_experience_by_id))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.cooking_experience_by_id",
+                version: 1,
+            })
+    }
+
+    /// Look up current experience by registry ID, without re-matching an input.
+    pub fn cooking_experience_by_id(self, world: World<'_>, id: &str) -> Option<f32> {
+        let table = self
+            .0
+            .upto(offset_of!(abi::CraftingV1, cooking_experience_by_id))?;
+        let mut amount = f32::NAN;
+        // SAFETY: checked appended field; the world, ID and output are synchronous borrows.
+        let found = unsafe {
+            ((&raw const (*table).cooking_experience_by_id).read())(
+                world.raw(),
+                abi::Str::from(id),
+                &raw mut amount,
+            )
+        };
+        (found && amount.is_finite() && amount >= 0.0).then_some(amount)
     }
 
     pub fn cooking_fuel(self, kind: CookingKind, input: &[u8]) -> Option<(u32, Vec<u8>)> {
@@ -1037,6 +1218,108 @@ impl Crafting {
         // SAFETY: the field is covered by the table size check.
         let register = unsafe { (&raw const (*table).register_fallback_serializer).read() };
         register_matchers::<FALLBACK>(registry, serializers, on_match, register)
+    }
+
+    /// Only add paid matches when the host understands the native result take.
+    pub fn require_paid_recipe(self) -> Result<(), InterfaceUnavailable> {
+        self.paid_recipe_table().map(|_| ())
+    }
+
+    fn paid_recipe_table(self) -> Result<*const abi::CraftingV1, InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, register_paid_recipe))
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.register_paid_recipe",
+                version: 1,
+            })
+    }
+
+    /// Register a package-owned physical anchor item for a paid native recipe.
+    /// The callback is pure. Only the native menu payer may publish its result
+    /// and the named package-owned archive together with the real ingredient debits.
+    pub fn register_paid_recipes(
+        self,
+        registry: &mut Registry<'_>,
+        routes: &[(&str, &str, crate::saved_data::Key)],
+        preview: OnMatch,
+        plan: OnPaidCrafting,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .paid_recipe_table()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        ON_MATCH[PAID_PREVIEW]
+            .set(preview)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        ON_PAID_CRAFTING
+            .set(plan)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table field was size-checked and registrations borrow these IDs.
+        let register = unsafe { (&raw const (*table).register_paid_recipe).read() };
+        for &(recipe, anchor, archive) in routes {
+            RegistrationError::from_code(unsafe {
+                register(
+                    registry.reg,
+                    recipe.into(),
+                    anchor.into(),
+                    archive.0,
+                    dispatch_match::<PAID_PREVIEW>,
+                    plan_paid_crafting::<false>,
+                )
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Negotiate paid overrides for ordinary native player crafting matches.
+    pub fn require_matched_paid_recipe(self) -> Result<(), InterfaceUnavailable> {
+        self.matched_paid_recipe_table().map(|_| ())
+    }
+
+    fn matched_paid_recipe_table(self) -> Result<*const abi::CraftingV1, InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, register_matched_paid_recipe))
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.register_matched_paid_recipe",
+                version: 1,
+            })
+    }
+
+    /// Opt into a paid result after an exact ordinary packaged recipe matches.
+    ///
+    /// Neither the provisional result nor an automated grid can publish the
+    /// archive. Ordinary unlinked inputs can keep the existing native finisher.
+    pub fn register_matched_paid_recipes(
+        self,
+        registry: &mut Registry<'_>,
+        routes: &[MatchedPaidCraftingRoute<'_>],
+        preview: OnMatchedPaidPreview,
+        plan: OnPaidCrafting,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .matched_paid_recipe_table()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        ON_MATCHED_PAID_PREVIEW
+            .set(preview)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        ON_MATCHED_PAID_CRAFTING
+            .set(plan)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: prefix negotiation covers the field and each route is lent until return.
+        let register = unsafe { (&raw const (*table).register_matched_paid_recipe).read() };
+        for route in routes {
+            RegistrationError::from_code(unsafe {
+                register(
+                    registry.reg,
+                    route.recipe.into(),
+                    route.anchor.into(),
+                    route.result.into(),
+                    route.archive.0,
+                    preview_matched_paid_crafting,
+                    plan_paid_crafting::<true>,
+                )
+            })?;
+        }
+        Ok(())
     }
 
     /// Enable right-clicking the visible result to rotate among genuinely
@@ -1431,6 +1714,24 @@ impl Crafting {
         };
         // SAFETY: the field exists and the sink borrows this local vector synchronously.
         unsafe { ((&raw const (*table).recipe_catalog).read())(out) }.then_some(recipes)
+    }
+
+    /// Collect the same fixed catalog with optional native origin and exact ordered operands.
+    /// The existing callback table is unchanged. Hosts without the extension return the
+    /// previous catalog and no source metadata; malformed extensions are never trusted.
+    pub fn recipe_catalog_with_ordered_sources(self) -> Option<Vec<SourcedRecipeCatalogEntry>> {
+        let table = self.0.upto(offset_of!(abi::CraftingV1, recipe_catalog))?;
+        let mut rows = SourcedCatalogCollector::default();
+        let out = abi::Sink {
+            ctx: (&raw mut rows).cast(),
+            put: collect_sourced_definition,
+        };
+        // SAFETY: the existing field and local collector remain live for the synchronous call.
+        if unsafe { ((&raw const (*table).recipe_catalog).read())(out) } {
+            rows.finish()
+        } else {
+            None
+        }
     }
 
     /// Does not treat an ordinary player crafting grid as an automated machine.

@@ -1,0 +1,66 @@
+//! The weapon stack as seen by item-use, equipment and persistent projectiles.
+
+use std::collections::HashMap;
+
+use fastnbt::Value;
+use moddedmc_processing_results::enchantment_levels::{APPLIED, Format, Levels as ArchiveLevels};
+
+#[derive(Default)]
+pub(crate) struct Levels<'a>(Option<ArchiveLevels<'a>>);
+
+impl<'a> Levels<'a> {
+    pub(crate) fn from_stack(stack: &'a HashMap<String, Value>) -> Self {
+        Self(ArchiveLevels::from_stack(stack, APPLIED, Format::Retained))
+    }
+
+    pub(crate) fn level(&self, id: &str, max: u8) -> u8 {
+        self.0
+            .and_then(|levels| levels.level(id))
+            .unwrap_or(0)
+            .clamp(0, i32::from(max)) as u8
+    }
+}
+
+pub(crate) fn level_in_archive(archive: &[u8], id: &str) -> i32 {
+    fastnbt::from_bytes::<HashMap<String, Value>>(archive)
+        .ok()
+        .map_or(0, |stack| {
+            i32::from(Levels::from_stack(&stack).level(id, u8::MAX))
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_reader_accepts_current_and_retained_legacy_stacks() {
+        let enchants = HashMap::from([
+            ("alexscaves:herd_phalanx".into(), Value::Byte(3)),
+            ("alexscaves:charting_call".into(), Value::Short(8)),
+            ("alexscaves:soak_seeking".into(), Value::Int(-1)),
+            ("alexscaves:triple_splash".into(), Value::Int(1)),
+        ]);
+        for components in [
+            enchants.clone(),
+            HashMap::from([("levels".into(), Value::Compound(enchants.clone()))]),
+        ] {
+            let stack = HashMap::from([(
+                "components".into(),
+                Value::Compound(HashMap::from([(
+                    "minecraft:enchantments".into(),
+                    Value::Compound(components),
+                )])),
+            )]);
+            let levels = Levels::from_stack(&stack);
+            assert_eq!(levels.level("alexscaves:herd_phalanx", 3), 3);
+            assert_eq!(levels.level("alexscaves:charting_call", 4), 4);
+            assert_eq!(levels.level("alexscaves:soak_seeking", u8::MAX), 0);
+            assert_eq!(levels.level("alexscaves:triple_splash", 1), 1);
+            assert_eq!(levels.level("minecraft:sharpness", 5), 0);
+            let archive = fastnbt::to_bytes(&stack).unwrap();
+            assert_eq!(level_in_archive(&archive, "alexscaves:herd_phalanx"), 3);
+        }
+        assert_eq!(level_in_archive(b"invalid", "alexscaves:herd_phalanx"), 0);
+    }
+}

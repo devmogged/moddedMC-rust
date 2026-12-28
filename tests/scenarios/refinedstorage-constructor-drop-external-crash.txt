@@ -1,0 +1,262 @@
+# Constructor Drop Items exact native payment, separately interrupted archive debit and native publication.
+# The real native payer is one matching marked item; no other eligible resource can pay during recovery.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1034 1034
+await-cmd 30 RF_CDROP_CRASH_ARENA$ && execute if loaded 1020 99 1020 if loaded 1034 99 1020 if loaded 1020 99 1034 if loaded 1034 99 1034 run say RF_CDROP_CRASH_ARENA
+cmd fill 1020 99 1020 1034 99 1034 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd fill 1020 100 1020 1034 105 1034 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1027 minecraft:stone
+cmd setblock 1021 100 1027 minecraft:barrel
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1024.5 0 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+cmd item replace entity tester hotbar.5 with refinedstorage:constructor[minecraft:custom_data={ConstructorDevice:1900}]
+await Replaced a slot on tester
+bot hotbar 5
+bot use 1025 100 1027 north
+await-cmd 15 RF_CDROP_CRASH_PHYSICAL$ && execute if block 1025 100 1026 refinedstorage:constructor[facing=south] unless data entity tester Inventory[{Slot:5b}] run say RF_CDROP_CRASH_PHYSICAL
+cmd setblock 1025 100 1027 minecraft:air
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+cmd setblock 1025 100 1024 refinedstorage:grid[facing=north]
+await-cmd 15 RF_CDROP_CRASH_NETWORK$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1026 refinedstorage:constructor[facing=south] if block 1025 100 1024 refinedstorage:grid[active=true] if block 1024 100 1025 refinedstorage:1k_storage_block if block 1021 100 1027 minecraft:barrel if block 1025 101 1026 minecraft:air if block 1026 100 1025 minecraft:air if block 1025 100 1027 minecraft:air unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless data block 1021 100 1027 Items[0] unless data entity tester Inventory[{id:"minecraft:diamond"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] run say RF_CDROP_CRASH_NETWORK
+# Set actual high-signal and drop mode before the exact marked ghost, preserving the physical sample.
+cmd item replace entity tester hotbar.4 with minecraft:diamond[minecraft:custom_data={ConstructorDropCargo:1901}] 1
+await Replaced a slot on tester
+cmd tp tester 1023.5 100 1026.5 270 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+bot hotbar 8
+await-cmd 10 RF_CDROP_CRASH_COMPAT_OPEN_1$ && execute if block 1025 100 1026 refinedstorage:constructor[facing=south] if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_CDROP_CRASH_COMPAT_OPEN_1
+bot use 1025 100 1026 west
+await 12 ^\[bot\] did: use 1025 100 1026 west$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 49 minecraft:lever 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 49 minecraft:lever 1$
+bot expect inventory-within 8 slot 47 minecraft:dropper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 47 minecraft:dropper 1$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
+bot inventory-click 49 left
+await 12 ^\[bot\] did: inventory-click 49 left$
+await-cmd 10 RF_CDROP_CRASH_COMPAT_HIGH_SAVED$ && execute if data block 1025 100 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:0b,schedule:0b}} if data entity tester Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] if block 1025 101 1026 minecraft:air run say RF_CDROP_CRASH_COMPAT_HIGH_SAVED
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 49 minecraft:redstone_torch 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 49 minecraft:redstone_torch 1$
+bot inventory-click 47 left
+await 12 ^\[bot\] did: inventory-click 47 left$
+await-cmd 10 RF_CDROP_CRASH_COMPAT_DROP_SAVED$ && execute if data block 1025 100 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b}} if data entity tester Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] if block 1025 101 1026 minecraft:air run say RF_CDROP_CRASH_COMPAT_DROP_SAVED
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot use 1025 100 1026 west
+await 12 ^\[bot\] did: use 1025 100 1026 west$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 49 minecraft:redstone_torch 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 49 minecraft:redstone_torch 1$
+bot expect inventory-within 8 slot 47 minecraft:dropper 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 47 minecraft:dropper 1$
+bot expect inventory-within 8 slot 85 minecraft:diamond 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 85 minecraft:diamond 1$
+bot inventory-click 85 left
+await 12 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 8 cursor minecraft:diamond 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:diamond 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+await-cmd 10 RF_CDROP_CRASH_COMPAT_GHOST_SAVED$ && execute if data block 1025 100 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}]}} unless data entity tester Inventory[{Slot:4b}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] if block 1025 101 1026 minecraft:air run say RF_CDROP_CRASH_COMPAT_GHOST_SAVED
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 cursor minecraft:diamond 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:diamond 1$
+bot expect inventory-within 8 slot 0 minecraft:diamond 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:diamond 1$
+bot inventory-click 85 left
+await 12 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 8 slot 85 minecraft:diamond 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 85 minecraft:diamond 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 15 RF_CDROP_CRASH_REAL_CONFIG$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1026 refinedstorage:constructor[facing=south] if block 1025 100 1024 refinedstorage:grid[active=true] if block 1024 100 1025 refinedstorage:1k_storage_block if block 1021 100 1027 minecraft:barrel if data block 1025 100 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}]}} if block 1025 101 1026 minecraft:air if data entity tester Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] run say RF_CDROP_CRASH_REAL_CONFIG
+# The same original sample remains in a separate non-network physical Barrel, not a synthetic stock credit.
+cmd tp tester 1021.5 100 1030.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+bot hotbar 8
+await-cmd 10 RF_CDROP_CRASH_COMPAT_OPEN_2$ && execute if block 1021 100 1027 minecraft:barrel if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_CDROP_CRASH_COMPAT_OPEN_2
+bot use 1021 100 1027 south
+await 12 ^\[bot\] did: use 1021 100 1027 south$
+bot expect inventory-within 10 menu 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu 63$
+bot expect inventory-within 8 slot 58 minecraft:diamond 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 58 minecraft:diamond 1$
+bot inventory-click 58 shift-left
+await 12 ^\[bot\] did: inventory-click 58 shift-left$
+bot expect inventory-within 8 slot 58 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 58 minecraft:air 0$
+bot expect inventory-within 8 slot 0 minecraft:diamond 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:diamond 1$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 15 RF_CDROP_CRASH_SAMPLE_CUSTODY$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1026 refinedstorage:constructor[facing=south] if block 1025 100 1024 refinedstorage:grid[active=true] if block 1024 100 1025 refinedstorage:1k_storage_block if block 1021 100 1027 minecraft:barrel if data block 1025 100 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}]}} if block 1025 101 1026 minecraft:air if data block 1021 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}] unless data block 1021 100 1027 Items[1] unless data entity tester Inventory[{id:"minecraft:diamond"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] run say RF_CDROP_CRASH_SAMPLE_CUSTODY
+# Fund the real local digital-only positive control through an actual player held deposit.
+cmd tp tester 1022.5 100 1025.5 270 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+cmd item replace entity tester hotbar.2 with minecraft:diamond[minecraft:custom_data={ConstructorDropCargo:1901}] 1
+await Replaced a slot on tester
+bot hotbar 2
+bot use 1024 100 1025 west
+await-cmd 15 RF_CDROP_CRASH_OWNED_FUNDED$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1026 refinedstorage:constructor[facing=south] if block 1025 100 1024 refinedstorage:grid[active=true] if block 1024 100 1025 refinedstorage:1k_storage_block if block 1021 100 1027 minecraft:barrel if data block 1025 100 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}]}} if block 1025 101 1026 minecraft:air if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}},amount:1L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data block 1021 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}] unless data block 1021 100 1027 Items[1] unless data entity tester Inventory[{id:"minecraft:diamond"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] run say RF_CDROP_CRASH_OWNED_FUNDED
+cmd tp tester 1020.5 100 1020.5 0 0
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+cmd setblock 1025 101 1026 minecraft:redstone_block
+await-cmd 25 RF_CDROP_CRASH_OWNED_OUTLET$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1026 refinedstorage:constructor[facing=south] if block 1025 100 1024 refinedstorage:grid[active=true] if block 1024 100 1025 refinedstorage:1k_storage_block if block 1021 100 1027 minecraft:barrel if data block 1025 100 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}]}} if block 1025 101 1026 minecraft:redstone_block if block 1026 100 1025 minecraft:air if block 1025 100 1027 minecraft:air unless data block 1024 100 1025 refinedstorage_storage_block.items[0] if data block 1021 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}] unless data block 1021 100 1027 Items[1] unless data entity tester Inventory[{id:"minecraft:diamond"}] if entity @e[type=minecraft:item,x=1025.5,y=100.5,z=1027.5,distance=..8,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}}] run say RF_CDROP_CRASH_OWNED_OUTLET
+cmd setblock 1025 101 1026 minecraft:air
+cmd tp tester @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}},sort=nearest,limit=1]
+await-all 12 Teleported tester && \[bot\] teleported to
+await-cmd 15 RF_CDROP_CRASH_OWNED_PICKUP$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1026 refinedstorage:constructor[facing=south] if block 1025 100 1024 refinedstorage:grid[active=true] if block 1024 100 1025 refinedstorage:1k_storage_block if block 1021 100 1027 minecraft:barrel if data block 1025 100 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}]}} if block 1025 101 1026 minecraft:air unless data block 1024 100 1025 refinedstorage_storage_block.items[0] if data block 1021 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}] unless data block 1021 100 1027 Items[1] if data entity tester Inventory[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] run say RF_CDROP_CRASH_OWNED_PICKUP
+cmd clear tester minecraft:diamond 0
+await Found 1 matching item
+# Physically keep the paid control and the unchanged ghost sample together outside the network.
+cmd tp tester 1021.5 100 1030.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+bot hotbar 8
+await-cmd 10 RF_CDROP_CRASH_COMPAT_OPEN_3$ && execute if block 1021 100 1027 minecraft:barrel if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_CDROP_CRASH_COMPAT_OPEN_3
+bot use 1021 100 1027 south
+await 12 ^\[bot\] did: use 1021 100 1027 south$
+bot expect inventory-within 10 menu 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu 63$
+bot expect inventory-within 8 slot 54 minecraft:diamond 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 54 minecraft:diamond 1$
+bot inventory-click 54 shift-left
+await 12 ^\[bot\] did: inventory-click 54 shift-left$
+bot expect inventory-within 8 slot 54 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 54 minecraft:air 0$
+bot expect inventory-within 8 slot 0 minecraft:diamond 2
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:diamond 2$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 15 RF_CDROP_CRASH_CONTROL_SAVED$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1026 refinedstorage:constructor[facing=south] if block 1025 100 1024 refinedstorage:grid[active=true] if block 1024 100 1025 refinedstorage:1k_storage_block if block 1021 100 1027 minecraft:barrel if data block 1025 100 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}]}} if block 1025 101 1026 minecraft:air unless data block 1024 100 1025 refinedstorage_storage_block.items[0] if data block 1021 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}] unless data block 1021 100 1027 Items[1] unless data entity tester Inventory[{id:"minecraft:diamond"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] run say RF_CDROP_CRASH_CONTROL_SAVED
+# Same live ordinary native Barrel: actual physical transfer into it, then a real Grid withdraw and physical return prove its exact sided contact.
+cmd setblock 1026 100 1025 refinedstorage:external_storage[facing=east]
+cmd setblock 1027 100 1025 minecraft:barrel
+await-cmd 15 RF_CDROP_CRASH_EXTERNAL_TOPOLOGY$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1026 refinedstorage:constructor[facing=south] if block 1025 100 1024 refinedstorage:grid[active=true] if block 1024 100 1025 refinedstorage:1k_storage_block if block 1021 100 1027 minecraft:barrel if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1027 100 1025 minecraft:barrel if data block 1025 100 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}]}} if block 1025 101 1026 minecraft:air unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless data block 1027 100 1025 Items[0] if data block 1021 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}] unless data block 1021 100 1027 Items[1] unless data entity tester Inventory[{id:"minecraft:diamond"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] run say RF_CDROP_CRASH_EXTERNAL_TOPOLOGY
+# Actual paid native one matching resource and separate wrong-mark stock; the digital bank has only wrong-mark stock.
+cmd tp tester 1029.5 100 1025.5 90 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+cmd item replace entity tester hotbar.3 with minecraft:diamond[minecraft:custom_data={ConstructorDropCargo:1901}] 1
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.5 with minecraft:diamond[minecraft:custom_data={ConstructorDropDecoy:1902}] 2
+await Replaced a slot on tester
+bot hotbar 8
+await-cmd 10 RF_CDROP_CRASH_COMPAT_OPEN_4$ && execute if block 1027 100 1025 minecraft:barrel if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_CDROP_CRASH_COMPAT_OPEN_4
+bot use 1027 100 1025 east
+await 12 ^\[bot\] did: use 1027 100 1025 east$
+bot expect inventory-within 10 menu 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu 63$
+bot expect inventory-within 8 slot 57 minecraft:diamond 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 57 minecraft:diamond 1$
+bot inventory-click 57 shift-left
+await 12 ^\[bot\] did: inventory-click 57 shift-left$
+bot expect inventory-within 8 slot 57 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 57 minecraft:air 0$
+bot expect inventory-within 8 slot 0 minecraft:diamond 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:diamond 1$
+bot expect inventory-within 8 slot 59 minecraft:diamond 2
+await 10 ^\[bot\] did: expect inventory-within 8 slot 59 minecraft:diamond 2$
+bot inventory-click 59 shift-left
+await 12 ^\[bot\] did: inventory-click 59 shift-left$
+bot expect inventory-within 8 slot 59 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 59 minecraft:air 0$
+bot expect inventory-within 8 slot 1 minecraft:diamond 2
+await 10 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:diamond 2$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tp tester 1022.5 100 1025.5 270 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+cmd item replace entity tester hotbar.2 with minecraft:diamond[minecraft:custom_data={ConstructorDropDecoy:1902}] 2
+await Replaced a slot on tester
+bot hotbar 2
+bot use 1024 100 1025 west
+await-cmd 15 RF_CDROP_CRASH_PAID_INPUT$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1024 100 1025 refinedstorage:1k_storage_block if block 1021 100 1027 minecraft:barrel if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1027 100 1025 minecraft:barrel if block 1025 100 1027 minecraft:air if block 1025 100 1026 refinedstorage:constructor[facing=south] if data block 1025 100 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}]}} if block 1025 101 1026 minecraft:air if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropDecoy:1902}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data block 1027 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}] if data block 1027 100 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorDropDecoy:1902}}}] unless data block 1027 100 1025 Items[2] if data block 1021 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}] unless data block 1021 100 1027 Items[1] unless data entity tester Inventory[{id:"minecraft:diamond"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] run say RF_CDROP_CRASH_PAID_INPUT
+cmd tp tester 1020.5 100 1020.5 0 0
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+bot quit
+stop
+# First durable transfer: native slot decreases and the exact paid archive record is committed, before the source/guard application.
+start-crash host_after_transfer_commit
+await 30 moddedmc: loaded refinedstorage
+cmd tick freeze
+await 8 The game is frozen
+cmd forceload add 1020 1020 1034 1034
+await-cmd 30 RF_CDROP_CRASH_FIRST_READY$ && execute if loaded 1020 99 1020 if loaded 1034 99 1020 if loaded 1020 99 1034 if loaded 1034 99 1034 if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1024 100 1025 refinedstorage:1k_storage_block if block 1021 100 1027 minecraft:barrel if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1027 100 1025 minecraft:barrel if block 1025 100 1027 minecraft:air if block 1025 100 1026 refinedstorage:constructor[facing=south] if data block 1025 100 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}]}} if block 1025 101 1026 minecraft:air if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropDecoy:1902}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data block 1027 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}] if data block 1027 100 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorDropDecoy:1902}}}] unless data block 1027 100 1025 Items[2] if data block 1021 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}] unless data block 1021 100 1027 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] run say RF_CDROP_CRASH_FIRST_READY
+cmd setblock 1025 101 1026 minecraft:redstone_block
+cmd save-all flush
+await 30 Saved the game
+cmd tick unfreeze
+await-crash
+expect injected process termination at host_after_transfer_commit
+recover-crash host_before_transfer_retirement
+await-crash
+expect injected process termination at host_before_transfer_retirement
+# Second durable transfer can only be the archived paid single item: the source now has solely an unrelated mark. Recovery consumes the receipt and queues the output UUID.
+recover-crash host_after_transfer_commit
+await-crash
+expect injected process termination at host_after_transfer_commit
+recover-crash host_before_transfer_retirement
+await-crash
+expect injected process termination at host_before_transfer_retirement
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1034 1034
+await-cmd 30 RF_CDROP_CRASH_COLD_ARENA$ && execute if loaded 1020 99 1020 if loaded 1034 99 1020 if loaded 1020 99 1034 if loaded 1034 99 1034 run say RF_CDROP_CRASH_COLD_ARENA
+cmd setblock 1025 101 1026 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1020.5 100 1020.5 0 0
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+await-cmd 25 RF_CDROP_CRASH_EXACT_PUBLICATION$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1024 100 1025 refinedstorage:1k_storage_block if block 1021 100 1027 minecraft:barrel if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1027 100 1025 minecraft:barrel if block 1025 100 1027 minecraft:air if block 1025 100 1026 refinedstorage:constructor[facing=south] if data block 1025 100 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}]}} if block 1025 101 1026 minecraft:air if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropDecoy:1902}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data block 1027 100 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorDropDecoy:1902}}}] unless data block 1027 100 1025 Items[1] if data block 1021 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}] unless data block 1021 100 1027 Items[1] unless data entity tester Inventory[{id:"minecraft:diamond"}] if entity @e[type=minecraft:item,x=1025.5,y=100.5,z=1027.5,distance=..8,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}}] run say RF_CDROP_CRASH_EXACT_PUBLICATION
+cmd tp tester @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}},sort=nearest,limit=1]
+await-all 12 Teleported tester && \[bot\] teleported to
+await-cmd 15 RF_CDROP_CRASH_EXACT_PICKUP$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1024 100 1025 refinedstorage:1k_storage_block if block 1021 100 1027 minecraft:barrel if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1027 100 1025 minecraft:barrel if block 1025 100 1027 minecraft:air if block 1025 100 1026 refinedstorage:constructor[facing=south] if data block 1025 100 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}]}} if block 1025 101 1026 minecraft:air if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropDecoy:1902}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data block 1027 100 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorDropDecoy:1902}}}] unless data block 1027 100 1025 Items[1] if data block 1021 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}] unless data block 1021 100 1027 Items[1] if data entity tester Inventory[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] run say RF_CDROP_CRASH_EXACT_PICKUP
+cmd clear tester minecraft:diamond 0
+await Found 1 matching item
+bot quit
+stop
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1034 1034
+await-cmd 30 RF_CDROP_CRASH_FINAL_ARENA$ && execute if loaded 1020 99 1020 if loaded 1034 99 1020 if loaded 1020 99 1034 if loaded 1034 99 1034 run say RF_CDROP_CRASH_FINAL_ARENA
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1020.5 100 1020.5 0 0
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.5
+wait 2
+await-cmd 15 RF_CDROP_CRASH_FINAL_NO_REPLAY$ && execute if block 1025 100 1025 refinedstorage:creative_controller if block 1025 100 1024 refinedstorage:grid[active=true] if block 1024 100 1025 refinedstorage:1k_storage_block if block 1021 100 1027 minecraft:barrel if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1027 100 1025 minecraft:barrel if block 1025 100 1027 minecraft:air if block 1025 100 1026 refinedstorage:constructor[facing=south] if data block 1025 100 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}]}} if block 1025 101 1026 minecraft:air if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropDecoy:1902}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data block 1027 100 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorDropDecoy:1902}}}] unless data block 1027 100 1025 Items[1] if data block 1021 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}] unless data block 1021 100 1027 Items[1] if data entity tester Inventory[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorDropCargo:1901}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] run say RF_CDROP_CRASH_FINAL_NO_REPLAY
+cmd clear tester minecraft:diamond 0
+await Found 1 matching item
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|Constructor spawn failed|\[bot\] error:

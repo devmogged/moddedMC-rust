@@ -1,6 +1,7 @@
 //! `moddedmc:interaction`: item uses on blocks.
 
 pub mod face_pattern;
+pub mod map_waypoint;
 mod melee_admission;
 pub mod stored_placement;
 
@@ -18,7 +19,7 @@ use pumpkin_core::{
         EntityBase,
         player::{
             Player, install_block_attack_start_hook, install_brewed_potion_hook,
-            install_player_pre_attack_hook,
+            install_entity_reach_from_blocks_hook, install_player_pre_attack_hook,
         },
     },
     item::{
@@ -125,6 +126,8 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     block_use_allowed,
     entity_use_hit,
     on_player_melee_action: melee_admission::register,
+    settle_growth_at_use_ray,
+    register_entity_reach_from_blocks,
 };
 
 pub static HOTBAR_PLACEMENT: abi::HotbarPlacementV1 = abi::HotbarPlacementV1 {
@@ -133,10 +136,13 @@ pub static HOTBAR_PLACEMENT: abi::HotbarPlacementV1 = abi::HotbarPlacementV1 {
     place: place_hotbar_item,
 };
 
-pub static BLOCK_REPLACEMENT_SELECTION: abi::BlockReplacementSelectionV1 =
-    abi::BlockReplacementSelectionV1 {
-        size: size_of::<abi::BlockReplacementSelectionV1>(),
-        select: select_block_replacement,
+pub static BLOCK_REPLACEMENT_SELECTION: abi::BlockReplacementSelectionV1Destination =
+    abi::BlockReplacementSelectionV1Destination {
+        base: abi::BlockReplacementSelectionV1 {
+            size: size_of::<abi::BlockReplacementSelectionV1Destination>(),
+            select: select_block_replacement,
+        },
+        select_plain_at: select_plain_replacement_at,
     };
 
 fn timed_use_matches(
@@ -172,11 +178,13 @@ pub struct PreActions {
     melee_admission: Option<abi::PlayerMeleeActionFn>,
     block_attack_start: Option<abi::BlockAttackStartFn>,
     pre_use_ray: Option<abi::PreUseRayFn>,
+    entity_reach_from_blocks: Option<String>,
     pub(crate) native_item_uses: Vec<(u16, abi::NativeItemUseFn)>,
     pub(crate) stack_interactions: Vec<crate::stack_interactions::Rule>,
     pub(crate) archive_clicks: Vec<crate::stack_interactions::archived::Rule>,
     pub(crate) archive_binding_grants: Vec<crate::stack_interactions::archived::PeerGrant>,
     pub(crate) archive_observers: Vec<crate::stack_interactions::archived::CommitObserver>,
+    pub(crate) archive_feedback: Vec<crate::stack_interactions::archived::FeedbackObserver>,
     global_block_permission: Option<abi::GlobalBlockPermissionFn>,
     entity_block_placement: Option<abi::EntityBlockPlacementFn>,
     explosion_blocks: Option<abi::ExplosionBlocksFn>,
@@ -187,6 +195,7 @@ pub struct PreActions {
 }
 
 static MINED_LOOT: RwLock<BTreeMap<String, abi::PlayerMinedLootFn>> = RwLock::new(BTreeMap::new());
+static ENTITY_REACH_FROM_BLOCKS: crate::native::HookList<String> = crate::native::HookList::new();
 
 static ENTITY_BLOCK_PLACEMENTS: crate::native::HookList<abi::EntityBlockPlacementFn> =
     crate::native::HookList::new();
@@ -203,6 +212,75 @@ static RECIPE_PERMISSIONS: crate::native::HookList<abi::RecipePermissionFn> =
     crate::native::HookList::new();
 static EXPLOSION_RESISTANCE_CALLBACKS: crate::native::HookList<abi::ExplosionResistanceFn> =
     crate::native::HookList::new();
+
+unsafe extern "C" fn register_entity_reach_from_blocks(reg: abi::Reg, item: Str) -> i32 {
+    // SAFETY: reg is the active registration, and the item string is borrowed.
+    let staging = unsafe { crate::native::staging(reg) };
+    // SAFETY: the ABI borrows the item identifier for this registration call.
+    let item = unsafe { item.str() };
+    // Only the exact item created by this registration may be admitted.
+    if !staging.content_item_index.contains_key(item) {
+        return abi::code::INVALID_DEFINITION;
+    }
+    let slot = &mut staging.pre_actions.entity_reach_from_blocks;
+    if slot.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    *slot = Some(item.into());
+    abi::code::OK
+}
+
+fn within_block_reach(distance_squared: f64, block_reach: f64, visible: bool) -> bool {
+    let reach = if visible {
+        block_reach
+    } else {
+        block_reach - 3.0
+    };
+    let bound = reach * reach;
+    distance_squared.is_finite()
+        && bound.is_finite()
+        && distance_squared >= 0.0
+        && reach > 0.0
+        && distance_squared <= bound
+}
+
+fn dispatch_entity_reach_from_blocks(player: &Player, target: &dyn EntityBase) -> bool {
+    let Some(items) = ENTITY_REACH_FROM_BLOCKS.snapshot() else {
+        return false;
+    };
+    let inventory = player.inventory();
+    let main = inventory.get_stack_in_hand(Hand::Right);
+    let off = inventory.get_stack_in_hand(Hand::Left);
+    if !items.iter().any(|item| {
+        [&main, &off]
+            .into_iter()
+            .any(|stack| !stack.is_empty() && stack.item.registry_key == item.as_str())
+    }) {
+        return false;
+    }
+    let player_entity = player.get_entity();
+    let target = target.get_entity();
+    // The owner packet endpoint already checked identity, world and ordinary admission.
+    within_block_reach(
+        player_entity
+            .pos
+            .load()
+            .squared_distance_to_vec(&target.pos.load()),
+        player.block_interaction_range(),
+        player_entity.has_line_of_sight(target),
+    )
+}
+
+#[test]
+fn entity_reach_from_blocks_has_closed_center_and_occlusion_bounds() {
+    assert!(within_block_reach(7.5 * 7.5, 7.5, true));
+    assert!(!within_block_reach(7.51 * 7.51, 7.5, true));
+    assert!(within_block_reach(4.5 * 4.5, 7.5, false));
+    assert!(!within_block_reach(4.51 * 4.51, 7.5, false));
+    assert!(!within_block_reach(1.0, 2.0, false));
+    assert!(!within_block_reach(f64::NAN, 7.5, true));
+    assert!(!within_block_reach(1.0, f64::INFINITY, true));
+}
 
 unsafe extern "C" fn on_recipe_taken(reg: abi::Reg, callback: abi::RecipeTakenFn) -> i32 {
     // SAFETY: reg is the active registration.
@@ -620,8 +698,18 @@ static BLOCK_ATTACK_START_CALLBACKS: crate::native::HookList<abi::BlockAttackSta
 static PRE_USE_RAY_CALLBACKS: crate::native::HookList<abi::PreUseRayFn> =
     crate::native::HookList::new();
 
+#[derive(Clone, Copy)]
+struct UseRayHit {
+    actor: i32,
+    hand: Hand,
+    slot: usize,
+    block: BlockPos,
+    face: BlockDirection,
+    position: Vector3<f64>,
+}
+
 thread_local! {
-    static ACTIVE_USE_RAY: Cell<Option<(i32, Hand, BlockPos)>> = const { Cell::new(None) };
+    static ACTIVE_USE_RAY: Cell<Option<UseRayHit>> = const { Cell::new(None) };
     // The current synchronous ray target until its narrow fence binder takes over.
     static NATIVE_FENCE_FALLBACK: Cell<Option<(i32, BlockPos)>> = const { Cell::new(None) };
 }
@@ -688,7 +776,18 @@ fn dispatch_pre_use_ray(
         may_build: player.may_build(),
     };
     let target = (!hit.is_miss).then_some((player.entity_id(), hit.block_pos));
-    let previous_ray = ACTIVE_USE_RAY.replace(target.map(|(id, pos)| (id, hand, pos)));
+    let previous_ray = ACTIVE_USE_RAY.replace(target.map(|(actor, block)| UseRayHit {
+        actor,
+        hand,
+        slot: if hand == Hand::Right {
+            usize::from(player.inventory().get_selected_slot())
+        } else {
+            pumpkin_inventory::player::player_inventory::PlayerInventory::OFF_HAND_SLOT
+        },
+        block,
+        face: hit.direction,
+        position: hit.location,
+    }));
     let previous = NATIVE_FENCE_FALLBACK.replace(target);
     let handled = callbacks.iter().any(|callback| {
         // SAFETY: all context handles and snapshot bytes are borrowed for this call.
@@ -717,7 +816,13 @@ unsafe extern "C" fn secondary_use_at(
     expected: u32,
     main_hand: bool,
 ) -> bool {
-    let Some((id, hand, origin)) = ACTIVE_USE_RAY.get() else {
+    let Some(UseRayHit {
+        actor: id,
+        hand,
+        block: origin,
+        ..
+    }) = ACTIVE_USE_RAY.get()
+    else {
         return false;
     };
     // SAFETY: the active use callback lends the world and player.
@@ -766,6 +871,50 @@ unsafe extern "C" fn secondary_use_at(
         pumpkin_core::net::java::JavaClient::use_secondary_block(&live, hand, pos, state);
     ACTIVE_USE_RAY.set(active);
     consumed
+}
+
+unsafe extern "C" fn settle_growth_at_use_ray(
+    raw: abi::WorldRef,
+    actor: abi::EntityRef,
+    edit: *const abi::UseRayGrowth,
+) -> bool {
+    let Some(hit) = ACTIVE_USE_RAY.get() else {
+        return false;
+    };
+    // SAFETY: the active use ray lends the handles and this descriptor.
+    let (Some(world), Some(player), Some(edit)) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(actor).and_then(EntityBase::get_player),
+            edit.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    if player.entity_id() != hit.actor
+        || !ptr::eq(world, player.world().as_ref())
+        || !player.may_build()
+        || !player.living_entity.is_alive()
+    {
+        return false;
+    }
+    if !crate::player_transactions::settle_growth(
+        world,
+        player,
+        hit.slot,
+        hit.block,
+        hit.position,
+        edit,
+    ) {
+        return false;
+    }
+    // Vanilla 1505 data 0 uses the standard count and samples the grown cell.
+    world.sync_world_event(
+        pumpkin_data::world::WorldEvent::ParticlesAndSoundPlantGrowth,
+        hit.block,
+        0,
+    );
+    true
 }
 
 unsafe extern "C" fn exchange_at_use_ray(
@@ -896,12 +1045,20 @@ fn register_mined_loot(actions: &PreActions) {
 
 pub fn register_pre_actions(actions: &PreActions) {
     melee_admission::commit(actions.melee_admission);
+    if let Some(item) = &actions.entity_reach_from_blocks
+        && !ENTITY_REACH_FROM_BLOCKS.push_if_installed(item.clone(), || {
+            install_entity_reach_from_blocks_hook(dispatch_entity_reach_from_blocks)
+        })
+    {
+        tracing::error!("moddedmc: entity reach from blocks hook is already installed");
+    }
     crate::native_item_use::commit(&actions.native_item_uses);
     crate::stack_interactions::commit(&actions.stack_interactions);
     crate::stack_interactions::archived::commit(
         &actions.archive_clicks,
         &actions.archive_binding_grants,
         &actions.archive_observers,
+        &actions.archive_feedback,
     );
     register_recipe_actions(actions);
     register_mined_loot(actions);
@@ -1708,8 +1865,10 @@ impl ItemBehaviour for ItemUse {
     }
 
     fn dispenser_transaction(&self, item: u16) -> Option<pumpkin_core::item::DispenserTransaction> {
-        crate::content::dispenser_mob_callback(item).map(|_| {
-            crate::projectile_world::dispense_mob as pumpkin_core::item::DispenserTransaction
+        crate::native_minecarts::dispenser_transaction(item).or_else(|| {
+            crate::content::dispenser_mob_callback(item).map(|_| {
+                crate::projectile_world::dispense_mob as pumpkin_core::item::DispenserTransaction
+            })
         })
     }
 
@@ -1887,6 +2046,11 @@ impl ItemBehaviour for ItemUse {
             Some(&mut other),
             None,
             |held, other| {
+                let _locale_request = if phase == abi::ITEM_USE_START {
+                    crate::native::LocaleRequest::for_player(player)
+                } else {
+                    crate::native::LocaleRequest::inactive()
+                };
                 // SAFETY: both stacks are disjoint locals and the other values are borrowed for this call.
                 unsafe {
                     match callback {
@@ -2040,8 +2204,7 @@ impl ItemBehaviour for ItemUse {
         target: &dyn EntityBase,
         damage: f32,
     ) -> f32 {
-        let damage = content_melee_damage(item, target, damage);
-        crate::equipment::weapon_hit(item.registry_key, attacker, target, damage)
+        content_melee_damage(item, attacker, target, damage)
     }
 
     fn on_successful_melee_hit(
@@ -2052,6 +2215,29 @@ impl ItemBehaviour for ItemUse {
         damage: f32,
     ) {
         crate::equipment::successful_weapon_hit(item.registry_key, attacker, target, damage);
+    }
+
+    fn observes_successful_melee_wear(&self, item: &Item) -> bool {
+        crate::equipment::observes_successful_weapon_wear(item.registry_key)
+    }
+
+    fn on_successful_melee_wear(
+        &self,
+        item: &Item,
+        attacker: &Player,
+        target: &dyn EntityBase,
+        damage: f32,
+        outcome: &pumpkin_core::item::MeleeWearOutcome,
+        accepted_world: &Arc<pumpkin_core::world::World>,
+    ) {
+        crate::equipment::successful_weapon_wear(
+            item.registry_key,
+            attacker,
+            target,
+            damage,
+            outcome,
+            accepted_world,
+        );
     }
 
     fn as_any(&self) -> &dyn std::any::Any {
@@ -2138,24 +2324,62 @@ fn dispatch_use_on_block(
     BlockActionResult::Pass
 }
 
-fn content_melee_damage(item: &Item, target: &dyn EntityBase, damage: f32) -> f32 {
-    let Some(callback) = crate::content::melee_damage_callback(item.id) else {
-        return damage;
-    };
-    let kind = crate::mobs::registered_kind(target).unwrap_or("");
-    // SAFETY: both IDs are borrowed for this synchronous call.
-    let adjusted = unsafe {
-        callback(
-            Str::new(item.registry_key.as_bytes()),
-            Str::new(kind.as_bytes()),
-            damage,
-        )
-    };
-    if adjusted.is_finite() && adjusted >= 0.0 {
-        adjusted
-    } else {
-        damage
+fn compose_primary_damage(
+    original: f32,
+    item_phase: impl FnOnce(f32) -> f32,
+    equipment_phase: impl FnOnce(f32) -> f32,
+    target_phase: impl FnOnce(f32) -> f32,
+) -> f32 {
+    fn checked(value: f32, fallback: f32) -> f32 {
+        if value.is_finite() && value >= 0.0 {
+            value
+        } else {
+            fallback
+        }
     }
+    let owned = checked(item_phase(original), original);
+    let equipped = checked(equipment_phase(owned), owned);
+    checked(target_phase(equipped), equipped)
+}
+
+fn content_melee_damage(
+    item: &Item,
+    attacker: &Player,
+    target: &dyn EntityBase,
+    damage: f32,
+) -> f32 {
+    let owner = crate::content::melee_damage_owner(item.id);
+    let callback = owner.and_then(|(_, callback)| callback);
+    compose_primary_damage(
+        damage,
+        |original| {
+            let Some(callback) = callback else {
+                return original;
+            };
+            let kind = crate::mobs::registered_kind(target).unwrap_or("");
+            // SAFETY: both IDs are borrowed for this synchronous call.
+            unsafe {
+                callback(
+                    Str::new(item.registry_key.as_bytes()),
+                    Str::new(kind.as_bytes()),
+                    original,
+                )
+            }
+        },
+        |owned| crate::equipment::weapon_hit(item.registry_key, attacker, target, owned),
+        |equipped| {
+            owner.map_or(equipped, |(owner, callback)| {
+                crate::mobs::apply_foreign_target_melee(
+                    item,
+                    attacker,
+                    target,
+                    owner,
+                    callback.is_some(),
+                    equipped,
+                )
+            })
+        },
+    )
 }
 
 pub fn install() -> bool {
@@ -2366,9 +2590,15 @@ unsafe extern "C" fn entity_use_hit(
     let Some(relative) = crate::native_entity::clicked_hit_for(entity.entity_id) else {
         return false;
     };
-    // Player tracking uses the replicated player yaw; nonplayers have explicitly
-    // controlled body rotation separate from their look direction.
-    let target_yaw = if target.get_player().is_some() {
+    // A standing or walking Java player's torso is sampled from accepted native motion and look.
+    // Preserve the existing look sample for mounts and non-Java player controls.
+    let target_yaw = if target.get_player().is_some_and(|player| {
+        entity.has_vehicle()
+            || !matches!(
+                player.client.as_ref(),
+                pumpkin_core::net::ClientPlatform::Java(_)
+            )
+    }) {
         entity.yaw.load()
     } else {
         entity.body_yaw.load()
@@ -2604,6 +2834,9 @@ impl TransactionHand {
 thread_local! {
     static HAND_USE: Cell<Option<HandUse>> = const { Cell::new(None) };
     static ITEM_HANDS: Cell<Option<ItemHands>> = const { Cell::new(None) };
+    // Only the actual registration owner of an active pre-living callback can
+    // request the narrow physical ArmorStand chest exchange.
+    static PRE_LIVING_OWNER: Cell<Option<usize>> = const { Cell::new(None) };
     // Track every pending hand writeback, including callbacks that do not
     // use the offer-or-drop hand-copy bridge and nested callbacks.
     static BORROWED_HANDS: RefCell<Vec<BorrowedHand>> = const { RefCell::new(Vec::new()) };
@@ -2826,6 +3059,7 @@ pub fn has_staged_hand_use(player: &Player) -> bool {
 
 pub enum TransactionAccess {
     Live,
+    PinnedRay(usize),
     Block(TransactionHand),
     Item(ItemHands),
     Disjoint(usize),
@@ -2835,6 +3069,12 @@ impl TransactionAccess {
     pub fn matches(&self, player: &Player, slot: usize, expected: &ItemStack) -> bool {
         match self {
             Self::Live => true,
+            // with_transfer_save already holds the selection gate while
+            // this check executes; never try to lock it twice.
+            Self::PinnedRay(active) => slot == *active
+                && (slot
+                    == pumpkin_inventory::player::player_inventory::PlayerInventory::OFF_HAND_SLOT
+                    || slot == usize::from(player.inventory().get_selected_slot())),
             Self::Block(hand) => hand.matches(player, slot, expected),
             Self::Item(hands) => hands.matches(player, slot, expected),
             Self::Disjoint(selected) => usize::from(player.inventory().get_selected_slot())
@@ -3302,11 +3542,10 @@ unsafe extern "C" fn empty_mob_container<const SINGLE_USE: bool>(
     if expected.item_count != 1 || player.is_spectator() {
         return -1;
     }
-    let copy_in_creative = !SINGLE_USE && player.is_creative();
-    let replacement = if copy_in_creative {
-        expected.clone()
-    } else {
-        empty
+    let Some((replacement, copy_in_creative)) =
+        container_release_policy::<SINGLE_USE>(&expected, empty, player.is_creative())
+    else {
+        return -1;
     };
     if crate::mobs::restore_from_container(
         player,
@@ -3321,6 +3560,43 @@ unsafe extern "C" fn empty_mob_container<const SINGLE_USE: bool>(
     } else {
         -1
     }
+}
+
+fn container_release_policy<const SINGLE_USE: bool>(
+    expected: &ItemStack,
+    empty: ItemStack,
+    creative: bool,
+) -> Option<(ItemStack, bool)> {
+    if SINGLE_USE && expected.are_items_and_components_equal(&empty) {
+        return None;
+    }
+    let copy = !SINGLE_USE && creative;
+    Some((if copy { expected.clone() } else { empty }, copy))
+}
+
+#[test]
+fn unique_container_requires_a_changed_physical_stack_without_changing_legacy_creative() {
+    let empty = ItemStack::new(1, &Item::PAPER);
+    let mut filled = empty.clone();
+    filled.set_custom_data("qa", "filled", NbtTag::Int(1));
+    for creative in [false, true] {
+        assert!(container_release_policy::<true>(&filled, filled.clone(), creative).is_none());
+        assert!(
+            container_release_policy::<true>(&filled, empty.clone(), creative)
+                .is_some_and(|(replacement, copy)| !copy
+                    && replacement.are_items_and_components_equal(&empty))
+        );
+    }
+    assert!(
+        container_release_policy::<false>(&filled, empty.clone(), true).is_some_and(
+            |(renewable, copy)| copy && renewable.are_items_and_components_equal(&filled)
+        )
+    );
+    assert!(
+        container_release_policy::<false>(&filled, empty.clone(), false).is_some_and(
+            |(replacement, copy)| !copy && replacement.are_items_and_components_equal(&empty)
+        )
+    );
 }
 
 unsafe extern "C" fn restore_held_mob(
@@ -3369,9 +3645,8 @@ unsafe extern "C" fn is_block_item(raw: Str) -> bool {
         .is_some()
 }
 
-/// State selection only: never call the normal placement/placed callbacks
-/// or mutate the source stack. The caller journals its resource accounting.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+/// Select without normal placement callbacks or an inventory write.
+#[allow(clippy::too_many_arguments)]
 unsafe extern "C" fn select_block_replacement(
     raw: abi::EntityRef,
     stack: abi::StackRef,
@@ -3382,15 +3657,12 @@ unsafe extern "C" fn select_block_replacement(
     entity_sink: abi::Sink,
     sound_sink: abi::Sink,
 ) -> bool {
-    use pumpkin_core::block::{
-        BlockIsReplacing,
-        entities::{create_block_entity_for_state, valid_journaled_vanilla_entity},
-    };
-    use pumpkin_data::block_properties::WaterLikeProperties;
-
-    // SAFETY: the callback lends the player; the other pointers are checked below.
-    let Some(player) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player)
-    else {
+    // SAFETY: the callback lends the player and writable output for the call.
+    let (Some(player), Some(out_state), Some(&face)) = (
+        unsafe { crate::content::entity(raw) }.and_then(EntityBase::get_player),
+        unsafe { out_state.as_mut() },
+        BlockDirection::all().get(usize::from(face)),
+    ) else {
         return false;
     };
     let Ok(TransactionAccess::Block(hand)) = transaction_hand(player) else {
@@ -3400,19 +3672,9 @@ unsafe extern "C" fn select_block_replacement(
         return false;
     };
     let world = player.world();
-    let (Some(face), Some(out_state)) = (
-        BlockDirection::all().get(usize::from(face)).copied(),
-        // SAFETY: the caller lends one output state slot.
-        unsafe { out_state.as_mut() },
-    ) else {
-        return false;
-    };
     if hand.committed()
         || !ptr::eq(hand.stack, stack.cast::<ItemStack>())
         || !ptr::eq(hand.world, world.as_ref())
-        || !player.may_build()
-        || !player.living_entity.is_alive()
-        || hit.0.iter().any(|v| !v.is_finite())
         || world
             .get_block_state_id_if_loaded(&clicked)
             .map(BlockStateId::as_u32)
@@ -3424,33 +3686,195 @@ unsafe extern "C" fn select_block_replacement(
     if held.is_empty() || !hand.matches(player, hand.slot, &held) {
         return false;
     }
-    let Some(block) = Block::from_item_id(held.item.id) else {
+    let selector = crate::content::block_pos(selector);
+    if selector != clicked && selector != clicked.offset(face.to_offset()) {
+        return false;
+    }
+    let Some((state, entity)) = choose_replacement(
+        player,
+        &world,
+        &held,
+        ReplacementClick {
+            hand: hand.hand,
+            clicked,
+            selector,
+            face,
+            hit,
+            plain_expected: None,
+        },
+    ) else {
         return false;
     };
-    let selector = crate::content::block_pos(selector);
-    if (selector != clicked && selector != clicked.offset(face.to_offset()))
-        || !world.is_in_build_limit(clicked)
-        || !world.is_in_build_limit(selector)
+    *out_state = state.as_u32();
+    let sound = state
+        .to_state()
+        .get_sound_type()
+        .place_sound
+        .map_or("", |sound| sound.to_name());
+    // SAFETY: the entity bytes are borrowed through the synchronous write.
+    unsafe { (entity_sink.put)(entity_sink.ctx, 0, Str::new(&entity)) };
+    // SAFETY: the sound name is borrowed through the synchronous write.
+    unsafe { (sound_sink.put)(sound_sink.ctx, 0, Str::from(sound)) };
+    true
+}
+
+unsafe extern "C" fn select_plain_replacement_at(
+    raw_world: abi::WorldRef,
+    raw: abi::EntityRef,
+    plan: *const abi::PlainBlockReplacement,
+    out_state: *mut u32,
+    sound_sink: abi::Sink,
+) -> bool {
+    let Some(UseRayHit {
+        actor: id,
+        hand,
+        block: clicked,
+        face,
+        ..
+    }) = ACTIVE_USE_RAY.get()
+    else {
+        return false;
+    };
+    // SAFETY: the current admitted ray lends these handles, plan and writable output.
+    let (Some(world), Some(player), Some(plan), Some(out_state)) = (unsafe {
+        (
+            crate::content::world(raw_world),
+            crate::content::entity(raw).and_then(EntityBase::get_player),
+            plan.as_ref(),
+            out_state.as_mut(),
+        )
+    }) else {
+        return false;
+    };
+    let (Some(existing), Some(expected)) = (
+        world.get_block_state_id_if_loaded(&clicked),
+        BlockStateId::from_runtime_id(plan.expected),
+    ) else {
+        return false;
+    };
+    if id != player.entity_id()
+        || !ptr::eq(world, player.world().as_ref())
+        || existing.as_u32() != plan.clicked_state
+        || !may_replace_at(world, player, clicked, existing)
     {
         return false;
     }
-    let (Some(existing), Some(server)) = (
-        world.get_block_state_id_if_loaded(&selector),
-        world.server.upgrade(),
+    let held = player.inventory().get_stack_in_hand(hand);
+    if held.is_empty() {
+        return false;
+    }
+    let Some(saved) = held.to_nbt() else {
+        return false;
+    };
+    // SAFETY: SDK lends the saved stack at the start of the same active ray.
+    let expected_held = unsafe { plan.held_stack.bytes() };
+    if pumpkin_nbt::Nbt::from(saved).write_canonical().as_ref() != expected_held {
+        return false;
+    }
+    let Some((state, _)) = choose_replacement(
+        player,
+        world,
+        &held,
+        ReplacementClick {
+            hand,
+            clicked,
+            selector: crate::content::block_pos(plan.position),
+            face,
+            hit: plan.absolute_hit,
+            plain_expected: Some(expected),
+        },
     ) else {
         return false;
+    };
+    *out_state = state.as_u32();
+    let sound = state
+        .to_state()
+        .get_sound_type()
+        .place_sound
+        .map_or("", |sound| sound.to_name());
+    // SAFETY: the sound name is live through the synchronous callback.
+    unsafe { (sound_sink.put)(sound_sink.ctx, 0, Str::from(sound)) };
+    true
+}
+
+fn may_replace_at(
+    world: &World,
+    player: &Player,
+    position: BlockPos,
+    before: BlockStateId,
+) -> bool {
+    !pumpkin_core::world::is_protected_cell(before)
+        && !world.is_in_spawn_protection(player, &position)
+        && crate::lock(&world.worldborder).contains_block(position.0.x, position.0.z)
+        && pumpkin_core::block::registry::player_block_allowed(
+            world, player, position, before, false,
+        )
+}
+
+#[derive(Clone, Copy)]
+struct ReplacementClick {
+    hand: Hand,
+    clicked: BlockPos,
+    selector: BlockPos,
+    face: BlockDirection,
+    hit: abi::Vec3,
+    plain_expected: Option<BlockStateId>,
+}
+
+#[allow(clippy::too_many_lines)]
+fn choose_replacement(
+    player: &Player,
+    world: &World,
+    held: &ItemStack,
+    click: ReplacementClick,
+) -> Option<(BlockStateId, Vec<u8>)> {
+    use pumpkin_core::block::{
+        BlockIsReplacing,
+        entities::{create_block_entity_for_state, valid_journaled_vanilla_entity},
+        registry::player_block_allowed,
+    };
+    use pumpkin_data::block_properties::WaterLikeProperties;
+    let ReplacementClick {
+        hand,
+        clicked,
+        selector,
+        face,
+        hit,
+        plain_expected,
+    } = click;
+    if !player.may_build()
+        || !player.living_entity.is_alive()
+        || hit.0.iter().any(|v| !v.is_finite())
+        || !world.is_in_build_limit(clicked)
+        || !world.is_in_build_limit(selector)
+    {
+        return None;
+    }
+    let block = Block::from_item_id(held.item.id)?;
+    let existing = world.get_block_state_id_if_loaded(&selector)?;
+    let server = world.server.upgrade()?;
+    if plain_expected.is_some_and(|expected| {
+        existing != expected
+            || existing.to_state().has_block_entity()
+            || !may_replace_at(world, player, selector, existing)
+    }) {
+        return None;
+    }
+    let survival = if plain_expected.is_some() {
+        selector
+    } else {
+        clicked
     };
     let replacing = if existing.to_block() == block {
         BlockIsReplacing::Itself(existing)
     } else if existing.to_block() == &Block::WATER {
         BlockIsReplacing::Water(WaterLikeProperties::from_state_id(existing).level)
-    } else if selector == clicked {
+    } else if plain_expected.is_some() || selector == clicked {
         BlockIsReplacing::Other
     } else {
         BlockIsReplacing::None
     };
-    // Native selectors consume a normalized cursor, while some Java callers
-    // supply a synthetic absolute hit far outside the selected cell.
+    // Native selectors consume a normalized cursor, also for synthetic release hits.
     let relative = [
         hit.0[0] - f64::from(selector.0.x),
         hit.0[1] - f64::from(selector.0.y),
@@ -3458,8 +3882,8 @@ unsafe extern "C" fn select_block_replacement(
     ]
     .map(|v| v.clamp(0.0, 1.0) as f32);
     let packet = SUseItemOn {
-        hand: VarInt(i32::from(hand.hand != Hand::Right)),
-        position: clicked,
+        hand: VarInt(i32::from(hand != Hand::Right)),
+        position: survival,
         face: VarInt(i32::from(face.to_index())),
         cursor_pos: Vector3::new(relative[0], relative[1], relative[2]),
         inside_block: false,
@@ -3468,7 +3892,7 @@ unsafe extern "C" fn select_block_replacement(
     };
     let state = world.block_registry.on_place(
         &server,
-        &world,
+        world,
         player,
         block,
         &selector,
@@ -3477,42 +3901,37 @@ unsafe extern "C" fn select_block_replacement(
         &packet,
     );
     if state.to_state().is_air()
+        || (plain_expected.is_some()
+            && (state.to_state().has_block_entity()
+                || pumpkin_core::world::is_protected_cell(state)
+                || !player_block_allowed(world, player, selector, state, true)))
         || !world.block_registry.can_place_at(
             None,
-            Some(&world),
-            world.as_ref(),
+            Some(world),
+            world,
             None,
             state.to_block(),
             state.to_state(),
-            &clicked,
+            &survival,
             None,
             None,
         )
     {
-        return false;
+        return None;
     }
-    let entity =
+    let nbt =
         if state.to_state().has_block_entity() && !pumpkin_data::content::is_lazy_entity(state) {
-            let Some(entity) = create_block_entity_for_state(state, clicked) else {
-                return false;
-            };
+            let entity = create_block_entity_for_state(state, clicked)?;
             let mut nbt = NbtCompound::new();
             entity.write_internal(&mut nbt);
-            // Only replayable native images may enter the existing cell journal.
             if state.is_vanilla() && !valid_journaled_vanilla_entity(state, clicked, &nbt) {
-                return false;
+                return None;
             }
             pumpkin_nbt::Nbt::from(nbt).write_canonical().to_vec()
         } else {
             Vec::new()
         };
-    let sound = state.to_state().get_sound_type().place_sound.to_name();
-    *out_state = state.as_u32();
-    // SAFETY: the entity buffer lives through this synchronous call.
-    unsafe { (entity_sink.put)(entity_sink.ctx, 0, Str::new(&entity)) };
-    // SAFETY: the sound name outlives the borrowed output sink.
-    unsafe { (sound_sink.put)(sound_sink.ctx, 0, Str::from(sound)) };
-    true
+    Some((state, nbt))
 }
 
 unsafe extern "C" fn place_hotbar_item(
@@ -3713,6 +4132,180 @@ pub fn use_block(
     (result, committed.get())
 }
 
+fn mob_hand_context(
+    world: &World,
+    player: &Player,
+    mob: &dyn EntityBase,
+    stack: abi::StackRef,
+) -> Option<(TransactionHand, Hand, usize)> {
+    let hand = HAND_USE
+        .get()
+        .filter(|active| ptr::eq(active.player, player))?
+        .transaction?;
+    let HandTarget::Entity(target) = hand.target else {
+        return None;
+    };
+    let inventory = player.inventory();
+    if !ptr::eq(hand.world, world)
+        || !ptr::eq(world, player.world().as_ref())
+        || !ptr::eq(target, mob.get_entity())
+        || !ptr::eq(hand.stack, stack.cast::<ItemStack>())
+        || hand.committed()
+        || mob.get_entity().is_removed()
+        || mob.get_living_entity().is_none()
+        || !BORROWED_HANDS.with_borrow(|hands| {
+            hands
+                .iter()
+                .filter(|entry| ptr::eq(entry.player, player))
+                .count()
+                == 1
+        })
+    {
+        return None;
+    }
+    let (opposite, slot) = match hand.hand {
+        Hand::Right => (
+            Hand::Left,
+            pumpkin_inventory::player::player_inventory::PlayerInventory::OFF_HAND_SLOT,
+        ),
+        Hand::Left => (Hand::Right, usize::from(inventory.get_selected_slot())),
+    };
+    Some((hand, opposite, slot))
+}
+
+pub fn with_pre_living_owner<T>(owner: Option<usize>, run: impl FnOnce() -> T) -> T {
+    struct Restore(Option<usize>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            PRE_LIVING_OWNER.set(self.0);
+        }
+    }
+    let _restore = Restore(PRE_LIVING_OWNER.replace(owner));
+    run()
+}
+
+pub static ARMOR_STAND_CHEST_SWAP: abi::ArmorStandChestSwapV1 = abi::ArmorStandChestSwapV1 {
+    size: size_of::<abi::ArmorStandChestSwapV1>(),
+    swap: armor_stand_chest_swap,
+};
+
+unsafe extern "C" fn armor_stand_chest_swap(
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    target: abi::EntityRef,
+    expected_player: Str,
+    expected_stand: Str,
+) -> bool {
+    use pumpkin_core::entity::decoration::armor_stand::ArmorStandEntity;
+    // SAFETY: only the actual synchronous dispatch borrows these three handles.
+    let (Some(owner), Some(player), Some(target)) = (
+        PRE_LIVING_OWNER.get(),
+        unsafe { crate::content::entity(player) }.and_then(EntityBase::get_player),
+        unsafe { crate::content::entity(target) },
+    ) else {
+        return false;
+    };
+    let Some(stand) = target.cast_any().downcast_ref::<ArmorStandEntity>() else {
+        return false;
+    };
+    let world = player.world();
+    let Some((hand, _, opposite)) = mob_hand_context(&world, player, target, stack) else {
+        return false;
+    };
+    if hand.hand != Hand::Right
+        || opposite != pumpkin_inventory::player::player_inventory::PlayerInventory::OFF_HAND_SLOT
+        || !hand.matches(player, hand.slot, ItemStack::EMPTY)
+    {
+        return false;
+    }
+    crate::player_transactions::armor_stand_chest_swap(
+        &world,
+        player,
+        stand,
+        owner,
+        hand,
+        expected_player,
+        expected_stand,
+    )
+}
+
+pub unsafe extern "C" fn opposite_mob_hand(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    mob: abi::EntityRef,
+    stack: abi::StackRef,
+    out: abi::Sink,
+) -> bool {
+    // SAFETY: the handles are borrowed by the active synchronous living-use callback.
+    let (Some(world), Some(player), Some(mob)) = (
+        unsafe { crate::content::world(world) },
+        unsafe { crate::content::entity(player) }.and_then(EntityBase::get_player),
+        unsafe { crate::content::entity(mob) },
+    ) else {
+        return false;
+    };
+    let inventory = player.inventory();
+    let Some(selection) = inventory.try_selection_gate() else {
+        return false;
+    };
+    let Some((hand, opposite, _)) = mob_hand_context(world, player, mob, stack) else {
+        return false;
+    };
+    if !hand.matches(player, hand.slot, &inventory.get_stack_in_hand(hand.hand)) {
+        return false;
+    }
+    let saved = inventory.get_stack_in_hand(opposite).to_nbt();
+    drop(selection);
+    let bytes = saved.map_or_else(Vec::new, |tag| {
+        pumpkin_nbt::Nbt::from(tag).write_canonical().to_vec()
+    });
+    // SAFETY: the output bytes and the caller's sink are borrowed for this call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+pub unsafe extern "C" fn consume_opposite_mob_hand(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    mob: abi::EntityRef,
+    stack: abi::StackRef,
+    expected: Str,
+) -> bool {
+    // SAFETY: the handles and NBT are borrowed by the synchronous living-use callback.
+    let (Some(world), Some(player), Some(mob)) = (
+        unsafe { crate::content::world(world) },
+        unsafe { crate::content::entity(player) }.and_then(EntityBase::get_player),
+        unsafe { crate::content::entity(mob) },
+    ) else {
+        return false;
+    };
+    let inventory = player.inventory();
+    let Some(selection) = inventory.try_selection_gate() else {
+        return false;
+    };
+    let Some((hand, _, opposite)) = mob_hand_context(world, player, mob, stack) else {
+        return false;
+    };
+    // SAFETY: the authenticated hand frame owns this borrowed stack for the callback.
+    let clicked = unsafe { &*hand.stack };
+    if !hand.matches(player, hand.slot, clicked) {
+        return false;
+    }
+    let creative = player.is_creative();
+    let Some(replacement) = crate::player_transactions::consume_other_mob_hand(
+        player, hand.slot, clicked, opposite, expected, creative,
+    ) else {
+        return false;
+    };
+    if !creative {
+        // SAFETY: the commit flag belongs to this authenticated hand frame.
+        unsafe { (*hand.committed).set(true) };
+        drop(selection);
+        player.sync_hand_slot(opposite, replacement);
+    }
+    true
+}
+
 /// Vanilla `Mob.mobInteract` for a mod mob. `stack` is a copy of the stack in `hand`, which the
 /// caller writes back.
 pub fn use_mob(
@@ -3743,6 +4336,7 @@ pub fn use_mob(
             target: HandTarget::Entity(ptr::from_ref(mob.get_entity())),
         }),
     }));
+    let _locale_request = crate::native::LocaleRequest::for_player(player);
     // SAFETY: the world, player, stack, mob and context outlive this synchronous callback.
     let result = unsafe {
         callback(
@@ -3755,4 +4349,39 @@ pub fn use_mob(
     };
     HAND_USE.set(previous);
     (result, committed.get())
+}
+
+#[cfg(test)]
+mod primary_melee_order_tests {
+    use super::compose_primary_damage;
+
+    #[test]
+    fn item_then_target_is_ordered_and_each_invalid_value_is_local() {
+        // Neither item-owner stage may move after the target modifier.
+        // (6 + 1 + 3) * 2 is 20, not (6 + 1) * 2 + 3 = 17.
+        assert_eq!(
+            compose_primary_damage(6.0, |x| x + 1.0, |x| x + 3.0, |x| x * 2.0),
+            20.0
+        );
+        assert_eq!(
+            compose_primary_damage(6.0, |x| x + 1.0, |x| x, |x| x * 2.0),
+            14.0
+        );
+        assert_eq!(
+            compose_primary_damage(6.0, |_| f32::NAN, |x| x, |x| x * 2.0),
+            12.0
+        );
+        assert_eq!(
+            compose_primary_damage(6.0, |x| x + 1.0, |_| f32::INFINITY, |x| x * 2.0),
+            14.0
+        );
+        assert_eq!(
+            compose_primary_damage(6.0, |x| x + 1.0, |x| x, |_| -1.0),
+            7.0
+        );
+        assert_eq!(
+            compose_primary_damage(6.0, |x| x + 1.0, |x| x, |_| 0.0),
+            0.0
+        );
+    }
 }

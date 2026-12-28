@@ -1,0 +1,103 @@
+# Native phase of the released Primitive Club Bonking cohort: prove that a real
+# charged Creeper gives exactly one inherent head before using the Club's virtual
+# source. The two vanilla kills share one Creeper, not one object per victim.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:mob_drops true
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1031 151 1031
+cmd fill 1025 150 1025 1038 150 1038 minecraft:smooth_stone
+cmd fill 1025 151 1025 1038 156 1038 minecraft:air
+botstart collector
+await 30 \[bot\] joined as collector
+bot physics manual
+cmd tp collector 1034.5 151 1036.5
+await 15 \[bot\] teleported to .*1034\.5.*1036\.5
+cmd gamemode survival collector
+cmd summon minecraft:zombie 1031.5 151 1031.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["charged_victim_a"]}
+cmd summon minecraft:zombie 1032.5 151 1031.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["charged_victim_b"]}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[tag=charged_victim_a] if entity @e[tag=charged_victim_b]
+cmd summon minecraft:creeper 1032 151 1031.5 {powered:1b,ignited:1b,NoAI:1b,PersistenceRequired:1b,Tags:["charged_head_source"]}
+await-cmd 12 native-charged-victims-dead$ && execute unless entity @e[tag=charged_head_source] unless entity @e[tag=charged_victim_a] unless entity @e[tag=charged_victim_b] run say native-charged-victims-dead
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 1032 151 1031.5 if entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:zombie_head",count:1}}]
+# A second ordinary Creeper cannot pay a new head. The first head lies well
+# outside this selector, so it cannot satisfy the vanilla negative control.
+cmd summon minecraft:zombie 1036 151 1036 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["uncharged_victim"]}
+cmd summon minecraft:creeper 1037 151 1036 {ignited:1b,NoAI:1b,PersistenceRequired:1b,Tags:["uncharged_head_source"]}
+await-cmd 12 native-uncharged-victim-dead$ && execute unless entity @e[tag=uncharged_head_source] unless entity @e[tag=uncharged_victim] run say native-uncharged-victim-dead
+await-cmd 8 ordinary-creeper-no-head$ && execute positioned 1036 151 1036 unless entity @e[type=minecraft:item,distance=..2.5,nbt={Item:{id:"minecraft:zombie_head"}}] run say ordinary-creeper-no-head
+# Move paid Club gameplay to a disjoint corner so the vanilla head is excluded.
+cmd tp collector 1027.5 151 1032.5
+await 15 \[bot\] teleported to .*1027\.5.*1032\.5
+cmd item replace entity collector weapon.mainhand with alexscaves:primitive_club[minecraft:enchantments={"alexscaves:bonking":1,"alexscaves:swiftwood":3},minecraft:custom_data={NativeClub:75}]
+await-cmd 8 is 0\.69[0-9]+$|is 0\.7[0-9]*$ && attribute collector minecraft:attack_speed get
+cmd summon minecraft:zombie 1027.5 151 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_native_1"],equipment:{head:{id:"minecraft:iron_helmet",count:1,components:{"minecraft:custom_data":{NativeGearOnce:75}}}},drop_chances:{head:2f}}
+wait 1.85
+bot attack minecraft:zombie 1027.5 151 1035.5
+await-cmd 8 bonk_native_1_dead$ && execute unless entity @e[tag=bonk_native_1] run say bonk_native_1_dead
+cmd summon minecraft:zombie 1027.5 151 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_native_2"]}
+wait 1.85
+bot attack minecraft:zombie 1027.5 151 1035.5
+await-cmd 8 bonk_native_2_dead$ && execute unless entity @e[tag=bonk_native_2] run say bonk_native_2_dead
+cmd summon minecraft:zombie 1027.5 151 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_native_3"]}
+wait 1.85
+bot attack minecraft:zombie 1027.5 151 1035.5
+await-cmd 8 bonk_native_3_dead$ && execute unless entity @e[tag=bonk_native_3] run say bonk_native_3_dead
+cmd summon minecraft:zombie 1027.5 151 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_native_4"]}
+wait 1.85
+bot attack minecraft:zombie 1027.5 151 1035.5
+await-cmd 8 bonk_native_4_dead$ && execute unless entity @e[tag=bonk_native_4] run say bonk_native_4_dead
+cmd summon minecraft:zombie 1027.5 151 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_native_5"]}
+wait 1.85
+bot attack minecraft:zombie 1027.5 151 1035.5
+await-cmd 8 bonk_native_5_dead$ && execute unless entity @e[tag=bonk_native_5] run say bonk_native_5_dead
+cmd summon minecraft:zombie 1027.5 151 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_native_6"]}
+wait 1.85
+bot attack minecraft:zombie 1027.5 151 1035.5
+await-cmd 8 bonk_native_6_dead$ && execute unless entity @e[tag=bonk_native_6] run say bonk_native_6_dead
+cmd summon minecraft:zombie 1027.5 151 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_native_7"]}
+wait 1.85
+bot attack minecraft:zombie 1027.5 151 1035.5
+await-cmd 8 bonk_native_7_dead$ && execute unless entity @e[tag=bonk_native_7] run say bonk_native_7_dead
+cmd summon minecraft:zombie 1027.5 151 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_native_8"]}
+wait 1.85
+bot attack minecraft:zombie 1027.5 151 1035.5
+await-cmd 8 bonk_native_8_dead$ && execute unless entity @e[tag=bonk_native_8] run say bonk_native_8_dead
+cmd summon minecraft:zombie 1027.5 151 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_native_9"]}
+wait 1.85
+bot attack minecraft:zombie 1027.5 151 1035.5
+await-cmd 8 bonk_native_9_dead$ && execute unless entity @e[tag=bonk_native_9] run say bonk_native_9_dead
+cmd summon minecraft:zombie 1027.5 151 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_native_10"]}
+wait 1.85
+bot attack minecraft:zombie 1027.5 151 1035.5
+await-cmd 8 bonk_native_10_dead$ && execute unless entity @e[tag=bonk_native_10] run say bonk_native_10_dead
+cmd summon minecraft:zombie 1027.5 151 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_native_11"]}
+wait 1.85
+bot attack minecraft:zombie 1027.5 151 1035.5
+await-cmd 8 bonk_native_11_dead$ && execute unless entity @e[tag=bonk_native_11] run say bonk_native_11_dead
+cmd summon minecraft:zombie 1027.5 151 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_native_12"]}
+wait 1.85
+bot attack minecraft:zombie 1027.5 151 1035.5
+await-cmd 8 bonk_native_12_dead$ && execute unless entity @e[tag=bonk_native_12] run say bonk_native_12_dead
+cmd summon minecraft:zombie 1027.5 151 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_native_13"]}
+wait 1.85
+bot attack minecraft:zombie 1027.5 151 1035.5
+await-cmd 8 bonk_native_13_dead$ && execute unless entity @e[tag=bonk_native_13] run say bonk_native_13_dead
+cmd summon minecraft:zombie 1027.5 151 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_native_14"]}
+wait 1.85
+bot attack minecraft:zombie 1027.5 151 1035.5
+await-cmd 8 bonk_native_14_dead$ && execute unless entity @e[tag=bonk_native_14] run say bonk_native_14_dead
+cmd summon minecraft:zombie 1027.5 151 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_native_15"]}
+wait 1.85
+bot attack minecraft:zombie 1027.5 151 1035.5
+await-cmd 8 bonk_native_15_dead$ && execute unless entity @e[tag=bonk_native_15] run say bonk_native_15_dead
+await-cmd 8 ^Test passed$ && execute if data entity collector Inventory[{Slot:0b,id:"alexscaves:primitive_club",components:{"minecraft:damage":15,"minecraft:custom_data":{NativeClub:75}}}]
+await-cmd 8 ^Test passed\. Count: [1-9][0-9]*$ && execute positioned 1027.5 151 1035.5 if entity @e[type=minecraft:item,distance=..2.5,nbt={Item:{id:"minecraft:zombie_head"}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 1027.5 151 1035.5 if entity @e[type=minecraft:item,distance=..2.5,nbt={Item:{id:"minecraft:iron_helmet",count:1,components:{"minecraft:custom_data":{NativeGearOnce:75}}}}]
+reject-log (?i)panicked|\[bot\] error
+bot quit
+stop

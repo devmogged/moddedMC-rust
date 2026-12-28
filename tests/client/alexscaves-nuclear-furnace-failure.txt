@@ -1,0 +1,134 @@
+# Two paid furnaces. One spends a genuine rod at 900 waste, one loses an active shell to a real pickaxe at 600.
+seed 12345
+area 1034 121 1023 1059 135 1033
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/alexscaves-nuclear-furnace/custom.toml alexscaves-general.toml
+world-file ../fixtures/alexscaves-nuclear-furnace/custom/pack.mcmeta datapacks/furnace-custom/pack.mcmeta
+world-file ../fixtures/alexscaves-nuclear-furnace/custom/data/furnace_test/recipe/cave_fused_gold.json datapacks/furnace-custom/data/furnace_test/recipe/cave_fused_gold.json
+start
+cmd datapack enable "file/furnace-custom" last
+restart
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1024 1008 1071 1039
+cmd fill 1034 122 1023 1045 122 1033 minecraft:bedrock
+cmd fill 1034 123 1023 1045 134 1033 minecraft:air
+cmd fill 1038 124 1028 1041 124 1030 minecraft:smooth_stone
+cmd setblock 1040 124 1027 minecraft:smooth_stone
+cmd fill 1039 125 1026 1040 126 1027 alexscaves:nuclear_furnace_component[active=false]
+cmd setblock 1040 126 1027 minecraft:air
+cmd fill 1048 122 1023 1059 122 1033 minecraft:bedrock
+cmd fill 1048 123 1023 1059 134 1033 minecraft:air
+cmd fill 1052 124 1028 1055 124 1030 minecraft:smooth_stone
+cmd setblock 1054 124 1027 minecraft:smooth_stone
+cmd fill 1053 125 1026 1054 126 1027 alexscaves:nuclear_furnace_component[active=false]
+cmd setblock 1054 126 1027 minecraft:air
+cmd fill 1067 124 1028 1071 124 1031 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 1040.5 125 1029.5 180 20
+client wait_chunks
+client wait_position {"pos":[1040.5,125,1029.5],"tolerance":0.22}
+client look_at {"pos":[1040.5,126,1027.5]}
+cmd item replace entity TestClient hotbar.0 with alexscaves:nuclear_furnace_component
+client-step 8 use {"ticks":1}
+cmd execute if block 1039 125 1026 alexscaves:nuclear_furnace[facing=south] unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with minecraft:raw_iron[minecraft:custom_data={FailureFeed:91}] 2
+cmd item replace entity TestClient hotbar.1 with alexscaves:uranium_rod
+client look_at {"pos":[1040.5,125.6,1027.95]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Nuclear Furnace"}
+client-step 6 slot_click {"slot":36,"button":0,"mode":"quick_move"}
+cmd data get block 1039 125 1026 Items[{Slot:0b}].id
+expect following block data: "minecraft:raw_iron"$
+client close_screen
+cmd data merge block 1039 125 1026 {Waste:900}
+cmd execute if block 1039 125 1026 alexscaves:nuclear_furnace[facing=south] if data block 1039 125 1026 {Waste:900} unless entity @e[type=alexscaves:nuclear_explosion]
+expect ^Test passed$
+cmd attribute TestClient minecraft:max_health base set 500
+cmd effect give TestClient minecraft:instant_health 1 7 true
+# Reopen after the diagnostic setup so the actual paid click uses its current
+# native block-entity incarnation, not the old menu snapshot.
+client look_at {"pos":[1040.5,125.6,1027.95]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Nuclear Furnace"}
+# A live result of this click is a charged rod, not a pre-seeded terminal counter.
+client-step 4 slot_click {"slot":37,"button":0,"mode":"quick_move"}
+cmd execute if block 1039 125 1026 minecraft:air if block 1040 125 1026 minecraft:air if block 1039 126 1026 minecraft:air if block 1040 126 1026 minecraft:air if block 1039 125 1027 minecraft:air if block 1040 125 1027 minecraft:air if block 1039 126 1027 minecraft:air if block 1040 126 1027 minecraft:air if entity @e[type=alexscaves:nuclear_explosion]
+expect ^Test passed\. Count: 1$
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:uranium_rod"}}]
+expect ^Test passed$
+cmd tp TestClient 1069.5 125 1029.5 180 20
+client wait_position {"pos":[1069.5,125,1029.5],"tolerance":0.22}
+client close_screen
+tick 90
+cmd tp TestClient 1054.5 125 1029.5 180 20
+client wait_position {"pos":[1054.5,125,1029.5],"tolerance":0.22}
+cmd effect clear TestClient
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{FailureFeed:91}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:nuclear_furnace_component"}}] unless entity @e[type=alexscaves:nuclear_explosion]
+expect ^Test passed$
+client look_at {"pos":[1054.5,126,1027.5]}
+cmd item replace entity TestClient hotbar.0 with alexscaves:nuclear_furnace_component
+client-step 8 use {"ticks":1}
+cmd execute if block 1053 125 1026 alexscaves:nuclear_furnace[facing=south] unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with minecraft:potato[minecraft:custom_data={DisturbedFeed:92}] 2
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond_pickaxe
+client look_at {"pos":[1054.5,125.6,1027.95]}
+client-step 8 use {"ticks":1}
+client-step 6 slot_click {"slot":36,"button":0,"mode":"quick_move"}
+client close_screen
+cmd data merge block 1053 125 1026 {Waste:600}
+cmd execute if block 1053 125 1026 alexscaves:nuclear_furnace[facing=south] if data block 1053 125 1026 {Waste:600} unless entity @e[type=minecraft:area_effect_cloud,limit=1]
+expect ^Test passed$
+client hotbar_select {"slot":1}
+client look_at {"pos":[1054.5,125.62,1027.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1054,125,1027]}
+client-step 55 attack {"ticks":52}
+cmd execute if block 1053 125 1026 minecraft:air if block 1054 125 1026 minecraft:air if block 1053 126 1026 minecraft:air if block 1054 126 1026 minecraft:air if block 1053 125 1027 minecraft:air if block 1054 125 1027 minecraft:air if block 1053 126 1027 minecraft:air if block 1054 126 1027 minecraft:air if entity @e[type=minecraft:area_effect_cloud]
+expect ^Test passed\. Count: 1$
+cmd execute unless entity @e[type=alexscaves:nuclear_explosion]
+expect ^Test passed$
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:damage"
+expect following entity data: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potato",count:2,components:{"minecraft:custom_data":{DisturbedFeed:92}}}}]
+expect ^Test passed\. Count: 1$
+# The original primary player break still harvests one component; the other
+# critical shell cells never roll their own ordinary drops.
+cmd execute if entity @e[type=minecraft:item,x=1054,y=125,z=1027,distance=..4,nbt={Item:{id:"alexscaves:nuclear_furnace_component",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:nuclear_furnace_component"}}]
+expect ^Test passed\. Count: 1$
+cmd execute unless data entity TestClient Inventory[{id:"alexscaves:nuclear_furnace_component"}]
+expect ^Test passed$
+tick 41
+cmd data get entity TestClient active_effects[{id:"alexscaves:irradiated"}]
+expect following entity data: .*alexscaves:irradiated
+cmd execute if data entity TestClient active_effects[{id:"alexscaves:irradiated"}] unless data entity TestClient active_effects[{id:"alexscaves:irradiated"}].amplifier
+expect ^Test passed$
+client disconnect
+restart
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute if block 1039 125 1026 minecraft:air if block 1040 125 1026 minecraft:air if block 1039 126 1026 minecraft:air if block 1040 126 1026 minecraft:air if block 1039 125 1027 minecraft:air if block 1040 125 1027 minecraft:air if block 1039 126 1027 minecraft:air if block 1040 126 1027 minecraft:air
+expect ^Test passed$
+cmd execute if block 1053 125 1026 minecraft:air if block 1054 125 1026 minecraft:air if block 1053 126 1026 minecraft:air if block 1054 126 1026 minecraft:air if block 1053 125 1027 minecraft:air if block 1054 125 1027 minecraft:air if block 1053 126 1027 minecraft:air if block 1054 126 1027 minecraft:air
+expect ^Test passed$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potato",count:2,components:{"minecraft:custom_data":{DisturbedFeed:92}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=1054,y=125,z=1027,distance=..4,nbt={Item:{id:"alexscaves:nuclear_furnace_component",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:nuclear_furnace_component"}}]
+expect ^Test passed\. Count: 1$
+cmd execute unless data entity TestClient Inventory[{id:"alexscaves:nuclear_furnace_component"}]
+expect ^Test passed$
+client assert_no_render_errors
+stop

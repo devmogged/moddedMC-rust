@@ -1,0 +1,54 @@
+# Stock Java Survival: a solid side cannot replace CENTER support below.
+seed 12345
+area 1024 148 1020 1033 154 1031
+properties gamemode=survival
+gamerules deterministic
+start
+cmd forceload add 1024 1024
+cmd fill 1024 148 1020 1033 148 1031 minecraft:stone
+cmd fill 1024 149 1020 1033 154 1031 minecraft:air
+cmd setblock 1025 150 1024 minecraft:stone
+cmd setblock 1030 150 1024 minecraft:stone
+cmd setblock 1027 149 1024 minecraft:oak_fence
+cmd setblock 1032 149 1024 minecraft:oak_fence
+cmd setworldspawn 1025 149 1022
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 1025.5 149 1022.1 0 0
+client wait_position {"pos":[1025.5,149,1022.1],"tolerance":0.3}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexscaves:beholder
+client hotbar_select {"slot":0}
+client look_at {"pos":[1025.5,150.5,1024.0]}
+client-step 8 use {"ticks":1}
+cmd execute if block 1025 150 1023 minecraft:air
+expect ^Test passed$
+cmd clear TestClient alexscaves:beholder 0
+expect ^Found 1 matching item
+cmd tp TestClient 1027.5 149 1022.5 0 0
+client wait_position {"pos":[1027.5,149,1022.5],"tolerance":0.3}
+client look_at {"pos":[1027.5,149.999,1024.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 1027 150 1024 alexscaves:beholder
+expect ^Test passed$
+cmd clear TestClient alexscaves:beholder 0
+expect ^No items were found
+cmd tp TestClient 1030.5 149 1022.1 0 0
+client wait_position {"pos":[1030.5,149,1022.1],"tolerance":0.3}
+cmd item replace entity TestClient hotbar.0 with alexscaves:forsaken_idol
+client look_at {"pos":[1030.5,150.5,1024.0]}
+client-step 8 use {"ticks":1}
+cmd execute if block 1030 150 1023 minecraft:air
+expect ^Test passed$
+cmd clear TestClient alexscaves:forsaken_idol 0
+expect ^Found 1 matching item
+cmd tp TestClient 1032.5 149 1022.5 0 0
+client wait_position {"pos":[1032.5,149,1022.5],"tolerance":0.3}
+client look_at {"pos":[1032.5,149.999,1024.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 1032 150 1024 alexscaves:forsaken_idol
+expect ^Test passed$
+cmd clear TestClient alexscaves:forsaken_idol 0
+expect ^No items were found
+client assert_no_render_errors
+stop

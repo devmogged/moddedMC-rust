@@ -412,11 +412,23 @@ fn chance(profile: &Profile, item: &str) -> f64 {
         )
 }
 
-// RaevyxInteractionHandler.java:72-94, 234-259 checks food after consumption, as does
-// AtroxiiaInteractionHandler.java:78-97 for wild dragons (the tamed path at 256-258 checks before).
+// In 1.0.0c only tamed Atroxiia captures the food before payment.
+// The other adult handlers inspect the remaining stack, which may be empty.
 fn adult_food<'a>(kind: &str, tamed: bool, item: &'a str, remaining: u32) -> &'a str {
-    let after = kind == "saintsdragons:raevyx" || (kind == "saintsdragons:atroxiia" && !tamed);
-    if after && remaining == 0 { "" } else { item }
+    if remaining == 0 && !(tamed && kind == "saintsdragons:atroxiia") {
+        ""
+    } else {
+        item
+    }
+}
+
+fn adult_heal(profile: &Profile, food: &str) -> f32 {
+    let (normal, hearty, beef) = profile.heals;
+    match food {
+        taming::HEARTY_MEAL => hearty,
+        "minecraft:beef" => beef,
+        _ => normal,
+    }
 }
 
 /// The interaction handlers' food branch for the stun species. None leaves the click to the
@@ -482,12 +494,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         if hearty && !atroxiia {
             mob.add_effect("minecraft:regeneration", 200, 1, false, true);
         }
-        let (normal, hearty_heal, beef) = profile.heals;
-        let heal = match food {
-            taming::HEARTY_MEAL => hearty_heal,
-            "minecraft:beef" => beef,
-            _ => normal,
-        };
+        let heal = adult_heal(profile, food);
         mobs.heal(mob, heal);
         if atroxiia || raevyx {
             taming::feed_particles(click.world, mob, false);
@@ -507,12 +514,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     }
     if legacy {
         clear_stun(mob);
-        let (normal, hearty_heal, beef) = profile.heals;
-        let heal = match food {
-            taming::HEARTY_MEAL => hearty_heal,
-            "minecraft:beef" => beef,
-            _ => normal,
-        };
+        let heal = adult_heal(profile, food);
         mobs.heal(mob, heal);
         if hearty {
             mob.add_effect("minecraft:regeneration", 200, 1, false, true);
@@ -594,4 +596,54 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         mobs.message(player, &text(profile.failed, profile.display), true);
     }
     Some(UseResult::Success)
+}
+
+#[cfg(test)]
+mod food_tests {
+    use super::*;
+
+    #[test]
+    fn adult_food_payment_order() {
+        let meal = taming::HEARTY_MEAL;
+        for kind in [
+            "saintsdragons:ignivorus",
+            "saintsdragons:volitans",
+            "saintsdragons:raevyx",
+        ] {
+            for tamed in [false, true] {
+                assert_eq!(adult_food(kind, tamed, meal, 0), "");
+                // Two Survival items or one Creative item leave a meal.
+                assert_eq!(adult_food(kind, tamed, meal, 1), meal);
+            }
+        }
+        let atroxiia = "saintsdragons:atroxiia";
+        assert_eq!(adult_food(atroxiia, false, meal, 0), "");
+        assert_eq!(adult_food(atroxiia, true, meal, 0), meal);
+    }
+
+    #[test]
+    fn adult_special_food_uses_remaining_stack_for_heal_and_taming() {
+        let meal = taming::HEARTY_MEAL;
+        for (kind, item, special_heal, special_chance, base_chance) in [
+            (
+                "saintsdragons:ignivorus",
+                "minecraft:beef",
+                16.0,
+                20.0,
+                14.2857,
+            ),
+            ("saintsdragons:ignivorus", meal, 30.0, 25.0, 14.2857),
+            ("saintsdragons:volitans", meal, 28.0, 30.0, 20.0),
+        ] {
+            let p = profile(kind).unwrap();
+            let last = adult_food(kind, true, item, 0);
+            let more = adult_food(kind, true, item, 1);
+            assert!((adult_heal(p, last) - 10.0).abs() < f32::EPSILON);
+            assert!((adult_heal(p, more) - special_heal).abs() < f32::EPSILON);
+            let last = adult_food(kind, false, item, 0);
+            let more = adult_food(kind, false, item, 1);
+            assert!((chance(p, last) - base_chance).abs() < 1e-8);
+            assert!((chance(p, more) - special_chance).abs() < 1e-8);
+        }
+    }
 }

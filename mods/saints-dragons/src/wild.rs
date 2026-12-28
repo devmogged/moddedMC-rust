@@ -351,20 +351,14 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
             .get()?
             .contains("item", "saintsdragons:foods/stegonaut", item)
     {
-        // `StegonautInteractionHandler`: `taming_chance_base` and `_hearty` are both 100.
+        // StegonautInteractionHandler checks the meal after shrinking the stack.
         if !click.creative {
             click.stack.shrink(1);
         }
         crate::audio::eat(click.world, mob, item);
-        let chance = crate::dragon_config::food_chance(
-            kind,
-            if item == taming::HEARTY_MEAL {
-                "hearty"
-            } else {
-                "base"
-            },
-            100.0,
-        );
+        let hearty = ground_pet_hearty(kind, item, click.stack.count());
+        let chance =
+            crate::dragon_config::food_chance(kind, if hearty { "hearty" } else { "base" }, 100.0);
         let tamed = roll(chance) && taming::tame(click.world, mob, mobs.uuid(player)?);
         taming::feed_particles(click.world, mob, tamed);
         if tamed {
@@ -508,4 +502,18 @@ fn buck_velocity(at: [f64; 3], from: [f64; 3], yaw: f32) -> [f64; 3] {
         (yaw.sin(), -yaw.cos())
     };
     [dx, 1.25, dz]
+}
+
+#[cfg(test)]
+mod food_tests {
+    use super::*;
+
+    #[test]
+    fn stegonaut_paid_meal_classification() {
+        let meal = taming::HEARTY_MEAL;
+        assert!(!ground_pet_hearty(STEGONAUT, meal, 0));
+        assert!(ground_pet_hearty(STEGONAUT, meal, 1));
+        assert!(!ground_pet_hearty(STEGONAUT, "minecraft:salmon", 1));
+        assert!(!ground_pet_hearty(NULLJAW, meal, 1));
+    }
 }

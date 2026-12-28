@@ -999,24 +999,26 @@ impl<K: Clone + PartialEq> TaskPattern<K> {
         true
     }
 
-    /// `ExternalTaskPattern.trySatisfy`.
-    fn satisfy(&mut self, resource: &K, amount: u64) -> u64 {
-        let per_iteration = self.layout.output_per_iteration(resource);
-        let Progress::External(state) = &mut self.progress else {
+    /// Only dispatched iterations may claim a physical return. Keep both
+    /// receipt admission and payment on the same released count.
+    pub(crate) fn claimable_output(&self, resource: &K) -> u64 {
+        let Progress::External(state) = &self.progress else {
             return 0;
         };
-        let needed = state.expected_outputs.get(resource);
-        if needed == 0 {
-            return 0;
-        }
-        // Only claim what this task has sent, so tasks sharing a pattern do not
-        // eat each other's outputs.
+        let per_iteration = self.layout.output_per_iteration(resource);
         let pending = state.iterations_to_send.saturating_mul(per_iteration);
-        let claimable = needed.saturating_sub(pending);
-        let taken = claimable.min(amount);
+        state.expected_outputs.get(resource).saturating_sub(pending)
+    }
+
+    /// `ExternalTaskPattern.trySatisfy`.
+    fn satisfy(&mut self, resource: &K, amount: u64) -> u64 {
+        let taken = self.claimable_output(resource).min(amount);
         if taken == 0 {
             return 0;
         }
+        let Progress::External(state) = &mut self.progress else {
+            return 0;
+        };
         state.expected_outputs.remove(resource, taken);
         let mut received = state.original_iterations;
         for (output, per) in &self.layout.outputs {
@@ -1069,6 +1071,11 @@ pub struct Task<K> {
     /// the same settlement mode for its final item payout and surplus refund,
     /// even after the last external step has been retired from the saved plan.
     pub measured_chain: bool,
+    /// A running ordinary item order has selected the exact staged machine
+    /// executor. Keep its receipts, later machine dispatch and final refund
+    /// on that executor even when a saved route is cut or the last pattern
+    /// retires.
+    pub guarded_items: bool,
     /// The source's `TaskId`.
     pub id: u64,
     /// Unix milliseconds, as `startTime`.
@@ -1184,6 +1191,7 @@ impl<K: Clone + PartialEq> Task<K> {
             state: TaskState::Ready,
             cancelled: false,
             measured_chain: false,
+            guarded_items: false,
             id: 0,
             started: 0,
             completed_weight: 0,
@@ -1370,6 +1378,38 @@ mod preview_tests {
             byproducts: vec![],
             external: false,
         }
+    }
+
+    #[test]
+    fn receipt_admission_matches_only_the_paid_exact_output_prefix() {
+        let mut layout = recipe("marked", 2, &[("input", 1)]);
+        layout.external = true;
+        let mut pattern = TaskPattern::new(
+            layout,
+            None,
+            PatternPlan {
+                root: false,
+                iterations: 3,
+                ingredients: BTreeMap::from([(0, [("input", 3)].into_iter().collect::<List<_>>())]),
+            },
+        );
+        assert_eq!(pattern.claimable_output(&"marked"), 0);
+        assert_eq!(pattern.satisfy(&"marked", 9), 0);
+        let Progress::External(progress) = &mut pattern.progress else {
+            unreachable!("external pattern");
+        };
+        progress.iterations_to_send = 2;
+        assert_eq!(pattern.claimable_output(&"other"), 0);
+        assert_eq!(pattern.claimable_output(&"marked"), 2);
+        assert_eq!(pattern.satisfy(&"marked", 1), 1);
+        assert_eq!(pattern.claimable_output(&"marked"), 1);
+        let Progress::External(progress) = &mut pattern.progress else {
+            unreachable!("external pattern");
+        };
+        progress.iterations_to_send = 1;
+        assert_eq!(pattern.claimable_output(&"marked"), 3);
+        assert_eq!(pattern.satisfy(&"marked", 99), 3);
+        assert_eq!(pattern.claimable_output(&"marked"), 0);
     }
 
     #[test]

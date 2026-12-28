@@ -1,5 +1,7 @@
-//! Alex's Caves 2.0.2: Licowitch pursuit, peppermint fan, moving Hex and summons.
+//! Alex's Caves 2.0.2: Licowitch pursuit, spells, summons and Hunger splash.
+mod body;
 pub(crate) mod crucible;
+mod potion;
 mod relocation;
 
 use fastnbt::IntArray;
@@ -32,7 +34,14 @@ const SUMMONS: [(f32, &str); 6] = [
     (1.0, "alexscaves:caniac"),
 ];
 
+/// Released Licowitch adds only Hunger to the native effect rejection path.
+pub(crate) fn effect_allowed(effect: &str) -> bool {
+    effect != potion::HUNGER
+}
+
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
+    body::require(content)?;
+    potion::require()?;
     relocation::require(content)?;
     content.require_extension(WorldExtension::Random)?;
     content.require_extension(WorldExtension::ClipColliders)?;
@@ -47,12 +56,23 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     mob_ai::require_stateful_goals()?;
     mob_ai::require_timed_goals()?;
     mobs::require_lifecycle()?;
+    mobs::require_fall_damage_reduction()?;
     mobs::require()?.require_extension(MobsExtension::Taming)?;
+    effects::require()?.require_effect_veto()?;
     effects::require()?.require_entity_sound()
 }
 
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    body::register(reg)?;
     let missing = |_| RegistrationError::InvalidDefinition;
+    // The release subtracts two from the calculated physical fall integer, not
+    // from raw FALL damage or ordinary incoming combat damage.
+    mobs::require_fall_damage_reduction()
+        .map_err(missing)?
+        .configure(reg, ID, 2)?;
+    effects::require()
+        .map_err(missing)?
+        .on_effect(reg, ID, crate::mob_catalog::effect_allowed)?;
     mob_ai::require().map_err(missing)?.replace_goals(reg, ID)?;
     let goals = mob_ai::require_goals().map_err(missing)?;
     goals.add(reg, ID, 0, NativeGoal::Swim)?;
@@ -118,12 +138,13 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
 enum Spell {
     Mints,
     Hex,
+    Hunger,
 }
 
 impl Spell {
     fn range(self) -> f64 {
         match self {
-            Self::Mints => 10.,
+            Self::Mints | Self::Hunger => 10.,
             Self::Hex => 7.,
         }
     }
@@ -132,6 +153,7 @@ impl Spell {
         match self {
             Self::Mints => 18,
             Self::Hex => 36,
+            Self::Hunger => 6,
         }
     }
 
@@ -139,6 +161,7 @@ impl Spell {
         match self {
             Self::Mints => 45,
             Self::Hex => 50,
+            Self::Hunger => 20,
         }
     }
 }
@@ -153,6 +176,7 @@ enum Phase {
 struct SpellClock {
     mint_wait: u8,
     hex_wait: u8,
+    potion_wait: u8,
     phase: Option<Phase>,
     deferred: Option<Spell>,
 }
@@ -161,6 +185,7 @@ impl SpellClock {
     fn tick_cooldowns(&mut self) {
         self.mint_wait = self.mint_wait.saturating_sub(1);
         self.hex_wait = self.hex_wait.saturating_sub(1);
+        self.potion_wait = self.potion_wait.saturating_sub(1);
     }
 
     fn advance_casting(&mut self, step: u8, pay: bool) -> Option<Spell> {
@@ -187,11 +212,23 @@ impl SpellClock {
         self.advance_casting(animation_step, false);
     }
 
+    #[cfg(test)]
     fn advance(
         &mut self,
         visible: bool,
         distance: f64,
         animation_step: u8,
+        mut coin: impl FnMut() -> bool,
+    ) -> Option<Spell> {
+        self.advance_with_potion(visible, distance, animation_step, false, &mut coin)
+    }
+
+    fn advance_with_potion(
+        &mut self,
+        visible: bool,
+        distance: f64,
+        animation_step: u8,
+        hunger_free: bool,
         mut coin: impl FnMut() -> bool,
     ) -> Option<Spell> {
         self.tick_cooldowns();
@@ -211,6 +248,12 @@ impl SpellClock {
                     } else if self.hex_wait == 0 && coin() {
                         self.phase = Some(Phase::Approaching(Spell::Hex));
                         self.hex_wait = 200;
+                    } else if self.potion_wait == 0
+                        && hunger_free
+                        && distance < Spell::Hunger.range()
+                    {
+                        self.phase = Some(Phase::Approaching(Spell::Hunger));
+                        self.potion_wait = 100;
                     }
                 }
                 None
@@ -241,6 +284,22 @@ impl SpellClock {
                 Some(Phase::Casting { spell, tick }) => tick < spell.fire_tick(),
                 None => false,
             }
+    }
+
+    fn cast_pose(&self) -> Option<body::CastPose> {
+        match self.phase {
+            Some(Phase::Approaching(Spell::Hunger))
+            | Some(Phase::Casting {
+                spell: Spell::Hunger,
+                tick: 0..6,
+            }) => Some(body::CastPose::Potion),
+            Some(Phase::Casting {
+                spell: Spell::Hunger,
+                ..
+            }) => Some(body::CastPose::Unarmed),
+            Some(Phase::Casting { .. }) => Some(body::CastPose::Staff),
+            _ => None,
+        }
     }
 }
 
@@ -324,8 +383,10 @@ struct Attack {
 struct Target {
     at: [f64; 3],
     eyes: [f64; 3],
+    motion: [f64; 3],
     width: f64,
     visible: bool,
+    hunger_free: bool,
 }
 
 fn target(world: World<'_>, witch: Entity<'_>) -> Option<Target> {
@@ -335,13 +396,16 @@ fn target(world: World<'_>, witch: Entity<'_>) -> Option<Target> {
         if !target_is_eligible(witch, victim) {
             return None;
         }
-        let at = victim.view()?.position;
+        let view = victim.view()?;
+        let at = view.position;
         let eyes = [at[0], at[1] + victim.eye_height()?, at[2]];
         Some(Target {
             at,
             eyes,
+            motion: view.motion,
             width: crate::deep_one_combat::width(victim)?,
             visible: ai.can_see(witch, victim),
+            hunger_free: effects::require().ok()?.has_effect(victim, potion::HUNGER) == Some(false),
         })
     })?
 }
@@ -364,9 +428,11 @@ impl StatefulGoal for Attack {
             })
         });
         if let Ok(ai) = mob_ai::require()
-            && self.relocation.tick_jump(world, witch, ai)
+            && (body::bowl_jump_pending(world, witch)
+                || self.relocation.tick_jump(world, witch, ai))
         {
             self.clock.advance_without_release(animation_step);
+            self.publish_cast_pose(world, witch);
             return;
         }
         let (Ok(ai), Some(victim), Some(view), Some(width)) = (
@@ -379,6 +445,14 @@ impl StatefulGoal for Attack {
         };
         if self.relocation.pursue(world, witch, ai, victim.at) {
             self.clock.advance_without_release(animation_step);
+            self.publish_cast_pose(world, witch);
+            return;
+        }
+        let (recovering, movement_locked) = body::recovering(world, witch);
+        if movement_locked {
+            ai.stop(witch);
+            self.clock.advance_without_release(animation_step);
+            self.publish_cast_pose(world, witch);
             return;
         }
         let offset: [f64; 3] = std::array::from_fn(|i| victim.at[i] - view.position[i]);
@@ -401,11 +475,18 @@ impl StatefulGoal for Attack {
         } else if distance > comfort || !victim.visible {
             ai.walk_to(witch, victim.at, 1.);
         }
-        match self
-            .clock
-            .advance(victim.visible, distance, animation_step, || {
-                witch.world_random_int(2) == Some(0)
-            }) {
+        if recovering {
+            self.clock.advance_without_release(animation_step);
+            self.publish_cast_pose(world, witch);
+            return;
+        }
+        match self.clock.advance_with_potion(
+            victim.visible,
+            distance,
+            animation_step,
+            victim.hunger_free,
+            || witch.world_random_int(2) == Some(0),
+        ) {
             Some(Spell::Mints) if sugar_staff::licowitch_mints(world, witch, victim.at) => {
                 play(world, witch, "alexscaves:licowitch_cast_peppermint");
             }
@@ -416,17 +497,26 @@ impl StatefulGoal for Attack {
                     play(world, witch, "alexscaves:licowitch_cast_hex");
                 }
             }
+            Some(Spell::Hunger) => potion::throw(world, witch, &victim),
             _ => {}
         }
+        self.publish_cast_pose(world, witch);
     }
 
-    fn stop(&mut self, _: World<'_>, witch: Entity<'_>) {
+    fn stop(&mut self, world: World<'_>, witch: Entity<'_>) {
         self.clock.stop();
+        self.publish_cast_pose(world, witch);
         self.relocation.interrupt();
         self.previous_tick = None;
         if let Ok(ai) = mob_ai::require() {
             ai.stop(witch);
         }
+    }
+}
+
+impl Attack {
+    fn publish_cast_pose(&self, world: World<'_>, witch: Entity<'_>) {
+        body::casting(world, witch, self.clock.cast_pose());
     }
 }
 
@@ -546,6 +636,7 @@ fn try_summon(world: World<'_>, witch: Entity<'_>, victim: &Target) -> bool {
 
 pub(crate) fn tick(world: World<'_>, witch: Entity<'_>) {
     relocation::tick_cooldown(witch);
+    body::tick(world, witch);
     let (Ok(api), Ok(es), Ok(ai)) = (mobs::require(), entities::require(), mob_ai::require())
     else {
         return;
@@ -581,6 +672,7 @@ pub(crate) fn tick(world: World<'_>, witch: Entity<'_>) {
 }
 
 fn release_on_death(world: World<'_>, witch: Entity<'_>) {
+    body::death(world, witch);
     let (Ok(api), Ok(es)) = (mobs::require(), entities::require()) else {
         return;
     };
@@ -595,8 +687,18 @@ fn release_on_death(world: World<'_>, witch: Entity<'_>) {
     }
 }
 
+pub(crate) fn prune_bodies(world: World<'_>) {
+    body::prune(world);
+}
+
 fn is_possessable(kind: &str) -> bool {
     SUMMONS.iter().any(|(_, id)| *id == kind)
+}
+
+// The ordinary unpossessed path must not infer absence from an unresolved
+// reverse reference. This only reads the registered owner marker.
+pub(crate) fn has_possession_marker(minion: Entity<'_>) -> bool {
+    minion.data(OWNER_KEY).is_some()
 }
 
 // The offspring retains its reverse reference across close/reload. Verify the
@@ -638,6 +740,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_hunger_is_added_to_native_effect_rejections() {
+        assert!(!effect_allowed("minecraft:hunger"));
+        for effect in [
+            "minecraft:poison",
+            "minecraft:weakness",
+            "minecraft:regeneration",
+            "alexscaves:magnetizing",
+        ] {
+            assert!(effect_allowed(effect));
+        }
+    }
+
+    #[test]
     fn invisible_target_does_not_queue_and_mints_fire_only_at_tick_eighteen() {
         let mut c = SpellClock::default();
         for _ in 0..40 {
@@ -673,6 +788,66 @@ mod tests {
         }
         assert_eq!(c.advance(false, 6., 1, || false), Some(Spell::Hex));
         assert!(c.hex_wait > 100);
+    }
+
+    #[test]
+    fn native_hunger_is_the_third_choice_and_pays_only_at_frame_six() {
+        let mut clock = SpellClock::default();
+        assert!(
+            clock
+                .advance_with_potion(false, 8., 2, true, || false)
+                .is_none()
+        );
+        assert!(
+            clock
+                .advance_with_potion(true, 10., 2, true, || false)
+                .is_none()
+        );
+        assert!(
+            clock
+                .advance_with_potion(true, 8., 2, false, || false)
+                .is_none()
+        );
+        assert!(clock.phase.is_none());
+        let mut coins = 0;
+        assert!(
+            clock
+                .advance_with_potion(true, 8., 2, true, || {
+                    coins += 1;
+                    false
+                })
+                .is_none()
+        );
+        assert_eq!(coins, 2);
+        assert_eq!(clock.potion_wait, 100);
+        assert!(matches!(clock.cast_pose(), Some(body::CastPose::Potion)));
+        for step in [2, 2, 2, 1] {
+            assert!(
+                clock
+                    .advance_with_potion(true, 8., step, true, || false)
+                    .is_none()
+            );
+            assert!(matches!(clock.cast_pose(), Some(body::CastPose::Potion)));
+        }
+        assert_eq!(
+            clock.advance_with_potion(true, 8., 1, true, || false),
+            Some(Spell::Hunger)
+        );
+        assert!(matches!(clock.cast_pose(), Some(body::CastPose::Unarmed)));
+        for _ in 0..94 {
+            assert!(
+                clock
+                    .advance_with_potion(true, 8., 2, true, || false)
+                    .is_none()
+            );
+        }
+        assert!(clock.phase.is_none());
+        assert!(
+            clock
+                .advance_with_potion(true, 8., 2, true, || false)
+                .is_none()
+        );
+        assert_eq!(clock.phase, Some(Phase::Approaching(Spell::Hunger)));
     }
 
     #[test]

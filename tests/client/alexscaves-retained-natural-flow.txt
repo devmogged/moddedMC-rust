@@ -1,0 +1,102 @@
+# Vanilla-client Survival: three actual buckets seed physically separate open channels.
+seed 12345
+area 1018 99 1018 1044 112 1044
+properties gamemode=survival
+properties difficulty=peaceful
+properties save-player-data=true
+gamerules deterministic
+start
+cmd fill 1023 104 1026 1037 104 1039 minecraft:smooth_stone
+cmd fill 1023 105 1026 1037 109 1039 minecraft:air
+client join
+client wait_resource_pack
+cmd tp TestClient 1028.5 105 1030.5
+client wait_chunks
+cmd tp TestClient 1028.5 105 1030.5
+cmd item replace entity TestClient hotbar.0 with alexscaves:gummy_ring_red[minecraft:custom_data={FlowHost:1}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[1028.5,104.99,1033.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,104,1033]}
+client-step 6 use
+cmd execute if block 1028 105 1033 alexscaves:gummy_ring_red[liquid_logged=0] unless data entity TestClient Inventory[{Slot:0b}] run say STOCK_FLOW_SODA_BLOCK
+expect STOCK_FLOW_SODA_BLOCK$
+cmd fill 1025 105 1032 1030 105 1032 minecraft:glass
+cmd fill 1025 105 1034 1030 105 1034 minecraft:glass
+cmd tp TestClient 1023.5 105 1033.5
+client wait_chunks
+cmd tp TestClient 1023.5 105 1033.5
+cmd item replace entity TestClient hotbar.1 with alexscaves:purple_soda_bucket
+client hotbar_select {"slot":1}
+client look_at {"pos":[1026.5,104.99,1033.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,104,1033]}
+client-step 6 use
+cmd execute if block 1026 105 1033 alexscaves:purple_soda[level=0] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] run say STOCK_FLOW_SODA_SOURCE
+expect STOCK_FLOW_SODA_SOURCE$
+cmd setblock 1025 105 1033 minecraft:glass
+client-step 40 wait_chunks
+cmd execute if block 1027 105 1033 alexscaves:purple_soda if block 1028 105 1033 alexscaves:gummy_ring_red[facing=up,liquid_logged=2] run say STOCK_FLOW_SODA_HOST
+expect STOCK_FLOW_SODA_HOST$
+cmd tp TestClient 1028.5 105 1026.5
+client wait_chunks
+cmd tp TestClient 1028.5 105 1026.5
+cmd item replace entity TestClient hotbar.0 with alexscaves:sulfur_cluster[minecraft:custom_data={FlowHost:1}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[1028.5,104.99,1029.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,104,1029]}
+client-step 6 use
+cmd execute if block 1028 105 1029 alexscaves:sulfur_cluster[liquid_logged=0] unless data entity TestClient Inventory[{Slot:0b}] run say STOCK_FLOW_ACID_BLOCK
+expect STOCK_FLOW_ACID_BLOCK$
+cmd fill 1025 105 1028 1030 105 1028 minecraft:glass
+cmd fill 1025 105 1030 1030 105 1030 minecraft:glass
+cmd tp TestClient 1023.5 105 1029.5
+client wait_chunks
+cmd tp TestClient 1023.5 105 1029.5
+cmd item replace entity TestClient hotbar.2 with alexscaves:acid_bucket
+client hotbar_select {"slot":2}
+client look_at {"pos":[1026.5,104.99,1029.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,104,1029]}
+client-step 6 use
+cmd execute if block 1026 105 1029 alexscaves:acid[level=0] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] run say STOCK_FLOW_ACID_SOURCE
+expect STOCK_FLOW_ACID_SOURCE$
+cmd setblock 1025 105 1029 minecraft:glass
+client-step 40 wait_chunks
+cmd execute if block 1027 105 1029 alexscaves:acid if block 1028 105 1029 alexscaves:sulfur_cluster[facing=up,liquid_logged=2] run say STOCK_FLOW_ACID_HOST
+expect STOCK_FLOW_ACID_HOST$
+cmd tp TestClient 1028.5 105 1034.5
+client wait_chunks
+cmd tp TestClient 1028.5 105 1034.5
+cmd item replace entity TestClient hotbar.0 with alexscaves:gummy_ring_red[minecraft:custom_data={FlowHost:1}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[1028.5,104.99,1037.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,104,1037]}
+client-step 6 use
+cmd execute if block 1028 105 1037 alexscaves:gummy_ring_red[liquid_logged=0] unless data entity TestClient Inventory[{Slot:0b}] run say STOCK_FLOW_WRONG_ACID_BLOCK
+expect STOCK_FLOW_WRONG_ACID_BLOCK$
+cmd fill 1025 105 1036 1030 105 1036 minecraft:glass
+cmd fill 1025 105 1038 1030 105 1038 minecraft:glass
+cmd tp TestClient 1023.5 105 1037.5
+client wait_chunks
+cmd tp TestClient 1023.5 105 1037.5
+cmd item replace entity TestClient hotbar.3 with alexscaves:acid_bucket
+client hotbar_select {"slot":3}
+client look_at {"pos":[1026.5,104.99,1037.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,104,1037]}
+client-step 6 use
+cmd execute if block 1026 105 1037 alexscaves:acid[level=0] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] run say STOCK_FLOW_WRONG_ACID_SOURCE
+expect STOCK_FLOW_WRONG_ACID_SOURCE$
+cmd setblock 1025 105 1037 minecraft:glass
+client-step 40 wait_chunks
+cmd execute if block 1027 105 1037 alexscaves:acid if block 1028 105 1037 alexscaves:gummy_ring_red[facing=up,liquid_logged=0] run say STOCK_FLOW_WRONG_ACID_HOST
+expect STOCK_FLOW_WRONG_ACID_HOST$
+client disconnect
+restart
+client join
+client wait_resource_pack
+cmd tp TestClient 1028.5 105 1030.5
+client wait_chunks
+cmd tp TestClient 1028.5 105 1030.5
+cmd execute if block 1028 105 1033 alexscaves:gummy_ring_red[facing=up,liquid_logged=2] if block 1028 105 1029 alexscaves:sulfur_cluster[facing=up,liquid_logged=2] if block 1028 105 1037 alexscaves:gummy_ring_red[facing=up,liquid_logged=0] run say STOCK_FLOW_HOSTS_RELOAD
+expect STOCK_FLOW_HOSTS_RELOAD$
+client assert_no_render_errors
+client disconnect
+stop

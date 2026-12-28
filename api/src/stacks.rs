@@ -94,6 +94,29 @@ unsafe extern "C" fn ground_item_tick(
     });
 }
 
+/// Publish a new ground stack with an explicit finite pickup delay.
+pub fn spawn_with_pickup_delay(
+    world: World<'_>,
+    position: [f64; 3],
+    motion: [f64; 3],
+    stack: &[u8],
+    ticks: u8,
+) -> Result<Option<i32>, InterfaceUnavailable> {
+    // SAFETY: v1 is a fixed-layout table with one function following its size.
+    let table: &abi::DelayedItemDropV1 = unsafe { require_interface(abi::DELAYED_ITEM_DROP, 1) }?;
+    // SAFETY: world and stack are borrowed only for this synchronous call.
+    let id = unsafe {
+        (table.spawn)(
+            world.raw(),
+            abi::Vec3(position),
+            abi::Vec3(motion),
+            abi::Str::new(stack),
+            ticks,
+        )
+    };
+    Ok((id != 0).then_some(id))
+}
+
 pub fn require_ground_entities() -> Result<GroundEntities, InterfaceUnavailable> {
     // SAFETY: the original v1 prefix includes on_void.
     unsafe {
@@ -263,6 +286,68 @@ pub fn require_ground_item_contact() -> Result<GroundItemCells, InterfaceUnavail
     // SAFETY: v2 appends the contact callback after the v1 prefix.
     let table: &abi::GroundItemCellsV2 = unsafe { require_interface(abi::GROUND_ITEM_CELLS, 2) }?;
     Ok(GroundItemCells(table.compare_contact))
+}
+
+/// A ground Void offer authorized by the live member and its read-only canonical archive.
+#[derive(Clone, Copy)]
+pub struct GroundArchiveDebit(abi::GroundArchiveDebitFn);
+
+/// Use this for the finite-delay scan of an owned ground-pickup machine.
+pub fn require_ground_archive_debit() -> Result<GroundArchiveDebit, InterfaceUnavailable> {
+    // SAFETY: this requires the complete v3 suffix.
+    let table: &abi::GroundItemCellsV3 = unsafe { require_interface(abi::GROUND_ITEM_CELLS, 3) }?;
+    Ok(GroundArchiveDebit(table.debit_archive))
+}
+
+/// Use this only for an item physically overlapping the actual member.
+pub fn require_ground_contact_archive_debit() -> Result<GroundArchiveDebit, InterfaceUnavailable> {
+    // SAFETY: this requires the complete v3 suffix.
+    let table: &abi::GroundItemCellsV3 = unsafe { require_interface(abi::GROUND_ITEM_CELLS, 3) }?;
+    Ok(GroundArchiveDebit(table.debit_contact_archive))
+}
+
+impl GroundArchiveDebit {
+    /// Debit only the admitted count. The exact member and the existing owner
+    /// archive are witnesses, not edit targets. Neither is rewritten.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        item: Entity<'_>,
+        member: &crate::multi_entity_cas::Participant<'_>,
+        stack: &[u8],
+        count: u32,
+        archive: crate::containers::ArchiveWitness<'_>,
+    ) -> bool {
+        if count == 0
+            || stack.is_empty()
+            || archive.expected.is_empty()
+            || member.replacement != member.expected.nbt
+        {
+            return false;
+        }
+        let member = abi::ContentEntityEdit {
+            position: member.position,
+            state: member.expected.state,
+            incarnation: member.expected.incarnation,
+            expected: abi::Str::new(&member.expected.nbt),
+            replacement: abi::Str::new(member.replacement),
+        };
+        let archive = abi::GuardedArchiveWitness {
+            key: archive.key.0,
+            expected: abi::Str::new(archive.expected),
+        };
+        // SAFETY: the exact live descriptors and saved bytes are borrowed through this call.
+        unsafe {
+            (self.0)(
+                world.raw(),
+                item.raw(),
+                &raw const member,
+                abi::Str::new(stack),
+                count,
+                &raw const archive,
+            )
+        }
+    }
 }
 
 impl GroundItemCells {

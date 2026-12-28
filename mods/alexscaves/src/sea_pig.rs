@@ -17,7 +17,7 @@ use moddedmc_api::{
 };
 
 pub(crate) const ID: &str = "alexscaves:sea_pig";
-const DIGESTS: &str = "alexscaves:sea_pig_digests";
+pub(crate) const DIGESTS: &str = "alexscaves:sea_pig_digests";
 const DIGESTION_LOOT: &str = "alexscaves:gameplay/sea_pig_digestion";
 const DIGESTION_TICKS: u8 = 20;
 
@@ -140,8 +140,11 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         }
         return;
     }
-    let ticks = match state.as_slice() {
-        [ticks @ 1..=DIGESTION_TICKS] => *ticks,
+    // SeaPigEntity's original progress is not saved. The first tick of either a
+    // new bucket release or a cold-loaded body starts from the retained hand,
+    // not the old countdown. Between ticks the hand remains the sole meal.
+    let ticks = match (mob.age(), state.as_slice()) {
+        (Some(age), [ticks @ 1..=DIGESTION_TICKS]) if age > 1 => *ticks,
         _ => DIGESTION_TICKS,
     };
     if ticks == DIGESTION_TICKS

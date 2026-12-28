@@ -24,7 +24,7 @@ const HIT_PENALTY: i32 = 2;
 const ANGRY_THRESHOLD: u8 = 60;
 
 /// The species that carry `DragonEntity` care components.
-pub const DRAGONS: [&str; 8] = [
+pub const DRAGONS: [&str; 9] = [
     "cindervane",
     "raevyx",
     "stegonaut",
@@ -33,6 +33,7 @@ pub const DRAGONS: [&str; 8] = [
     "volitans",
     "nulljaw",
     "atroxiia",
+    "sylvestria",
 ];
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -83,15 +84,21 @@ impl Hunger {
     }
 
     // DragonHungerComponent.tickDecay is called once per live entity tick.
-    fn tick_decay(&mut self, enabled: bool, controlled: bool, mut starve: impl FnMut() -> bool) {
+    fn tick_decay(
+        &mut self,
+        enabled: bool,
+        controlled: bool,
+        interval: i32,
+        mut starve: impl FnMut() -> bool,
+    ) {
         if !enabled {
             self.decay = 0;
             return;
         }
         self.decay = self.decay.saturating_add(if controlled { 2 } else { 1 });
         if self.hunger > 0 {
-            while self.decay >= DECAY_INTERVAL && self.hunger > 0 {
-                self.decay -= DECAY_INTERVAL;
+            while self.decay >= interval && self.hunger > 0 {
+                self.decay -= interval;
                 self.hunger -= 1;
             }
         } else {
@@ -199,6 +206,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, species: &str) {
         state.tick_decay(
             enabled,
             enabled && ridden_by_player(world, mob, species),
+            if species == "sylvestria" && !taming::is_tamed(mob) && !crate::eggs::is_juvenile(mob) {
+                1_200
+            } else {
+                DECAY_INTERVAL
+            },
             || {
                 mob.hurt("minecraft:starve", STARVE_DAMAGE);
                 !MOBS

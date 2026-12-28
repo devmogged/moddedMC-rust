@@ -1,0 +1,26 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:abyssal_altar"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.pearl_on_abyssal_altar.title",
+      "fallback": "Order of Dagon"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.pearl_on_abyssal_altar.desc",
+      "fallback": "Place a Pearl on an Abyssal Altar as an offering"
+    }
+  },
+  "parent": "alexscaves:alexscaves/stalked_by_deep_one",
+  "criteria": {
+    "use_charcoal": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "use_charcoal"
+    ]
+  ]
+}

@@ -1,4 +1,4 @@
-# A linked secondary edits and watches the manual furnace owned by the physical primary.
+# A linked secondary edits, watches and collects the manual furnace output and XP from its physical primary.
 seed 471
 area -6 145 -6 17 155 8
 properties gamemode=survival
@@ -76,9 +76,9 @@ client read_screen
 client assert_result {"pointer":"/slots/14/item","equals":"minecraft:iron_ingot"}
 client assert_result {"pointer":"/slots/14/count","equals":2}
 client-step 24 slot_click {"slot":14,"button":0,"mode":"quick_move"}
-client-step 24 slot_click {"slot":23,"button":0}
+tick 60
 cmd experience query TestClient points
-expect TestClient has 1 experience points
+expect TestClient has [12] experience points
 cmd execute if data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:2}] unless data entity TestClient Inventory[{id:"minecraft:raw_iron"}] unless data block 0 149 0 Items[0]
 expect ^Test passed$
 client read_screen

@@ -1,0 +1,69 @@
+# Released 2.0.2 Corrodent enters real loaded soil, crosses a divider,
+# emerges to pursue a Survival player, and keeps the actual protected layer.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 4096 4096 4159 4127
+await-cmd 45 ^Test passed$ && execute if loaded 4097 200 4097 if loaded 4134 200 4109 if loaded 4152 200 4123
+cmd fill 4097 192 4097 4134 199 4109 minecraft:stone
+cmd fill 4097 191 4097 4134 191 4109 minecraft:bedrock
+cmd fill 4097 200 4097 4134 205 4109 minecraft:glass hollow
+cmd fill 4098 200 4098 4133 200 4108 minecraft:air
+cmd fill 4110 200 4098 4110 204 4108 minecraft:stone
+cmd setblock 4110 197 4102 minecraft:glass
+cmd tick freeze
+botstart delver
+await 25 \[bot\] joined as delver
+bot physics manual
+cmd gamemode spectator delver
+cmd tp delver 4120.5 200 4103.5 90 0
+await 14 \[bot\] teleported to .*4120\.5.*4103\.5
+cmd attribute delver minecraft:max_health base set 100
+cmd attribute delver minecraft:knockback_resistance base set 1
+cmd effect give delver minecraft:instant_health 1 8 true
+cmd gamemode survival delver
+cmd summon alexscaves:corrodent 4103.5 200 4103.5 {PersistenceRequired:1b,Tags:["soil_hunter"]}
+cmd tick unfreeze
+await-cmd 30 following entity data: 19[2-9](?:\.\d+)?d$ && data get entity @e[tag=soil_hunter,limit=1] Pos[1]
+await-cmd 45 \[Server\] crossed-real-wall$ && execute if entity @e[tag=soil_hunter,x=4111,y=192,z=4098,dx=18,dy=11,dz=10] if block 4110 200 4103 minecraft:stone if block 4110 197 4102 minecraft:glass run say crossed-real-wall
+await 25 \[bot\] entity sound: alexscaves:corrodent_dig_stop
+await-cmd 20 following entity data: (?:95\.5|91|86\.5|82|77\.5)f$ && data get entity delver Health
+cmd kill @e[tag=soil_hunter]
+cmd gamemode creative delver
+cmd effect give delver minecraft:instant_health 1 8 true
+# A complete released forbidden tag wall intersects every soil route across
+# the same chamber. No arbitrary no-clip, mining or target teleport.
+cmd fill 4110 192 4097 4110 204 4109 minecraft:glass
+cmd summon alexscaves:corrodent 4103.5 200 4103.5 {PersistenceRequired:1b,Tags:["tag_guard"]}
+cmd gamemode survival delver
+cmd tick sprint 360t
+await 35 commands.tick.sprint.report
+await-cmd 7 \[Server\] still-before-glass$ && execute unless entity @e[tag=tag_guard,x=4111,y=191,z=4096,dx=22,dy=15,dz=14] if entity @e[tag=tag_guard] if block 4110 199 4103 minecraft:glass if data entity delver {Health:100f} run say still-before-glass
+cmd kill @e[tag=tag_guard]
+# A genuinely mounted living target transfers its post-hit motion to the
+# native vehicle and both receive the released full/half damage.
+cmd gamemode spectator delver
+cmd fill 4142 199 4114 4156 199 4126 minecraft:smooth_stone
+cmd fill 4142 200 4114 4156 207 4126 minecraft:air
+cmd tp delver 4147.5 200 4121.5
+await 14 \[bot\] teleported to .*4147\.5.*4121\.5
+cmd attribute delver minecraft:knockback_resistance base set 0
+cmd effect give delver minecraft:instant_health 1 8 true
+cmd gamemode survival delver
+cmd summon minecraft:pig 4147.5 200 4121.5 {PersistenceRequired:1b,Tags:["paid_vehicle"]}
+# Native pig's own damage cannot knock it away: observe actual transferred player motion.
+cmd attribute @e[tag=paid_vehicle,limit=1] minecraft:knockback_resistance base set 1
+cmd attribute @e[tag=paid_vehicle,limit=1] minecraft:movement_speed base set 0
+cmd ride delver mount @e[tag=paid_vehicle,limit=1]
+await-cmd 6 \[Server\] mount-still-before-strike$ && execute positioned 4147.5 200 4121.5 if entity @e[tag=paid_vehicle,distance=..0.1] run say mount-still-before-strike
+await-cmd 7 \[Pig\] real-rider$ && execute as delver on vehicle if entity @s[tag=paid_vehicle,type=minecraft:pig] run say real-rider
+cmd summon alexscaves:corrodent 4149.2 200 4121.5 {PersistenceRequired:1b,Tags:["mounted_bite"]}
+await-cmd 15 following entity data: 7\.75f$ && data get entity @e[tag=paid_vehicle,limit=1] Health
+await-cmd 7 following entity data: 95\.5f$ && data get entity delver Health
+await-cmd 7 \[Server\] mount-transferred-motion$ && execute positioned 4147.5 200 4121.5 if entity @e[tag=paid_vehicle,distance=0.15..] run say mount-transferred-motion
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

@@ -1,0 +1,83 @@
+# Alex's Caves 2.0.2: a genuinely unpaid visitor catches a wild Deep One stalking.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1055
+await-cmd 30 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if loaded 1031 200 1040
+cmd fill 1027 199 1025 1035 199 1047 minecraft:stone
+cmd fill 1027 200 1025 1035 204 1047 minecraft:air
+botstart stalked_visitor
+await 20 \[bot\] joined as stalked_visitor
+bot physics manual
+cmd gamemode survival stalked_visitor
+cmd tp stalked_visitor 1031.5 200 1027.5 180 0
+await 15 \[bot\] teleported to .*1031\.5.*1027\.5
+bot look 180 0
+# Stationary fixture actor, but real goal, sensing, projectile and sight lines.
+cmd setblock 1031 201 1041 minecraft:dispenser[facing=down]
+cmd item replace block 1031 201 1041 container.0 with alexscaves:spawn_egg_deep_one
+cmd setblock 1031 202 1041 minecraft:redstone_block
+await-cmd 10 following entity data: "alexscaves:deep_one"$ && data get entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}},limit=1] data.moddedmc.mob
+cmd setblock 1031 202 1041 minecraft:air
+cmd setblock 1031 201 1041 minecraft:air
+cmd attribute @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}},limit=1] minecraft:movement_speed base set 0
+wait 3
+await-cmd 8 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}}] if entity @a[name=stalked_visitor,advancements={alexscaves:alexscaves/stalked_by_deep_one=false,alexscaves:alexscaves/trade_with_deep_one=false}]
+cmd fill 1030 200 1033 1032 203 1033 minecraft:stone
+bot look 0 0
+wait 1
+await-cmd 8 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if entity @a[name=stalked_visitor,advancements={alexscaves:alexscaves/stalked_by_deep_one=false}]
+cmd fill 1030 200 1033 1032 203 1033 minecraft:air
+await-cmd 12 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if entity @a[name=stalked_visitor,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}]
+# Real sustained nearby gaze corners it. It must actually hit with a launched
+# ink projectile, clear the original vision buffs and leave its shrinking cloud.
+cmd effect give stalked_visitor minecraft:night_vision 60 0 true
+cmd effect give stalked_visitor minecraft:conduit_power 60 0 true
+bot physics on
+cmd tp stalked_visitor 1031.5 200 1038.5 0 0
+await 15 \[bot\] teleported to .*1031\.5.*1038\.5
+bot look 0 0
+await-cmd 16 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if data entity stalked_visitor active_effects[{id:"minecraft:blindness"}] unless data entity stalked_visitor active_effects[{id:"minecraft:night_vision"}] unless data entity stalked_visitor active_effects[{id:"minecraft:conduit_power"}]
+await-cmd 5 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute positioned 1031.5 201 1038.5 if entity @e[type=minecraft:area_effect_cloud,distance=..3]
+await-cmd 10 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute unless entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}}] if data entity stalked_visitor {Health:20.0f}
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart stalked_visitor
+await 20 \[bot\] joined as stalked_visitor
+await-cmd 8 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if entity @a[name=stalked_visitor,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}]
+# A fresh Mage in the same conditions uses its delayed disappearance, not ink.
+cmd effect clear stalked_visitor minecraft:blindness
+bot physics on
+cmd tp stalked_visitor 1031.5 200 1038.5 0 0
+await 15 \[bot\] teleported to .*1031\.5.*1038\.5
+bot look 0 0
+cmd setblock 1031 201 1041 minecraft:dispenser[facing=down]
+cmd item replace block 1031 201 1041 container.0 with alexscaves:spawn_egg_deep_one_mage
+cmd setblock 1031 202 1041 minecraft:redstone_block
+await-cmd 10 following entity data: "alexscaves:deep_one_mage"$ && data get entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}},limit=1] data.moddedmc.mob
+cmd setblock 1031 202 1041 minecraft:air
+cmd setblock 1031 201 1041 minecraft:air
+cmd attribute @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}},limit=1] minecraft:movement_speed base set 0
+wait 1
+await-cmd 8 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}}] unless data entity stalked_visitor active_effects[{id:"minecraft:blindness"}]
+await-cmd 22 ^Test passed$ && execute unless entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}}] unless data entity stalked_visitor active_effects[{id:"minecraft:blindness"}]
+# A fresh, actually equipped Knight uses the ordinary ink exit rather than
+# the Mage vanishing treatment, without an attack/trident in this faction band.
+cmd effect give stalked_visitor minecraft:night_vision 60 0 true
+cmd setblock 1031 201 1041 minecraft:dispenser[facing=down]
+cmd item replace block 1031 201 1041 container.0 with alexscaves:spawn_egg_deep_one_knight
+cmd setblock 1031 202 1041 minecraft:redstone_block
+await-cmd 10 following entity data: "alexscaves:deep_one_knight"$ && data get entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_knight"}}},limit=1] data.moddedmc.mob
+cmd setblock 1031 202 1041 minecraft:air
+cmd setblock 1031 201 1041 minecraft:air
+cmd attribute @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_knight"}}},limit=1] minecraft:movement_speed base set 0
+await-cmd 22 ^Test passed$ && execute if data entity stalked_visitor active_effects[{id:"minecraft:blindness"}] unless data entity stalked_visitor active_effects[{id:"minecraft:night_vision"}] unless entity @e[type=minecraft:trident]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_knight"}}}] if data entity stalked_visitor {Health:20.0f}
+bot quit
+reject-log (?i)panicked|failed to register|\[bot\] error
+stop

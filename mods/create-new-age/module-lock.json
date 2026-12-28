@@ -7,9 +7,9 @@
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
-        "layouts-rules.json": "728f5bde6d136350dd8f92c47bc3394ad477025dd38dc0ae8082317ba11081a9"
+        "layouts-rules.json": "6d992508c5188c412c691d7c2e80601b16253f31c1fa28d7250c1e216a6ad493"
       },
-      "sha256": "ce9b93c58e2374f4c0e86fe05efdf782ea63408f9bada7e6a76a08d0de5ef8ee"
+      "sha256": "e24624d5189a402d288059d7bab7901a4be61d9dae234984334d99adde0a2df4"
     },
     "machine": {
       "path": "src/release_machine_recipes.rs",
@@ -17,9 +17,16 @@
         "resources/data/create_new_age/recipe/mixing/thorium.json": "ab6c61e970779b5f941c6dd2e82c2ee6b47fe9a571ae8c7ca4fa13b852f0a9e0"
       },
       "rules": {
-        "machine-rules.json": "4ffd875bae9c1fe65f547dd479454211ffefc6271ca2f1caec9273290cc1e821"
+        "machine-rules.json": "2e0740cf5fce4f6c9e77b35b14e8f2a3e6a0cf734ac89c3b15392ee7c2be6b32"
       },
-      "sha256": "74ce256d2864ee869be69eba46fc11a760b6962436f03ad6292f4421530dd1fa"
+      "sha256": "d171023d46a694d2c71bbb4aec4672b15e4c0d71e4cb2dc21df858490e1f1086"
+    },
+    "machine_owners": {
+      "path": "src/release_machine_owners.rs",
+      "rules": {
+        "machine_owners-rules.json": "e51db4d0622d5cb1498f6afdcf5ec322952d91113f02cf3fe779758a460110e2"
+      },
+      "sha256": "2306838fa531a701f439da2b1a4612541f688fc11d943e94315d9c8d6f0aa1f5"
     },
     "material": {
       "path": "src/release_materials.rs",
@@ -31,9 +38,9 @@
     "models": {
       "path": "src/release_models.rs",
       "rules": {
-        "models-rules.json": "c8a9610d5e9c7aa9010985c52c4703a1af9d72d860ec61c05048173a1ab998dc"
+        "models-rules.json": "61c25cc81a02c3cd36b3068f81bbfdee0bd554da69ae3666e6923d560beceef0"
       },
-      "sha256": "d9527f8a502a5b5b1933d7a1325796d25ffddc0ac48944ba8dfd01c3655283dc"
+      "sha256": "a0f3b56cf0f63d06d9cad98b9ebb180626a87b5e94289e2b95d42078250e4cef"
     },
     "persisted": {
       "path": "src/release_saved_fields.rs",
@@ -45,9 +52,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "9fa3ce284bcad2547396aadb687dbf75384a4c059f44e3ba1359e8a81717dc96"
+        "settings-rules.json": "0744852af6c93393ac1e9479fe3bc264d0326a0466140fde7453b5295871437d"
       },
-      "sha256": "d7ddf8b5994fe75db1e4fcf1d4ba77f94a72d3f02ebb18823e6d78199fb61b52"
+      "sha256": "dfc9f82d4316c095acbda377dab8f07e5e55650dd4088dc8f5f26f51a509a774"
     },
     "stress": {
       "path": "src/release_stress.rs",

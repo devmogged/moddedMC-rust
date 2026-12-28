@@ -1,0 +1,118 @@
+# A real tracked original Corrodent crosses intact stone below the feet
+# of the Survival player, resurfaces, and delivers its genuine bite.
+seed 12345
+area 4097 191 4097 4156 207 4126
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 4096 4096 4159 4127
+cmd fill 4097 192 4097 4134 199 4109 minecraft:stone
+cmd fill 4097 191 4097 4134 191 4109 minecraft:bedrock
+cmd fill 4097 200 4097 4134 205 4109 minecraft:glass hollow
+cmd fill 4098 200 4098 4133 200 4108 minecraft:air
+cmd fill 4110 200 4098 4110 204 4108 minecraft:stone
+cmd setblock 4110 197 4102 minecraft:glass
+# Initial ordinary native target acquisition requires sight. Open one eye
+# line cell, leaving the actual bottom block and both chamber walls intact.
+cmd setblock 4110 201 4103 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+# The released Monster/Silverfish inherited FOLLOW_RANGE is 16. The old
+# starting separation of 17 never admitted a deterministic hostile target.
+# Keep the entire intact divider and put the real prey 15 blocks away.
+client camera {"pos":[4118.5,200,4103.5],"yaw":90,"pitch":0}
+client wait_chunks
+cmd attribute TestClient minecraft:max_health base set 100
+cmd attribute TestClient minecraft:knockback_resistance base set 1
+cmd effect give TestClient minecraft:instant_health 1 8 true
+cmd gamemode survival TestClient
+cmd summon alexscaves:corrodent 4103.5 200 4103.5 {UUID:[I;0,0,0,4803],PersistenceRequired:1b,Tags:["stock_soil_hunter"]}
+cmd attribute @e[tag=stock_soil_hunter,limit=1] minecraft:follow_range base get
+expect [Bb]ase value of attribute .* is 16(?:.0)?$
+cmd attribute @e[tag=stock_soil_hunter,limit=1] minecraft:follow_range get
+expect [Vv]alue of attribute .* is (?:1[5-9]|[2-9][0-9]|[1-9][0-9]{2,})(?:.d+)?$
+cmd data get entity TestClient Pos
+cmd execute if entity @a[name=TestClient,x=4118,y=199,z=4103,dx=0,dy=2,dz=0] run say actual-target-within-released-range
+expect actual-target-within-released-range$
+# Acquire the same real Survival prey by ordinary perception/approach.
+# Require the exact actor alive on the original side before restoring the
+# entire divider. Crossing never gets permission to use this setup slit.
+live 10000
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000012c3","expected":{"logical_type":"alexscaves:corrodent","carrier_type":"minecraft:silverfish"},"ranges":{"position_x":[4104,4108],"position_y":[199.9,200.4],"position_z":[4102,4105]},"timeout_ms":10000}
+freeze
+cmd data get entity @e[tag=stock_soil_hunter,limit=1] Pos
+cmd data get entity @e[tag=stock_soil_hunter,limit=1] Rotation
+cmd setblock 4110 201 4103 minecraft:stone
+cmd execute if block 4110 200 4103 minecraft:stone if block 4110 201 4103 minecraft:stone if block 4110 197 4102 minecraft:glass if entity @e[tag=stock_soil_hunter,x=4104,y=199,z=4102,dx=4,dy=2,dz=3] unless entity @e[tag=stock_soil_hunter,x=4111,y=192,z=4098,dx=18,dy=11,dz=10] run say actual-restored-wall-before-burrow
+expect actual-restored-wall-before-burrow$
+cmd time query gametime
+# Observe the actual first far-side surface visit, not one arbitrary late
+# position after 900 ticks (the hunter can retreat or begin another burrow).
+live 65000
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000012c3","expected":{"logical_type":"alexscaves:corrodent","carrier_type":"minecraft:silverfish"},"ranges":{"position_x":[4111,4129],"position_y":[199.9,203],"position_z":[4098,4108]},"timeout_ms":45000}
+# The real above-ground finish adds an upward +0.35 impulse after a
+# one-block rise. On R4 the client saw the first far-side crossing, but
+# the server was already ascending above y203 by the freeze. Observe
+# the same actor's actual grounded landing at the far-side floor.
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000012c3","expected":{"logical_type":"alexscaves:corrodent","carrier_type":"minecraft:silverfish","on_ground":true},"ranges":{"position_x":[4111,4129],"position_y":[199.9,200.4],"position_z":[4098,4108]},"timeout_ms":20000}
+freeze
+cmd execute if block 4110 200 4103 minecraft:stone if block 4110 201 4103 minecraft:stone if block 4110 197 4102 minecraft:glass if entity @e[tag=stock_soil_hunter,x=4111,y=192,z=4098,dx=18,dy=11,dz=10] run say actual-emerged-through-soil
+expect actual-emerged-through-soil$
+cmd execute if entity @e[tag=stock_soil_hunter,x=4111,y=199,z=4098,dx=18,dy=2,dz=10,nbt={OnGround:1b}] run say actual-far-side-ground-landing
+expect actual-far-side-ground-landing$
+cmd data get entity @e[tag=stock_soil_hunter,limit=1] Pos
+cmd data get entity @e[tag=stock_soil_hunter,limit=1] OnGround
+client assert_sound {"id":"alexscaves:corrodent_dig_stop","since_tick":0}
+tick 100
+client assert_sound {"id":"alexscaves:corrodent_attack","since_tick":0}
+cmd data get entity TestClient Health
+expect data: (?:95\.5|91|86\.5|82|77\.5|73|68\.5|64|59\.5|55|50\.5|46|41\.5|37|32\.5|28|23\.5|19|14\.5|10|5\.5|1)f$
+cmd kill @e[tag=stock_soil_hunter]
+cmd gamemode spectator TestClient
+cmd fill 4142 199 4114 4156 199 4126 minecraft:smooth_stone
+cmd fill 4142 200 4114 4156 207 4126 minecraft:air
+client camera {"pos":[4147.5,200,4121.5],"yaw":-90,"pitch":0}
+client wait_chunks
+cmd attribute TestClient minecraft:knockback_resistance base set 0
+cmd effect give TestClient minecraft:instant_health 1 8 true
+cmd gamemode survival TestClient
+cmd summon minecraft:pig 4147.5 200 4121.5 {PersistenceRequired:1b,UUID:[I;0,0,0,4804],Tags:["stock_vehicle"]}
+# Native pig's own damage cannot knock it away: observe actual transferred player motion.
+cmd attribute @e[tag=stock_vehicle,limit=1] minecraft:knockback_resistance base set 1
+cmd attribute @e[tag=stock_vehicle,limit=1] minecraft:movement_speed base set 0
+cmd ride TestClient mount @e[tag=stock_vehicle,limit=1]
+cmd execute positioned 4147.5 200 4121.5 if entity @e[tag=stock_vehicle,distance=..0.1] run say mount-still-before-strike
+expect mount-still-before-strike$
+cmd execute as TestClient on vehicle if entity @s[tag=stock_vehicle,type=minecraft:pig] run say stock-real-mounted-target
+expect stock-real-mounted-target$
+cmd summon alexscaves:corrodent 4149.2 200 4121.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_mounted_bite"]}
+cmd data merge entity @e[tag=stock_mounted_bite,limit=1] {NoAI:0b}
+# Exact animation is 15 ticks with one damage window at frame eight.
+# The earlier arbitrary 40-tick sample can contain three genuine bites
+# (frames 8, 23 and 38). Observe one actual tracked pig health transition,
+# then freeze and prove the same full/half pair and native copied motion.
+live 20000
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000012c4","expected":{"logical_type":"minecraft:pig","carrier_type":"minecraft:pig"},"ranges":{"health":[7.75,7.75]},"timeout_ms":20000}
+freeze
+client assert_sound {"id":"alexscaves:corrodent_attack"}
+cmd data get entity @e[tag=stock_vehicle,limit=1] Health
+expect data: 7\.75f$
+cmd data get entity TestClient Health
+expect data: 95\.5f$
+# A few controlled native ticks let the already-transferred velocity move
+# the pig; no second bite may occur. Recheck both exact paid health values.
+tick 3
+cmd data get entity @e[tag=stock_vehicle,limit=1] Health
+expect data: 7\.75f$
+cmd data get entity TestClient Health
+expect data: 95\.5f$
+cmd execute positioned 4147.5 200 4121.5 if entity @e[tag=stock_vehicle,distance=0.15..] run say mount-transferred-motion
+expect mount-transferred-motion$
+client assert_no_render_errors
+client disconnect
+stop

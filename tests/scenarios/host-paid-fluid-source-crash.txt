@@ -1,0 +1,185 @@
+# Issue #2080: actual V5 source-placement stale preimage and before/after/repeated recovery matrix.
+# Sole synthetic ledger/audit package; all world operations use the generic native source planner.
+mods target/fixtures/host-paid-fluid-source/mods/paid_fluid_probe.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1025 300 1025 if loaded 1033 300 1029
+cmd fill 1024 298 1024 1035 298 1031 minecraft:stone
+cmd fill 1024 299 1024 1035 304 1031 minecraft:air
+cmd fill 1026 299 1024 1028 300 1026 minecraft:stone
+cmd setblock 1027 300 1025 minecraft:air
+cmd setblock 1027 299 1025 minecraft:air
+cmd fill 1032 299 1024 1034 300 1026 minecraft:stone
+cmd setblock 1033 300 1025 minecraft:air
+cmd setblock 1033 299 1025 minecraft:air
+cmd fill 1029 299 1028 1031 300 1030 minecraft:stone
+cmd setblock 1030 300 1029 minecraft:oak_stairs[facing=west,half=top,shape=straight,waterlogged=false]
+cmd setblock 1033 300 1029 minecraft:stone
+cmd setblock 1025 300 1025 paid_fluid_probe:ledger
+cmd data merge block 1025 300 1025 {Water:3000,Lava:2000,Revision:1}
+cmd setblock 1025 300 1026 paid_fluid_probe:ledger
+cmd data merge block 1025 300 1026 {Transfers:0}
+await-cmd 30 block data: 3000$ && data get block 1025 300 1025 Water
+await-cmd 10 block data: 2000$ && data get block 1025 300 1025 Lava
+await-cmd 10 block data: 1$ && data get block 1025 300 1025 Revision
+await-cmd 10 block data: 0$ && data get block 1025 300 1026 Transfers
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 300 1025 minecraft:air if block 1033 300 1025 minecraft:air if block 1030 300 1029 minecraft:oak_stairs[facing=west,half=top,shape=straight,waterlogged=false] if block 1033 300 1029 minecraft:stone
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 299 1025 minecraft:air
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if block 1033 299 1025 minecraft:air
+# Change the actual ledger's Revision only, then try the old captured preimage. No fluid payment or world placement.
+cmd pf_stale
+await 30 paid fluid probe tag=10 passed=true
+await-cmd 30 block data: 3000$ && data get block 1025 300 1025 Water
+await-cmd 10 block data: 2000$ && data get block 1025 300 1025 Lava
+await-cmd 10 block data: 2$ && data get block 1025 300 1025 Revision
+await-cmd 10 block data: 0$ && data get block 1025 300 1026 Transfers
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 300 1025 minecraft:air if block 1033 300 1025 minecraft:air if block 1030 300 1029 minecraft:oak_stairs[facing=west,half=top,shape=straight,waterlogged=false] if block 1033 300 1029 minecraft:stone
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 299 1025 minecraft:air
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if block 1033 299 1025 minecraft:air
+stop
+# water: terminate before decision, then after decision, then during replay retirement.
+start-crash host_before_transfer_commit
+cmd forceload add 1024 1024
+await-cmd 30 block data: 3000$ && data get block 1025 300 1025 Water
+await-cmd 10 block data: 2000$ && data get block 1025 300 1025 Lava
+await-cmd 10 block data: 2$ && data get block 1025 300 1025 Revision
+await-cmd 10 block data: 0$ && data get block 1025 300 1026 Transfers
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 300 1025 minecraft:air if block 1033 300 1025 minecraft:air if block 1030 300 1029 minecraft:oak_stairs[facing=west,half=top,shape=straight,waterlogged=false] if block 1033 300 1029 minecraft:stone
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 299 1025 minecraft:air
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if block 1033 299 1025 minecraft:air
+cmd pf_water
+await-crash
+expect injected process termination at host_before_transfer_commit
+start-crash host_after_transfer_commit
+cmd forceload add 1024 1024
+await-cmd 30 block data: 3000$ && data get block 1025 300 1025 Water
+await-cmd 10 block data: 2000$ && data get block 1025 300 1025 Lava
+await-cmd 10 block data: 2$ && data get block 1025 300 1025 Revision
+await-cmd 10 block data: 0$ && data get block 1025 300 1026 Transfers
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 300 1025 minecraft:air if block 1033 300 1025 minecraft:air if block 1030 300 1029 minecraft:oak_stairs[facing=west,half=top,shape=straight,waterlogged=false] if block 1033 300 1029 minecraft:stone
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 299 1025 minecraft:air
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if block 1033 299 1025 minecraft:air
+cmd pf_water
+await-crash
+expect injected process termination at host_after_transfer_commit
+recover-crash host_before_transfer_retirement
+await-crash
+expect injected process termination at host_before_transfer_retirement
+start
+cmd forceload add 1024 1024
+await-cmd 30 block data: 2000$ && data get block 1025 300 1025 Water
+await-cmd 10 block data: 2000$ && data get block 1025 300 1025 Lava
+await-cmd 10 block data: 2$ && data get block 1025 300 1025 Revision
+await-cmd 10 block data: 1$ && data get block 1025 300 1026 Transfers
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 300 1025 minecraft:water[level=0] if block 1033 300 1025 minecraft:air if block 1030 300 1029 minecraft:oak_stairs[facing=west,half=top,shape=straight,waterlogged=false] if block 1033 300 1029 minecraft:stone
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 299 1025 minecraft:water unless block 1027 299 1025 minecraft:water[level=0]
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if block 1033 299 1025 minecraft:air
+stop
+start
+cmd forceload add 1024 1024
+await-cmd 30 block data: 2000$ && data get block 1025 300 1025 Water
+await-cmd 10 block data: 2000$ && data get block 1025 300 1025 Lava
+await-cmd 10 block data: 2$ && data get block 1025 300 1025 Revision
+await-cmd 10 block data: 1$ && data get block 1025 300 1026 Transfers
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 300 1025 minecraft:water[level=0] if block 1033 300 1025 minecraft:air if block 1030 300 1029 minecraft:oak_stairs[facing=west,half=top,shape=straight,waterlogged=false] if block 1033 300 1029 minecraft:stone
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 299 1025 minecraft:water unless block 1027 299 1025 minecraft:water[level=0]
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if block 1033 299 1025 minecraft:air
+stop
+# lava: terminate before decision, then after decision, then during replay retirement.
+start-crash host_before_transfer_commit
+cmd forceload add 1024 1024
+await-cmd 30 block data: 2000$ && data get block 1025 300 1025 Water
+await-cmd 10 block data: 2000$ && data get block 1025 300 1025 Lava
+await-cmd 10 block data: 2$ && data get block 1025 300 1025 Revision
+await-cmd 10 block data: 1$ && data get block 1025 300 1026 Transfers
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 300 1025 minecraft:water[level=0] if block 1033 300 1025 minecraft:air if block 1030 300 1029 minecraft:oak_stairs[facing=west,half=top,shape=straight,waterlogged=false] if block 1033 300 1029 minecraft:stone
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 299 1025 minecraft:water unless block 1027 299 1025 minecraft:water[level=0]
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if block 1033 299 1025 minecraft:air
+cmd pf_lava
+await-crash
+expect injected process termination at host_before_transfer_commit
+start-crash host_after_transfer_commit
+cmd forceload add 1024 1024
+await-cmd 30 block data: 2000$ && data get block 1025 300 1025 Water
+await-cmd 10 block data: 2000$ && data get block 1025 300 1025 Lava
+await-cmd 10 block data: 2$ && data get block 1025 300 1025 Revision
+await-cmd 10 block data: 1$ && data get block 1025 300 1026 Transfers
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 300 1025 minecraft:water[level=0] if block 1033 300 1025 minecraft:air if block 1030 300 1029 minecraft:oak_stairs[facing=west,half=top,shape=straight,waterlogged=false] if block 1033 300 1029 minecraft:stone
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 299 1025 minecraft:water unless block 1027 299 1025 minecraft:water[level=0]
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if block 1033 299 1025 minecraft:air
+cmd pf_lava
+await-crash
+expect injected process termination at host_after_transfer_commit
+recover-crash host_before_transfer_retirement
+await-crash
+expect injected process termination at host_before_transfer_retirement
+start
+cmd forceload add 1024 1024
+await-cmd 30 block data: 2000$ && data get block 1025 300 1025 Water
+await-cmd 10 block data: 1000$ && data get block 1025 300 1025 Lava
+await-cmd 10 block data: 2$ && data get block 1025 300 1025 Revision
+await-cmd 10 block data: 2$ && data get block 1025 300 1026 Transfers
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 300 1025 minecraft:water[level=0] if block 1033 300 1025 minecraft:lava[level=0] if block 1030 300 1029 minecraft:oak_stairs[facing=west,half=top,shape=straight,waterlogged=false] if block 1033 300 1029 minecraft:stone
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 299 1025 minecraft:water unless block 1027 299 1025 minecraft:water[level=0]
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1033 299 1025 minecraft:lava unless block 1033 299 1025 minecraft:lava[level=0]
+stop
+start
+cmd forceload add 1024 1024
+await-cmd 30 block data: 2000$ && data get block 1025 300 1025 Water
+await-cmd 10 block data: 1000$ && data get block 1025 300 1025 Lava
+await-cmd 10 block data: 2$ && data get block 1025 300 1025 Revision
+await-cmd 10 block data: 2$ && data get block 1025 300 1026 Transfers
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 300 1025 minecraft:water[level=0] if block 1033 300 1025 minecraft:lava[level=0] if block 1030 300 1029 minecraft:oak_stairs[facing=west,half=top,shape=straight,waterlogged=false] if block 1033 300 1029 minecraft:stone
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 299 1025 minecraft:water unless block 1027 299 1025 minecraft:water[level=0]
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1033 299 1025 minecraft:lava unless block 1033 299 1025 minecraft:lava[level=0]
+stop
+# logged: terminate before decision, then after decision, then during replay retirement.
+start-crash host_before_transfer_commit
+cmd forceload add 1024 1024
+await-cmd 30 block data: 2000$ && data get block 1025 300 1025 Water
+await-cmd 10 block data: 1000$ && data get block 1025 300 1025 Lava
+await-cmd 10 block data: 2$ && data get block 1025 300 1025 Revision
+await-cmd 10 block data: 2$ && data get block 1025 300 1026 Transfers
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 300 1025 minecraft:water[level=0] if block 1033 300 1025 minecraft:lava[level=0] if block 1030 300 1029 minecraft:oak_stairs[facing=west,half=top,shape=straight,waterlogged=false] if block 1033 300 1029 minecraft:stone
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 299 1025 minecraft:water unless block 1027 299 1025 minecraft:water[level=0]
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1033 299 1025 minecraft:lava unless block 1033 299 1025 minecraft:lava[level=0]
+cmd pf_logged
+await-crash
+expect injected process termination at host_before_transfer_commit
+start-crash host_after_transfer_commit
+cmd forceload add 1024 1024
+await-cmd 30 block data: 2000$ && data get block 1025 300 1025 Water
+await-cmd 10 block data: 1000$ && data get block 1025 300 1025 Lava
+await-cmd 10 block data: 2$ && data get block 1025 300 1025 Revision
+await-cmd 10 block data: 2$ && data get block 1025 300 1026 Transfers
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 300 1025 minecraft:water[level=0] if block 1033 300 1025 minecraft:lava[level=0] if block 1030 300 1029 minecraft:oak_stairs[facing=west,half=top,shape=straight,waterlogged=false] if block 1033 300 1029 minecraft:stone
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 299 1025 minecraft:water unless block 1027 299 1025 minecraft:water[level=0]
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1033 299 1025 minecraft:lava unless block 1033 299 1025 minecraft:lava[level=0]
+cmd pf_logged
+await-crash
+expect injected process termination at host_after_transfer_commit
+recover-crash host_before_transfer_retirement
+await-crash
+expect injected process termination at host_before_transfer_retirement
+start
+cmd forceload add 1024 1024
+await-cmd 30 block data: 1000$ && data get block 1025 300 1025 Water
+await-cmd 10 block data: 1000$ && data get block 1025 300 1025 Lava
+await-cmd 10 block data: 2$ && data get block 1025 300 1025 Revision
+await-cmd 10 block data: 3$ && data get block 1025 300 1026 Transfers
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 300 1025 minecraft:water[level=0] if block 1033 300 1025 minecraft:lava[level=0] if block 1030 300 1029 minecraft:oak_stairs[facing=west,half=top,shape=straight,waterlogged=true] if block 1033 300 1029 minecraft:stone
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 299 1025 minecraft:water unless block 1027 299 1025 minecraft:water[level=0]
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1033 299 1025 minecraft:lava unless block 1033 299 1025 minecraft:lava[level=0]
+stop
+start
+cmd forceload add 1024 1024
+await-cmd 30 block data: 1000$ && data get block 1025 300 1025 Water
+await-cmd 10 block data: 1000$ && data get block 1025 300 1025 Lava
+await-cmd 10 block data: 2$ && data get block 1025 300 1025 Revision
+await-cmd 10 block data: 3$ && data get block 1025 300 1026 Transfers
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 300 1025 minecraft:water[level=0] if block 1033 300 1025 minecraft:lava[level=0] if block 1030 300 1029 minecraft:oak_stairs[facing=west,half=top,shape=straight,waterlogged=true] if block 1033 300 1029 minecraft:stone
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 299 1025 minecraft:water unless block 1027 299 1025 minecraft:water[level=0]
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if block 1033 299 1025 minecraft:lava unless block 1033 299 1025 minecraft:lava[level=0]
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

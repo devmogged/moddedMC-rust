@@ -408,7 +408,7 @@ pub(crate) fn prepare_basin_arrival(
 pub(crate) fn entity_inside(world: World<'_>, pos: Pos, block: SawBlock, entity: Entity<'_>) {
     let Some(view) = entity.view() else { return };
     if view.kind & ENTITY_ITEM == 0 {
-        crate::drill::entity_inside(world, pos, entity, crate::saw::ID);
+        crate::drill::entity_inside(world, pos, entity, crate::release_damage_keys::SAW);
         return;
     }
     if block.facing != UP

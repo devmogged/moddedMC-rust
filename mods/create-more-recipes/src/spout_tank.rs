@@ -1,6 +1,6 @@
 //! Keep unreadable tanks intact. A tick is not an opportunity to normalize
 //! someone else's fluid payload, and an empty segment is not a parse error.
-use super::block_spout::{CAPACITY_MB, Fluid};
+use super::block_spout::{CAPACITY_MB, Fluid, concrete_fluid_id};
 use fastnbt::Value;
 
 pub(super) fn read(entity: &Value) -> Option<Fluid> {
@@ -41,7 +41,7 @@ pub(super) fn read(entity: &Value) -> Option<Fluid> {
         _ => return None,
     };
     let amount_mb = u32::try_from(amount).ok()?;
-    if id.is_empty() || id == "minecraft:empty" || !(1..=CAPACITY_MB).contains(&amount_mb) {
+    if concrete_fluid_id(id).is_none() || !(1..=CAPACITY_MB).contains(&amount_mb) {
         return None;
     }
     Some(Fluid {
@@ -92,8 +92,12 @@ mod tests {
     use std::collections::HashMap;
 
     fn tank(amount: Value) -> Value {
+        tank_with_id("minecraft:water", amount)
+    }
+
+    fn tank_with_id(id: &str, amount: Value) -> Value {
         let data = Value::Compound(HashMap::from([
-            ("id".into(), Value::String("minecraft:water".into())),
+            ("id".into(), Value::String(id.into())),
             ("amount".into(), amount),
             ("Marker".into(), Value::Int(12)),
         ]));
@@ -131,6 +135,41 @@ mod tests {
         segments.push(segments[0].clone());
         assert!(read(&image).is_none());
         assert_eq!(read(&Value::Compound(HashMap::new())), Some(Fluid::empty()));
+    }
+
+    #[test]
+    fn invalid_saved_fluid_identity_is_unreadable_without_normalizing_the_image() {
+        for id in [
+            "bad:fluid:extra",
+            "minecraft:bad fluid",
+            ":water",
+            "demo:",
+            "#demo:ink",
+            "",
+            "empty",
+            "minecraft:empty",
+            "air",
+            "minecraft:air",
+        ] {
+            let image = tank_with_id(id, Value::Int(500));
+            let before = fastnbt::to_bytes(&image).unwrap();
+            assert!(read(&image).is_none(), "{id}");
+            assert_eq!(fastnbt::to_bytes(&image).unwrap(), before);
+        }
+        // Validation is lexical, not a registry lookup or a tank rewrite.
+        // A previously supported bare saved spelling stays exactly bare.
+        for id in ["water", "minecraft:water", "demo:ink"] {
+            let image = tank_with_id(id, Value::Int(500));
+            let before = fastnbt::to_bytes(&image).unwrap();
+            assert_eq!(
+                read(&image),
+                Some(Fluid {
+                    id: id.into(),
+                    amount_mb: 500,
+                })
+            );
+            assert_eq!(fastnbt::to_bytes(&image).unwrap(), before);
+        }
     }
 
     #[test]

@@ -1,0 +1,91 @@
+# The .2257 recipe rejects a slab but takes a full-outline block outside the stock seven materials.
+mods target/mods/sophisticated-storage.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1025 1023 1025 1027
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd fill 1023 99 1022 1027 99 1028 minecraft:stone
+cmd fill 1023 100 1022 1027 102 1028 minecraft:air
+cmd setblock 1025 100 1025 minecraft:crafting_table
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await 15 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity tester hotbar.0 with minecraft:smooth_stone_slab 1
+cmd item replace entity tester hotbar.1 with sophisticatedstorage:barrel[minecraft:custom_data={Marker:42251,"sophisticatedstorage:decoration_tints":[I;11546150,3949738]}] 1
+cmd item replace entity tester hotbar.2 with minecraft:obsidian 1
+cmd item replace entity tester hotbar.3 with minecraft:powder_snow_bucket 1
+bot hotbar 8
+bot use 1025 100 1025 north
+bot expect inventory-within 10 slot 37 minecraft:smooth_stone_slab 1
+bot inventory-click 4 swap-0
+bot expect inventory-within 10 slot 4 minecraft:smooth_stone_slab 1
+bot inventory-click 5 swap-1
+bot expect inventory-within 10 slot 5 sophisticatedstorage:barrel 1
+bot expect slot 0 minecraft:air 0
+bot inventory-click 4 swap-0
+bot expect inventory-within 10 slot 37 minecraft:smooth_stone_slab 1
+bot inventory-click 4 swap-3
+bot expect inventory-within 10 slot 4 minecraft:powder_snow_bucket 1
+bot expect slot 0 minecraft:air 0
+bot inventory-click 4 swap-3
+bot expect inventory-within 10 slot 40 minecraft:powder_snow_bucket 1
+bot inventory-click 4 swap-2
+bot expect inventory-within 10 slot 0 sophisticatedstorage:barrel 1
+bot inventory-click 0 left
+bot inventory-click 38 left
+bot expect inventory-within 10 slot 38 sophisticatedstorage:barrel 1
+bot inventory-close
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{Marker:42251,"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:obsidian"},"sophisticatedstorage:decoration_tints":[I;-1,3949738]}}}]
+await-cmd 15 No items were found && clear tester minecraft:obsidian 0
+await-cmd 15 ^Found 1 matching item\(s\) on player tester$ && clear tester minecraft:smooth_stone_slab 0
+cmd tp tester 1024.5 100 1023.5 0 25
+await 15 \[bot\] teleported to .*1024\.5.*1023\.5
+bot hotbar 1
+bot use 1024 99 1025 up main
+bot cmd say BARREL_MATERIAL_PLACED
+await 15 executed command /say BARREL_MATERIAL_PLACED
+await-cmd 15 ^Test passed$ && execute if block 1024 100 1025 sophisticatedstorage:barrel if data block 1024 100 1025 {"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:obsidian"},"sophisticatedstorage:decoration_tints":[I;-1,3949738]}
+await-cmd 15 No items were found && clear tester sophisticatedstorage:barrel 0
+await-cmd 10 .*minecraft:obsidian && data get entity @e[type=minecraft:item_display,x=1024.5,y=100.5,z=1025.5,distance=..0.05,limit=1,nbt={item:{components:{"minecraft:item_model":"sophisticatedstorage:moddedmc/parts/barrel/materials"}}}] item.components."minecraft:custom_data"."moddedmc:item_sprite_substitutions"
+bot quit
+stop
+
+start
+cmd forceload add 1024 1025
+await-cmd 30 ^Test passed$ && execute if loaded 1024 100 1025 if block 1024 100 1025 sophisticatedstorage:barrel if data block 1024 100 1025 {"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:obsidian"},"sophisticatedstorage:decoration_tints":[I;-1,3949738]}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1024.5 100 1023.5 0 0
+await 15 \[bot\] teleported to .*1024\.5.*1023\.5
+# Seed marked physical cargo, then prove actual tape, one portable drop and restored custody.
+cmd data merge block 1024 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Cargo:42252}}}]}
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:packing_tape
+cmd item replace entity tester hotbar.1 with minecraft:iron_axe
+bot hotbar 0
+bot use 1024 100 1025 north
+bot cmd say BARREL_MATERIAL_PACKED
+await 15 executed command /say BARREL_MATERIAL_PACKED
+await-cmd 15 ^Test passed$ && execute if data block 1024 100 1025 {packed:1b}
+bot hotbar 1
+bot dig start 1024 100 1025 north
+wait 3
+bot dig finish
+await-cmd 15 ^Test passed$ && execute if block 1024 100 1025 minecraft:air
+cmd tp tester 1024.5 100 1025.5
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:2b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:obsidian"},"sophisticatedstorage:decoration_tints":[I;-1,3949738],"pumpkin:portable_block_entity":{Items:[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Cargo:42252}}}]}}}}]
+await-cmd 15 ^Found 1 matching item\(s\) on player tester$ && clear tester sophisticatedstorage:barrel 0
+await-cmd 15 No items were found && clear tester minecraft:diamond 0
+cmd tp tester 1024.5 100 1023.5 0 25
+await 15 \[bot\] teleported to .*1024\.5.*1023\.5
+bot hotbar 2
+bot use 1024 99 1025 up main
+bot cmd say BARREL_MATERIAL_RESTORED
+await 15 executed command /say BARREL_MATERIAL_RESTORED
+await-cmd 15 ^Test passed$ && execute if block 1024 100 1025 sophisticatedstorage:barrel if data block 1024 100 1025 {"sophisticatedstorage:barrel_materials":{all_but_trim:"minecraft:obsidian"},"sophisticatedstorage:decoration_tints":[I;-1,3949738],Items:[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Cargo:42252}}}]}
+await-cmd 15 No items were found && clear tester sophisticatedstorage:barrel 0
+bot quit
+stop
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:

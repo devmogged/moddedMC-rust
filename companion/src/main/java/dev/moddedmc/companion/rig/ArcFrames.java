@@ -109,11 +109,12 @@ public final class ArcFrames {
 
     /** Animated ground and camera-facing impact sprites. */
     private static RigFrame impactFrame(ItemDisplay display, float delta, CompoundTag data) {
-        int frames = data.getIntOr("frames", 0);
+        int sprites = data.getIntOr("frames", 0);
+        int steps = data.getIntOr("animation_steps", sprites);
         float ticks = data.getFloatOr("ticks_per_frame", 0), size = data.getFloatOr("size", 0);
-        if (frames < 1 || frames > 64 || !Float.isFinite(ticks) || ticks < 0.25f || ticks > 8 ||
+        if (steps < 1 || steps > 64 || !Float.isFinite(ticks) || ticks < 0.25f || ticks > 8 ||
                 !Float.isFinite(size) || size <= 0 || size > 100) return HIDDEN;
-        int lifetime = (int)Math.ceil(frames * ticks);
+        int lifetime = (int)Math.ceil(steps * ticks);
         int initialAge = data.getIntOr("initial_age", 0);
         if (initialAge < 0 || initialAge >= lifetime) return HIDDEN;
         float age = initialAge + display.tickCount + delta;
@@ -125,8 +126,10 @@ public final class ArcFrames {
         float startRadius = data.getFloatOr("start_radius", -1);
         if (!Float.isFinite(startRadius) || (startRadius != -1 && (startRadius < 0 || startRadius > 100))) return HIDDEN;
         boolean fixedBillboard = data.getIntOr("fixed_billboard", 0) != 0;
-        int frame = linearGrowth || quadraticFade ? (initialAge + display.tickCount) * frames / lifetime : (int)(age / ticks);
-        Identifier texture = Identifier.tryParse(prefix + Math.clamp(frame, 0, frames - 1) + ".png");
+        int step = linearGrowth || quadraticFade ? (initialAge + display.tickCount) * steps / lifetime : (int)(age / ticks);
+        int sprite = ImpactSprites.index(step, steps, sprites);
+        if (sprite < 0) return HIDDEN;
+        Identifier texture = Identifier.tryParse(prefix + sprite + ".png");
         if (texture == null || !texture.getPath().startsWith("textures/")) return HIDDEN;
         float progress = clamp(age / lifetime);
         float fade = clamp((progress - 0.6f) / 0.4f);

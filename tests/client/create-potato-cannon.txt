@@ -20,9 +20,11 @@ client camera {"pos":[8.5,150,4.5],"yaw":0,"pitch":-3}
 client hotbar_select {"slot":0}
 client-step 8 assert_held_model_animation {"model":"create:potato_cannon","layers":2,"ticks":8}
 client screenshot {"name":"potato-cannon-held"}
+# Give Create two ticks after the confirmed tap to fire the queued shot before sampling recoil.
 client-step 2 use {"ticks":1}
+tick 2
 client assert_held_model_animation {"model":"create:potato_cannon","layers":2,"ticks":4,"min_rotation_step":12}
-tick 3
+tick 1
 cmd data get entity TestClient Inventory[{Slot:1b}].count
 expect data: 1$
 cmd execute positioned 8.5 150 4.5 if entity @e[type=minecraft:interaction,distance=..22]
@@ -68,7 +70,7 @@ client read_screen {"bar_slot":36}
 client assert_result {"pointer":"/slots/36/bar","equals":{"visible":true,"width":7,"color":15724527}}
 client close_screen
 client camera {"pos":[8.5,150,4.5],"yaw":0,"pitch":45}
-client-step 2 use {"ticks":1}
+client-step 4 use {"ticks":1}
 tick 6
 cmd execute if block 7 150 5 minecraft:potatoes
 expect ^Test passed
@@ -81,5 +83,45 @@ client read_screen {"bar_slot":36}
 client assert_result {"pointer":"/slots/36/bar","equals":{"visible":true,"width":6,"color":15724527}}
 client screenshot {"name":"potato-cannon-air-bar"}
 client close_screen
+
+# The same real weapon spends air on dry land; low/depleted cues depend on
+# the accepted shot, not on wearing a diving helmet or merely clicking.
+tick 16
+cmd item replace entity TestClient hotbar.1 with minecraft:potato 2
+cmd item replace entity TestClient armor.chest with create:copper_backtank[minecraft:custom_data={"create:banktank_air":93,ToolMark:45}]
+client camera {"pos":[8.5,150,4.5],"yaw":0,"pitch":-10}
+# Create queues shots for a server tick. Advance two of the four ticks after
+# the client confirms each tap, including the tap with no ammunition.
+client-step 8 wait_ticks {"ticks":5}
+client-step 2 use {"ticks":1}
+tick 2
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:potato",count:1}] if data entity TestClient equipment.chest.components."minecraft:custom_data"{"create:banktank_air":89,"create:backtank_warning":1,ToolMark:45} run say One paid shot crossed low pressure
+expect ^.*One paid shot crossed low pressure$
+client assert_hud_text {"pattern":"Backtank pressure low"}
+client assert_sound {"id":"minecraft:block.note_block.bass","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client assert_sound {"id":"create:steam","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+tick 16
+cmd item replace entity TestClient armor.chest with create:copper_backtank[minecraft:custom_data={"create:banktank_air":4,ToolMark:46}]
+client-step 8 wait_ticks {"ticks":5}
+client-step 2 use {"ticks":1}
+tick 2
+cmd execute unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient equipment.chest.components."minecraft:custom_data"{"create:banktank_air":0,"create:backtank_warning":2,ToolMark:46} run say The last paid shot emptied the tank
+expect ^.*The last paid shot emptied the tank$
+client assert_hud_text {"pattern":"Backtank pressure depleted"}
+client assert_sound {"id":"minecraft:block.note_block.bass","since_tick":0}
+client assert_result {"pointer":"/count","equals":2}
+client assert_sound {"id":"create:steam","since_tick":0}
+client assert_result {"pointer":"/count","equals":2}
+tick 16
+client-step 2 use {"ticks":1}
+tick 2
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect data: 1$
+client assert_sound {"id":"minecraft:block.note_block.bass","since_tick":0}
+client assert_result {"pointer":"/count","equals":2}
+client assert_sound {"id":"create:steam","since_tick":0}
+client assert_result {"pointer":"/count","equals":2}
 client assert_no_render_errors
 stop

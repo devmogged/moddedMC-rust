@@ -56,7 +56,7 @@ const SWEETISH_BUCKETS: &[&str] = &[
 ];
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
-    mobs::require_fish_buckets()?;
+    mobs::require_fish_buckets()?.require_retained_main_hand()?;
     mobs::require_native_fish_buckets()?;
     Ok(())
 }
@@ -103,6 +103,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
                 native.bind_native(registry, &id, RADGILL, "alexscaves:acid_bucket")?;
             } else if carrier == FISH_BUCKET_CARRIER {
                 buckets.bind(registry, &id, &format!("alexscaves:{mob}"))?;
+                if mob == "sea_pig" {
+                    buckets.retain_main_hand(registry, &id, crate::sea_pig::DIGESTS)?;
+                }
             }
         }
     }

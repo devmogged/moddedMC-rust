@@ -1,0 +1,28 @@
+{
+  "namespace": "create",
+  "owner": "com/simibubi/create/AllBlockEntityTypes",
+  "groups": [
+    "BASIN",
+    "MILLSTONE",
+    "CRUSHING_WHEEL_CONTROLLER",
+    "MECHANICAL_PRESS",
+    "MECHANICAL_MIXER",
+    "CUCKOO_CLOCK"
+  ],
+  "capabilities": {
+    "BASIN": {
+      "site": [
+        "com/simibubi/create/content/processing/basin/BasinBlockEntity",
+        "registerCapabilities"
+      ],
+      "entry": [
+        "com/simibubi/create/foundation/events/CommonEvents$ModBusEvents",
+        "registerCapabilities"
+      ],
+      "kinds": [
+        "item",
+        "fluid"
+      ]
+    }
+  }
+}

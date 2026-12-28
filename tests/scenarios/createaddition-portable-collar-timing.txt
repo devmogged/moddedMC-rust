@@ -1,0 +1,47 @@
+# Once a paid dock is lit and extended, removing its live contact retracts
+# the stationary collar over the release profile, rather than an endpoint teleport.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1025.5 100 1023.5
+await-cmd 30 Test passed && execute if loaded 1020 99 1018 if loaded 1033 108 1033
+cmd fill 1020 99 1018 1033 99 1033 minecraft:stone
+cmd fill 1020 100 1018 1033 108 1033 minecraft:air
+cmd setblock 1025 100 1025 createaddition:servo_motor[facing=up,powered=false]
+cmd setblock 1025 101 1025 createaddition:modular_accumulator
+cmd data merge block 1025 101 1025 {EnergyContent:{energy:1900000}}
+await-cmd 8 block data: 1900000$ && data get block 1025 101 1025 EnergyContent.energy
+cmd setblock 1026 101 1025 minecraft:slime_block
+cmd setblock 1027 101 1025 createaddition:portable_energy_interface[facing=east]
+cmd setblock 1029 101 1025 createaddition:portable_energy_interface[facing=west]
+cmd setblock 1030 101 1025 createaddition:creative_energy
+cmd setblock 1025 100 1024 createaddition:creative_energy
+await-cmd 8 block data: 1b$ && data get block 1025 100 1025 servo_active
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot use 1025 100 1025 north main
+await-cmd 8 block data: 1b$ && data get block 1025 100 1025 Running
+await-cmd 8 Test passed && execute if block 1025 101 1025 minecraft:air if block 1027 101 1025 minecraft:air
+await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=1028.5,y=101.5,z=1025.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}]
+# Freeze the live connected position before a full accumulator lets the servo leave.
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 5 stationary-top-extended$ && execute if entity @e[type=minecraft:item_display,x=1029,y=101.5,z=1025.5,distance=..0.17,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] run say stationary-top-extended
+cmd setblock 1029 102 1025 minecraft:redstone_block
+cmd tick step 1
+wait 0.35
+await-cmd 5 stationary-top-intermediate$ && execute if entity @e[type=minecraft:item_display,x=1029.21875,y=101.5,z=1025.5,distance=..0.012,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] unless entity @e[type=minecraft:item_display,x=1029.5,y=101.5,z=1025.5,distance=..0.03,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] run say stationary-top-intermediate
+cmd tick step 6
+wait 0.55
+await-cmd 8 stationary-top-retracted$ && execute if entity @e[type=minecraft:item_display,x=1029.5,y=101.5,z=1025.5,distance=..0.03,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] run say stationary-top-retracted
+cmd tick unfreeze
+cmd setblock 1029 102 1025 minecraft:air
+wait 5
+cmd setblock 1030 101 1025 minecraft:air
+bot use 1025 100 1025 north main
+await-cmd 8 block data: 2000000$ && data get block 1025 101 1025 EnergyContent.energy
+reject-log (?i)panicked|trapped|failed to register|dependencies missing|accumulator rollback failed
+bot quit
+stop

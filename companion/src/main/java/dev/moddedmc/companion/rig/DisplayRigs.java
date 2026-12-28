@@ -341,8 +341,12 @@ public final class DisplayRigs {
     }
 
     public static boolean hasMountedInventory(Entity vehicle) {
+        return mountedInventoryDisplay(vehicle) != null;
+    }
+
+    private static ItemDisplay mountedInventoryDisplay(Entity vehicle) {
         var level = Minecraft.getInstance().level;
-        if (level == null || vehicle == null) return false;
+        if (level == null || vehicle == null || vehicle.level() != level) return null;
         refresh();
         for (Entity entity : level.entitiesForRendering()) {
             if (!(entity instanceof ItemDisplay display) || display.itemRenderState() == null) continue;
@@ -351,9 +355,10 @@ public final class DisplayRigs {
             var renderer = model == null ? null : rigs.get(model);
             if (renderer == null || !renderer.definition.mountedInventory()) continue;
             var data = stack.get(DataComponents.CUSTOM_DATA);
-            if (data != null && data.copyTag().getIntOr("moddedmc:rig_mount", -1) == vehicle.getId()) return true;
+            if (data != null && data.copyTag().getIntOr("moddedmc:rig_mount", -1) == vehicle.getId())
+                return display;
         }
-        return false;
+        return null;
     }
 
     /** A screen owns its preview animation cache; never touches a world's animation instance or seats. */
@@ -369,7 +374,20 @@ public final class DisplayRigs {
             refresh();
             RigRenderer renderer = rigs.get(model);
             if (renderer == null) return null;
-            ItemDisplay live = findDisplay(model, id);
+            return extractFrame(renderer, findDisplay(model, id), texture, id, delta, light);
+        }
+
+        public RigFrame extractMounted(Entity vehicle, float delta) {
+            var live = mountedInventoryDisplay(vehicle);
+            if (live == null || live.itemRenderState() == null) return null;
+            var model = live.itemRenderState().itemStack().get(DataComponents.ITEM_MODEL);
+            var renderer = model == null ? null : rigs.get(model);
+            if (renderer == null || !renderer.definition.mountedInventory()) return null;
+            return extractFrame(renderer, live, "", vehicle.getUUID().toString(), delta, 0xf000f0);
+        }
+
+        private RigFrame extractFrame(RigRenderer renderer, ItemDisplay live, String texture,
+                                      String id, float delta, int light) {
             boolean still = live == null;
             if (rig == null || rig.renderer != renderer || rig.still != still || !id.equals(entityId)
                     || rig.owner.get() != live) {
@@ -447,8 +465,8 @@ public final class DisplayRigs {
                     LOGGER.warn("Ignoring rig {} with missing geometry, clip, or texture", file);
                     return;
                 }
-                var playback = new HashMap<String, RawAnimation>();
-                clips.animations().keySet().forEach(name -> playback.put(name, RawAnimation.begin().thenPlay(name)));
+                var playback = RigClips.compile(clips.animations().keySet(),
+                        json.getAsJsonObject().get("clip_modes"));
                 var textures = new HashMap<String, Identifier>();
                 definition.textures().forEach((name, id) -> {
                     if (resources.getResource(id).isPresent()) textures.put(name, id);
@@ -456,7 +474,11 @@ public final class DisplayRigs {
                 var itemDisplay = itemTransforms(json.getAsJsonObject().get("item_display"));
                 var itemYaw = json.getAsJsonObject().has("item_yaw") ? json.getAsJsonObject().get("item_yaw").getAsFloat() : 0f;
                 if (!Float.isFinite(itemYaw) || Math.abs(itemYaw) > 360) throw new IllegalArgumentException("Invalid item yaw");
-                loaded.put(FILES.fileToId(file), new RigRenderer(definition, Map.copyOf(playback), Map.copyOf(textures), itemDisplay, itemYaw, MountedAbilityHud.read(json.getAsJsonObject(), resources, file.getNamespace())));
+                var membrane = RigMembraneRenderer.load(json.getAsJsonObject().get("membrane"),
+                        resources, file, models.cache().get(definition.geometry()));
+                loaded.put(FILES.fileToId(file), new RigRenderer(definition, Map.copyOf(playback),
+                        Map.copyOf(textures), itemDisplay, itemYaw,
+                        MountedAbilityHud.read(json.getAsJsonObject(), resources, file.getNamespace()), membrane));
                 hidden.addAll(definition.hideParts());
             } catch (IOException | RuntimeException error) {
                 LOGGER.warn("Ignoring invalid rig {}: {}", file, error.getMessage());
@@ -691,9 +713,11 @@ public final class DisplayRigs {
         private final Map<String, ItemTransform> itemTransforms;
         private final float itemYaw;
         private final MountedAbilityHud.Definition abilityHud;
+        private final RigMembraneRenderer membrane;
 
         private RigRenderer(Definition definition, Map<String, RawAnimation> clips, Map<String, Identifier> textures,
-                            Map<String, ItemTransform> itemTransforms, float itemYaw, MountedAbilityHud.Definition abilityHud) {
+                            Map<String, ItemTransform> itemTransforms, float itemYaw, MountedAbilityHud.Definition abilityHud,
+                            RigMembraneRenderer membrane) {
             super(new GeoModel<>() {
                 @Override
                 public Identifier getModelResource(GeoRenderState state) {
@@ -716,6 +740,7 @@ public final class DisplayRigs {
             this.itemTransforms = itemTransforms;
             this.itemYaw = itemYaw;
             this.abilityHud = abilityHud;
+            this.membrane = membrane;
             this.defaultClip = clips.get(definition.clip());
         }
 
@@ -814,20 +839,29 @@ public final class DisplayRigs {
                 });
             }
             if (!Boolean.TRUE.equals(pass.getGeckolibData(HIDE_GEOMETRY))) {
-                super.submitRenderTasks(pass, collector, definition.translucent()
+                submitRig(pass, collector, definition.translucent()
                         ? RenderTypes.entityTranslucent(pass.getOrDefaultGeckolibData(TEXTURE, definition.texture()))
                         : renderType);
                 var overlay = pass.getGeckolibData(OVERLAY);
                 if (overlay != null) {
-                    super.submitRenderTasks(pass, collector, RenderTypes.entityTranslucent(overlay));
+                    submitRig(pass, collector, RenderTypes.entityTranslucent(overlay));
                 }
                 int equipment = pass.getOrDefaultGeckolibData(EQUIPMENT, 0);
                 var layers = definition.equipmentLayers();
                 for (int i = 0; i < Math.min(layers.size(), 2); i++) {
                     if ((equipment & (1 << i)) != 0) {
-                        super.submitRenderTasks(pass, collector, RenderTypes.entityCutout(layers.get(i)));
+                        submitRig(pass, collector, RenderTypes.entityCutout(layers.get(i)));
                     }
                 }
+            }
+        }
+
+        private void submitRig(RenderPassInfo<GeoRenderState> pass, OrderedSubmitNodeCollector collector,
+                               RenderType type) {
+            if (membrane == null || type == null || !membrane.matches(pass.model())) {
+                super.submitRenderTasks(pass, collector, type);
+            } else {
+                membrane.submit(pass, collector, type);
             }
         }
 

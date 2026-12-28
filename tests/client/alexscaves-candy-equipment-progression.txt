@@ -1,0 +1,85 @@
+# Stock Survival witnesses the released Candy equipment tree and paid first tame.
+seed 12345
+area 1025 149 1026 1046 155 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+tick 32
+cmd fill 1026 149 1027 1045 149 1039 minecraft:stone
+cmd fill 1026 150 1027 1045 154 1039 minecraft:air
+cmd setworldspawn 1032 150 1033
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client teleport {"pos":[1032.5,150,1033.7]}
+client wait_position {"pos":[1032.5,150,1033.7],"tolerance":0.3}
+client wait_chunks
+cmd summon alexscaves:candicorn 1032.5 150 1031.5 {NoAI:1b,PersistenceRequired:1b,Tags:["new_owner"]}
+tick 12
+client entity_bounds {"entity":{"pos":[1032.5,150,1031.5],"type":"minecraft:horse"},"expected":{"logical_type":"alexscaves:candicorn","pickable":true}}
+cmd item replace entity TestClient hotbar.0 with minecraft:apple
+client hotbar_select {"slot":0}
+client look_at {"pos":[1032.5,151.15,1031.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:apple",count:1}] unless entity @e[tag=new_owner,nbt={Tame:1b}] run say stock-refused-wrong-apple
+expect stock-refused-wrong-apple$
+cmd give TestClient alexscaves:frostmint_spear
+cmd give TestClient alexscaves:caramel
+cmd give TestClient alexscaves:rainbounce_boots
+cmd give TestClient alexscaves:sundae
+cmd give TestClient alexscaves:gummy_ring_red 2
+cmd give TestClient alexscaves:gummy_ring_green
+cmd give TestClient alexscaves:gummy_ring_yellow
+cmd give TestClient alexscaves:gummy_ring_blue
+tick 8
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/frostmint_spear=true,alexscaves:alexscaves/caramel=true,alexscaves:alexscaves/rainbounce_boots=true,alexscaves:alexscaves/sundae=true,alexscaves:alexscaves/gummy_rings=false}] run say stock-exact-palette-unmet
+expect stock-exact-palette-unmet$
+cmd give TestClient alexscaves:gummy_ring_pink
+cmd item replace entity TestClient hotbar.0 with alexscaves:caramel_apple[minecraft:custom_data={FirstTaming:17}] 24
+tick 8
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/gummy_rings=true,alexscaves:alexscaves/caramel_apple=true,alexscaves:alexscaves/tame_candicorn=false}] run say stock-palette-not-ownership
+expect stock-palette-not-ownership$
+# Leave the original 1-in-3 tame roll intact on each native used hand.
+client-step 9 use {"ticks":1}
+client-step 9 use {"ticks":1}
+client-step 9 use {"ticks":1}
+client-step 9 use {"ticks":1}
+client-step 9 use {"ticks":1}
+client-step 9 use {"ticks":1}
+client-step 9 use {"ticks":1}
+client-step 9 use {"ticks":1}
+client-step 9 use {"ticks":1}
+client-step 9 use {"ticks":1}
+client-step 9 use {"ticks":1}
+client-step 9 use {"ticks":1}
+client-step 9 use {"ticks":1}
+client-step 9 use {"ticks":1}
+client-step 9 use {"ticks":1}
+client-step 9 use {"ticks":1}
+client-step 9 use {"ticks":1}
+client-step 9 use {"ticks":1}
+client-step 9 use {"ticks":1}
+client-step 9 use {"ticks":1}
+client-step 9 use {"ticks":1}
+client-step 9 use {"ticks":1}
+client-step 9 use {"ticks":1}
+client-step 9 use {"ticks":1}
+cmd execute if entity @e[type=alexscaves:candicorn,tag=new_owner,nbt={Tame:1b}] unless data entity TestClient Inventory[{Slot:0b,count:24}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/tame_candicorn=true}] run say stock-paid-first-candicorn
+expect stock-paid-first-candicorn$
+cmd item replace entity TestClient hotbar.0 with alexscaves:caramel_apple[minecraft:custom_data={AlreadyTamedDecoy:1}]
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:caramel_apple",components:{"minecraft:custom_data":{AlreadyTamedDecoy:1}}}] run say stock-retained-already-tame-apple
+expect stock-retained-already-tame-apple$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if entity @e[type=alexscaves:candicorn,tag=new_owner,nbt={Tame:1b}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/tame_candicorn=true,alexscaves:alexscaves/gummy_rings=true}] run say stock-cold-candicorn-owned
+expect stock-cold-candicorn-owned$
+client assert_no_render_errors
+stop

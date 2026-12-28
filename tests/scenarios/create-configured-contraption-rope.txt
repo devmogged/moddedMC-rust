@@ -1,0 +1,32 @@
+# An exact lowered server range changes an actual paid kinetic operation.
+mods target/mods/create.mmc
+config-file ../fixtures/create-contraption-reach/server.toml create/server.toml
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd op tester
+cmd tp tester 2392.5 101 2390.5
+cmd forceload add 2386 2386 2396 2396
+await-cmd 15 ^Test passed$ && execute if loaded 2386 90 2386 if loaded 2396 115 2396
+cmd fill 2386 90 2386 2396 120 2396 minecraft:air
+cmd fill 2391 100 2389 2394 100 2392 minecraft:stone
+cmd setblock 2389 113 2390 create:creative_motor[facing=east]
+await-cmd 8 Speed=16 && kinetics 2389 113 2390
+cmd kinetics 2389 113 2390 0
+cmd setblock 2390 113 2390 create:rope_pulley[axis=x]
+cmd setblock 2390 112 2390 minecraft:gold_block
+wait 0.4
+cmd kinetics 2389 113 2390 128
+await-cmd 10 following block data: 6(?:\.0)?f$ && data get block 2390 113 2390 Pulley.Offset
+wait 0.8
+await-cmd 8 ^Test passed$ && execute if block 2390 107 2390 create:pulley_magnet[waterlogged=false] if block 2390 106 2390 minecraft:gold_block if block 2390 105 2390 minecraft:air
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 15 ^Test passed$ && execute if block 2390 107 2390 create:pulley_magnet[waterlogged=false] if block 2390 106 2390 minecraft:gold_block
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

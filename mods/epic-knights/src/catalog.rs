@@ -719,7 +719,33 @@ pub struct Armor {
     pub knockback: f32,
     pub enchant: i32,
     pub repair: &'static str,
+    pub equip_sound: &'static str,
 }
+impl Armor {
+    const fn released(
+        id: &'static str,
+        carrier: &'static str,
+        repair: &'static str,
+        (piece, equip_sound): (moddedmc_api::items::ArmorPieceDefaults, &'static str),
+    ) -> Self {
+        let Some(durability) = piece.durability else {
+            panic!("generated Epic Knights equipment has no durability");
+        };
+        Self {
+            id,
+            slot: piece.slot.name(),
+            carrier,
+            durability: durability as i32,
+            defense: piece.defense as f32,
+            toughness: piece.toughness,
+            knockback: piece.knockback,
+            enchant: piece.enchantability,
+            repair,
+            equip_sound,
+        }
+    }
+}
+
 pub const MATERIALS: &[(&str, &str)] = &[
     ("steel_ingot", "iron_ingot"),
     ("steel_nugget", "iron_nugget"),

@@ -1,0 +1,131 @@
+# Paid field links share Core's visible result without painting a refusal as a success.
+mods target/mods/sophisticated-backpacks.mmc target/mods/sophisticated-storage.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+botstart Linker
+await 25 \[bot\] joined as Linker
+cmd gamemode survival Linker
+cmd tp Linker 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028
+cmd item replace entity Linker hotbar.0 with sophisticatedstorage:copper_barrel 2
+bot hotbar 0
+bot expect inventory-within 10 slot 36 sophisticatedstorage:copper_barrel 2
+await 12 expect inventory ok slot 36 .*copper_barrel 2
+bot place 1028 99 1028 up
+await-cmd 12 ^Test passed$ && execute if block 1028 100 1028 sophisticatedstorage:copper_barrel
+bot place 1030 99 1028 up
+await-cmd 12 ^Test passed$ && execute if block 1030 100 1028 sophisticatedstorage:copper_barrel unless data entity Linker Inventory[{id:"sophisticatedstorage:copper_barrel"}]
+cmd item replace entity Linker hotbar.2 with sophisticatedcore:ender_linker[minecraft:custom_data={FieldMark:716}]
+bot hotbar 2
+bot expect inventory-within 10 slot 38 sophisticatedcore:ender_linker 1
+await 12 expect inventory ok slot 38 .*ender_linker 1
+bot particles-clear
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 "sophisticatedstorage:shared_bank".Member if data entity Linker Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{FieldMark:716}}}].components."minecraft:custom_data"."moddedmc:data"
+bot expect particle minecraft:witch near 1028.5 100.5 1028.5 within 0.01 count 8 offset 0.2 0.25 0.2 speed 0.01 0.01 0.01 within 0.0001 packets 1
+await 12 expect particle ok minecraft:witch near 1028\.5 100\.5 1028\.5
+bot use 1030 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1030 100 1028 "sophisticatedstorage:shared_bank".Member unless data entity Linker Inventory[{Slot:2b}]
+bot expect particle minecraft:witch near 1030.5 100.5 1028.5 within 0.01 count 8 offset 0.2 0.25 0.2 speed 0.01 0.01 0.01 within 0.0001 packets 1
+await 12 expect particle ok minecraft:witch near 1030\.5 100\.5 1028\.5
+
+# Keep the Tank's offered lava and exact key on a declined visit, then repeat after draining it.
+cmd tp Linker 1034.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1034
+cmd item replace entity Linker hotbar.0 with sophisticatedstorage:tank 2
+bot hotbar 0
+bot expect inventory-within 10 slot 36 sophisticatedstorage:tank 2
+await 12 expect inventory ok slot 36 .*tank 2
+bot place 1034 99 1028 up
+await-cmd 12 ^Test passed$ && execute if block 1034 100 1028 sophisticatedstorage:tank
+bot place 1036 99 1028 up
+await-cmd 12 ^Test passed$ && execute if block 1036 100 1028 sophisticatedstorage:tank unless data entity Linker Inventory[{id:"sophisticatedstorage:tank"}]
+cmd item replace entity Linker hotbar.4 with minecraft:water_bucket
+bot hotbar 4
+bot use 1034 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1034 100 1028 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity Linker Inventory[{Slot:4b,id:"minecraft:bucket"}]
+cmd item replace entity Linker hotbar.2 with sophisticatedcore:ender_linker[minecraft:custom_data={FieldMark:717}]
+bot hotbar 2
+bot expect inventory-within 10 slot 38 sophisticatedcore:ender_linker 1
+await 12 expect inventory ok slot 38 .*ender_linker 1
+bot use 1034 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1034 100 1028 tankFluid.Member if data entity Linker Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{FieldMark:717}}}].components."minecraft:custom_data"."moddedmc:data"
+bot expect particle minecraft:witch near 1034.5 100.5 1028.5 within 0.01 count 8 offset 0.2 0.25 0.2 speed 0.01 0.01 0.01 within 0.0001 packets 1
+await 12 expect particle ok minecraft:witch near 1034\.5 100\.5 1028\.5
+cmd item replace entity Linker hotbar.5 with minecraft:lava_bucket
+bot hotbar 5
+bot use 1036 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1036 100 1028 {tankFluid:{id:"minecraft:lava",amount:1000}} if data entity Linker Inventory[{Slot:5b,id:"minecraft:bucket"}]
+bot hotbar 2
+bot use 1036 100 1028 north
+await 10 Could not link this tank
+await-cmd 12 ^Test passed$ && execute if data block 1036 100 1028 {tankFluid:{id:"minecraft:lava",amount:1000}} if data entity Linker Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{FieldMark:717}}}].components."minecraft:custom_data"."moddedmc:data"
+bot expect particle minecraft:witch near 1036.5 100.5 1028.5 within 0.01 count 8 packets 0
+await 12 expect particle ok minecraft:witch near 1036\.5 100\.5 1028\.5 .*0 packets
+bot hotbar 5
+bot use 1036 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data entity Linker Inventory[{Slot:5b,id:"minecraft:lava_bucket"}] unless data block 1036 100 1028 tankFluid
+bot hotbar 2
+bot use 1036 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1036 100 1028 tankFluid.Member unless data entity Linker Inventory[{Slot:2b}]
+bot expect particle minecraft:witch near 1036.5 100.5 1028.5 within 0.01 count 8 offset 0.2 0.25 0.2 speed 0.01 0.01 0.01 within 0.0001 packets 1
+await 12 expect particle ok minecraft:witch near 1036\.5 100\.5 1028\.5
+
+# Real charged Tank key has to be reusable: one native table take clears it
+# into an otherwise identical blank without changing either linked bank.
+cmd item replace entity Linker hotbar.6 with sophisticatedcore:ender_linker[minecraft:custom_name="Reclaim",minecraft:custom_data={ReclaimMark:718}]
+cmd item replace entity Linker hotbar.7 with sophisticatedcore:ender_linker[minecraft:custom_name="Reclaim",minecraft:custom_data={ReclaimMark:718}]
+cmd item replace entity Linker hotbar.0 with sophisticatedstorage:tank
+bot hotbar 0
+bot expect inventory-within 10 slot 36 sophisticatedstorage:tank 1
+await 12 expect inventory ok slot 36 .*tank 1
+bot place 1032 99 1028 up
+await-cmd 12 ^Test passed$ && execute if block 1032 100 1028 sophisticatedstorage:tank
+bot hotbar 6
+bot use 1032 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1032 100 1028 tankFluid.Member if data entity Linker Inventory[{Slot:6b,count:1,components:{"minecraft:custom_data":{ReclaimMark:718}}}].components."minecraft:custom_data"."moddedmc:data"
+cmd setblock 1032 100 1026 minecraft:crafting_table
+await-cmd 12 ^Test passed$ && execute if block 1032 100 1026 minecraft:crafting_table
+bot hotbar 8
+bot use 1032 100 1026 east
+bot expect inventory-within 10 slot 44 sophisticatedcore:ender_linker 1
+await 12 expect inventory ok slot 44 .*ender_linker 1
+bot expect inventory-within 10 slot 43 sophisticatedcore:ender_linker 1
+await 12 expect inventory ok slot 43 .*ender_linker 1
+bot inventory-click 43 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 12 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 1 left
+bot expect inventory-within 10 slot 1 sophisticatedcore:ender_linker 1
+await 12 expect inventory ok slot 1 .*ender_linker 1
+bot expect inventory-within 10 slot 0 sophisticatedcore:ender_linker 1
+await 12 expect inventory ok slot 0 .*ender_linker 1
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 12 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 44 left
+bot expect inventory-within 10 slot 44 sophisticatedcore:ender_linker 2
+await 12 expect inventory ok slot 44 .*ender_linker 2
+bot inventory-close
+await 12 \[bot\] did: inventory-close
+await-cmd 12 ^Test passed$ && execute if data entity Linker Inventory[{Slot:7b,id:"sophisticatedcore:ender_linker",count:2,components:{"minecraft:custom_data":{ReclaimMark:718},"minecraft:custom_name":"Reclaim"}}] unless data entity Linker Inventory[{Slot:7b}].components."minecraft:custom_data"."moddedmc:data" unless data entity Linker Inventory[{Slot:6b}] if data block 1032 100 1028 tankFluid.Member
+bot quit
+stop
+
+# The cold paid world still has two independent tanks worth of liquid, no free link or fluid.
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart Linker
+await 25 \[bot\] joined as Linker
+await-cmd 18 ^Test passed$ && execute if data block 1028 100 1028 "sophisticatedstorage:shared_bank".Member if data block 1030 100 1028 "sophisticatedstorage:shared_bank".Member if data block 1034 100 1028 tankFluid.Member if data block 1036 100 1028 tankFluid.Member if data entity Linker Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity Linker Inventory[{Slot:7b,count:2,components:{"minecraft:custom_data":{ReclaimMark:718}}}] if data block 1032 100 1028 tankFluid.Member
+bot hotbar 4
+bot use 1036 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data entity Linker Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data entity Linker Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity Linker Inventory[{Slot:7b,id:"sophisticatedcore:ender_linker",count:2}] unless data entity Linker Inventory[{Slot:7b}].components."minecraft:custom_data"."moddedmc:data"
+bot quit
+stop

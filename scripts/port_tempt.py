@@ -10,6 +10,58 @@ INGREDIENT = "net/minecraft/world/item/crafting/Ingredient"
 INGREDIENT_TYPE = f"L{INGREDIENT};"
 TAG = "Lnet/minecraft/tags/TagKey;"
 TAG_VALUE = INGREDIENT + "$TagValue"
+# Registry keys, not merely erased TagKey objects. Preserve the verified
+# 1.20.1 SRG aliases used by the legacy food and entity gates.
+TAG_RESOURCE_KEY = "Lnet/minecraft/resources/ResourceKey;"
+TAG_LOCATION = "net/minecraft/resources/ResourceLocation"
+TAG_PAIR = "(Ljava/lang/String;Ljava/lang/String;)"
+TAG_REGISTRIES = {
+    "ITEM": "item", "f_256913_": "item",
+    "BLOCK": "block", "f_256747_": "block",
+    "ENTITY_TYPE": "entity_type", "f_256939_": "entity_type",
+    "FLUID": "fluid", "f_256808_": "fluid",
+}
+
+
+def tag_registry(op):
+    if (len(op) == 4 and op[:2] == ("GETSTATIC", "net/minecraft/core/registries/Registries")
+            and op[3] == TAG_RESOURCE_KEY):
+        return TAG_REGISTRIES.get(op[2])
+    return None
+
+
+def tag_create(op):
+    return op in {("INVOKESTATIC", TAG[1:-1], name, f"({TAG_RESOURCE_KEY}L{TAG_LOCATION};){TAG}")
+                  for name in ("create", "m_203882_")}
+
+
+def literal_tag_path(code, path):
+    """Read one exact TagKey.create registry + literal namespace + supplied path."""
+    if len(code) not in (5, 7) or not (registry := tag_registry(code[0])) or not tag_create(code[-1]):
+        return None
+    location = code[1:-1]
+    if location[:2] == [("NEW", TAG_LOCATION), ("DUP",)]:
+        if location[-1] != ("INVOKESPECIAL", TAG_LOCATION, "<init>", TAG_PAIR + "V"):
+            return None
+        location = location[2:]
+    elif location[-1] != ("INVOKESTATIC", TAG_LOCATION, "fromNamespaceAndPath", TAG_PAIR + f"L{TAG_LOCATION};"):
+        return None
+    if (len(location) == 3 and len(location[0]) == 2 and location[0][0] == "STRING"
+            and location[1] == path and resource(location[0][1] + ":x")):
+        return registry, location[0][1]
+    return None
+
+
+def literal_tag_helper(body):
+    """Both compact and typed readers of the same unmodified String helper."""
+    if body[:1] == [("STATIC",)]:
+        body, path = body[1:], ("LOAD", "0")
+    else:
+        path = ("ALOAD_0",)
+    if body[-1:] != [("ARETURN",)]:
+        return None
+    return literal_tag_path(body[:-1], path)
+
 SUPPLIER = "Ljava/util/function/Supplier;"
 ARGS = "Ljava/lang/String;" + SUPPLIER
 FOOD = "Lnet/minecraft/world/food/FoodProperties;"

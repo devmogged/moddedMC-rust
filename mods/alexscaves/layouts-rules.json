@@ -6,6 +6,20 @@
         "items"
       ],
       "kind": "fixed_empty_list"
+    },
+    "METAL_BARREL_SLOTS": {
+      "kind": "logical_empty_list",
+      "field": [
+        "com/github/alexmodguy/alexscaves/server/block/blockentity/MetalBarrelBlockEntity",
+        "items"
+      ]
+    },
+    "GINGERBARREL_SLOTS": {
+      "kind": "logical_empty_list",
+      "field": [
+        "com/github/alexmodguy/alexscaves/server/block/blockentity/GingerbarrelBlockEntity",
+        "items"
+      ]
     }
   },
   "device_slots": {
@@ -27,5 +41,27 @@
         "com/github/alexmodguy/alexscaves/server/inventory/NuclearFurnaceResultSlot"
       ]
     }
-  }
+  },
+  "machine_ports": {
+    "FURNACE": {
+      "worldly": {
+        "owner": "com/github/alexmodguy/alexscaves/server/block/blockentity/NuclearFurnaceBlockEntity",
+        "registration": [
+          "com/github/alexmodguy/alexscaves/server/block/ACBlockRegistry",
+          "NUCLEAR_FURNACE"
+        ],
+        "facing": [
+          "com/github/alexmodguy/alexscaves/server/block/NuclearFurnaceBlock",
+          "FACING"
+        ],
+        "bank": "NUCLEAR_FURNACE_SLOTS",
+        "recipe": "getRecipeFor"
+      }
+    }
+  },
+  "saved_banks": {
+    "FURNACE_SAVED_ITEMS": "NUCLEAR_FURNACE_SLOTS"
+  },
+  "fixed_saved_banks": ["FURNACE_SAVED_ITEMS"],
+  "native_screen_slots": {"FURNACE": "fixed_caller_role"}
 }

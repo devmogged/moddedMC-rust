@@ -96,8 +96,9 @@ impl Clipboard {
         [ShapeBox { min, max }]
     }
     fn supported(self, world: World<'_>, pos: Pos, states: &StateIds) -> bool {
-        let state = read(world, shift(pos, self.support));
-        state != content::UNLOADED_STATE && !states.replaceable.contains(&state)
+        crate::release_support::CLIPBOARD.check(world, pos, self.support, |state| {
+            states.replaceable.contains(&state)
+        }) == Some(true)
     }
 }
 

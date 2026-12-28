@@ -1,0 +1,53 @@
+# A real Witch bottle gives the actual stock Survival player Hunger V.
+# Milk counterplay pays a genuine bucket, not an effect-removal command.
+seed 12345
+area 1058 220 1058 1085 229 1080
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1056 1056 1087 1087
+cmd fill 1058 220 1058 1085 220 1080 minecraft:stone
+cmd fill 1058 221 1058 1085 229 1080 minecraft:air
+cmd fill 1069 221 1058 1069 226 1080 minecraft:stone
+cmd setworldspawn 1073 221 1067
+cmd summon alexscaves:licowitch 1065.5 221 1067.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_hunger_witch"]}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd tp TestClient 1073.5 221 1067.5 90 0
+client wait_position {"pos":[1073.5,221,1067.5],"tolerance":0.35}
+cmd attribute TestClient minecraft:max_health base set 100
+cmd attribute TestClient minecraft:knockback_resistance base set 1
+cmd effect give TestClient minecraft:instant_health 1 6 true
+cmd effect give TestClient minecraft:night_vision 120 0 true
+cmd data merge entity @e[tag=stock_hunger_witch,limit=1] {NoAI:0b}
+tick 60
+cmd execute unless data entity TestClient active_effects[{id:"minecraft:hunger"}] unless entity @e[type=minecraft:splash_potion] if block 1069 222 1067 minecraft:stone
+expect ^Test passed$
+cmd fill 1069 221 1058 1069 226 1080 minecraft:air
+cmd tp @e[tag=stock_hunger_witch,limit=1] 1066.5 221 1067.5 -90 0
+client look_at {"pos":[1066.5,222.4,1067.5]}
+# Let the stock client send ordinary grounded movement while the Witch fights.
+# Per-tick fences left the stationary client floating long enough to disconnect.
+live 45000
+client wait_ticks {"ticks":125}
+client wait_ticks {"ticks":125}
+client wait_ticks {"ticks":130}
+freeze
+cmd data get entity TestClient active_effects[{id:"minecraft:hunger"}].amplifier
+expect following entity data: 4b$
+client assert_sound {"id":"minecraft:entity.witch.throw","since_tick":0}
+client screenshot {"name":"licowitch-hunger-v"}
+cmd execute as @e[type=alexscaves:licowitch] run data merge entity @s {NoAI:1b}
+cmd effect give TestClient minecraft:resistance 60 4 true
+cmd item replace entity TestClient hotbar.0 with minecraft:milk_bucket
+client hotbar_select {"slot":0}
+client-step 40 use {"ticks":36}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data entity TestClient active_effects[{id:"minecraft:hunger"}]
+expect ^Test passed$
+client assert_no_render_errors
+stop

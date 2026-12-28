@@ -63,7 +63,7 @@ pub(super) fn settle(
     next: &mut CoolerEntry,
     id: &str,
 ) -> Option<()> {
-    let old = ctx.world.entity_snapshot(ctx.position)?;
+    let old = states().snapshot(ctx.world, ctx.position)?;
     let saved: CoolerSaved = fastnbt::from_bytes(&old.nbt).ok()?;
     if old.state != ctx.state
         || before.unsaved

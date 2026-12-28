@@ -33,6 +33,7 @@ client wait_position {"pos":[1040.5,150,1031.5],"tolerance":0.2}
 cmd gamemode survival TestClient
 cmd attribute TestClient minecraft:max_health base set 100
 cmd effect give TestClient minecraft:instant_health 1 5 true
+cmd effect give TestClient minecraft:resistance 30 2 true
 tick 3
 cmd item replace entity TestClient hotbar.0 with minecraft:bow
 cmd item replace entity TestClient hotbar.1 with minecraft:arrow
@@ -58,6 +59,24 @@ client assert_sound {"id":"alexscaves:magnetron_assemble","since_tick":0}
 client assert_sound {"id":"alexscaves:magnetron_attack","since_tick":0}
 cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/defeat_magnetron=false}]
 expect ^Test passed\. Count: 1$
+# Observe the already-paid body over shaped terrain. Use native collision
+# rather than supporting the body in its air gap with a marker block.
+cmd fill 1058 149 1033 1067 149 1051 minecraft:stone
+cmd fill 1058 150 1033 1067 159 1051 minecraft:air
+cmd fill 1058 150 1041 1067 150 1051 minecraft:stone
+cmd fill 1058 151 1041 1067 151 1051 minecraft:smooth_stone_slab[type=bottom,waterlogged=false]
+cmd effect give TestClient minecraft:resistance 30 4 true
+cmd tp @e[tag=stock_magnetron,limit=1] 1060.5 151.5 1044.5 0 0
+cmd tp TestClient 1060.5 151.5 1049.5 180 0
+client wait_position {"pos":[1060.5,151.5,1049.5],"tolerance":0.2}
+client wait_chunks
+tick 46
+cmd execute positioned 1060.5 154.5 1045.5 if entity @e[tag=stock_magnetron,distance=..3]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=stock_magnetron,limit=1] Pos[1]
+expect following entity data: 154\.[2-8][0-9]*d$
+client look_at {"pos":[1060.5,155.2,1045.5]}
+client screenshot {"name":"magnetron-clears-paid-slab-floor"}
 client disconnect
 restart
 client reconnect

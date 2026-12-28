@@ -1,0 +1,56 @@
+# A charged, paid Create Package boards a Survival Seat; retrieve the same sealed contents after cold.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 18 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2450.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2450\.5.*2451\.5
+await-cmd 18 ^Test passed$ && execute if loaded 2445 100 2446 if loaded 2456 103 2455
+cmd fill 2445 101 2446 2456 111 2455 minecraft:air
+cmd fill 2445 100 2446 2456 100 2455 minecraft:smooth_stone
+cmd item replace entity tester hotbar.0 with create:red_seat 2
+bot use 2450 100 2449 up
+await-cmd 8 ^Test passed$ && execute if block 2450 101 2449 create:red_seat if data entity tester Inventory[{Slot:0b,id:"create:red_seat",count:1}]
+cmd tp tester 2450.5 101.2 2449.5 0 -90
+await 8 \[bot\] teleported to .*2450\.5.*2449\.5
+cmd item replace entity tester hotbar.1 with create:cardboard_package_12x10[minecraft:custom_data={"create:package":{package_address:"Seat Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:11}}]}}]
+bot hotbar 1
+bot look 0 -90
+wait 0.4
+bot use-item main
+wait 1.2
+bot release-item
+await 12 \[bot\] sound: entity\.snowball\.throw
+await-cmd 8 PackagePaid$ && execute if entity @e[type=minecraft:interaction,x=2450.5,y=104,z=2449.5,distance=..4] unless data entity tester Inventory[{id:"create:cardboard_package_12x10"}] run say PackagePaid
+await-cmd 12 PackageMounted$ && execute as @e[type=minecraft:interaction,x=2450.5,y=102,z=2449.5,distance=..4,limit=1] on vehicle if entity @s[type=minecraft:item_display,x=2450.5,y=101.15625,z=2449.5,distance=..0.005,nbt={data:{"create:seat":{}}}] run say PackageMounted
+await-cmd 8 following entity data: 101\.15625d$ && data get entity @e[type=minecraft:interaction,x=2450.5,y=101.15625,z=2449.5,distance=..0.1,limit=1] Pos[1]
+bot quit
+stop
+start
+botstart tester
+await 18 \[bot\] joined as tester
+cmd tp tester 2450.5 101 2451.5 180 25
+await 8 \[bot\] teleported to .*2450\.5.*2451\.5
+await-cmd 12 ColdPackageMounted$ && execute as @e[type=minecraft:interaction,x=2450.5,y=101.15625,z=2449.5,distance=..0.12,limit=1] on vehicle if entity @s[type=minecraft:item_display,x=2450.5,y=101.15625,z=2449.5,distance=..0.005,nbt={data:{"create:seat":{}}}] run say ColdPackageMounted
+cmd item replace entity tester hotbar.1 with minecraft:stone 3
+bot hotbar 1
+bot use-entity interaction 2450.5 101.15625 2449.5 main
+await-cmd 8 SeatedRefusal$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:stone",count:3}] as @e[type=minecraft:interaction,x=2450.5,y=101.15625,z=2449.5,distance=..0.12,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}] run say SeatedRefusal
+cmd item replace entity tester hotbar.1 with minecraft:air
+bot use-entity interaction 2450.5 101.15625 2449.5 main
+await-cmd 10 ExactBoxReturned$ && execute if data entity tester Inventory[{id:"create:cardboard_package_12x10",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Seat Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:11}}]}}}}] unless entity @e[type=minecraft:interaction,x=2450.5,y=101.15625,z=2449.5,distance=..0.25] run say ExactBoxReturned
+await-cmd 8 BoxSeatEmpty$ && execute if block 2450 101 2449 create:red_seat if data entity tester Inventory[{Slot:0b,id:"create:red_seat",count:1}] unless entity @e[type=minecraft:item_display,x=2450.5,y=101.15625,z=2449.5,distance=..0.24,nbt={data:{"create:seat":{}}}] run say BoxSeatEmpty
+bot quit
+stop
+start
+botstart tester
+await 18 \[bot\] joined as tester
+cmd tp tester 2450.5 101 2451.5 180 25
+await 8 \[bot\] teleported to .*2450\.5.*2451\.5
+await-cmd 10 ColdBoxOnlyOnce$ && execute if block 2450 101 2449 create:red_seat if data entity tester Inventory[{Slot:1b,id:"create:cardboard_package_12x10",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Seat Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:11}}]}}}}] unless entity @e[type=minecraft:interaction,x=2450.5,y=101.15625,z=2449.5,distance=..0.24] unless entity @e[type=minecraft:item_display,x=2450.5,y=101.15625,z=2449.5,distance=..0.24,nbt={data:{"create:seat":{}}}] run say ColdBoxOnlyOnce
+reject-log (?i)\bpanicked\b|\btrapped\b|failed to save|\[bot\] error:
+bot quit
+stop

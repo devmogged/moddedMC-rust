@@ -1,0 +1,178 @@
+# Real mouse buttons color accurate read-only slots; personal presets preserve the chosen dye.
+seed 20261224
+area 1 148 0 12 156 12
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 1 149 0 12 149 12 minecraft:smooth_stone
+cmd fill 1 150 0 12 155 12 minecraft:air
+cmd setworldspawn 5 150 7
+cmd setblock 7 150 9 sophisticatedstorage:copper_barrel[facing=north]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.3 with sophisticatedbackpacks:backpack
+cmd item replace entity TestClient hotbar.5 with minecraft:gold_ingot[minecraft:custom_data={NoSortCargo:73}] 5
+cmd item replace entity TestClient hotbar.6 with minecraft:iron_ingot[minecraft:custom_data={NoSortCargo:74}] 7
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":20}
+client hotbar_select {"slot":8}
+client look_at {"pos":[7.5,150.5,9.04]}
+client-step 20 use {"ticks":1}
+client-step 16 slot_click {"slot":86,"button":0}
+client-step 16 slot_click {"slot":4,"button":0}
+client-step 16 slot_click {"slot":51,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":true}
+client assert_result {"pointer":"/title","equals":"No Sort Settings"}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:lime_dye"}
+client-step 16 screen_click {"dx":54,"dy":5,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:pink_dye"}
+client-step 16 screen_click {"dx":54,"dy":5,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:lime_dye"}
+client-step 16 screen_click {"dx":54,"dy":5,"button":1}
+client-step 16 screen_click {"dx":54,"dy":5,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:light_blue_dye"}
+client-step 16 slot_click {"slot":4,"button":0}
+client-step 16 slot_click {"slot":4,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:light_blue_dye"}
+client screen_move {"dx":170,"dy":-80,"rendered":true}
+client screenshot {"name":"storage-light-blue"}
+cmd execute if data block 7 150 9 {"sophisticatedstorage:noSortColor":"light_blue","sophisticatedstorage:noSortSlots":[I;0,4]} if data block 7 150 9 Items[{Slot:4b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{NoSortCargo:73}}}] unless data block 7 150 9 Items[{Slot:0b}]
+expect ^Test passed$
+client-step 16 slot_click {"slot":47,"button":0}
+client-step 16 slot_click {"slot":50,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Export Storage settings"}
+client screen_click {"dx":-45,"dy":-90}
+client type_text {"text":"Color Barrel"}
+client-step 20 screen_click {"dx":58,"dy":-90}
+client read_screen {"tooltip_slot":27}
+client assert_result {"pointer":"/slots/27/tooltip/0","equals":"Datapack: testclient_soph_templates: Color Barrel"}
+client-step 16 slot_click {"slot":45,"button":0}
+client-step 16 slot_click {"slot":48,"button":0}
+client-step 16 screen_click {"dx":54,"dy":5,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:yellow_dye"}
+client-step 16 slot_click {"slot":47,"button":0}
+client-step 16 slot_click {"slot":27,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:light_blue_stained_glass_pane"}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client screen_move {"dx":170,"dy":-80,"rendered":true}
+client screenshot {"name":"storage-preview-blue-not-yellow"}
+cmd execute if data block 7 150 9 {"sophisticatedstorage:noSortColor":"yellow"}
+expect ^Test passed$
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+cmd execute if data block 7 150 9 {"sophisticatedstorage:noSortColor":"light_blue","sophisticatedstorage:noSortSlots":[I;0,4]}
+expect ^Test passed$
+client close_screen
+
+# Held Backpack retains independent pink and really handles both mouse directions.
+client hotbar_select {"slot":3}
+client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client-step 16 slot_click {"slot":87,"button":0}
+client-step 16 slot_click {"slot":4,"button":0}
+client-step 16 slot_click {"slot":51,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_layout":true}
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:lime_dye"}
+client-step 16 screen_click {"dx":36,"dy":16,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:pink_dye"}
+client-step 16 screen_click {"dx":36,"dy":16,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:lime_dye"}
+client-step 16 screen_click {"dx":36,"dy":16,"button":0}
+client-step 16 screen_click {"dx":0,"dy":-74,"button":0}
+client-step 16 screen_click {"dx":0,"dy":-74,"button":0}
+client-step 16 screen_click {"dx":-54,"dy":-74,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:pink_stained_glass_pane"}
+client-step 16 screen_click {"dx":-54,"dy":-74,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gray_stained_glass_pane"}
+client-step 16 screen_click {"dx":-36,"dy":-74,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:pink_stained_glass_pane"}
+client assert_result {"pointer":"/slots/4/count","equals":7}
+client screen_move {"dx":170,"dy":-80,"rendered":true}
+client screenshot {"name":"backpack-pink"}
+client-step 16 slot_click {"slot":48,"button":0}
+client-step 16 slot_click {"slot":50,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Export Backpack settings"}
+client screen_click {"dx":-45,"dy":-90}
+client type_text {"text":"Color Backpack"}
+client-step 20 screen_click {"dx":58,"dy":-90}
+client read_screen {"tooltip_slot":27}
+client assert_result {"pointer":"/slots/27/tooltip/0","equals":"Datapack: testclient_soph_templates: Color Backpack"}
+client-step 16 slot_click {"slot":27,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:pink_stained_glass_pane"}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:iron_ingot"}
+client screen_move {"dx":170,"dy":-80,"rendered":true}
+client screenshot {"name":"backpack-preview-pink"}
+client close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":20}
+client hotbar_select {"slot":8}
+client look_at {"pos":[7.5,150.5,9.04]}
+client-step 20 use {"ticks":1}
+client-step 16 slot_click {"slot":51,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:light_blue_dye"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client screen_move {"dx":170,"dy":-80,"rendered":true}
+client screenshot {"name":"storage-cold-light-blue"}
+client-step 16 slot_click {"slot":53,"button":0}
+client-step 16 slot_click {"slot":4,"button":0}
+client-step 16 slot_click {"slot":86,"button":0}
+client close_screen
+client hotbar_select {"slot":3}
+client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client-step 16 slot_click {"slot":51,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:pink_dye"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:pink_stained_glass_pane"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/4/count","equals":7}
+client screen_move {"dx":170,"dy":-80,"rendered":true}
+client screenshot {"name":"backpack-cold-pink"}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:barrier"}
+client-step 16 slot_click {"slot":4,"button":0}
+client-step 16 slot_click {"slot":87,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{NoSortCargo:73}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{NoSortCargo:74}}}] unless data block 7 150 9 Items[{Slot:4b}]
+expect ^Test passed$
+# Use the pixels rendered by the stock client, not the fallback dye/pane stack.
+# The Backpack editor uses a different background than its named preview.
+client assert_screenshot_pixels {"names":["storage-light-blue","storage-preview-blue-not-yellow","storage-cold-light-blue"],"x":485,"y":190,"width":16,"height":16,"rgb":"7298a4","min":768,"max":768}
+client assert_screenshot_pixels {"names":["storage-light-blue","storage-preview-blue-not-yellow","storage-cold-light-blue"],"x":630,"y":200,"width":22,"height":21,"rgb":"7298a4","min":330,"max":360}
+client assert_screenshot_pixels {"names":["storage-light-blue","storage-cold-light-blue"],"x":742,"y":362,"width":10,"height":13,"rgb":"4baac9","min":260,"max":260}
+client assert_screenshot_pixels {"names":["backpack-pink","backpack-cold-pink"],"x":562,"y":202,"width":16,"height":16,"rgb":"c3acc1","min":512,"max":512}
+client assert_screenshot_pixels {"names":["backpack-preview-pink"],"x":562,"y":202,"width":16,"height":16,"rgb":"ac8b95","min":256,"max":256}
+client assert_screenshot_pixels {"names":["backpack-pink","backpack-preview-pink","backpack-cold-pink"],"x":633,"y":203,"width":24,"height":20,"rgb":"e0c0ca","min":330,"max":360}
+client assert_screenshot_pixels {"names":["backpack-pink","backpack-cold-pink"],"x":704,"y":381,"width":12,"height":13,"rgb":"e495b1","min":312,"max":312}
+client assert_no_render_errors
+client disconnect
+stop

@@ -239,11 +239,20 @@ const ITEMS: &[(&str, &str, &str, u8)] = &[
 
 pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     crate::release_conditions::register(reg)?;
-    moddedmc_recipe_conditions::sophisticated::register(
-        reg,
-        "sophisticatedstorage",
-        crate::release_item_conditions::ITEM_ENABLED,
-    )?;
+    use moddedmc_recipe_conditions::sophisticated::{
+        GateSet, ReleasedRecipeGates, register_reloadable,
+    };
+    struct ItemEnabledRecipes;
+    impl ReleasedRecipeGates for ItemEnabledRecipes {
+        const SETS: &'static [GateSet<'static>] = &[
+            GateSet::new(
+                "sophisticatedstorage",
+                crate::release_item_conditions::ITEM_ENABLED,
+            ),
+            GateSet::new("sophisticatedstorage", crate::packing::CHEST_CONVERSIONS),
+        ];
+    }
+    register_reloadable::<ItemEnabledRecipes>(reg)?;
 
     let items = items::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     let defaults = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;

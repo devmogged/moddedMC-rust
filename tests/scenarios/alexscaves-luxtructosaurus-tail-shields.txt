@@ -1,0 +1,98 @@
+# 2.0.2 Lux tail contact: disable the genuinely blocking hand before hurt,
+# leave the rear-facing guard raised, and preserve marked physical equipment.
+mods target/mods/alexscaves.mmc
+mods target/mods/epic-knights.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1024 1024 1071 1071
+await-cmd 40 ^Test passed$ && execute if loaded 1040 150 1040 if loaded 1040 150 1031
+cmd fill 1027 149 1027 1061 149 1061 minecraft:smooth_stone
+cmd fill 1027 150 1027 1061 169 1061 minecraft:air
+botstart tail_bait
+await 25 \[bot\] joined as tail_bait
+bot physics manual
+cmd gamemode survival tail_bait
+cmd attribute tail_bait minecraft:max_health base set 200
+cmd attribute tail_bait minecraft:knockback_resistance base set 1
+cmd effect give tail_bait minecraft:instant_health 1 8 true
+cmd tp tail_bait 1040.5 150 1047.7 180 0
+await 12 \[bot\] teleported to .*1040\.5.*1047\.7
+botstart tail_guard
+await 25 \[bot\] joined as tail_guard
+bot physics manual
+cmd gamemode survival tail_guard
+cmd attribute tail_guard minecraft:max_health base set 200
+cmd attribute tail_guard minecraft:knockback_resistance base set 1
+cmd effect give tail_guard minecraft:instant_health 1 8 true
+cmd tp tail_guard 1040.5 150 1031.0 0 0
+await 12 \[bot\] teleported to .*1040\.5.*1031
+await-cmd 7 Replaced a slot on tail_guard with \[Shield\] && item replace entity tail_guard weapon.offhand with minecraft:shield[minecraft:damage=1,minecraft:custom_data={TailProof:31}]
+bot look 0 0
+bot use-item off
+await 5 \[bot\] did: use-item off
+botstart tail_rear
+await 25 \[bot\] joined as tail_rear
+bot physics manual
+cmd gamemode survival tail_rear
+cmd attribute tail_rear minecraft:max_health base set 200
+cmd attribute tail_rear minecraft:knockback_resistance base set 1
+cmd effect give tail_rear minecraft:instant_health 1 8 true
+cmd tp tail_rear 1041.5 150 1031.0 180 0
+await 12 \[bot\] teleported to .*1041\.5.*1031
+await-cmd 7 Replaced a slot on tail_rear with \[Shield\] && item replace entity tail_rear weapon.mainhand with minecraft:shield[minecraft:damage=2,minecraft:custom_data={TailProof:32}]
+bot look 180 0
+bot use-item main
+await 5 \[bot\] did: use-item main
+botstart tail_pavise
+await 25 \[bot\] joined as tail_pavise
+bot physics manual
+cmd gamemode survival tail_pavise
+cmd attribute tail_pavise minecraft:max_health base set 200
+cmd attribute tail_pavise minecraft:knockback_resistance base set 1
+cmd effect give tail_pavise minecraft:instant_health 1 8 true
+cmd tp tail_pavise 1039.5 150 1031.0 0 0
+await 12 \[bot\] teleported to .*1039\.5.*1031
+await-cmd 7 Replaced a slot on tail_pavise with \[Wooden Pavise\] && item replace entity tail_pavise weapon.offhand with magistuarmory:wood_pavese[minecraft:damage=3,minecraft:custom_data={TailProof:33}]
+bot look 0 0
+bot use-item off
+await 5 \[bot\] did: use-item off
+cmd tick sprint 20t
+await 35 commands.tick.sprint.report
+await-cmd 7 tail_guard has the following entity data: 200f$ && data get entity tail_guard Health
+await-cmd 7 tail_rear has the following entity data: 200f$ && data get entity tail_rear Health
+await-cmd 7 tail_pavise has the following entity data: 200f$ && data get entity tail_pavise Health
+cmd summon alexscaves:luxtructosaurus 1040.5 152 1040.5 {NoGravity:1b,PersistenceRequired:1b,Tags:["tail_probe"]}
+cmd attribute @e[tag=tail_probe,limit=1] minecraft:movement_speed base set 0
+cmd tick sprint 100t
+await-all 40 \[bot\] entity sound: alexscaves:luxtructosaurus_tail && commands.tick.sprint.report
+await-cmd 7 tail_guard has the following entity data: (?:1[0-9]{2}|[1-9][0-9]?)(?:\.[0-9]+)?f$ && data get entity tail_guard Health
+await-cmd 7 tail_rear has the following entity data: (?:1[0-9]{2}|[1-9][0-9]?)(?:\.[0-9]+)?f$ && data get entity tail_rear Health
+await-cmd 7 tail_pavise has the following entity data: (?:1[0-9]{2}|[1-9][0-9]?)(?:\.[0-9]+)?f$ && data get entity tail_pavise Health
+await-cmd 7 tail_guard has the following entity data: 1$ && data get entity tail_guard equipment.offhand.components."minecraft:damage"
+await-cmd 7 tail_rear has the following entity data: 2$ && data get entity tail_rear Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 7 tail_pavise has the following entity data: 3$ && data get entity tail_pavise equipment.offhand.components."minecraft:damage"
+cmd kill @e[tag=tail_probe,limit=1]
+# Without re-raising the rear control, a regular frontal hit still blocks and wears its original shield.
+cmd tick sprint 20t
+await 20 commands.tick.sprint.report
+cmd damage tail_rear 4 minecraft:mob_attack at 1041.5 150 1026.5
+await-cmd 7 tail_rear has the following entity data: 7$ && data get entity tail_rear Inventory[{Slot:0b}].components."minecraft:damage"
+bot quit
+botselect tail_rear
+bot quit
+botselect tail_guard
+bot quit
+botselect tail_bait
+bot quit
+stop
+start frozen
+botstart tail_guard
+await 25 \[bot\] joined as tail_guard
+await-cmd 7 tail_guard has the following entity data: 31$ && data get entity tail_guard equipment.offhand.components."minecraft:custom_data".TailProof
+await-cmd 7 tail_guard has the following entity data: 1$ && data get entity tail_guard equipment.offhand.components."minecraft:damage"
+bot quit
+reject-log (?i)panicked|failed to register|\[bot\] error
+stop

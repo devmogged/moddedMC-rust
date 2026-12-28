@@ -37,6 +37,35 @@ cmd tick sprint 60t
 await 20 commands.tick.sprint.report
 await-cmd 10 native-ten-block-formation$ && execute if block 1040 150 1041 minecraft:air if block 1041 151 1041 minecraft:air if block 1038 152 1043 minecraft:air if block 1045 152 1043 minecraft:air if data block 1045 151 1036 Items[{Slot:0b,id:"minecraft:diamond",count:1}] if block 1043 153 1042 alexscaves:metal_barrel[facing=east,open=false] if data block 1043 153 1042 Items[{Slot:0b,id:"minecraft:emerald",count:1}] if block 1042 153 1041 alexscaves:scrap_metal if data block 1042 153 1041 {PlacedPayload:4937} if block 1042 151 1038 minecraft:obsidian run say native-ten-block-formation
 await-cmd 8 80(?:\.0)?$ && attribute @e[tag=quarry_magnetron,limit=1] minecraft:max_health base get
+# A fully formed Magnetron lifts into the released hover above a covered
+# flat lane. The same native player stays at ordinary ground elevation.
+cmd fill 1058 149 1030 1067 149 1051 minecraft:stone
+cmd fill 1058 150 1030 1067 159 1051 minecraft:air
+cmd tp @e[tag=quarry_magnetron,limit=1] 1060.5 150 1035.5 0 0
+cmd tp prospector 1060.5 150 1044.5 180 0
+cmd tick sprint 32t
+await 15 commands.tick.sprint.report
+await-cmd 5 following entity data: 15[2-4](?:\.[0-9]+)?d$ && data get entity @e[tag=quarry_magnetron,limit=1] Pos[1]
+# Native flying pursuit keeps paying the new ground correction after it
+# crosses onto a raised half-height floor, not a full-block approximation.
+cmd fill 1058 150 1041 1067 150 1051 minecraft:stone
+cmd fill 1058 151 1041 1067 151 1051 minecraft:smooth_stone_slab[type=bottom,waterlogged=false]
+cmd effect give prospector minecraft:resistance 20 4 true
+cmd tp prospector 1060.5 151.5 1049.5 180 0
+cmd tick sprint 65t
+await 15 commands.tick.sprint.report
+await-cmd 7 clear-shaped-rise$ && execute positioned 1060.5 154.5 1045.5 if entity @e[tag=quarry_magnetron,distance=..3] run say clear-shaped-rise
+await-cmd 7 following entity data: 154\.[2-8][0-9]*d$ && data get entity @e[tag=quarry_magnetron,limit=1] Pos[1]
+# No hidden floating platform: outside the released correction distance the
+# same formed body falls rather than hovering at the staged height.
+cmd tick freeze
+cmd tp @e[tag=quarry_magnetron,limit=1] 1060.5 166 1045.5 0 0
+await-cmd 7 following entity data: 166(?:\.0)?d$ && data get entity @e[tag=quarry_magnetron,limit=1] Pos[1]
+cmd tick step 55
+await-cmd 8 following entity data: 154\.[2-8][0-9]*d$ && data get entity @e[tag=quarry_magnetron,limit=1] Pos[1]
+cmd tick unfreeze
+cmd effect clear prospector minecraft:resistance
+cmd effect give prospector minecraft:instant_health 1 5 true
 # Stand in ordinary reach to witness the port's attack while still in Survival.
 cmd execute at @e[tag=quarry_magnetron,limit=1] run tp prospector ~ ~ ~2
 cmd tick sprint 30t
@@ -51,6 +80,15 @@ botstart prospector
 await 25 \[bot\] joined as prospector
 bot physics manual
 cmd gamemode survival prospector
+cmd effect give prospector minecraft:resistance 20 4 true
+cmd tp @e[tag=quarry_magnetron,limit=1] 1060.5 150 1035.5 0 0
+cmd tp prospector 1060.5 151.5 1049.5 180 0
+await 12 \[bot\] teleported to .*1060\.5.*1049\.5
+cmd tick sprint 85t
+await 20 commands.tick.sprint.report
+await-cmd 7 cold-formed-crosses-floor$ && execute positioned 1060.5 154.5 1045.5 if entity @e[tag=quarry_magnetron,distance=..3] run say cold-formed-crosses-floor
+await-cmd 7 following entity data: 154\.[2-8][0-9]*d$ && data get entity @e[tag=quarry_magnetron,limit=1] Pos[1]
+cmd effect clear prospector minecraft:resistance
 cmd tp prospector 1040.5 150 1035.5 0 0
 await 12 \[bot\] teleported to .*1040\.5.*1035\.5
 cmd tick freeze

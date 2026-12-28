@@ -1,0 +1,22 @@
+{
+  "factories": {
+    "fabric_class_map": {
+      "field": "entries",
+      "owner": "com/talhanation/smallships/world/entity/fabric/ModEntityTypesImpl"
+    }
+  },
+  "ids": [
+    "cog",
+    "brigg",
+    "galley",
+    "dhow",
+    "drakkar",
+    "caravel",
+    "galleon"
+  ],
+  "namespace": "smallships",
+  "traits": {
+    "ice_breaking": "com/talhanation/smallships/world/entity/ship/abilities/IceBreakable",
+    "shield_mounts": "com/talhanation/smallships/world/entity/ship/abilities/Shieldable"
+  }
+}

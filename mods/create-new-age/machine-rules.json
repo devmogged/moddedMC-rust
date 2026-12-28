@@ -7,6 +7,7 @@
     "create_new_age:energising"
   ],
   "codec": "energising",
+  "native_result_binding": true,
   "file_policy": "all",
   "fluid_recipes": {
     "namespace": "create_new_age",

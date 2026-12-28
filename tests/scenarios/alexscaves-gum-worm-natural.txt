@@ -1,0 +1,63 @@
+# A naturally generated Candy chamber; no summon, egg, or biome rewrite.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add -2304 -1632 -2113 -1441
+await-cmd 55 ^Test passed$ && execute if loaded -2237 -24 -1535 if loaded -2181 -24 -1535 if biome -2208 -26 -1536 alexscaves:candy_cavity
+cmd fill -2245 -25 -1539 -2239 -18 -1533 minecraft:stone
+cmd fill -2244 -24 -1538 -2240 -19 -1534 minecraft:air
+await-cmd 12 ^Test passed$ && execute if block -2208 -26 -1536 alexscaves:block_of_frosted_chocolate if block -2208 -25 -1536 minecraft:cave_air unless entity @e[type=alexscaves:gum_worm]
+# The release head is 3.5 blocks wide, unlike the smaller Candy hostiles.
+# Give native placement space in the same actual biome, not a forced birth.
+cmd fill -2216 -32 -1553 -2193 -26 -1519 minecraft:stone hollow
+cmd fill -2215 -32 -1552 -2194 -32 -1520 minecraft:glowstone
+cmd fill -2215 -26 -1552 -2194 -26 -1520 minecraft:glowstone
+botstart delver
+await 30 \[bot\] joined as delver
+bot physics manual
+cmd gamemode survival delver
+cmd tp delver -2242.5 -24 -1535.5
+await 12 \[bot\] teleported to .*-2242\.5.*-1535\.5
+cmd effect give delver minecraft:resistance 120 4 true
+await-cmd 12 ^Test passed$ && execute if block -2208 -32 -1536 minecraft:glowstone if block -2208 -31 -1536 minecraft:air
+wait 7
+cmd gamerule minecraft:spawn_mobs true
+cmd tick sprint 150t
+await 45 commands.tick.sprint.report
+await-cmd 12 ^Test passed$ && execute unless entity @e[type=alexscaves:gum_worm,x=-2215,y=-31,z=-1552,dx=21,dy=4,dz=32]
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty peaceful
+cmd tick sprint 30t
+await 25 commands.tick.sprint.report
+# Clear competing phase-one monsters, then give the normal scheduler an
+# unlit room wide enough for a full-sized head. No actor is injected.
+cmd fill -2220 -32 -1558 -2173 -26 -1513 minecraft:stone hollow
+await-cmd 12 ^Test passed$ && execute if block -2208 -32 -1536 minecraft:stone
+wait 3
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs true
+cmd tick sprint 2400t
+await 90 commands.tick.sprint.report
+await-cmd 25 natural-worm-present$ && execute if entity @e[type=alexscaves:gum_worm,x=-2242.5,y=-24,z=-1535.5,distance=..128] run say natural-worm-present
+cmd gamerule minecraft:spawn_mobs false
+await-cmd 12 natural-worm-has-body$ && execute if entity @e[type=alexscaves:gum_worm_segment] run say natural-worm-has-body
+await-cmd 8 ^Test passed\. Count: [1-9][0-9]+$ && execute if entity @e[type=alexscaves:gum_worm_segment]
+# Native damage admission is selective: original environmental damage types
+# cannot hurt this same naturally spawned Worm, but an ordinary hit can.
+cmd tag @e[type=alexscaves:gum_worm,sort=nearest,x=-2242.5,y=-24,z=-1535.5,distance=..128,limit=1] add burrow_witness
+cmd tick freeze
+cmd attribute @e[tag=burrow_witness,limit=1] minecraft:armor base set 0
+cmd data merge entity @e[tag=burrow_witness,limit=1] {Health:100f}
+cmd damage @e[tag=burrow_witness,limit=1] 10 minecraft:in_wall
+cmd damage @e[tag=burrow_witness,limit=1] 10 minecraft:cactus
+cmd damage @e[tag=burrow_witness,limit=1] 10 minecraft:drown
+cmd damage @e[tag=burrow_witness,limit=1] 10 minecraft:fall
+await-cmd 8 following entity data: 100f$ && data get entity @e[tag=burrow_witness,limit=1] Health
+cmd damage @e[tag=burrow_witness,limit=1] 10 minecraft:generic
+await-cmd 8 following entity data: 90f$ && data get entity @e[tag=burrow_witness,limit=1] Health
+cmd tick unfreeze
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

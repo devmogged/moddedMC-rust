@@ -1,0 +1,147 @@
+# Real stock Survival detached Galena Sharpness III / Fire Aspect I comparison.
+# Two separately marked glove/blade pairs, two ordinary unarmored living targets.
+# Same eight-block released control ray. Read first hits before release.
+seed 12345
+area 1028 147 1034 1119 160 1049
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1119 1055
+cmd execute if loaded 1032 150 1036 if loaded 1032 150 1040 if loaded 1040 150 1036 if loaded 1040 150 1040 if loaded 1100 150 1036 if loaded 1100 150 1040 if loaded 1104 150 1036 if loaded 1104 150 1040
+expect ^Test passed(?:\. Count: 1)?$
+cmd fill 1031 149 1036 1055 149 1047 minecraft:smooth_stone
+cmd fill 1031 150 1036 1055 155 1047 minecraft:air
+cmd fill 1095 149 1036 1119 149 1047 minecraft:smooth_stone
+cmd fill 1095 150 1036 1119 155 1047 minecraft:air
+cmd summon minecraft:cow 1045.5 150 1040.5 {PersistenceRequired:1b,NoAI:1b,Fire:0s,Tags:["galena_stock_plain_target"]}
+cmd summon minecraft:cow 1109.5 150 1040.5 {PersistenceRequired:1b,NoAI:1b,Fire:0s,Tags:["galena_stock_ench_target"]}
+cmd attribute @e[tag=galena_stock_plain_target,limit=1] minecraft:max_health base set 80
+cmd attribute @e[tag=galena_stock_plain_target,limit=1] minecraft:knockback_resistance base set 1
+cmd attribute @e[tag=galena_stock_ench_target,limit=1] minecraft:max_health base set 80
+cmd attribute @e[tag=galena_stock_ench_target,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=galena_stock_plain_target,limit=1] {Health:80f}
+cmd data merge entity @e[tag=galena_stock_ench_target,limit=1] {Health:80f}
+cmd execute positioned 1045.5 150 1040.5 if entity @e[type=minecraft:cow,tag=galena_stock_plain_target,distance=..0.25,nbt={Health:80f,NoAI:1b,Fire:0s}] positioned 1109.5 150 1040.5 if entity @e[type=minecraft:cow,tag=galena_stock_ench_target,distance=..0.25,nbt={Health:80f,NoAI:1b,Fire:0s}] unless data entity @e[tag=galena_stock_plain_target,limit=1] equipment unless data entity @e[tag=galena_stock_ench_target,limit=1] equipment if block 1045 149 1040 minecraft:smooth_stone if block 1109 149 1040 minecraft:smooth_stone if block 1041 151 1040 minecraft:air if block 1105 151 1040 minecraft:air unless entity @e[type=alexscaves:magnetic_weapon]
+expect ^Test passed(?:\. Count: 1)?$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[1037.5,150,1040.5],"yaw":-90,"pitch":3}
+client wait_chunks
+cmd tp TestClient 1037.5 150 1040.5 -90 3
+client wait_position {"pos":[1037.5,150,1040.5],"tolerance":0.2}
+cmd gamemode survival TestClient
+tick 3
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=galena_stock_plain_target,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+# Genuine unenchanted paid positive control.
+cmd item replace entity TestClient hotbar.0 with alexscaves:galena_gauntlet[minecraft:custom_data={StockGalenaCombatGlove:884}]
+cmd item replace entity TestClient weapon.offhand with minecraft:iron_sword[minecraft:damage=2,minecraft:custom_data={StockGalenaCombatBlade:885}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[1045.5,151.25,1040.5]}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:0,equipment:{offhand:{id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{StockGalenaCombatBlade:885}}}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:custom_data":{StockGalenaCombatGlove:884}}}] if entity @e[type=minecraft:cow,tag=galena_stock_plain_target,nbt={Health:80f,Fire:0s,NoAI:1b},limit=1] unless entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_sword",components:{"minecraft:custom_data":{StockGalenaCombatBlade:885}}}}]
+expect ^Test passed(?:\. Count: 1)?$
+client-step 17 use {"phase":"hold","ticks":15}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":1,"minecraft:custom_data":{StockGalenaCombatGlove:884}}}] unless entity @a[name=TestClient,nbt={equipment:{offhand:{id:"minecraft:iron_sword"}}}] if entity @e[type=alexscaves:magnetic_weapon,x=1031,y=149,z=1036,dx=24,dy=7,dz=11,limit=1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_sword",components:{"minecraft:custom_data":{StockGalenaCombatBlade:885}}}}]
+expect ^Test passed(?:\. Count: 1)?$
+# Advance three more real ticks after the paid actor is present; first hurt stays within the native cooldown.
+tick 3
+cmd data get entity @e[type=minecraft:cow,tag=galena_stock_plain_target,limit=1] Health
+expect following entity data: 74(?:\.0)?f$
+cmd data get entity @e[type=minecraft:cow,tag=galena_stock_plain_target,limit=1] Fire
+expect following entity data: 0s$
+cmd data get entity @e[type=minecraft:cow,tag=galena_stock_plain_target,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=minecraft:cow,tag=galena_stock_plain_target,nbt={Health:74f,Fire:0s},limit=1] if entity @e[type=alexscaves:magnetic_weapon,x=1031,y=149,z=1036,dx=24,dy=7,dz=11,limit=1]
+expect ^Test passed(?:\. Count: 1)?$
+client-step 6 use {"phase":"release"}
+client assert_sound {"id":"alexscaves:galena_gauntlet_stop","since_tick":0}
+tick 50
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{StockGalenaCombatBlade:885}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":1,"minecraft:custom_data":{StockGalenaCombatGlove:884}}}] unless entity @a[name=TestClient,nbt={equipment:{offhand:{id:"minecraft:iron_sword"}}}] unless entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_sword",components:{"minecraft:custom_data":{StockGalenaCombatBlade:885}}}}] if entity @e[type=minecraft:cow,tag=galena_stock_plain_target,nbt={Health:74f,Fire:0s},limit=1]
+expect ^Test passed(?:\. Count: 1)?$
+cmd clear TestClient minecraft:iron_sword 0
+expect Found 1 matching item
+# Genuine independent enchantment donor. The first paid return is untouched.
+cmd gamemode spectator TestClient
+client camera {"pos":[1101.5,150,1040.5],"yaw":-90,"pitch":3}
+client wait_chunks
+cmd tp TestClient 1101.5 150 1040.5 -90 3
+client wait_position {"pos":[1101.5,150,1040.5],"tolerance":0.2}
+cmd gamemode survival TestClient
+tick 3
+cmd data get entity @e[type=minecraft:cow,tag=galena_stock_ench_target,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.2 with alexscaves:galena_gauntlet[minecraft:custom_data={StockGalenaCombatGlove:886}]
+cmd item replace entity TestClient weapon.offhand with minecraft:iron_sword[minecraft:damage=2,minecraft:custom_data={StockGalenaCombatBlade:887},minecraft:enchantments={"minecraft:sharpness":3,"minecraft:fire_aspect":1}]
+client hotbar_select {"slot":2}
+client look_at {"pos":[1109.5,151.25,1040.5]}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:2,equipment:{offhand:{id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{StockGalenaCombatBlade:887},"minecraft:enchantments":{"minecraft:sharpness":3,"minecraft:fire_aspect":1}}}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:custom_data":{StockGalenaCombatGlove:886}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{StockGalenaCombatBlade:885}}}] if entity @e[type=minecraft:cow,tag=galena_stock_ench_target,nbt={Health:80f,Fire:0s,NoAI:1b},limit=1] unless entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_sword",components:{"minecraft:custom_data":{StockGalenaCombatBlade:887}}}}]
+expect ^Test passed(?:\. Count: 1)?$
+client-step 17 use {"phase":"hold","ticks":15}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":1,"minecraft:custom_data":{StockGalenaCombatGlove:886}}}] unless entity @a[name=TestClient,nbt={equipment:{offhand:{id:"minecraft:iron_sword"}}}] if entity @e[type=alexscaves:magnetic_weapon,x=1095,y=149,z=1036,dx=24,dy=7,dz=11,limit=1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_sword",components:{"minecraft:custom_data":{StockGalenaCombatBlade:887}}}}]
+expect ^Test passed(?:\. Count: 1)?$
+# Advance three more real ticks after the paid actor is present; first hurt stays within the native cooldown.
+tick 3
+cmd data get entity @e[type=minecraft:cow,tag=galena_stock_ench_target,limit=1] Health
+expect following entity data: 72(?:\.0)?f$
+cmd data get entity @e[type=minecraft:cow,tag=galena_stock_ench_target,limit=1] Fire
+expect following entity data: (?:[1-9]|[1-7][0-9]|80)s$
+cmd data get entity @e[type=minecraft:cow,tag=galena_stock_ench_target,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=minecraft:cow,tag=galena_stock_ench_target,nbt={Health:72f},limit=1] unless entity @e[type=minecraft:cow,tag=galena_stock_ench_target,nbt={Fire:0s},limit=1] if entity @e[type=alexscaves:magnetic_weapon,x=1095,y=149,z=1036,dx=24,dy=7,dz=11,limit=1]
+expect ^Test passed(?:\. Count: 1)?$
+client-step 6 use {"phase":"release"}
+client assert_sound {"id":"alexscaves:galena_gauntlet_stop","since_tick":0}
+tick 50
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{StockGalenaCombatBlade:887},"minecraft:enchantments":{"minecraft:sharpness":3,"minecraft:fire_aspect":1}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":1,"minecraft:custom_data":{StockGalenaCombatGlove:886}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{StockGalenaCombatBlade:885}}}] unless entity @a[name=TestClient,nbt={equipment:{offhand:{id:"minecraft:iron_sword"}}}] unless entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_sword",components:{"minecraft:custom_data":{StockGalenaCombatBlade:887}}}}]
+expect ^Test passed(?:\. Count: 1)?$
+cmd clear TestClient minecraft:iron_sword 0
+expect Found 2 matching item
+cmd data get entity @e[type=minecraft:cow,tag=galena_stock_ench_target,limit=1] Health
+expect following entity data: (?:68|69|70|71|72)(?:\.0)?f$
+cmd data get entity @e[type=minecraft:cow,tag=galena_stock_ench_target,limit=1] Fire
+expect following entity data: (?:[0-9]|[1-7][0-9]|80)s$
+# Finish only the genuine already-funded ignition after the real weapon has returned.
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 80
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=galena_stock_plain_target,nbt={Health:74f,Fire:0s},limit=1] if entity @e[type=minecraft:cow,tag=galena_stock_ench_target,nbt={Fire:0s},limit=1] unless entity @e[type=alexscaves:magnetic_weapon]
+expect ^Test passed(?:\. Count: 1)?$
+cmd data get entity @e[type=minecraft:cow,tag=galena_stock_ench_target,limit=1] Health
+expect following entity data: (?:68|69|70|71|72)(?:\.0)?f$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1119 1055
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded 1045 150 1040 if loaded 1109 150 1040 if entity @e[type=minecraft:cow,tag=galena_stock_plain_target,nbt={Health:74f,Fire:0s},limit=1] if entity @e[type=minecraft:cow,tag=galena_stock_ench_target,nbt={Fire:0s},limit=1] unless entity @e[type=alexscaves:magnetic_weapon]
+expect ^Test passed(?:\. Count: 1)?$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=galena_stock_plain_target,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=galena_stock_ench_target,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=galena_stock_ench_target,limit=1] Health
+expect following entity data: (?:68|69|70|71|72)(?:\.0)?f$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":1,"minecraft:custom_data":{StockGalenaCombatGlove:884}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{StockGalenaCombatBlade:885}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":1,"minecraft:custom_data":{StockGalenaCombatGlove:886}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_sword",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{StockGalenaCombatBlade:887},"minecraft:enchantments":{"minecraft:sharpness":3,"minecraft:fire_aspect":1}}}] unless entity @a[name=TestClient,nbt={equipment:{offhand:{id:"minecraft:iron_sword"}}}] unless entity @e[type=alexscaves:magnetic_weapon] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_sword"}}]
+expect ^Test passed(?:\. Count: 1)?$
+cmd clear TestClient minecraft:iron_sword 0
+expect Found 2 matching item
+cmd clear TestClient alexscaves:galena_gauntlet 0
+expect Found 2 matching item
+client assert_no_render_errors
+client disconnect
+stop

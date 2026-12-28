@@ -1,0 +1,164 @@
+# Real paid Receiver cards, a registered Barrel and measured fluid banks update both sides.
+seed 62
+area 1020 95 1020 1032 108 1032
+properties gamemode=survival
+properties save-player-data=true
+config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1032 1032
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1032 1032
+tick 45
+cmd fill 1021 99 1021 1031 99 1031 minecraft:stone
+cmd fill 1021 100 1021 1031 105 1031 minecraft:air
+cmd execute in minecraft:the_nether run fill 1020 99 1020 1032 106 1032 minecraft:stone hollow
+cmd execute in minecraft:the_nether run fill 1021 100 1021 1031 105 1031 minecraft:air
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd setblock 1025 100 1024 refinedstorage:1k_storage_block
+cmd data merge block 1025 100 1024 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DetectorRelease:62}}},amount:4L},{item:{id:"minecraft:diamond",count:1},amount:27L}]}}
+cmd setblock 1025 100 1026 refinedstorage:64b_fluid_storage_block
+cmd data merge block 1025 100 1026 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:500L},{id:"minecraft:lava",amount:1300L}]}}
+cmd setblock 1026 100 1025 refinedstorage:network_transmitter
+cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run fill 1026 100 1025 1029 100 1025 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 1027 100 1026 refinedstorage:grid[facing=south]
+cmd execute in minecraft:the_nether run setblock 1028 100 1026 refinedstorage:1k_storage_block
+cmd execute in minecraft:the_nether run data merge block 1028 100 1026 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DetectorRelease:62}}},amount:3L}]}}
+cmd execute in minecraft:the_nether run setblock 1029 100 1026 refinedstorage:64b_fluid_storage_block
+cmd execute in minecraft:the_nether run data merge block 1029 100 1026 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:500L}]}}
+cmd execute in minecraft:the_nether run data merge block 1028 100 1026 {refinedstorage_storage_policy:{insert_priority:20,extract_priority:20,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b,filters:[]}}
+cmd setworldspawn 1026 100 1022
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd execute in minecraft:the_nether run tp TestClient 1025.5 100 1022.5 0 22
+client wait_position {"pos":[1025.5,100,1022.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:network_card
+client hotbar_select {"slot":0}
+client look_at {"pos":[1025.5,100.5,1025.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1025]}
+client-step 12 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_network_location.dimension
+expect following entity data: "minecraft:the_nether"
+cmd execute in minecraft:overworld run tp TestClient 1026.5 100 1022.5 0 22
+client wait_position {"pos":[1026.5,100,1022.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1026.5,100.5,1025.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1025]}
+client-step 12 use {"ticks":1}
+cmd execute if data block 1026 100 1025 refinedstorage_network_transmitter.card unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}]
+expect ^Test passed$
+cmd setblock 1024 100 1025 refinedstorage:detector[facing=up,powered=false]
+cmd setblock 1023 100 1025 minecraft:redstone_lamp
+cmd data merge block 1024 100 1025 {refinedstorage_detector:{mode:1b,amount:13L,fuzzy:0b,filter:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DetectorRelease:62}}}}}
+cmd execute in minecraft:the_nether run setblock 1027 100 1024 refinedstorage:detector[facing=up,powered=false]
+cmd execute in minecraft:the_nether run setblock 1027 100 1023 minecraft:redstone_lamp
+cmd execute in minecraft:the_nether run data merge block 1027 100 1024 {refinedstorage_detector:{mode:1b,amount:13L,fuzzy:0b,filter:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DetectorRelease:62}}}}}
+cmd setblock 1024 100 1024 refinedstorage:external_storage[facing=west]
+cmd data merge block 1024 100 1024 {refinedstorage_external:{priority:10,allow:0b,insert:1b,extract:1b,signal:0b,filters:[]}}
+cmd setblock 1023 100 1024 sophisticatedstorage:barrel[facing=east]
+cmd data merge block 1023 100 1024 {Items:[{Slot:8b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{Unrelated:75}}}]}
+cmd execute in minecraft:the_nether run setblock 1023 100 1024 sophisticatedstorage:barrel[facing=east]
+cmd execute in minecraft:the_nether run data merge block 1023 100 1024 {Items:[{Slot:7b,id:"minecraft:diamond",count:31,components:{"minecraft:custom_data":{DetectorRelease:62}}}]}
+tick 35
+cmd execute if block 1023 100 1025 minecraft:redstone_lamp[lit=false] in minecraft:the_nether if block 1027 100 1023 minecraft:redstone_lamp[lit=false] if block 1027 100 1026 refinedstorage:grid[active=true]
+expect ^Test passed$
+# The player puts the six matching diamonds in the actual registered Barrel.
+cmd tp TestClient 1023.5 100 1021.5 0 22
+client wait_position {"pos":[1023.5,100,1021.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond[minecraft:custom_data={DetectorRelease:62}] 6
+client hotbar_select {"slot":8}
+client look_at {"pos":[1023.5,100.5,1024.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1023,100,1024]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/63/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/63/count","equals":6}
+client-step 12 slot_click {"slot":63,"button":0,"mode":"quick_move"}
+client close_screen
+tick 45
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data block 1023 100 1024 Items[{Slot:0b,id:"minecraft:diamond",count:6,components:{"minecraft:custom_data":{DetectorRelease:62}}}] if block 1023 100 1025 minecraft:redstone_lamp[lit=true] in minecraft:the_nether if block 1027 100 1023 minecraft:redstone_lamp[lit=true]
+expect ^Test passed$
+# Link a second isolated leaf to the same Controller using a real card.
+cmd setblock 1026 100 1026 refinedstorage:network_transmitter
+cmd execute in minecraft:the_nether run setblock 1025 100 1030 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1025 100 1029 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 1025 100 1028 refinedstorage:1k_storage_block
+cmd execute in minecraft:the_nether run data merge block 1025 100 1028 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DetectorRelease:62}}},amount:5L}]}}
+cmd execute in minecraft:the_nether run tp TestClient 1022.5 100 1030.5 -90 20
+client wait_position {"pos":[1022.5,100,1030.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:network_card
+client hotbar_select {"slot":0}
+client look_at {"pos":[1025.05,100.5,1030.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1030]}
+client-step 12 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_network_location.dimension
+expect following entity data: "minecraft:the_nether"
+cmd execute in minecraft:overworld run tp TestClient 1026.5 100 1029.5 180 22
+client wait_position {"pos":[1026.5,100,1029.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1026.5,100.5,1026.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1026]}
+client-step 12 use {"ticks":1}
+cmd execute if data block 1026 100 1026 refinedstorage_network_transmitter.card unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}]
+expect ^Test passed$
+# A measured second leaf counts toward the fluid Detector while the first leaf remains powered.
+cmd setblock 1025 100 1023 refinedstorage:detector[facing=up,powered=false]
+cmd setblock 1025 100 1022 minecraft:redstone_lamp
+cmd data merge block 1025 100 1023 {refinedstorage_detector:{mode:1b,amount:1L,fraction:350s,fluid_edit:1b,fluid:{id:"minecraft:water",amount:1000L}}}
+cmd execute in minecraft:the_nether run setblock 1029 100 1024 refinedstorage:detector[facing=up,powered=false]
+cmd execute in minecraft:the_nether run setblock 1029 100 1023 minecraft:redstone_lamp
+cmd execute in minecraft:the_nether run data merge block 1029 100 1024 {refinedstorage_detector:{mode:1b,amount:1L,fraction:350s,fluid_edit:1b,fluid:{id:"minecraft:water",amount:1000L}}}
+cmd execute in minecraft:the_nether run setblock 1026 100 1029 refinedstorage:64b_fluid_storage_block
+cmd execute in minecraft:the_nether run data merge block 1026 100 1029 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:350L}]}}
+cmd data modify block 1024 100 1025 refinedstorage_detector.amount set value 18L
+cmd execute in minecraft:the_nether run data modify block 1027 100 1024 refinedstorage_detector.amount set value 18L
+tick 45
+cmd execute if block 1023 100 1025 minecraft:redstone_lamp[lit=true] if block 1025 100 1022 minecraft:redstone_lamp[lit=true] in minecraft:the_nether if block 1027 100 1023 minecraft:redstone_lamp[lit=true] if block 1029 100 1023 minecraft:redstone_lamp[lit=true]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 1025 100 1029 minecraft:air
+tick 45
+cmd execute if block 1023 100 1025 minecraft:redstone_lamp[lit=false] if block 1025 100 1022 minecraft:redstone_lamp[lit=false] in minecraft:the_nether if block 1027 100 1023 minecraft:redstone_lamp[lit=false] if block 1027 100 1026 refinedstorage:grid[active=true] if block 1029 100 1023 minecraft:redstone_lamp[lit=false]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 1025 100 1029 refinedstorage:cable
+cmd execute in minecraft:the_nether run data modify block 1026 100 1029 refinedstorage_storage_block.fluids[0].amount set value 349L
+tick 35
+cmd execute if block 1025 100 1022 minecraft:redstone_lamp[lit=false] in minecraft:the_nether if block 1029 100 1023 minecraft:redstone_lamp[lit=false] if block 1027 100 1023 minecraft:redstone_lamp[lit=true]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run data modify block 1026 100 1029 refinedstorage_storage_block.fluids[0].amount set value 350L
+cmd data merge block 1025 100 1025 {stored:90000L}
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd tp TestClient 1023.5 100 1021.5 0 22
+client wait_position {"pos":[1023.5,100,1021.5],"tolerance":0.35}
+client wait_chunks
+tick 45
+cmd execute if block 1023 100 1025 minecraft:redstone_lamp[lit=true] if block 1025 100 1022 minecraft:redstone_lamp[lit=true] in minecraft:the_nether if block 1027 100 1023 minecraft:redstone_lamp[lit=true] if block 1029 100 1023 minecraft:redstone_lamp[lit=true]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client look_at {"pos":[1023.5,100.5,1024.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1023,100,1024]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":6}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+tick 45
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:6,components:{"minecraft:custom_data":{DetectorRelease:62}}}] unless data block 1023 100 1024 Items[{Slot:0b}] if data block 1023 100 1024 Items[{Slot:8b,count:9,components:{"minecraft:custom_data":{Unrelated:75}}}] if block 1023 100 1025 minecraft:redstone_lamp[lit=false] if data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1300L}] in minecraft:the_nether if block 1029 100 1023 minecraft:redstone_lamp[lit=true] if block 1027 100 1023 minecraft:redstone_lamp[lit=false] if data block 1023 100 1024 Items[{Slot:7b,count:31,components:{"minecraft:custom_data":{DetectorRelease:62}}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

@@ -1,0 +1,66 @@
+# The Exchange admits actual hopper input and output against the real registered Nether Link.
+# The player pays the Receiver; a filter, full Hopper and cut are normal refusals.
+mods target/mods/storagenetwork.mmc target/mods/sophisticated-storage.mmc
+start
+await 30 moddedmc: loaded storagenetwork
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 150 1027 in minecraft:the_nether if loaded 1028 150 1027
+cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd execute in minecraft:the_nether run fill 1024 149 1024 1032 156 1032 minecraft:stone hollow
+cmd setblock 1025 150 1027 storagenetwork:exchange
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1028 150 1027 {Items:[{Slot:7b,id:"minecraft:oak_log",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}]}
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd execute in minecraft:the_nether run setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
+cmd execute in minecraft:the_nether run data merge block 1028 150 1027 {Items:[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{PaidNether:57}}},{Slot:8b,id:"minecraft:oak_log",count:9,components:{"minecraft:custom_data":{WrongVariant:62}}}]}
+cmd execute in minecraft:the_nether run setblock 1026 150 1028 storagenetwork:filter_kabel[south=inventory]
+cmd execute in minecraft:the_nether run data merge block 1026 150 1028 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:lapis_lazuli",count:1}]}}
+cmd execute in minecraft:the_nether run setblock 1026 150 1029 minecraft:barrel
+cmd execute in minecraft:the_nether run item replace block 1026 150 1029 container.0 with minecraft:lapis_lazuli 2
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 150 1025.5
+await 12 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with storagenetwork:receiver
+bot hotbar 0
+bot use 1026 150 1027 north
+await 8 Network Receiver bound to minecraft:overworld
+cmd execute in minecraft:the_nether run tp tester 1025.5 150 1025.5
+await 15 \[bot\] teleported to .*1025\.5.*1025\.5
+bot use 1026 149 1027 up
+await-cmd 10 ^Test passed$ && execute in minecraft:the_nether if data block 1026 150 1027 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027} unless data entity tester Inventory[{id:"storagenetwork:receiver"}]
+cmd execute in minecraft:overworld run tp tester 1025.5 150 1025.5
+await 14 \[bot\] teleported to .*1025\.5.*1025\.5
+
+# Native Lapis is filtered into a distinct route. The output Hopper can only grow
+# the one component-exact oak stack at slot 0; all other physical slots are full.
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 minecraft:air
+cmd setblock 1025 149 1027 minecraft:hopper[facing=down]
+cmd data merge block 1025 149 1027 {Items:[{Slot:0b,id:"minecraft:oak_log",count:63,components:{"minecraft:custom_data":{PaidNether:57}}},{Slot:1b,id:"minecraft:cobblestone",count:64},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64}]}
+wait 2
+await-cmd 12 \bEXCHANGE_CUT_RETAINS$ && execute if data block 1025 149 1027 Items[{Slot:0b,id:"minecraft:oak_log",count:63,components:{"minecraft:custom_data":{PaidNether:57}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{PaidNether:57}}}] run say EXCHANGE_CUT_RETAINS
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+await-cmd 16 \bEXCHANGE_PAYS_ONE$ && execute if data block 1025 149 1027 Items[{Slot:0b,id:"minecraft:oak_log",count:64,components:{"minecraft:custom_data":{PaidNether:57}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:5,components:{"minecraft:custom_data":{PaidNether:57}}}] run say EXCHANGE_PAYS_ONE
+wait 2
+await-cmd 10 \bEXCHANGE_FULL_RETAINS$ && execute if data block 1025 149 1027 Items[{Slot:0b,count:64,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 1028 150 1027 Items[{Slot:7b,count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,count:5,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 1026 150 1029 Items[{id:"minecraft:lapis_lazuli",count:2}] run say EXCHANGE_FULL_RETAINS
+# Depositing orders does not invent room in the native Link's Lapis-only filter.
+cmd setblock 1025 151 1027 minecraft:hopper[facing=down]
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 minecraft:air
+cmd item replace block 1025 151 1027 container.0 with minecraft:emerald[minecraft:custom_data={ExchangeInput:61}] 3
+wait 2
+await-cmd 12 \bEXCHANGE_CUT_DONOR$ && execute if data block 1025 151 1027 Items[{Slot:0b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{ExchangeInput:61}}}] in minecraft:the_nether unless data block 1028 150 1027 Items[{id:"minecraft:emerald"}] run say EXCHANGE_CUT_DONOR
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+await-cmd 16 \bEXCHANGE_CREDITS_THREE$ && execute unless data block 1025 151 1027 Items[0] in minecraft:the_nether if data block 1028 150 1027 Items[{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{ExchangeInput:61}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:oak_log",count:9,components:{"minecraft:custom_data":{WrongVariant:62}}}] run say EXCHANGE_CREDITS_THREE
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 \bEXCHANGE_BOTH_COLD$ && execute if data block 1025 149 1027 Items[{Slot:0b,count:64,components:{"minecraft:custom_data":{PaidNether:57}}}] unless data block 1025 151 1027 Items[0] if data block 1028 150 1027 Items[{Slot:7b,count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,count:5,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 1028 150 1027 Items[{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{ExchangeInput:61}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:oak_log",count:9,components:{"minecraft:custom_data":{WrongVariant:62}}}] if data block 1026 150 1029 Items[{id:"minecraft:lapis_lazuli",count:2}] run say EXCHANGE_BOTH_COLD
+stop

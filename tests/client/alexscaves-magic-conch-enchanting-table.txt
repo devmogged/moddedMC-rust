@@ -1,0 +1,57 @@
+# Pay Taxing Bellow on an ordinary unenchanted Conch; the fixture selects the
+# released offer, but does not set any item defaults, levels, or stored books.
+seed 12345
+area 2 147 2 10 158 10
+gamerules deterministic
+world-file ../fixtures/released-enchantability/pack.mcmeta datapacks/released-offers/pack.mcmeta
+world-file ../fixtures/released-enchantability/in_enchanting_table.json datapacks/released-offers/data/minecraft/tags/enchantment/in_enchanting_table.json
+properties save-player-data=true
+properties gamemode=survival
+start
+cmd datapack enable "file/released-offers" last
+cmd difficulty peaceful
+cmd fill 2 149 2 10 158 10 minecraft:air
+cmd fill 2 149 2 10 149 10 minecraft:smooth_stone
+cmd fill 3 150 3 7 150 3 minecraft:bookshelf
+cmd fill 3 150 7 7 150 7 minecraft:bookshelf
+cmd fill 3 150 4 3 150 6 minecraft:bookshelf
+cmd fill 7 150 4 7 150 6 minecraft:bookshelf
+cmd setblock 5 150 7 minecraft:air
+cmd setblock 5 150 5 minecraft:enchanting_table
+client join
+client wait_resource_pack
+client wait_chunks
+cmd experience set TestClient 40 levels
+cmd item replace entity TestClient hotbar.0 with alexscaves:magic_conch[minecraft:custom_data={Marker:21061}]
+cmd item replace entity TestClient hotbar.1 with minecraft:lapis_lazuli 3
+client camera {"pos":[5.5,150,8.5],"yaw":180,"pitch":24}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client-step 8 use {"ticks":3}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.EnchantmentScreen"}
+client-step 5 slot_click {"slot":29,"button":0}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":30,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/enchantment_offers/2/id","equals":"alexscaves:taxing_bellow"}
+client-step 10 screen_click {"dx":15,"dy":-22}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":29,"button":0}
+client close_screen
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:taxing_bellow"
+expect entity data: 1$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+expect entity data: 21061$
+cmd experience query TestClient levels
+expect TestClient has 37 experience levels
+cmd clear TestClient minecraft:lapis_lazuli 0
+expect ^No items were found
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:taxing_bellow"
+expect entity data: 1$
+client assert_no_render_errors
+stop

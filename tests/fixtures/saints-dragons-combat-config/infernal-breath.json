@@ -1,0 +1,11 @@
+{
+  "abilities": {
+    "infernal_breath": {
+      "damage": 20.0
+    }
+  },
+  "extra": {
+    "infernal_breath_drain_per_tick": 0.5,
+    "infernal_breath_regen_per_tick": 0.0
+  }
+}
