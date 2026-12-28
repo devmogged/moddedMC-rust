@@ -91,6 +91,10 @@ class ClientTrials(unittest.TestCase):
         four = r"expect \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\]"
         blaze = r"expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$"
         item = "cmd data get entity @e[type=minecraft:item,limit=1] Thrower"
+        armor = "cmd data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] UUID"
+        # Mirror the actual named scalar Native feedback in adjacent Stock.
+        named = "expect Armor Stand has the " + blaze.removeprefix("expect ")
+        named_four = r"expect Armor Stand has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$"
 
         def check(*steps):
             scene.write_text("\n".join(["start", "client join", *steps, "stop"]), encoding="utf-8")
@@ -99,7 +103,7 @@ class ClientTrials(unittest.TestCase):
         # Exact RS Phase line 30/31 failed with a four-integer player UUID.
         # Related Blaze authored matcher was corrected before actual admission.
         for query, expect, field in ((command, three, "UUID"), (command, blaze, "UUID"),
-                                     (item, three, "Thrower")):
+                                     (item, three, "Thrower"), (armor, named, "UUID")):
             with self.subTest(field=field, expect=expect), self.assertRaisesRegex(
                     ValueError, rf"uuid\.txt:3->4: entity {field} needs 4 signed integer UUID IntArray entries"):
                 check(query, expect)
@@ -107,6 +111,10 @@ class ClientTrials(unittest.TestCase):
             check(command, "# logical adjacency", "", three)
 
         for steps in (
+                (armor, named_four), (armor, named.replace("Armor Stand", "Armor.* Stand")),
+                (armor.removesuffix(" UUID"), named), (armor + "[0]", named),
+                (armor + " 1", named), (armor.replace("UUID", "Pos"), named),
+                (armor, "cmd say observer", named), (armor, "client wait_chunks", named),
                 (command, four), (item, four), (command, r"expect \[I;.*\]"),
                 (command, r"expect \[I; -?[0-9]+, -?[0-9]+\]"),
                 (command.replace("UUID", "Pos"), three),

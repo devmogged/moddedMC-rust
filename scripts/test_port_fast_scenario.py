@@ -213,6 +213,10 @@ class TestFastScenario(unittest.TestCase):
                 'distance=..0.5,nbt={Item:{id:"minecraft:amethyst_shard",count:1,'
                 'components:{"minecraft:custom_data":{BeltDrain:8002}}}}] Thrower')
         player = "data get entity tester UUID"
+        # Actual current Quark Armor Stand Native line 53 returned four words.
+        armor = "data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] UUID"
+        named = "Armor Stand has the " + three
+        named_four = "Armor Stand has the " + four
 
         def check(name, command, pattern=three):
             path = root / (name + ".txt")
@@ -225,7 +229,26 @@ class TestFastScenario(unittest.TestCase):
             with self.subTest(name=name), self.assertRaisesRegex(
                     ValueError, rf"{name}\.txt:3: entity {field} needs 4 signed integer UUID IntArray entries"):
                 check(name, command)
+        for pattern in (named, "^" + named):
+            with self.subTest(named=pattern), self.assertRaisesRegex(
+                    ValueError, r"armor\.txt:3: entity UUID needs 4 signed integer UUID IntArray entries"):
+                check("armor", armor, pattern)
+        # The Native batch's independent scalar preflight (including profiles
+        # without the strict reader) recognizes the same exact new form.
+        from native_batch import check_uuid_assertion
+        with self.assertRaisesRegex(ValueError, r"armor\.txt:53: entity UUID needs 4 signed integers, assertion expects 3"):
+            check_uuid_assertion(f"await-cmd 30 {named} && {armor}", "armor.txt", 53)
+        for query, pattern in ((armor, named_four), (armor.removesuffix(" UUID"), named),
+                               (armor + "[0]", named), (armor + " 1", named),
+                               (armor, "Armor.* Stand has the " + three)):
+            check_uuid_assertion(f"await-cmd 30 {pattern} && {query}", "armor.txt", 53)
         for i, (command, pattern) in enumerate((
+                (armor, named_four),
+                (armor, "Armor.* Stand has the " + three),
+                (armor, r"Armor Stand has the following entity data: \[I;.*\]$"),
+                (armor.removesuffix(" UUID"), named),
+                (armor.replace("UUID", "Pos"), named),
+                (armor + "[0]", named), (armor + " 1", named),
                 (item, four), (player, four), (player, r"\[I;.*\]"),
                 (player, r"\[I; -?[0-9]+, -?[0-9]+\]"),
                 (player.replace("UUID", "Pos"), three),
@@ -271,6 +294,20 @@ class TestFastScenario(unittest.TestCase):
                     ("other-pattern", (command, "await 45 (?:The game is sprinting|Sprint completed with )", completed)),
                     ("other-sprint-form", ("cmd tick query", report)),
                     ("partial-pattern", (command, "await 45 sprint", completed))):
+                with self.subTest(name=name, variant=variant):
+                    parsed, _ = fast_scenario.read_strict_scenario(write(name + "-" + variant, steps))
+                    self.assertEqual(parsed, ["start frozen", *steps, "stop"])
+
+            # A previous bot's name is not a connected player on a new server.
+            # The old scope tracked declared names across boots, so this exact
+            # cold report accidentally escaped the initial-boot guard.
+            cold = ("botstart tester", "bot quit", "stop", "start frozen")
+            with self.subTest(name=name, variant="cold-actorless"), self.assertRaisesRegex(
+                    ValueError, rf"{name}-cold\.txt:7: actorless sprint completion report is player-only"):
+                fast_scenario.read_strict_scenario(write(name + "-cold", (*cold, command, report, completed)))
+            for variant, steps in (
+                    ("cold-ack", (*cold, command, "await 45 ^The game is sprinting$", completed, "botstart tester")),
+                    ("cold-online", (*cold, "botstart tester", command, report, completed))):
                 with self.subTest(name=name, variant=variant):
                     parsed, _ = fast_scenario.read_strict_scenario(write(name + "-" + variant, steps))
                     self.assertEqual(parsed, ["start frozen", *steps, "stop"])
