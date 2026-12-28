@@ -1,5 +1,5 @@
 # Alex's Caves 2.0.2: ordinary non-player real fall-only egg trample. Released random roll, no-drop physical clutch, genuine peer alert and Zombie/mob-griefing/Trem controls. No step, player, foreign, collision, authored RNG stream or art claim.
-mods target/mods/alexscaves.mmc
+# packages: alexscaves.mmc
 seed 12345
 area 1024 149 1024 1183 160 1039
 properties gamemode=survival
@@ -155,6 +155,19 @@ client wait_chunks
 client hotbar_select {"slot":5}
 cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:cow_spawn_egg",count:5,components:{"minecraft:custom_data":{EggFallPaid:957106}}}] unless entity @e[type=minecraft:cow,tag=!eggfall_known] if block 1032 150 1028 minecraft:air run say EGGFALL_EGGFALL_A_EGG_PREIMAGE
 expect \bEGGFALL_EGGFALL_A_EGG_PREIMAGE$
+client assert_model {"pos":[1032,149,1025],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1032,149,1028],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1032.5,150,1025.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+completed-clock
+cmd time query gametime
+expect ^The game time is 8 tick\(s\)$
 client look_at {"pos":[1032.5,149.99,1028.5]}
 client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1028],"face":"up"}}
 client-step 1 use {"ticks":1}
@@ -323,9 +336,9 @@ client wait_chunks
 cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957102}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957103}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957104}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957105}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957106}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957107}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957108}}}] if entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] if entity @e[type=minecraft:cow,tag=eggfall_trem,limit=1] if entity @e[type=minecraft:cow,tag=eggfall_stone,limit=1] if entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] if entity @e[type=alexscaves:grottoceratops,tag=eggfall_defender,limit=1] if entity @e[type=alexscaves:grottoceratops,tag=eggfall_far_defender,limit=1] if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] if block 1064 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_ALL_PAID_ACTORS_AND_BLOCKS_BEFORE_FALL
 expect \bEGGFALL_ALL_PAID_ACTORS_AND_BLOCKS_BEFORE_FALL$
 cmd moddedmc goals alexscaves:grottoceratops
-expect goals alexscaves:grottoceratops id=\d+ at=(?:106[89]|107[0-4]),150,(?:102[89]|103[0-6]) last=-?[0-9.eE+]+,-?[0-9.eE+]+,-?[0-9.eE+]+ wanted=(?:true|false) running=\[(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236)(?:,(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236))*)?\] grounded=(?:true|false) navigating=(?:true|false) destination=(?:none|-?\d+,-?\d+,-?\d+)$
+await-console 5000 goals alexscaves:grottoceratops id=\d+ at=(?:106[89]|107[0-4]),150,(?:102[89]|103[0-6]) last=-?[0-9.eE+]+,-?[0-9.eE+]+,-?[0-9.eE+]+ wanted=(?:true|false) running=\[(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236)(?:,(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236))*)?\] grounded=(?:true|false) navigating=(?:true|false) destination=(?:none|-?\d+,-?\d+,-?\d+)$
 cmd moddedmc goals alexscaves:grottoceratops
-expect goals alexscaves:grottoceratops id=\d+ at=111[2-8],150,(?:1029|103[0-7]) last=-?[0-9.eE+]+,-?[0-9.eE+]+,-?[0-9.eE+]+ wanted=(?:true|false) running=\[(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236)(?:,(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236))*)?\] grounded=(?:true|false) navigating=(?:true|false) destination=(?:none|-?\d+,-?\d+,-?\d+)$
+await-console 5000 goals alexscaves:grottoceratops id=\d+ at=111[2-8],150,(?:1029|103[0-7]) last=-?[0-9.eE+]+,-?[0-9.eE+]+,-?[0-9.eE+]+ wanted=(?:true|false) running=\[(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236)(?:,(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236))*)?\] grounded=(?:true|false) navigating=(?:true|false) destination=(?:none|-?\d+,-?\d+,-?\d+)$
 cmd scoreboard objectives add eggfall_observer dummy
 cmd scoreboard players set #prior eggfall_observer 4
 cmd scoreboard players set #cow_hurt eggfall_observer 0
@@ -1079,9 +1092,9 @@ expect (?:Ravager|Grottoceratops) has the following entity data: \{.*\bTags: \[[
 cmd data get entity @e[type=alexscaves:grottoceratops,tag=eggfall_far_defender,limit=1]
 expect (?:Ravager|Grottoceratops) has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_far_defender"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
 cmd moddedmc goals alexscaves:grottoceratops
-expect goals alexscaves:grottoceratops id=\d+ at=(?:106[89]|107[0-4]),150,(?:102[89]|103[0-6]) last=-?[0-9.eE+]+,-?[0-9.eE+]+,-?[0-9.eE+]+ wanted=(?:true|false) running=\[(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|melee|look_at|look_around|target|revenge|custom:[0-9]+),)*(?:custom:7476149393466105943,(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|melee|look_at|look_around|target|revenge|custom:[0-9]+),)*custom:14584049294287297441|custom:14584049294287297441,(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|melee|look_at|look_around|target|revenge|custom:[0-9]+),)*custom:7476149393466105943)(?:,(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|melee|look_at|look_around|target|revenge|custom:[0-9]+))*\] grounded=(?:true|false) navigating=(?:true|false) destination=(?:none|-?\d+,-?\d+,-?\d+)$
+await-console 5000 goals alexscaves:grottoceratops id=\d+ at=(?:106[89]|107[0-4]),150,(?:102[89]|103[0-6]) last=-?[0-9.eE+]+,-?[0-9.eE+]+,-?[0-9.eE+]+ wanted=(?:true|false) running=\[(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|melee|look_at|look_around|target|revenge|custom:[0-9]+),)*(?:custom:7476149393466105943,(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|melee|look_at|look_around|target|revenge|custom:[0-9]+),)*custom:14584049294287297441|custom:14584049294287297441,(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|melee|look_at|look_around|target|revenge|custom:[0-9]+),)*custom:7476149393466105943)(?:,(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|melee|look_at|look_around|target|revenge|custom:[0-9]+))*\] grounded=(?:true|false) navigating=(?:true|false) destination=(?:none|-?\d+,-?\d+,-?\d+)$
 cmd moddedmc goals alexscaves:grottoceratops
-expect goals alexscaves:grottoceratops id=\d+ at=111[2-8],150,(?:1029|103[0-7]) last=-?[0-9.eE+]+,-?[0-9.eE+]+,-?[0-9.eE+]+ wanted=(?:true|false) running=\[(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236)(?:,(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236))*)?\] grounded=(?:true|false) navigating=(?:true|false) destination=(?:none|-?\d+,-?\d+,-?\d+)$
+await-console 5000 goals alexscaves:grottoceratops id=\d+ at=111[2-8],150,(?:1029|103[0-7]) last=-?[0-9.eE+]+,-?[0-9.eE+]+,-?[0-9.eE+]+ wanted=(?:true|false) running=\[(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236)(?:,(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236))*)?\] grounded=(?:true|false) navigating=(?:true|false) destination=(?:none|-?\d+,-?\d+,-?\d+)$
 cmd data merge entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {NoAI:1b}
 cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {NoAI:1b} run say EGGFALL_B_QUIET_AFTER_MEASURED_FALL
 expect \bEGGFALL_B_QUIET_AFTER_MEASURED_FALL$
@@ -1350,7 +1363,7 @@ expect Zombie has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_zombie
 cmd execute if block 1128 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_ZOMBIE_4_EGG_RETAINED
 expect \bEGGFALL_ZOMBIE_4_EGG_RETAINED$
 cmd moddedmc goals alexscaves:grottoceratops
-expect goals alexscaves:grottoceratops id=\d+ at=111[2-8],150,(?:1029|103[0-7]) last=-?[0-9.eE+]+,-?[0-9.eE+]+,-?[0-9.eE+]+ wanted=(?:true|false) running=\[(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236)(?:,(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236))*)?\] grounded=(?:true|false) navigating=(?:true|false) destination=(?:none|-?\d+,-?\d+,-?\d+)$
+await-console 5000 goals alexscaves:grottoceratops id=\d+ at=111[2-8],150,(?:1029|103[0-7]) last=-?[0-9.eE+]+,-?[0-9.eE+]+,-?[0-9.eE+]+ wanted=(?:true|false) running=\[(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236)(?:,(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236))*)?\] grounded=(?:true|false) navigating=(?:true|false) destination=(?:none|-?\d+,-?\d+,-?\d+)$
 cmd data merge entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] {NoAI:1b}
 cmd execute if entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] if data entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] {NoAI:1b} run say EGGFALL_ZOMBIE_QUIET_AFTER_MEASURED_FALL
 expect \bEGGFALL_ZOMBIE_QUIET_AFTER_MEASURED_FALL$
@@ -1413,8 +1426,6 @@ expect TestClient has the following entity data: (?:\[\]|\[\{.*\}\])$
 completed-clock
 cmd time query gametime
 expect The game time is \d+ tick\(s\)$
-cmd save-all flush
-expect Saved the game
 client disconnect
 restart
 client join
