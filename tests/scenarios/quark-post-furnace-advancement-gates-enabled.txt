@@ -1,0 +1,362 @@
+# Future opt-in post/furnace recipe-advancement admission: ENABLED. Authored; not run.
+# Three independent fresh config arms, each retaining the same configs across two normal boots.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-post-furnace-advancement-gates/enabled.json quark/wooden-posts.json
+config-file ../fixtures/quark-post-furnace-advancement-gates/enabled.json quark/ancient-wood.json
+config-file ../fixtures/quark-post-furnace-advancement-gates/enabled.json quark/azalea-wood.json
+config-file ../fixtures/quark-post-furnace-advancement-gates/enabled.json quark/blossom-trees.json
+config-file ../fixtures/quark-post-furnace-advancement-gates/enabled.json quark/variant-furnaces.json
+config-file ../fixtures/quark-post-furnace-advancement-gates/utility-enabled.json quark/utility-recipes.json
+config-file ../fixtures/quark-post-furnace-advancement-gates/enabled.json quark/grate.json
+start
+expect-all registered content block quark:acacia_post \(4374 states\) && registered content block quark:stripped_acacia_post \(4374 states\) && registered content block quark:bamboo_post \(4374 states\) && registered content block quark:stripped_bamboo_post \(4374 states\) && registered content block quark:birch_post \(4374 states\) && registered content block quark:stripped_birch_post \(4374 states\) && registered content block quark:cherry_post \(4374 states\) && registered content block quark:stripped_cherry_post \(4374 states\) && registered content block quark:crimson_post \(4374 states\) && registered content block quark:stripped_crimson_post \(4374 states\) && registered content block quark:dark_oak_post \(4374 states\) && registered content block quark:stripped_dark_oak_post \(4374 states\) && registered content block quark:jungle_post \(4374 states\) && registered content block quark:stripped_jungle_post \(4374 states\) && registered content block quark:mangrove_post \(4374 states\) && registered content block quark:stripped_mangrove_post \(4374 states\) && registered content block quark:oak_post \(4374 states\) && registered content block quark:stripped_oak_post \(4374 states\) && registered content block quark:spruce_post \(4374 states\) && registered content block quark:stripped_spruce_post \(4374 states\) && registered content block quark:warped_post \(4374 states\) && registered content block quark:stripped_warped_post \(4374 states\) && registered content block quark:ancient_post \(4374 states\) && registered content block quark:stripped_ancient_post \(4374 states\) && registered content block quark:azalea_post \(4374 states\) && registered content block quark:stripped_azalea_post \(4374 states\) && registered content block quark:blossom_post \(4374 states\) && registered content block quark:stripped_blossom_post \(4374 states\) && registered content block quark:blackstone_furnace \(16 states\) && registered content block quark:deepslate_furnace \(8 states\)
+botstart tester
+await 45 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd say QPF_ENABLED_FIRST_READY
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_READY$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_ACACIA_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/acacia_post=true}] run say QPF_ENABLED_FIRST_ACACIA_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/acacia_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_ACACIA_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_ACACIA_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_ACACIA_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/stripped_acacia_post=true}] run say QPF_ENABLED_FIRST_STRIPPED_ACACIA_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/stripped_acacia_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_STRIPPED_ACACIA_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_ACACIA_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_BAMBOO_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/bamboo_post=true}] run say QPF_ENABLED_FIRST_BAMBOO_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/bamboo_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_BAMBOO_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_BAMBOO_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_BAMBOO_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/stripped_bamboo_post=true}] run say QPF_ENABLED_FIRST_STRIPPED_BAMBOO_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/stripped_bamboo_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_STRIPPED_BAMBOO_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_BAMBOO_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_BIRCH_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/birch_post=true}] run say QPF_ENABLED_FIRST_BIRCH_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/birch_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_BIRCH_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_BIRCH_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_BIRCH_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/stripped_birch_post=true}] run say QPF_ENABLED_FIRST_STRIPPED_BIRCH_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/stripped_birch_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_STRIPPED_BIRCH_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_BIRCH_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_CHERRY_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/cherry_post=true}] run say QPF_ENABLED_FIRST_CHERRY_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/cherry_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_CHERRY_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_CHERRY_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_CHERRY_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/stripped_cherry_post=true}] run say QPF_ENABLED_FIRST_STRIPPED_CHERRY_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/stripped_cherry_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_STRIPPED_CHERRY_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_CHERRY_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_CRIMSON_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/crimson_post=true}] run say QPF_ENABLED_FIRST_CRIMSON_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/crimson_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_CRIMSON_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_CRIMSON_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_CRIMSON_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/stripped_crimson_post=true}] run say QPF_ENABLED_FIRST_STRIPPED_CRIMSON_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/stripped_crimson_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_STRIPPED_CRIMSON_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_CRIMSON_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_DARK_OAK_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/dark_oak_post=true}] run say QPF_ENABLED_FIRST_DARK_OAK_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/dark_oak_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_DARK_OAK_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_DARK_OAK_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_DARK_OAK_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/stripped_dark_oak_post=true}] run say QPF_ENABLED_FIRST_STRIPPED_DARK_OAK_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/stripped_dark_oak_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_STRIPPED_DARK_OAK_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_DARK_OAK_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_JUNGLE_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/jungle_post=true}] run say QPF_ENABLED_FIRST_JUNGLE_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/jungle_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_JUNGLE_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_JUNGLE_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_JUNGLE_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/stripped_jungle_post=true}] run say QPF_ENABLED_FIRST_STRIPPED_JUNGLE_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/stripped_jungle_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_STRIPPED_JUNGLE_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_JUNGLE_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_MANGROVE_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/mangrove_post=true}] run say QPF_ENABLED_FIRST_MANGROVE_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/mangrove_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_MANGROVE_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_MANGROVE_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_MANGROVE_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/stripped_mangrove_post=true}] run say QPF_ENABLED_FIRST_STRIPPED_MANGROVE_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/stripped_mangrove_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_STRIPPED_MANGROVE_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_MANGROVE_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_OAK_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/oak_post=true}] run say QPF_ENABLED_FIRST_OAK_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/oak_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_OAK_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_OAK_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_OAK_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/stripped_oak_post=true}] run say QPF_ENABLED_FIRST_STRIPPED_OAK_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/stripped_oak_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_STRIPPED_OAK_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_OAK_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_SPRUCE_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/spruce_post=true}] run say QPF_ENABLED_FIRST_SPRUCE_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/spruce_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_SPRUCE_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_SPRUCE_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_SPRUCE_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/stripped_spruce_post=true}] run say QPF_ENABLED_FIRST_STRIPPED_SPRUCE_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/stripped_spruce_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_STRIPPED_SPRUCE_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_SPRUCE_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_WARPED_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/warped_post=true}] run say QPF_ENABLED_FIRST_WARPED_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/warped_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_WARPED_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_WARPED_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_WARPED_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/stripped_warped_post=true}] run say QPF_ENABLED_FIRST_STRIPPED_WARPED_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/stripped_warped_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_STRIPPED_WARPED_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_WARPED_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_ANCIENT_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/world/crafting/woodsets/ancient/ancient_post=true}] run say QPF_ENABLED_FIRST_ANCIENT_POST_ADV
+cmd recipe give tester quark:world/crafting/woodsets/ancient/ancient_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_ANCIENT_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_ANCIENT_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_ANCIENT_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/world/crafting/woodsets/ancient/stripped_ancient_post=true}] run say QPF_ENABLED_FIRST_STRIPPED_ANCIENT_POST_ADV
+cmd recipe give tester quark:world/crafting/woodsets/ancient/stripped_ancient_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_STRIPPED_ANCIENT_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_ANCIENT_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_AZALEA_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/world/crafting/woodsets/azalea/azalea_post=true}] run say QPF_ENABLED_FIRST_AZALEA_POST_ADV
+cmd recipe give tester quark:world/crafting/woodsets/azalea/azalea_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_AZALEA_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_AZALEA_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_AZALEA_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/world/crafting/woodsets/azalea/stripped_azalea_post=true}] run say QPF_ENABLED_FIRST_STRIPPED_AZALEA_POST_ADV
+cmd recipe give tester quark:world/crafting/woodsets/azalea/stripped_azalea_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_STRIPPED_AZALEA_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_AZALEA_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_BLOSSOM_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/world/crafting/woodsets/blossom/blossom_post=true}] run say QPF_ENABLED_FIRST_BLOSSOM_POST_ADV
+cmd recipe give tester quark:world/crafting/woodsets/blossom/blossom_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_BLOSSOM_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_BLOSSOM_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_BLOSSOM_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/world/crafting/woodsets/blossom/stripped_blossom_post=true}] run say QPF_ENABLED_FIRST_STRIPPED_BLOSSOM_POST_ADV
+cmd recipe give tester quark:world/crafting/woodsets/blossom/stripped_blossom_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_STRIPPED_BLOSSOM_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_STRIPPED_BLOSSOM_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_BLACKSTONE_FURNACE_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/misc/building/crafting/furnaces/blackstone_furnace=true}] run say QPF_ENABLED_FIRST_BLACKSTONE_FURNACE_ADV
+cmd recipe give tester quark:building/crafting/furnaces/blackstone_furnace
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_BLACKSTONE_FURNACE_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_BLACKSTONE_FURNACE_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_DEEPSLATE_FURNACE_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/misc/building/crafting/furnaces/deepslate_furnace=true}] run say QPF_ENABLED_FIRST_DEEPSLATE_FURNACE_ADV
+cmd recipe give tester quark:building/crafting/furnaces/deepslate_furnace
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_DEEPSLATE_FURNACE_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_DEEPSLATE_FURNACE_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_BLACKSTONE_MINECARFT_TWEAKED_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/misc/building/crafting/furnaces/blackstone_minecarft_tweaked=true}] run say QPF_ENABLED_FIRST_BLACKSTONE_MINECARFT_TWEAKED_ADV
+cmd recipe give tester quark:building/crafting/furnaces/blackstone_minecarft_tweaked
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_BLACKSTONE_MINECARFT_TWEAKED_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_BLACKSTONE_MINECARFT_TWEAKED_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_DEEPSLATE_MINECARFT_TWEAKED_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/misc/building/crafting/furnaces/deepslate_minecarft_tweaked=true}] run say QPF_ENABLED_FIRST_DEEPSLATE_MINECARFT_TWEAKED_ADV
+cmd recipe give tester quark:building/crafting/furnaces/deepslate_minecarft_tweaked
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_DEEPSLATE_MINECARFT_TWEAKED_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_DEEPSLATE_MINECARFT_TWEAKED_RECIPE$
+cmd recipe give tester quark:building/crafting/grate
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_FIRST_CONTROL
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_FIRST_CONTROL$
+cmd save-all flush
+await 45 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Saved the game$
+bot quit
+stop
+start
+expect-all registered content block quark:acacia_post \(4374 states\) && registered content block quark:stripped_acacia_post \(4374 states\) && registered content block quark:bamboo_post \(4374 states\) && registered content block quark:stripped_bamboo_post \(4374 states\) && registered content block quark:birch_post \(4374 states\) && registered content block quark:stripped_birch_post \(4374 states\) && registered content block quark:cherry_post \(4374 states\) && registered content block quark:stripped_cherry_post \(4374 states\) && registered content block quark:crimson_post \(4374 states\) && registered content block quark:stripped_crimson_post \(4374 states\) && registered content block quark:dark_oak_post \(4374 states\) && registered content block quark:stripped_dark_oak_post \(4374 states\) && registered content block quark:jungle_post \(4374 states\) && registered content block quark:stripped_jungle_post \(4374 states\) && registered content block quark:mangrove_post \(4374 states\) && registered content block quark:stripped_mangrove_post \(4374 states\) && registered content block quark:oak_post \(4374 states\) && registered content block quark:stripped_oak_post \(4374 states\) && registered content block quark:spruce_post \(4374 states\) && registered content block quark:stripped_spruce_post \(4374 states\) && registered content block quark:warped_post \(4374 states\) && registered content block quark:stripped_warped_post \(4374 states\) && registered content block quark:ancient_post \(4374 states\) && registered content block quark:stripped_ancient_post \(4374 states\) && registered content block quark:azalea_post \(4374 states\) && registered content block quark:stripped_azalea_post \(4374 states\) && registered content block quark:blossom_post \(4374 states\) && registered content block quark:stripped_blossom_post \(4374 states\) && registered content block quark:blackstone_furnace \(16 states\) && registered content block quark:deepslate_furnace \(8 states\)
+botstart tester
+await 45 \[bot\] joined as tester
+cmd say QPF_ENABLED_COLD_READY
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_READY$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_ACACIA_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/acacia_post=true}] run say QPF_ENABLED_COLD_ACACIA_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/acacia_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_ACACIA_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_ACACIA_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_ACACIA_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/stripped_acacia_post=true}] run say QPF_ENABLED_COLD_STRIPPED_ACACIA_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/stripped_acacia_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_STRIPPED_ACACIA_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_ACACIA_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_BAMBOO_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/bamboo_post=true}] run say QPF_ENABLED_COLD_BAMBOO_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/bamboo_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_BAMBOO_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_BAMBOO_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_BAMBOO_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/stripped_bamboo_post=true}] run say QPF_ENABLED_COLD_STRIPPED_BAMBOO_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/stripped_bamboo_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_STRIPPED_BAMBOO_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_BAMBOO_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_BIRCH_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/birch_post=true}] run say QPF_ENABLED_COLD_BIRCH_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/birch_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_BIRCH_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_BIRCH_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_BIRCH_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/stripped_birch_post=true}] run say QPF_ENABLED_COLD_STRIPPED_BIRCH_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/stripped_birch_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_STRIPPED_BIRCH_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_BIRCH_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_CHERRY_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/cherry_post=true}] run say QPF_ENABLED_COLD_CHERRY_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/cherry_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_CHERRY_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_CHERRY_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_CHERRY_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/stripped_cherry_post=true}] run say QPF_ENABLED_COLD_STRIPPED_CHERRY_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/stripped_cherry_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_STRIPPED_CHERRY_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_CHERRY_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_CRIMSON_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/crimson_post=true}] run say QPF_ENABLED_COLD_CRIMSON_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/crimson_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_CRIMSON_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_CRIMSON_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_CRIMSON_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/stripped_crimson_post=true}] run say QPF_ENABLED_COLD_STRIPPED_CRIMSON_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/stripped_crimson_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_STRIPPED_CRIMSON_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_CRIMSON_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_DARK_OAK_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/dark_oak_post=true}] run say QPF_ENABLED_COLD_DARK_OAK_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/dark_oak_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_DARK_OAK_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_DARK_OAK_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_DARK_OAK_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/stripped_dark_oak_post=true}] run say QPF_ENABLED_COLD_STRIPPED_DARK_OAK_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/stripped_dark_oak_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_STRIPPED_DARK_OAK_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_DARK_OAK_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_JUNGLE_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/jungle_post=true}] run say QPF_ENABLED_COLD_JUNGLE_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/jungle_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_JUNGLE_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_JUNGLE_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_JUNGLE_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/stripped_jungle_post=true}] run say QPF_ENABLED_COLD_STRIPPED_JUNGLE_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/stripped_jungle_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_STRIPPED_JUNGLE_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_JUNGLE_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_MANGROVE_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/mangrove_post=true}] run say QPF_ENABLED_COLD_MANGROVE_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/mangrove_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_MANGROVE_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_MANGROVE_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_MANGROVE_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/stripped_mangrove_post=true}] run say QPF_ENABLED_COLD_STRIPPED_MANGROVE_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/stripped_mangrove_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_STRIPPED_MANGROVE_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_MANGROVE_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_OAK_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/oak_post=true}] run say QPF_ENABLED_COLD_OAK_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/oak_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_OAK_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_OAK_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_OAK_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/stripped_oak_post=true}] run say QPF_ENABLED_COLD_STRIPPED_OAK_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/stripped_oak_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_STRIPPED_OAK_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_OAK_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_SPRUCE_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/spruce_post=true}] run say QPF_ENABLED_COLD_SPRUCE_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/spruce_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_SPRUCE_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_SPRUCE_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_SPRUCE_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/stripped_spruce_post=true}] run say QPF_ENABLED_COLD_STRIPPED_SPRUCE_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/stripped_spruce_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_STRIPPED_SPRUCE_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_SPRUCE_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_WARPED_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/warped_post=true}] run say QPF_ENABLED_COLD_WARPED_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/warped_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_WARPED_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_WARPED_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_WARPED_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/posts/stripped_warped_post=true}] run say QPF_ENABLED_COLD_STRIPPED_WARPED_POST_ADV
+cmd recipe give tester quark:building/crafting/posts/stripped_warped_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_STRIPPED_WARPED_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_WARPED_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_ANCIENT_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/world/crafting/woodsets/ancient/ancient_post=true}] run say QPF_ENABLED_COLD_ANCIENT_POST_ADV
+cmd recipe give tester quark:world/crafting/woodsets/ancient/ancient_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_ANCIENT_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_ANCIENT_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_ANCIENT_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/world/crafting/woodsets/ancient/stripped_ancient_post=true}] run say QPF_ENABLED_COLD_STRIPPED_ANCIENT_POST_ADV
+cmd recipe give tester quark:world/crafting/woodsets/ancient/stripped_ancient_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_STRIPPED_ANCIENT_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_ANCIENT_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_AZALEA_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/world/crafting/woodsets/azalea/azalea_post=true}] run say QPF_ENABLED_COLD_AZALEA_POST_ADV
+cmd recipe give tester quark:world/crafting/woodsets/azalea/azalea_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_AZALEA_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_AZALEA_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_AZALEA_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/world/crafting/woodsets/azalea/stripped_azalea_post=true}] run say QPF_ENABLED_COLD_STRIPPED_AZALEA_POST_ADV
+cmd recipe give tester quark:world/crafting/woodsets/azalea/stripped_azalea_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_STRIPPED_AZALEA_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_AZALEA_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_BLOSSOM_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/world/crafting/woodsets/blossom/blossom_post=true}] run say QPF_ENABLED_COLD_BLOSSOM_POST_ADV
+cmd recipe give tester quark:world/crafting/woodsets/blossom/blossom_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_BLOSSOM_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_BLOSSOM_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_BLOSSOM_POST_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/world/crafting/woodsets/blossom/stripped_blossom_post=true}] run say QPF_ENABLED_COLD_STRIPPED_BLOSSOM_POST_ADV
+cmd recipe give tester quark:world/crafting/woodsets/blossom/stripped_blossom_post
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_STRIPPED_BLOSSOM_POST_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_STRIPPED_BLOSSOM_POST_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_BLACKSTONE_FURNACE_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/misc/building/crafting/furnaces/blackstone_furnace=true}] run say QPF_ENABLED_COLD_BLACKSTONE_FURNACE_ADV
+cmd recipe give tester quark:building/crafting/furnaces/blackstone_furnace
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_BLACKSTONE_FURNACE_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_BLACKSTONE_FURNACE_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_DEEPSLATE_FURNACE_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/misc/building/crafting/furnaces/deepslate_furnace=true}] run say QPF_ENABLED_COLD_DEEPSLATE_FURNACE_ADV
+cmd recipe give tester quark:building/crafting/furnaces/deepslate_furnace
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_DEEPSLATE_FURNACE_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_DEEPSLATE_FURNACE_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_BLACKSTONE_MINECARFT_TWEAKED_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/misc/building/crafting/furnaces/blackstone_minecarft_tweaked=true}] run say QPF_ENABLED_COLD_BLACKSTONE_MINECARFT_TWEAKED_ADV
+cmd recipe give tester quark:building/crafting/furnaces/blackstone_minecarft_tweaked
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_BLACKSTONE_MINECARFT_TWEAKED_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_BLACKSTONE_MINECARFT_TWEAKED_RECIPE$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_DEEPSLATE_MINECARFT_TWEAKED_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/misc/building/crafting/furnaces/deepslate_minecarft_tweaked=true}] run say QPF_ENABLED_COLD_DEEPSLATE_MINECARFT_TWEAKED_ADV
+cmd recipe give tester quark:building/crafting/furnaces/deepslate_minecarft_tweaked
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_DEEPSLATE_MINECARFT_TWEAKED_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_DEEPSLATE_MINECARFT_TWEAKED_RECIPE$
+cmd recipe give tester quark:building/crafting/grate
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QPF_ENABLED_COLD_CONTROL
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QPF_ENABLED_COLD_CONTROL$
+cmd save-all flush
+await 45 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Saved the game$
+bot quit
+stop
+reject-log (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error
+reject-log Failed to save|Failed to flush|Failed to write chunk|Failed to write region|Failed flushing chunk data|Failed flushing entity data|Failed flushing due regions|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task during shutdown
