@@ -3,6 +3,9 @@ use super::{
     StackEdit, catalogue, player_storage, player_transactions,
 };
 
+/// Atomically publish one exact item transform with its authorized cell edits,
+/// and any normal Wireless device debit. The selected slot always guards the
+/// handled menu even when it does not supply either changed item.
 pub(crate) fn settle_container_menu(
     api: Runtime,
     ctx: &Action<'_>,

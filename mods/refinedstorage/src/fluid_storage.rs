@@ -2658,9 +2658,6 @@ impl Grid {
     }
 }
 
-/// Atomically publish one exact item transform with its authorized cell edits,
-/// and any normal Wireless device debit. The selected slot always guards the
-/// handled menu even when it does not supply either changed item.
 impl Record {
     pub fn icon(&self) -> Option<Vec<u8>> {
         let icon = bucket_item(&self.resource);
