@@ -35,7 +35,7 @@ enum InputResult<T = ()> {
     Blocked,
     Pending,
     Transfer(Stack, T),
-    /// The selected complete multi-row work proved its source exhausted
+    /// The selected complete work proved its source exhausted
     /// (or this cartridge full) in the same paid work image.
     TransferComplete(Stack, T),
 }
