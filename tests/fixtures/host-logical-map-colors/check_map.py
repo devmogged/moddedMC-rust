@@ -17,6 +17,10 @@ LIMIT = 1 << 20
 # Explicit saved-world DataVersion and actual clientbound map_item_data ID.
 # Preserve the historical 26.3 profile for its exact retained fixture.
 PROFILES = {"26.3": (5023, 52), "26.4.1": (5141, 53)}
+# Same case-sensitive raw log markers as Server::finish_stop for both pins.
+NATIVE_STOP_FAILURES = (
+    "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
+)
 
 
 def profile(version):
@@ -219,6 +223,8 @@ def verify_wire(assignments, document, log):
 
 def verify_run_log(log, version="26.3"):
     _, packet_id = profile(version)
+    if any(marker in log for marker in NATIVE_STOP_FAILURES):
+        raise ValueError("native boot log reports save or flush failure")
     boots = re.findall(r"(?m)^\[scenario\] packaged-assets-only=1 boot=(\d+)\s*$", log)
     stops = re.findall(r"(?m)^\[scenario\] normal-stop exit-code=(\d+)\s*$", log)
     if boots != ["1", "2"] or stops != ["0", "0"]:
@@ -391,6 +397,21 @@ def self_test():
     refuse(lambda: verify_run_log(current_log.replace('"53":', '"52":', 1), "26.4.1"))
     refuse(lambda: verify_run_log(good_log.replace('"52":', '"53":', 1), "26.3"))
     refuse(lambda: verify_run_log(good_log, "26.4"))
+    # Both exact receipt profiles must refuse a native stop failure even if a
+    # successful wrapper exit and all other witnesses are still present.
+    stop = "[scenario] normal-stop exit-code=0"
+    for version, valid in (("26.3", good_log), ("26.4.1", current_log)):
+        verify_run_log(valid, version)
+        epochs = valid.split(stop)
+        assert len(epochs) == 3
+        for marker in ("Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region"):
+            for boot in (0, 1):
+                bad = epochs.copy()
+                bad[boot] += f"00:00:00 ERROR {marker}: synthetic stop failure\n"
+                refuse(lambda: verify_run_log(stop.join(bad), version))
+        # Preserve the source guard's exact case-sensitive spelling.
+        verify_run_log(valid.replace(stop, "00:00:00 INFO failed to save\n" + stop, 1), version)
+
     refuse(lambda: verify_run_log(good_log.replace("MAP_COLD_0", "unrelated")))
     phase1 = "00:00:00 INFO abi map colors phase=1 passed=true heights=[301]"
     returned = "00:00:00 INFO [Not Secure] [Server] MAP_RETURNED_0"
