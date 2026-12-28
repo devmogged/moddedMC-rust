@@ -314,21 +314,9 @@ pub fn command(tag: u64, command: &Command<'_>) -> i32 {
     let Some(states) = cache.load(world, *data, *key) else {
         return 0;
     };
-    let state = if let Some(existing) = states.get_mut(dim) {
-        existing
-    } else {
-        states.entry(dim.to_owned()).or_default()
-    };
-    if tag == 1 {
-        state.target.direction = wrap(value - 180.);
-    } else {
-        state.target.strength = value;
-    }
-    state.transition = 40;
-    let Ok(bytes) = serde_json::to_vec(states) else {
-        return 0;
-    };
-    if !data.write(&world, *key, &bytes) {
+    if !apply_manual_target(states, dim, tag == 1, value, |bytes| {
+        data.write(&world, *key, bytes)
+    }) {
         return 0;
     }
     cache.dirty_ticks = 0;
@@ -337,6 +325,32 @@ pub fn command(tag: u64, command: &Command<'_>) -> i32 {
 }
 
 type States = BTreeMap<String, State>;
+
+// A refused write must leave the live cache untouched, including absent dimensions.
+fn apply_manual_target(
+    states: &mut States,
+    dim: &str,
+    direction: bool,
+    value: f64,
+    write: impl FnOnce(&[u8]) -> bool,
+) -> bool {
+    let mut proposed = states.clone();
+    let state = proposed.entry(dim.to_owned()).or_default();
+    if direction {
+        state.target.direction = wrap(value - 180.);
+    } else {
+        state.target.strength = value;
+    }
+    state.transition = 40;
+    let Ok(bytes) = serde_json::to_vec(&proposed) else {
+        return false;
+    };
+    if !write(&bytes) {
+        return false;
+    }
+    *states = proposed;
+    true
+}
 
 fn read(world: World<'_>, data: SavedData, key: Key) -> Option<States> {
     match data.read(&world, key) {
@@ -398,7 +412,7 @@ pub fn tick(world: World<'_>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Config, State};
+    use super::{Config, State, States, Wind, apply_manual_target};
     use rand::{SeedableRng, rngs::StdRng};
 
     #[test]
@@ -467,5 +481,114 @@ mod tests {
         assert_eq!(state.target, before);
         assert_eq!(state.transition, 0);
         assert_eq!(state.next_change, 1);
+    }
+
+    #[test]
+    fn refused_manual_wind_write_keeps_all_cached_dimensions() -> Result<(), serde_json::Error> {
+        let mut states = States::from([
+            (
+                "minecraft:overworld".into(),
+                State {
+                    current: Wind {
+                        direction: 15.,
+                        strength: 0.25,
+                    },
+                    target: Wind {
+                        direction: 30.,
+                        strength: 0.75,
+                    },
+                    transition: 9,
+                    next_change: 12,
+                },
+            ),
+            ("minecraft:the_nether".into(), State::default()),
+        ]);
+        let before = serde_json::to_vec(&states)?;
+        let mut proposed = states.clone();
+        let mut changed = proposed.get("minecraft:overworld").cloned().unwrap();
+        changed.target.direction = -180.;
+        changed.transition = 40;
+        proposed.insert("minecraft:overworld".into(), changed);
+        let expected = serde_json::to_vec(&proposed)?;
+        let mut attempted = Vec::new();
+        assert!(!apply_manual_target(
+            &mut states,
+            "minecraft:overworld",
+            true,
+            360.,
+            |bytes| {
+                attempted.extend_from_slice(bytes);
+                false
+            }
+        ));
+        assert_eq!(attempted, expected);
+        assert_eq!(serde_json::to_vec(&states)?, before);
+
+        assert!(!apply_manual_target(
+            &mut states,
+            "minecraft:new_dimension",
+            false,
+            0.875,
+            |_| false
+        ));
+        assert_eq!(serde_json::to_vec(&states)?, before);
+        assert!(!states.contains_key("minecraft:new_dimension"));
+        Ok(())
+    }
+
+    #[test]
+    fn accepted_manual_wind_write_publishes_exact_proposal() -> Result<(), serde_json::Error> {
+        let mut states = States::from([
+            (
+                "minecraft:overworld".into(),
+                State {
+                    current: Wind {
+                        direction: -30.,
+                        strength: 0.25,
+                    },
+                    target: Wind {
+                        direction: 45.,
+                        strength: 0.75,
+                    },
+                    transition: 3,
+                    next_change: 50,
+                },
+            ),
+            ("minecraft:the_nether".into(), State::default()),
+        ]);
+        let mut proposed = states.clone();
+        let changed = proposed.get_mut("minecraft:overworld").unwrap();
+        changed.target.direction = 90.;
+        changed.transition = 40;
+        let mut written = Vec::new();
+        assert!(apply_manual_target(
+            &mut states,
+            "minecraft:overworld",
+            true,
+            270.,
+            |bytes| {
+                written.extend_from_slice(bytes);
+                true
+            }
+        ));
+        assert_eq!(written, serde_json::to_vec(&proposed)?);
+        assert_eq!(serde_json::to_vec(&states)?, written);
+
+        let changed = proposed.get_mut("minecraft:overworld").unwrap();
+        changed.target.strength = 0.125;
+        written.clear();
+        assert!(apply_manual_target(
+            &mut states,
+            "minecraft:overworld",
+            false,
+            0.125,
+            |bytes| {
+                written.extend_from_slice(bytes);
+                true
+            }
+        ));
+        assert_eq!(written, serde_json::to_vec(&proposed)?);
+        assert_eq!(serde_json::to_vec(&states)?, written);
+        Ok(())
     }
 }
