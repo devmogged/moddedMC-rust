@@ -895,6 +895,52 @@ mod tests {
     use super::{JostleMotion::*, jostle_motion};
 
     #[test]
+    fn snowy_antler_cycle_survives_save_and_keeps_calf_coat() {
+        use super::{DAY, State, coat_keys};
+
+        fn reload(state: &State) -> State {
+            serde_json::from_slice(&serde_json::to_vec(state).unwrap()).unwrap()
+        }
+
+        for roll in 0..3 {
+            let mut state = State {
+                antler_ticks: 2,
+                snowy: true,
+                permanent_snow: true,
+                ..State::default()
+            };
+            assert!(!state.advance_antlers(0));
+            assert_eq!(state.antler_ticks, 1);
+            let mut state = reload(&state);
+            assert!(state.antlered);
+            assert_eq!(state.antler_ticks, 1);
+            assert!(state.snowy && state.permanent_snow);
+            assert_eq!(coat_keys(state.antlered, state.snowy, true), ("", "snowy"));
+
+            assert!(state.advance_antlers(roll));
+            let mut state = reload(&state);
+            assert!(!state.antlered);
+            assert_eq!(state.antler_ticks, (2 + roll) * DAY);
+            assert!(state.snowy && state.permanent_snow);
+            assert_eq!(coat_keys(state.antlered, state.snowy, false), ("", "snowy"));
+            assert!(!state.advance_antlers(0));
+            assert_eq!(state.antler_ticks, (2 + roll) * DAY - 1);
+
+            state.antler_ticks = 1;
+            assert!(!state.advance_antlers(roll));
+            let state = reload(&state);
+            assert!(state.antlered);
+            assert_eq!(state.antler_ticks, (7 + roll) * DAY);
+            assert!(state.snowy && state.permanent_snow);
+            assert_eq!(
+                coat_keys(state.antlered, state.snowy, false),
+                ("antlered", "snowy_antlered")
+            );
+            assert_eq!(coat_keys(state.antlered, state.snowy, true), ("", "snowy"));
+        }
+    }
+
+    #[test]
     fn snowy_coat_is_an_overlay_and_calves_never_show_antlers() {
         use super::coat_keys;
         assert_eq!(coat_keys(true, true, false), ("antlered", "snowy_antlered"));

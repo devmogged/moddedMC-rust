@@ -458,8 +458,9 @@ const ARMOR: &[Armor] = &[
         carrier: "minecraft:iron_chestplate",
         model: "minecraft:item/iron_chestplate",
         slot: "chest",
-        durability: 352,
-        defense: 7.,
+        // AMArmorMaterial indexes both arrays by ArmorItem.Type.CHESTPLATE.ordinal() == 1.
+        durability: 15 * 22,
+        defense: 5.,
         toughness: 1.,
         enchantability: 25,
         repair: "#alexsmobs:crocodile_scute_repair",
@@ -471,7 +472,7 @@ const ARMOR: &[Armor] = &[
         carrier: "minecraft:leather_helmet",
         model: "minecraft:item/leather_helmet",
         slot: "head",
-        durability: 187,
+        durability: 13 * 17,
         defense: 3.,
         toughness: 2.5,
         enchantability: 21,
@@ -484,8 +485,8 @@ const ARMOR: &[Armor] = &[
         carrier: "minecraft:iron_chestplate",
         model: "minecraft:item/iron_chestplate",
         slot: "chest",
-        durability: 320,
-        defense: 7.,
+        durability: 15 * 20,
+        defense: 5.,
         toughness: 0.5,
         enchantability: 10,
         repair: "#alexsmobs:rocky_shell_repair",
@@ -529,11 +530,17 @@ fn armor_components(a: &Armor) -> Value {
                 ("equip_sound", string(a.sound)),
                 (
                     "asset_id",
-                    string(if a.slot == "head" {
-                        "minecraft:leather"
-                    } else {
-                        "minecraft:iron"
-                    }),
+                    string(
+                        if cfg!(feature = "release-armor")
+                            && a.id == "alexsmobs:crocodile_chestplate"
+                        {
+                            "alexsmobs:crocodile"
+                        } else if a.slot == "head" {
+                            "minecraft:leather"
+                        } else {
+                            "minecraft:iron"
+                        },
+                    ),
                 ),
             ]),
         ),
@@ -736,4 +743,40 @@ pub fn use_item(context: &mut UseItem<'_>) -> UseResult {
     );
     context.cooldown(3);
     UseResult::Success
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn crocodile_chestplate_uses_release_type_ordinal() {
+        let item = ARMOR
+            .iter()
+            .find(|a| a.id == "alexsmobs:crocodile_chestplate")
+            .unwrap();
+        let Value::Compound(components) = armor_components(item) else {
+            panic!("missing armor components");
+        };
+        assert_eq!(components["minecraft:max_damage"], Value::Int(330));
+        let Value::List(modifiers) = &components["minecraft:attribute_modifiers"] else {
+            panic!("missing equipment modifiers");
+        };
+        for (kind, amount) in [
+            ("armor", 5.),
+            ("armor_toughness", 1.),
+            ("water_movement_efficiency", 1.),
+        ] {
+            assert!(modifiers.contains(&compound([
+                ("type", string(&format!("minecraft:{kind}"))),
+                (
+                    "id",
+                    string(&format!("alexsmobs:crocodile_chestplate/{kind}"))
+                ),
+                ("amount", Value::Double(amount)),
+                ("operation", string("add_value")),
+                ("slot", string("chest")),
+            ])));
+        }
+    }
 }

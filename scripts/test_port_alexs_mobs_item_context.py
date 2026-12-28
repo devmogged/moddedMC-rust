@@ -178,6 +178,56 @@ class ContextTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "ambiguous release member"):
                 self.stage(data)
 
+    def stage_ray(self, drift=None, duplicate=False):
+        java = []
+        for rel, _ in stager.RAY_JAVA:
+            path = self.root / stager.ITEM_RENDERER_PATH.parents[2] / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"class Item {}\n")
+            java.append((rel, stager.git_blob_id(path.read_bytes())))
+        models = {}
+        for name in stager.RAY_MODELS:
+            parent = ("alexsmobs:item/stink_ray_hand_base" if name.endswith("_hand")
+                      else "minecraft:item/generated")
+            data = json.dumps({"parent": parent}).encode()
+            self.assets[name] = data
+            models[name] = stager.git_blob_id(data)
+        if drift:
+            self.assets[drift] = b"{}"
+        key = stager.PREFIX + "moddedmc/item_definitions/stink_ray"
+        data = self.archive(extra=[(key + ".json", b"{}")] if duplicate else [])
+        with (ZipFile(io.BytesIO(data)) as src, ZipFile(io.BytesIO(), "w") as out,
+              patch.multiple(stager, RAY_JAVA=java, RAY_MODELS=models)):
+            stager.stage_stink_ray(src, out, self.root)
+            return {suffix: json.loads(out.read(key + suffix + ".json"))["model"]
+                    for suffix in ("", "_hand", "_empty_hand")}
+
+    def test_ray_combines_durability_and_context(self):
+        models = self.stage_ray()
+        root = models[""]
+        self.assertEqual(root["type"], "minecraft:range_dispatch")
+        self.assertEqual(root["property"], "minecraft:damage")
+        self.assertIs(root["normalize"], False)
+        self.assertEqual(root["scale"], 1.0)
+        self.assertEqual([r["threshold"] for r in root["entries"]], [4])
+        for damage in (0, 3, 4, 5):
+            suffix = "_empty" if damage >= 4 else ""
+            selector = (root["entries"][0]["model"]
+                        if damage >= root["entries"][0]["threshold"] else root["fallback"])
+            self.assertEqual(selector["property"], "minecraft:display_context")
+            self.assertEqual(selector["cases"][0]["when"], list(HAND_CONTEXTS))
+            self.assertEqual(selector["cases"][0]["model"], models[suffix + "_hand"])
+            name = "alexsmobs:item/stink_ray" + suffix
+            self.assertEqual(models[suffix + "_hand"]["model"], name + "_hand")
+            self.assertEqual(selector["fallback"]["model"], name + "_inventory")
+
+    def test_ray_rejects_changed_models_and_pack_collisions(self):
+        for model in stager.RAY_MODELS:
+            with self.subTest(model=model), self.assertRaisesRegex(ValueError, "wrong reviewed"):
+                self.stage_ray(drift=model)
+        with self.assertRaisesRegex(ValueError, "duplicate reviewed"):
+            self.stage_ray(duplicate=True)
+
     def test_helper_rejects_model_escape_and_alias(self):
         for args in [("n/s", "a", "b"), ("n", "../foo", "b"), ("n", "a", "a")]:
             with self.assertRaises(ValueError):

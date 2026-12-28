@@ -592,6 +592,59 @@ def stage_context_models(source, output, source_root):
         output.writestr(key, json.dumps(value, separators=(",", ":")))
 
 
+# The release selects the empty model one use before the item would break.
+RAY_JAVA = (
+    ("item/ItemStinkRay.java", "0fa4bfb46130ff2dc2dc3f654745da59c0b8f105"),
+    ("item/AMItemRegistry.java", "9548cd7f3d89a273b9cadf08d7ca52b68bab73dd"),
+)
+RAY_MODELS = {
+    "stink_ray": "9c191f909e83815366b236ac83275de5d07a9437",
+    "stink_ray_hand_base": "b5ad1957f889f11c1704537c3c4d6938f9257813",
+    "stink_ray_hand": "708078f77586317536a5ddf39f0c6210c2894a9a",
+    "stink_ray_empty_hand": "b7ad21c6c51274434fac51067629bc13643c07ce",
+    "stink_ray_inventory": "bf2dd01dc803a1e5dbefd117b1b274e82a8e8990",
+    "stink_ray_empty_inventory": "af7f64bd643047e733c08da42d2884ef58a0f886",
+}
+
+
+def stage_stink_ray(source, output, source_root):
+    """Called after stage_context_models validates the archive and renderer."""
+    root = source_root.resolve(strict=True)
+    for relative, receipt in RAY_JAVA:
+        path = (root / ITEM_RENDERER_PATH.parents[2] / relative).resolve(strict=True)
+        if not path.is_relative_to(root):
+            raise ValueError("ray source escapes supplied source")
+        checked_java(path, receipt)
+    for name, digest in RAY_MODELS.items():
+        data = read_asset(source, PREFIX + f"models/item/{name}.json")
+        if git_blob_id(data) != digest:
+            raise ValueError(f"wrong reviewed item model: {name}")
+
+    def by_context(name):
+        return hand_or_sprite(NAMESPACE, name + "_hand", name + "_inventory")["model"]
+
+    full = by_context("stink_ray")
+    empty = by_context("stink_ray_empty")
+    definition = {"model": {
+        "type": "minecraft:range_dispatch", "property": "minecraft:damage",
+        "normalize": False, "scale": 1.0,
+        "entries": [{"threshold": 4, "model": empty}],
+        "fallback": full,
+    }}
+    verify_context_dependencies(source, definition)
+    # stage_release_assets already includes both generated inventory sprites.
+    definitions = {
+        "stink_ray": definition,
+        "stink_ray_hand": {"model": full["cases"][0]["model"]},
+        "stink_ray_empty_hand": {"model": empty["cases"][0]["model"]},
+    }
+    for name, value in definitions.items():
+        key = PREFIX + f"moddedmc/item_definitions/{name}.json"
+        if key in source.NameToInfo or key in output.NameToInfo:
+            raise ValueError(f"duplicate reviewed item definition: {name}")
+        output.writestr(key, json.dumps(value, separators=(",", ":")))
+
+
 BOARD_JAVA = (
     ("ClientProxy.java", "5ab752b9c5d1c63c97e95bef813837f271a0c413"),
     ("item/ItemStraddleboard.java", "4fd76549699a0544aac7f632353247445604ebe5"),
@@ -726,6 +779,7 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None,
                     stage_release_assets(source, output)
                     if reviewed_items:
                         stage_context_models(source, output, source_root)
+                        stage_stink_ray(source, output, source_root)
                         stage_board(source, output, source_root)
                 else:
                     output.writestr(PREFIX + "sounds.json", json.dumps(events, separators=(",", ":")))

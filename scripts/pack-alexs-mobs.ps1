@@ -38,7 +38,11 @@ try {
     python -B (Join-Path $PSScriptRoot 'stage-alexs-mobs-assets.py') --all-assets --jar $ReleaseJar --source $ReleaseSource --out $assetPack @extra
     if ($LASTEXITCODE) { throw "Alex's Mobs release asset staging failed ($LASTEXITCODE)" }
 
+    python -B (Join-Path $PSScriptRoot 'alexs_mobs_armor.py') $assetPack $ReleaseJar $ReleaseSource
+    if ($LASTEXITCODE) { throw "Armor staging failed ($LASTEXITCODE)" }
+
     $packArgs = @{
+        Features = @('release-armor')
         Crate = 'alexs-mobs'
         AssetPack = $assetPack
         BookJar = $ReleaseJar

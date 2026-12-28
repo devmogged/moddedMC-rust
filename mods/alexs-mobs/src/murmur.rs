@@ -104,7 +104,7 @@ fn kimono_components() -> fastnbt::Value {
     });
     map([
         ("minecraft:max_stack_size", Value::Int(1)),
-        ("minecraft:max_damage", Value::Int(16 * 8)),
+        ("minecraft:max_damage", Value::Int(15 * 8)),
         ("minecraft:damage", Value::Int(0)),
         ("minecraft:enchantable", map([("value", Value::Int(15))])),
         (

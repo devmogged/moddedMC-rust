@@ -991,6 +991,37 @@ fn visit_item_definition<'a>(
 }
 
 #[test]
+fn item_damage_dispatch_validates_raw_thresholds_and_both_branches() -> io::Result<()> {
+    let mut item = json!({"model": {
+        "type": "minecraft:range_dispatch", "property": "minecraft:damage",
+        "normalize": false, "scale": 1.0,
+        "entries": [{"threshold": 4, "model": {"type": "minecraft:model", "model": "example:item/empty"}}],
+        "fallback": {"type": "minecraft:model", "model": "example:item/full"}
+    }});
+    assert_eq!(
+        item_definition_models(&item, "example"),
+        Some(vec!["example:item/empty", "example:item/full"])
+    );
+    for (key, invalid) in [
+        ("scale", json!(2)),
+        ("normalize", json!(true)),
+        ("normalize", json!("false")),
+        ("fallback", json!({"type": "unknown"})),
+        ("entries", json!([])),
+    ] {
+        let valid = std::mem::replace(&mut item["model"][key], invalid);
+        assert!(item_definition_models(&item, "example").is_none());
+        item["model"][key] = valid;
+    }
+    item["model"]
+        .as_object_mut()
+        .ok_or_else(|| io::Error::other("test model must be an object"))?
+        .remove("normalize");
+    assert!(item_definition_models(&item, "example").is_none());
+    Ok(())
+}
+
+#[test]
 fn block_entity_fraction_requires_a_bounded_numeric_source() {
     let mut item = json!({"model": {
         "type": "minecraft:range_dispatch", "property": "moddedmc:block_entity_fraction",
@@ -1034,6 +1065,9 @@ fn visit_item_definition_range<'a>(
                 && (1..=128).contains(&object.get("key")?.as_str()?.len())
                 && object.get("capacity_index")?.as_u64()? < 64
                 && (0.0..=1.0).contains(&object.get("empty")?.as_f64()?)
+        }
+        "minecraft:damage" => {
+            object.len() == 6 && scale == 1.0 && !object.get("normalize")?.as_bool()?
         }
         "minecraft:compass" => {
             object.len() == 5

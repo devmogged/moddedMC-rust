@@ -9,6 +9,9 @@ publish = false
 [lib]
 crate-type = ["cdylib"]
 
+[features]
+release-armor = []
+
 [dependencies]
 moddedmc-api.workspace = true
 fastnbt = "2.6.3"

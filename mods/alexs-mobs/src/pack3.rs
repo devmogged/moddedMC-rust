@@ -2786,7 +2786,7 @@ fn emu_leggings_components() -> Value {
         ])
     };
     compound([
-        ("minecraft:max_damage", Value::Int(15 * 9)),
+        ("minecraft:max_damage", Value::Int(16 * 9)),
         (
             "minecraft:enchantable",
             compound([("value", Value::Int(20))]),
@@ -2807,7 +2807,14 @@ fn emu_leggings_components() -> Value {
             compound([
                 ("slot", string("legs")),
                 ("equip_sound", string("minecraft:item.armor.equip_leather")),
-                ("asset_id", string("minecraft:leather")),
+                (
+                    "asset_id",
+                    string(if cfg!(feature = "release-armor") {
+                        "alexsmobs:emu"
+                    } else {
+                        "minecraft:leather"
+                    }),
+                ),
             ]),
         ),
     ])

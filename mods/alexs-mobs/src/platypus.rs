@@ -664,31 +664,16 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         Some(super::pack5::lifecycle_tick),
         None,
     )?;
-    let items = items::require().map_err(missing)?;
-    for (id, name, carrier, model) in [
-        (
-            BUCKET,
-            "Bucket of Platypus",
-            "minecraft:water_bucket",
-            "minecraft:item/water_bucket",
-        ),
-        (
-            FEDORA,
-            "Fedora",
-            "minecraft:leather_helmet",
-            "minecraft:item/leather_helmet",
-        ),
-    ] {
-        items.add_item(
-            reg,
-            &Item {
-                id,
-                display_name: name,
-                carrier,
-                model,
-            },
-        )?;
-    }
+    items::require().map_err(missing)?.add_item(
+        reg,
+        &Item {
+            id: BUCKET,
+            display_name: "Bucket of Platypus",
+            carrier: "minecraft:water_bucket",
+            model: "minecraft:item/water_bucket",
+        },
+    )?;
+    super::pack6j_items::register_hat(reg, FEDORA, "Fedora", 10, "minecraft:leather")?;
     interaction::require()
         .map_err(missing)?
         .on_use_mob(reg, KIND, super::pack2::use_mob)?;

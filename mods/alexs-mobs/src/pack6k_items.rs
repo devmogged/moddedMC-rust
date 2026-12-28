@@ -36,7 +36,7 @@ fn modifier(attribute: &str, id: &str, amount: f64, slot: &str) -> Value {
 fn armor(boots: bool) -> Value {
     let (damage, defense, enchant, repair, slot, id) = if boots {
         (
-            13 * 9,
+            11 * 9,
             1.,
             8,
             "#alexsmobs:flying_fish_repair",
@@ -45,7 +45,7 @@ fn armor(boots: bool) -> Value {
         )
     } else {
         (
-            11 * 10,
+            13 * 10,
             2.,
             30,
             "minecraft:bone",
@@ -89,7 +89,7 @@ fn centipede_armor() -> Value {
     // AMItemRegistry.java:41,92,326; AMArmorMaterial.java:10.
     map([
         ("minecraft:max_stack_size", Value::Int(1)),
-        ("minecraft:max_damage", Value::Int(15 * 20)),
+        ("minecraft:max_damage", Value::Int(16 * 20)),
         ("minecraft:damage", Value::Int(0)),
         ("minecraft:enchantable", map([("value", Value::Int(22))])),
         (
@@ -118,10 +118,31 @@ fn centipede_armor() -> Value {
             map([
                 ("slot", text("legs")),
                 ("equip_sound", text("minecraft:item.armor.equip_turtle")),
-                ("asset_id", text("minecraft:iron")),
+                (
+                    "asset_id",
+                    text(if cfg!(feature = "release-armor") {
+                        "alexsmobs:centipede"
+                    } else {
+                        "minecraft:iron"
+                    }),
+                ),
             ]),
         ),
     ])
+}
+
+#[test]
+fn release_armor_durability_uses_the_registered_type() {
+    for (item, expected) in [
+        (armor(true), 99),
+        (armor(false), 130),
+        (centipede_armor(), 320),
+    ] {
+        let Value::Compound(data) = item else {
+            panic!("missing item components")
+        };
+        assert_eq!(data["minecraft:max_damage"], Value::Int(expected));
+    }
 }
 
 // ServerEvents.java:668–677. Only wall contact outside water enables climbing.

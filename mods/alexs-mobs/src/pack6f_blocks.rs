@@ -608,6 +608,26 @@ impl Capsid {
         current.extend(fields);
         fastnbt::to_bytes(&current).ok()
     }
+    fn interrupted_recipe(&mut self, snapshot: &EntitySnapshot) -> Option<Vec<u8>> {
+        if self.transform == 0 {
+            return None;
+        }
+        self.transform = 0;
+        self.replacement(snapshot)
+    }
+
+    fn manual_insert(&mut self, item: super::MobNbt, max: u32) -> Option<bool> {
+        let empty = self.stack.is_none();
+        if !self.insert(item, max) {
+            return Some(false);
+        }
+        // BlockCapsid.use grows the existing stack without calling setItem.
+        if empty && !self.bind_current_stack() {
+            return None;
+        }
+        Some(true)
+    }
+
     fn ready(&self, duration: u16) -> bool {
         let duration = if self.scare {
             duration.max(CAPSID_SCARE_TICKS)
@@ -779,16 +799,18 @@ pub fn use_capsid(click: &mut UseBlock<'_>) -> BlockUseResult {
     if snapshot.state != click.state {
         return BlockUseResult::Fail;
     }
-    let mut capsid: Capsid = fastnbt::from_bytes(&snapshot.nbt).unwrap_or_default();
+    let Ok(mut capsid) = fastnbt::from_bytes::<Capsid>(&snapshot.nbt) else {
+        return BlockUseResult::Fail;
+    };
     if let Some((mut item, before)) = incoming.zip(raw.as_deref())
         && let Some(info) = st.info(before)
         && info.count > 0
     {
         let maximum = capsid.stack_limit(st, info.max_count);
-        if capsid.insert(item.clone(), maximum) {
-            if !capsid.bind_current_stack() {
-                return BlockUseResult::Fail;
-            }
+        let Some(inserted) = capsid.manual_insert(item.clone(), maximum) else {
+            return BlockUseResult::Fail;
+        };
+        if inserted {
             let Some(after) = capsid.replacement(&snapshot) else {
                 return BlockUseResult::Fail;
             };
@@ -1274,6 +1296,10 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         let rise = &mut track.rise;
         if is_block(c, state[0], CAPSID) {
             tick_capsid_lift(world, rise, (pos, &snapshot, &data), (above, state[0]));
+            // A successful lift already invalidated the original lower snapshot.
+            if let Some(after) = data.interrupted_recipe(&snapshot) {
+                world.compare_entity(pos, &snapshot, &after);
+            }
             continue;
         }
         let migrating = data.capsid_recipe.is_none();
@@ -1436,6 +1462,53 @@ mod capsid_conservation_tests {
             ])),
             transform: 121,
             ..Capsid::default()
+        }
+    }
+
+    #[test]
+    fn upper_capsid_interrupts_recipe_without_clearing_scare_or_selection() {
+        let mut cell = input(2);
+        cell.scare = true;
+        cell.capsid_recipe = Some(Default::default());
+        let before = EntitySnapshot {
+            state: 1,
+            incarnation: 7,
+            nbt: fastnbt::to_bytes(&cell).unwrap(),
+        };
+        let after = cell.interrupted_recipe(&before).unwrap();
+        let mut saved: Capsid = fastnbt::from_bytes(&after).unwrap();
+        assert_eq!(saved.stack, input(2).stack);
+        assert_eq!(saved.capsid_recipe, Some(Default::default()));
+        assert!(saved.scare);
+        assert_eq!(saved.transform, 0);
+        assert!(saved.interrupted_recipe(&before).is_none());
+        for _ in 0..160 {
+            assert!(!saved.ready(120));
+            saved.advance_transform(|| false, || 99);
+        }
+        assert!(!saved.ready(120));
+        saved.advance_transform(|| false, || 99);
+        assert!(saved.ready(120));
+    }
+
+    #[test]
+    fn manual_growth_keeps_selection_and_progress_without_resource_lookup() {
+        let selected = serde_json::from_value(serde_json::json!({
+            "recipe": {
+                "input": "alexsmobs:mosquito_larva", "tag": false,
+                "result": "alexsmobs:mysterious_worm", "count": 1, "duration": 120
+            }
+        }))
+        .unwrap();
+        for binding in [Some(selected), Some(Default::default()), None] {
+            let mut cell = input(1);
+            cell.capsid_recipe = binding.clone();
+            cell.scare = true;
+            assert_eq!(cell.manual_insert(input(1).stack.unwrap(), 64), Some(true));
+            assert_eq!(cell.stack, input(2).stack);
+            assert_eq!(cell.capsid_recipe, binding);
+            assert_eq!(cell.transform, 121);
+            assert!(cell.scare);
         }
     }
 
