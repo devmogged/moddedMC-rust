@@ -1090,7 +1090,10 @@ mod tests {
 
         fs::write(&source, b"owned synthetic text")?;
         let relative = PathBuf::from("client/game/crash-reports/nested/fixture.txt");
-        assert_eq!(artifacts.collect_client_from(&active)?, vec![relative.clone()]);
+        assert_eq!(
+            artifacts.collect_client_from(&active)?,
+            vec![relative.clone()]
+        );
         assert_eq!(fs::read(report.join(relative))?, b"owned synthetic text");
         assert_eq!(fs::read(&outside)?, b"unrelated synthetic text");
         Ok(())
