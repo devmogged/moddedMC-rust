@@ -50,6 +50,42 @@ client look_at {"pos":[4.5,149.999,4.5]}
 client assert_pick {"expected":{"type":"block","block_pos":[4,149,4],"face":"up"}}
 client use {"phase":"tap"}
 client read_screen {"expected_class":null}
+# Bounded observation-only diagnosis: actual post-gesture state, no time or physical input.
+completed-clock
+probe time query gametime
+probe data get entity TestClient UUID
+probe data get entity TestClient Pos
+probe data get entity TestClient Rotation
+probe data get entity TestClient SelectedItemSlot
+probe data get entity TestClient Inventory
+probe execute if loaded 4 150 4 if loaded 10 150 4
+probe execute if block 4 150 4 minecraft:air
+probe execute if block 4 150 4 create:blaze_burner
+probe execute if block 4 150 4 create:blaze_burner[blaze=none]
+probe execute if block 4 150 4 create:blaze_burner[blaze=smouldering]
+probe execute if block 4 150 4 create:blaze_burner[blaze=fading]
+probe execute if block 4 150 4 create:blaze_burner[blaze=kindled]
+probe execute if block 4 150 4 create:blaze_burner[blaze=seething]
+probe execute if block 4 150 4 create:blaze_burner[facing=north]
+probe execute if block 4 150 4 create:blaze_burner[facing=south]
+probe execute if block 4 150 4 create:blaze_burner[facing=east]
+probe execute if block 4 150 4 create:blaze_burner[facing=west]
+probe execute if entity @a[name=TestClient,gamemode=survival,limit=1]
+probe execute if block 4 150 4 create:blaze_burner[blaze=smouldering,facing=south]
+probe execute unless data block 4 150 4 {fuelLevel:1b}
+probe execute unless data block 4 150 4 {fuelLevel:2b}
+probe execute unless data block 4 150 4 {isCreative:1b}
+probe execute if data entity TestClient Inventory[{Slot:0b,id:"create:blaze_burner",count:1}]
+probe execute if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FuelPaid:9819}}}]
+probe execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FuelPaid:9813}}}]
+probe execute unless data entity TestClient Inventory[{Slot:-106b}]
+probe execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:coal",count:3,components:{"minecraft:custom_data":{FuelPaid:9811}}}]
+probe execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{FuelPaid:9812}}}]
+probe execute if block 10 150 4 minecraft:air
+probe execute unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15]
+probe data get block 4 150 4
+completed-clock
+probe time query gametime
 cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 create:blaze_burner[blaze=smouldering,facing=south] unless data block 4 150 4 {fuelLevel:1b} unless data block 4 150 4 {fuelLevel:2b} unless data block 4 150 4 {isCreative:1b} if data entity TestClient Inventory[{Slot:0b,id:"create:blaze_burner",count:1}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FuelPaid:9819}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FuelPaid:9813}}}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:coal",count:3,components:{"minecraft:custom_data":{FuelPaid:9811}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{FuelPaid:9812}}}] if block 10 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BlazeFuelFirstBurnerPlaced
 expect \bBlazeFuelFirstBurnerPlaced$
 cmd tp TestClient 10.5 150.0 6.5 180 35
