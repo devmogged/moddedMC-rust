@@ -1,11 +1,14 @@
 """Deterministic tests; no build, service, or real artifact is needed."""
 import errno
 import hashlib
+import json
 from io import BytesIO
 import os
 from pathlib import Path
 import stat
 import subprocess
+import sys
+import tarfile
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -632,6 +635,327 @@ class ReceiptTest(unittest.TestCase):
         with patch.object(verifier, "object_id", return_value="actual"):
             with self.assertRaisesRegex(ValueError, "Git fingerprint mismatch"):
                 verifier.expect(Path("."), "old:api", "claimed")
+
+
+@unittest.skipUnless(sys.platform == "linux" and os.uname().machine == "x86_64"
+                     and Path("/usr/bin/readelf").is_file()
+                     and Path("/lib64/ld-linux-x86-64.so.2").is_file()
+                     and Path("/lib/x86_64-linux-gnu/libc.so.6").is_file(),
+                     "Linux x86-64 loader/readelf layout required")
+class LinuxCommonRestoreTest(unittest.TestCase):
+    # Inert binary strings only. No product archive, real ELF execution,
+    # provider, project checkout, build or network access is required.
+    JOB = "common-v2-bot-00573a71-d067-r3"
+    COMPILE_TREE = "08e1bf2cbe2c170d7a6175c287c82112710d5f6f"
+    OWNER = "d06740ebd2739f98afb125ea2f076abf1cb89037"
+    LOADER = "/lib64/ld-linux-x86-64.so.2"
+
+    @staticmethod
+    def pin(raw):
+        return len(raw), hashlib.sha256(raw).hexdigest()
+
+    @staticmethod
+    def compact(obj):
+        return (json.dumps(obj, sort_keys=True, separators=(",", ":")) + "\n").encode()
+
+    def fixture(self, parent, *, duplicate=False, extra_rows=()):
+        files = {n: ("inert " + n).encode("ascii") for n in
+                 ("pack-dev", "moddedmc-harness", "moddedmc-bot")}
+        elf = {"class": "ELF64", "machine": "x86-64", "interpreter": self.LOADER,
+               "needed": ["ld-linux-x86-64.so.2", "libc.so.6"],
+               "version_requirements_by_library": {"libc.so.6": ["GLIBC_2.34"]}}
+        artifacts = [{"name": n, "size": self.pin(b)[0], "sha256": self.pin(b)[1], "elf": elf}
+                     for n, b in sorted(files.items())]
+        authority = {"source": {"cofit_tree": self.COMPILE_TREE,
+                                "exact_external_compile_fixture_rows": list(extra_rows)},
+                     "owner": {"owner": self.OWNER}, "native_server": {},
+                     "image_tools": {"toolchain": "1.100.0-x86_64-unknown-linux-gnu"}}
+        manifest = self.compact({"job": self.JOB, **authority, "artifacts": artifacts,
+                                 "strict_stages": [{"rc": 0} for _ in range(19)]})
+        archive = parent / "common-v2-bot-00573a71-d067.tar"
+        with tarfile.open(archive, "w", format=tarfile.USTAR_FORMAT) as tar:
+            def item(name, raw, mode):
+                member = tarfile.TarInfo(name)
+                member.size = len(raw)
+                member.mode = mode
+                tar.addfile(member, BytesIO(raw))
+            item("artifact-manifest.json", manifest, 0o600)
+            for name, body in files.items():
+                item(name, body, 0o755)
+            if duplicate:
+                item("pack-dev", files["pack-dev"], 0o755)
+        archive_pin = self.pin(archive.read_bytes())
+        side = (archive_pin[1] + "  " + archive.name + "\n").encode()
+        side_path = archive.with_name(archive.name + ".sha256")
+        side_path.write_bytes(side)
+        external = self.compact({
+            "status": "DURABLE_COMMON_PREBUILT_AWAIT_COLAB_CROSS_HOST_QUALIFICATION",
+            "job": self.JOB, "process_poll": 0, "sandbox_terminal_poll": 137,
+            "private_archive_full_readback_verified": True, "private_sidecar_verified": True,
+            "all_four_tar_members_independently_verified": True, "shared_ready": False,
+            "candidate": {"bytes": archive_pin[0], "sha256": archive_pin[1],
+                          "manifest_sha256": self.pin(manifest)[1], "artifacts": artifacts},
+            **authority})
+        ext = parent / "external-readback.json"
+        ext.write_bytes(external)
+        pins = {"_LINUX_COMMON_ARCHIVE": archive_pin, "_LINUX_COMMON_SIDE": self.pin(side),
+                "_LINUX_COMMON_MANIFEST": self.pin(manifest),
+                "_LINUX_COMMON_EXTERNAL": self.pin(external),
+                "_LINUX_COMMON_EXPECTED": {n: self.pin(f) for n, f in files.items()}}
+        return archive, ext, pins, files
+
+    def fake_run(self, argv, *, versions=True, **kwargs):
+        # No real binary is executed; the output shape is that of the existing
+        # actual loader/readelf evidence, with an optional missing version.
+        if argv[1] == "-h":
+            out = (f"Class: ELF64\nMachine: Advanced Micro Devices X86-64\n"
+                   f"[Requesting program interpreter: {self.LOADER}]\n"
+                   "(NEEDED) Shared library: [ld-linux-x86-64.so.2]\n"
+                   "(NEEDED) Shared library: [libc.so.6]\n")
+        elif argv[1] == "--verify":
+            out = ""
+        elif argv[1] == "--list":
+            out = ("linux-vdso.so.1 (0x123)\n"
+                   "libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x123)\n"
+                   + self.LOADER + " (0x123)\n")
+        elif argv[1] == "-V":
+            out = ("Version definition section '.gnu.version_d' contains 1 entry:\n"
+                   "  Rev: 1 Flags: none Index: 1 Cnt: 1 Name: "
+                   + ("GLIBC_2.34" if versions else "GLIBC_2.33") + "\n")
+        else:
+            self.fail("unexpected synthetic loader/readelf command")
+        return SimpleNamespace(returncode=0, stdout=out.encode(), stderr=b"")
+
+    def test_exact_inert_common_restore_does_not_claim_source_or_gameplay(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t).resolve()
+            archive, ext, pins, files = self.fixture(p)
+            dest = p / "new-private-common"
+            with (patch.multiple(verifier, **pins),
+                  patch.object(verifier.subprocess, "run", side_effect=self.fake_run) as run):
+                result = verifier.restore_verified_linux_common(p, archive, ext, dest)
+                self.assertEqual(run.call_count, 12)
+                with self.assertRaisesRegex(ValueError, "new canonical private output"):
+                    verifier.restore_verified_linux_common(p, archive, ext, dest)
+            self.assertEqual(result["outcome"], "restored_elf_compatible")
+            self.assertTrue(result["all_three_binary_pins"])
+            self.assertTrue(result["all_required_versions_present"])
+            self.assertFalse(result["source"]["source_compatible"])
+            self.assertFalse(result["shared_ready"])
+            self.assertFalse(result["runtime_ready"])
+            self.assertEqual(result["gameplay"], "not_run")
+            self.assertEqual(stat.S_IMODE(dest.stat().st_mode), 0o700)
+            for name, body in files.items():
+                self.assertEqual((dest / name).read_bytes(), body)
+                self.assertEqual(stat.S_IMODE((dest / name).stat().st_mode), 0o755)
+            self.assertEqual((dest / "cross-host-restore-receipt.json").read_bytes(), self.compact(result))
+
+    def test_exact_common_refuses_wrong_sidecar_duplicate_and_missing_elf_version(self):
+        for problem in ("sidecar", "duplicate", "version"):
+            with self.subTest(problem=problem), tempfile.TemporaryDirectory() as t:
+                p = Path(t).resolve()
+                archive, ext, pins, _ = self.fixture(p, duplicate=problem == "duplicate")
+                if problem == "sidecar":
+                    side = archive.with_name(archive.name + ".sha256")
+                    body = side.read_bytes()
+                    side.write_bytes((b"0" if body[:1] != b"0" else b"1") + body[1:])
+                dest = p / "not-published"
+                with (patch.multiple(verifier, **pins),
+                      patch.object(verifier.subprocess, "run",
+                                   side_effect=lambda argv, **kw: self.fake_run(argv, versions=False, **kw)) as run):
+                    phase = {"sidecar": "private_archive", "duplicate": "exact_four_members",
+                             "version": "cross_host_elf"}[problem]
+                    with self.assertRaisesRegex(ValueError, "exact common restore failed: " + phase):
+                        verifier.restore_verified_linux_common(p, archive, ext, dest)
+                    if problem != "version":
+                        run.assert_not_called()
+                self.assertFalse(dest.exists())
+                self.assertEqual(list(p.glob(".common-restore-*")), [])
+
+    def test_exact_common_refuses_public_parent_without_chmod_or_subprocess(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t).resolve()
+            archive, ext, pins, _ = self.fixture(p)
+            p.chmod(0o755)
+            dest = p / "not-published"
+            with (patch.multiple(verifier, **pins),
+                  patch.object(verifier.subprocess, "run") as run):
+                with self.assertRaisesRegex(ValueError, "owner-private canonical Linux common parent"):
+                    verifier.restore_verified_linux_common(p, archive, ext, dest)
+                run.assert_not_called()
+            self.assertEqual(stat.S_IMODE(p.stat().st_mode), 0o755)
+            self.assertFalse(dest.exists())
+
+    def test_common_remote_child_requires_exact_volume_and_three_pinned_private_reads(self):
+        import port_stock_inputs as stock
+
+        class FakeVolume:
+            object_id = "vo-approved000"
+            def __init__(self, blobs):
+                self.blobs, self.reads = blobs, []
+            def read_file(self, path):
+                self.reads.append(path)
+                return iter([self.blobs[path]])
+
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t).resolve()
+            archive, ext, pins, _ = self.fixture(p)
+            prefix = "/recovery-jobs/" + self.JOB + "/"
+            kit = prefix + self.JOB + "/"
+            side = archive.with_name(archive.name + ".sha256")
+            blobs = {prefix + "sandbox-terminal-external-readback.json": ext.read_bytes(),
+                     kit + side.name: side.read_bytes(), kit + archive.name: archive.read_bytes()}
+            v = FakeVolume(blobs)
+            with patch.multiple(verifier, **pins), patch.object(stock, "_stock_modal_volume", return_value=(v, FileNotFoundError)):
+                with self.assertRaisesRegex(ValueError, "volume identity"):
+                    verifier._linux_common_modal_child(p / "wrong-identity", "private", "expected", "vo-other000")
+                self.assertEqual(v.reads, [])
+                got = verifier._linux_common_modal_child(p / "exact", "private", "expected", v.object_id)
+                self.assertEqual(v.reads, list(blobs))
+                self.assertTrue(got["identity_verified"] and got["exact_private_readback"])
+                self.assertEqual((p / "exact" / archive.name).read_bytes(), archive.read_bytes())
+                self.assertEqual((p / "exact" / "external-readback.json").read_bytes(), ext.read_bytes())
+                v.blobs[kit + side.name] = b"x" * len(side.read_bytes())
+                v.reads.clear()
+                with self.assertRaises(ValueError):
+                    verifier._linux_common_modal_child(p / "wrong-side", "private", "expected", v.object_id)
+                self.assertEqual(v.reads, [prefix + "sandbox-terminal-external-readback.json", kit + side.name])
+
+    def test_common_source_refuses_effective_root_clean_process_filter_before_status(self):
+        from test_port_fast_tooling import PackModTests
+
+        PackModTests()._with_isolated_git_fixture(self._exercise_common_root_filters)
+
+    def _exercise_common_root_filters(self, parent):
+        root = parent / "checkout"
+        root.mkdir()
+        subprocess.check_output(["git", "init", "-q"], cwd=root)
+        private = parent / "private"
+        private.mkdir(mode=0o700)
+        archive, ext, pins, _ = self.fixture(private)
+        current = "a" * 40
+
+        def object_id(repo, ref):
+            if ref in ("HEAD^{commit}", "base^{commit}"):
+                return current
+            if ref == self.COMPILE_TREE + "^{tree}":
+                return self.COMPILE_TREE
+            if ref.startswith(self.COMPILE_TREE + ":") or ref.startswith(current + ":"):
+                return "b" * 40
+            self.fail("unexpected synthetic object query: " + ref)
+
+        for kind in ("clean", "process"):
+            with self.subTest(filter=kind):
+                key = "filter.synthetic." + kind
+                # Inert fixture config only, never execute this command.
+                subprocess.check_output(["git", "config", key, "inert-receipt-filter-never-run"], cwd=root)
+                dest = private / ("not-published-" + kind)
+                with (patch.multiple(verifier, **pins),
+                      patch.object(verifier, "object_id", side_effect=object_id),
+                      patch.object(verifier, "expect_engine"),
+                      patch.object(verifier, "checkout_engine") as nested,
+                      patch.object(verifier, "git", side_effect=AssertionError("must refuse before checkout status")) as calls,
+                      self.assertRaisesRegex(ValueError, "root clean/process filters need review")):
+                    verifier.restore_verified_linux_common(root, archive, ext, dest, source_base="base")
+                nested.assert_not_called()
+                calls.assert_not_called()
+                self.assertFalse(dest.exists())
+                self.assertEqual(list(private.glob(".common-restore-*")), [])
+                subprocess.check_output(["git", "config", "--unset", key], cwd=root)
+
+    def test_matching_common_source_accepts_exact_tree_owner_fixture_and_visible_clean_index_only(self):
+        current, root_pin, fixture_pin = "a" * 40, "b" * 40, "c" * 40
+        fixture_path = "tests/fixtures/owned-code/scenario.txt"
+        extra = {"path": fixture_path, "blob": fixture_pin, "bytes": 5, "sha256": "d" * 64}
+        relevant = ("engine", "api", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo", fixture_path)
+
+        def object_id(root, ref):
+            if ref in ("HEAD^{commit}", "base^{commit}"):
+                return current
+            if ref == self.COMPILE_TREE + "^{tree}":
+                return self.COMPILE_TREE
+            if ref == current + ":" + fixture_path:
+                return fixture_pin
+            if ref.startswith(self.COMPILE_TREE + ":") or ref.startswith(current + ":"):
+                return root_pin
+            self.fail("unexpected synthetic object query: " + ref)
+
+        for flag, index_stage in (("H", "0"), ("S", "0"), ("h", "0"), ("H", "1")):
+            with self.subTest(flag=flag, index_stage=index_stage), tempfile.TemporaryDirectory() as t:
+                p = Path(t).resolve()
+                archive, ext, pins, _ = self.fixture(p, extra_rows=[extra])
+                dest = p / "new-common-source"
+
+                def git(root, *args):
+                    if "ls-files" in args:
+                        self.assertEqual(args[args.index("--")+1:], relevant)
+                        return (f"H 100644 {root_pin} 0\tengine/Cargo.toml\0"
+                                f"{flag} 100644 {fixture_pin} {index_stage}\t{fixture_path}\0")
+                    if "status" in args:
+                        self.assertEqual(args[args.index("--")+1:], relevant)
+                        self.assertIn("--ignore-submodules=none", args)
+                        self.assertEqual((flag, index_stage), ("H", "0"))
+                        return ""
+                    self.fail("unexpected synthetic source Git command: " + str(args))
+
+                with (patch.multiple(verifier, **pins),
+                      patch.object(verifier, "object_id", side_effect=object_id),
+                      patch.object(verifier, "expect_engine") as engine,
+                      patch.object(verifier, "check_engine_filters") as filters,
+                      patch.object(verifier, "checkout_engine", return_value={"root_head": current, "nested_head": self.OWNER}) as nested,
+                      patch.object(verifier, "git", side_effect=git) as status,
+                      patch.object(verifier.subprocess, "run", side_effect=self.fake_run) as run):
+                    if (flag, index_stage)==("H", "0"):
+                        result = verifier.restore_verified_linux_common(p, archive, ext, dest, source_base="base")
+                        self.assertTrue(result["source"]["source_compatible"])
+                        self.assertEqual(result["source"]["base"], current)
+                        self.assertEqual(result["source"]["compiled_tree"], self.COMPILE_TREE)
+                        self.assertEqual(result["source"]["owner"], self.OWNER)
+                        self.assertEqual(result["source"]["pins"], {n: root_pin for n in relevant[:-1]})
+                        self.assertFalse(result["shared_ready"])
+                        self.assertFalse(result["runtime_ready"])
+                        self.assertEqual(result["gameplay"], "not_run")
+                        self.assertEqual(run.call_count, 12)
+                        self.assertTrue(dest.exists())
+                        self.assertEqual(status.call_count, 2)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "exact common restore failed: source_custody"):
+                            verifier.restore_verified_linux_common(p, archive, ext, dest, source_base="base")
+                        run.assert_not_called()
+                        self.assertFalse(dest.exists())
+                        self.assertEqual(status.call_count, 1)
+                engine.assert_called_once_with(p, current, self.OWNER)
+                filters.assert_called_once_with(p, label="root")
+                nested.assert_called_once_with(p)
+
+    def test_matching_raw_common_never_accepts_changed_current_api_as_compatible(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t).resolve()
+            archive, ext, pins, _ = self.fixture(p)
+            current, compiled_pin, changed_pin = "a" * 40, "b" * 40, "c" * 40
+
+            def object_id(root, ref):
+                if ref in ("HEAD^{commit}", "base^{commit}"):
+                    return current
+                if ref == self.COMPILE_TREE + "^{tree}":
+                    return self.COMPILE_TREE
+                if ref.startswith(self.COMPILE_TREE + ":"):
+                    return compiled_pin
+                if ref == current + ":api":
+                    return changed_pin
+                if ref.startswith(current + ":"):
+                    return compiled_pin
+                self.fail("unexpected synthetic object query: " + ref)
+
+            dest = p / "not-published"
+            with (patch.multiple(verifier, **pins),
+                  patch.object(verifier, "object_id", side_effect=object_id),
+                  patch.object(verifier.subprocess, "run") as run):
+                with self.assertRaisesRegex(ValueError, "Git fingerprint mismatch"):
+                    verifier.restore_verified_linux_common(p, archive, ext, dest, source_base="base")
+                run.assert_not_called()
+            self.assertFalse(dest.exists())
+            self.assertEqual(list(p.glob(".common-restore-*")), [])
 
 
 if __name__ == "__main__":
