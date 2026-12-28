@@ -77,7 +77,105 @@ function Test-CompanionStockDistributionContext([string]$CompanionDir, [string]$
     return $true
 }
 
+function Test-CompanionRuntimeMirrorFiles([string]$Mirror, $Rows) {
+    if (-not [IO.Path]::IsPathFullyQualified($Mirror) -or [IO.Path]::GetFullPath($Mirror) -cne $Mirror -or
+            $Mirror -cne $Mirror.TrimEnd([char[]]@('/', '\')) -or $Mirror -ceq [IO.Path]::GetPathRoot($Mirror)) {
+        throw 'Stock runtime mirror must be a canonical absolute directory.'
+    }
+    for ($cursor = $Mirror; $cursor; $cursor = Split-Path $cursor -Parent) {
+        Assert-CompanionPlainItem $cursor $true
+        if ($cursor -ceq [IO.Path]::GetPathRoot($cursor)) { break }
+    }
+    $directories = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    [void]$directories.Add($Mirror)
+    $files = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+    foreach ($row in $Rows) {
+        $relative = [string]$row.path
+        if ($relative -cnotmatch '^[A-Za-z0-9_.+()-]+(?:/[A-Za-z0-9_.+()-]+)+$' -or
+                @($relative.Split('/') | Where-Object { $_ -in @('.', '..') }).Count) {
+            throw 'Unexpected reviewed stock runtime mirror path.'
+        }
+        $path = Join-Path $Mirror $relative
+        $files.Add($path, $row)
+        for ($parent = Split-Path $path -Parent; $parent -cne $Mirror; $parent = Split-Path $parent -Parent) {
+            if (-not $parent -or $parent.Length -le $Mirror.Length) { throw 'Unexpected runtime mirror parent path.' }
+            [void]$directories.Add($parent)
+        }
+    }
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($directory in ($directories | Sort-Object Length)) {
+        Assert-CompanionPlainItem $directory $true
+        foreach ($entry in [IO.Directory]::EnumerateFileSystemEntries($directory)) {
+            $item = Get-Item -LiteralPath $entry -Force
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                throw 'Linked input in reviewed stock runtime mirror.'
+            }
+            if ($item.PSIsContainer) {
+                if (-not $directories.Contains($item.FullName)) { throw 'Unexpected stock runtime mirror directory.' }
+                continue
+            }
+            if (-not $files.ContainsKey($item.FullName)) { throw 'Unexpected stock runtime mirror file.' }
+            $row = $files[$item.FullName]
+            if ($item.Length -ne $row.bytes -or (Get-CompanionFileHash $item.FullName) -cne $row.sha256 -or
+                    -not $seen.Add($item.FullName)) {
+                throw 'Changed reviewed stock runtime mirror file.'
+            }
+        }
+    }
+    if ($seen.Count -ne $files.Count) { throw 'Incomplete reviewed stock runtime mirror.' }
+}
+
+function Get-CurrentStockRuntimeMirrorIdentity([string]$CompanionDir, [bool]$Offline) {
+    $mirror = [Environment]::GetEnvironmentVariable('MMC_CLIENT_LINUX_NATIVES_REPO')
+    $pin = [Environment]::GetEnvironmentVariable('MMC_CLIENT_LINUX_NATIVES_SHA256')
+    if ($null -eq $mirror -and $null -eq $pin) { return }
+    if ($pin -ceq '755d781765e4b2ac5530494373f619fa64fef7c5e68e40f206dff2b1e8e9dc8e') {
+        $properties = Join-Path $CompanionDir 'gradle.properties'
+        Assert-CompanionPlainItem $properties $false
+        if ((Get-CompanionProjectProperty @(Get-Content -LiteralPath $properties) 'minecraft_version') -cne '26.3') {
+            throw 'Historical Linux native mirror pin does not match the source Minecraft release.'
+        }
+        return
+    }
+    if (-not $mirror -or $pin -cne '63b0d2864f96c586761cd4fb7a48e82e6b90a76021757fb8bfbb8a8811d2565a' -or -not $Offline -or -not $IsLinux -or
+            [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne [Runtime.InteropServices.Architecture]::X64) {
+        throw 'Use the exact reviewed 26.4.1 Linux runtime mirror with offline stock.'
+    }
+    $root = Split-Path $CompanionDir -Parent
+    foreach ($project in @('companion', 'client-testkit')) {
+        Assert-CompanionPlainItem (Join-Path $root $project) $true
+        $properties = Join-Path $root "$project/gradle.properties"
+        Assert-CompanionPlainItem $properties $false
+        if ((Get-CompanionProjectProperty @(Get-Content -LiteralPath $properties) 'minecraft_version') -cne '26.4.1') {
+            throw 'Stock runtime mirror pin does not match the source Minecraft release.'
+        }
+    }
+    if ($env:MODDEDMC_TESTKIT_RIGS -eq '1' -or
+            $null -ne [Environment]::GetEnvironmentVariable('MODDEDMC_TESTKIT_EXTRA_MODS') -or
+            $null -ne [Environment]::GetEnvironmentVariable('MODDEDMC_TESTKIT_PREBUILT_JAR')) {
+        throw 'The reviewed 26.4.1 runtime mirror is for ordinary source builds only.'
+    }
+    $manifestPath = Join-Path $root 'scripts/stock-runtime-mirror-26.4.1.json'
+    Assert-CompanionPlainItem (Split-Path $manifestPath -Parent) $true
+    Assert-CompanionPlainItem $manifestPath $false
+    if ((Get-Item -LiteralPath $manifestPath).Length -ne 46631) { throw 'Changed reviewed runtime mirror manifest.' }
+    $raw = [IO.File]::ReadAllBytes($manifestPath)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $actualPin = [BitConverter]::ToString($sha.ComputeHash($raw)).Replace('-', '').ToLowerInvariant()
+    } finally { $sha.Dispose() }
+    if ($actualPin -cne $pin) { throw 'Changed reviewed runtime mirror manifest.' }
+    $manifest = [Text.Encoding]::UTF8.GetString($raw) | ConvertFrom-Json
+    if ($manifest.format -ne 1 -or $manifest.minecraft -cne '26.4.1' -or
+            $manifest.platform -cne 'linux-amd64' -or $manifest.files.Count -ne 197) {
+        throw 'Unexpected reviewed stock runtime mirror closure.'
+    }
+    Test-CompanionRuntimeMirrorFiles $mirror $manifest.files
+    return (Get-CompanionTextHash "$pin`n$mirror")
+}
+
 function Get-CompanionBuildContext([string]$CompanionDir, [string]$JavaHome, [string]$JavaVersion, [bool]$Offline) {
+    $runtimeMirror = Get-CurrentStockRuntimeMirrorIdentity $CompanionDir $Offline
     $gradleHome = $env:GRADLE_USER_HOME
     if (-not $gradleHome) {
         $gradleHome = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.gradle'
@@ -119,14 +217,16 @@ function Get-CompanionBuildContext([string]$CompanionDir, [string]$JavaHome, [st
     ), '[elapsed]'
     # The context key is opaque; an overridden JVM's version output can include
     # its options, and neither those options nor home paths belong in a report.
-    $key = Get-CompanionTextHash (([ordered]@{
+    $context = [ordered]@{
         schema = 1
         java_home = [IO.Path]::GetFullPath($JavaHome)
         java_version = $versionIdentity
         gradle_home = $gradleHome
         offline = $Offline
         cacheable = $cacheable
-    } | ConvertTo-Json -Compress))
+    }
+    if ($runtimeMirror) { $context['runtime_mirror'] = $runtimeMirror }
+    $key = Get-CompanionTextHash ($context | ConvertTo-Json -Compress)
     return [pscustomobject]@{ Key = $key; Cacheable = $cacheable }
 }
 

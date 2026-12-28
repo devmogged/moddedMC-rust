@@ -364,19 +364,45 @@ def preflight_stock_scenes(names, root, revision, packages):
 
 LINUX_NATIVE_MIRROR_SHA256 = "755d781765e4b2ac5530494373f619fa64fef7c5e68e40f206dff2b1e8e9dc8e"
 LINUX_NATIVE_MIRROR_VARS = ("MMC_CLIENT_LINUX_NATIVES_REPO", "MMC_CLIENT_LINUX_NATIVES_SHA256")
+LINUX_NATIVE_MIRROR_PINS = {
+    LINUX_NATIVE_MIRROR_SHA256: 34,
+    port_stock_inputs.RUNTIME_MIRROR_SHA256: port_stock_inputs.RUNTIME_MIRROR_FILES,
+}
+
+
+def stock_runtime_mirror_pin(root, revision):
+    versions = []
+    for project in ("companion", "client-testkit"):
+        properties = tracked(root, revision, project + "/gradle.properties")
+        found = [line.split("=", 1)[1] for line in properties.read_text(encoding="utf-8").splitlines()
+                 if line.startswith("minecraft_version=")]
+        require(len(found) == 1, "expected one tracked Minecraft version for " + project)
+        versions.append(found[0])
+    require(versions[0] == versions[1], "Companion and testkit Minecraft versions differ")
+    if versions[0] == "26.3":
+        return LINUX_NATIVE_MIRROR_SHA256
+    require(versions[0] == "26.4.1", "no reviewed runtime mirror for this Minecraft version")
+    manifest = tracked(root, revision, "scripts/" + port_stock_inputs.RUNTIME_MIRROR_MANIFEST)
+    require(nb.sha(manifest) == port_stock_inputs.RUNTIME_MIRROR_SHA256, "changed reviewed stock runtime mirror manifest")
+    tracked(root, revision, "companion/settings.gradle")
+    return port_stock_inputs.RUNTIME_MIRROR_SHA256
+
+
+def has_current_runtime_mirror(rig):
+    return rig.get("linux_natives", {}).get("sha256") == port_stock_inputs.RUNTIME_MIRROR_SHA256
 
 
 def stock_native_mirror(rig):
     # Opt-in only through an explicit hashed plan. Gradle settings independently
-    # verifies all 34 actual local files before registering the 11 exact versions.
+    # verifies every selected local file before registering exact Maven versions.
     ambient = {name: os.environ[name] for name in LINUX_NATIVE_MIRROR_VARS if name in os.environ}
     if "linux_natives" not in rig:
         require(not ambient, "stock native mirror requires an explicit rig pin")
         return {}
     spec = rig["linux_natives"]
     nb.exact_keys(spec, "path sha256")
-    require(isinstance(spec["path"], str) and spec["sha256"] == LINUX_NATIVE_MIRROR_SHA256,
-            "unreviewed Linux native mirror pin")
+    require(isinstance(spec["path"], str) and isinstance(spec["sha256"], str)
+            and spec["sha256"] in LINUX_NATIVE_MIRROR_PINS, "unreviewed Linux native mirror pin")
     path = Path(spec["path"])
     require(path.is_absolute() and str(path) == spec["path"] and path.resolve(strict=True) == path
             and safe_path(path, directory=True).is_dir(), "Linux native mirror must be a canonical directory")
@@ -389,7 +415,9 @@ def stock_native_mirror(rig):
 def stock_native_mirror_receipt(log, spec):
     if spec is None:
         return
-    marker = ("[stock-runtime] native-mirror-sha256=" + spec["sha256"] + " files=34").encode("ascii")
+    require(spec["sha256"] in LINUX_NATIVE_MIRROR_PINS, "unreviewed Linux native mirror pin")
+    marker = ("[stock-runtime] native-mirror-sha256=" + spec["sha256"]
+              + " files=" + str(LINUX_NATIVE_MIRROR_PINS[spec["sha256"]])).encode("ascii")
     with safe_path(log).open("rb") as stream:
         marks = [line.strip() for line in stream if line.strip().startswith(b"[stock-runtime] native-mirror-sha256=")]
     require(marks and all(line == marker for line in marks), "stock launcher did not verify the planned Linux native mirror")
@@ -442,6 +470,15 @@ def stock_inputs(row, root, revision, names, *, preflighted=None):
     mirror = stock_native_mirror(rig)
 
     if mirror:
+        require(rig["linux_natives"]["sha256"] == stock_runtime_mirror_pin(root, revision),
+                "stock runtime mirror pin does not match the tracked Minecraft release")
+        if has_current_runtime_mirror(rig):
+            require(not row["rigs"] and not any(name in os.environ for name in
+                    ("MODDEDMC_TESTKIT_EXTRA_MODS", "MODDEDMC_TESTKIT_PREBUILT_JAR"))
+                    and os.environ.get("MODDEDMC_TESTKIT_RIGS") != "1",
+                    "reviewed 26.4.1 runtime mirror permits ordinary source builds only")
+            require(not port_stock_inputs.has_auto_recovery_config(),
+                    "reviewed local runtime mirror refuses ambient stock recovery")
         tracked(root, revision, "client-testkit/settings.gradle")
         tracked(root, revision, "client-testkit/build.gradle")
     home = Path(rig["gradle_home"])
@@ -463,17 +500,24 @@ def stock_inputs(row, root, revision, names, *, preflighted=None):
     return harness, scenes, server, bot, mods, home, pwsh, verified_path
 
 
+def verify_stock_worker(home, rig):
+    if port_stock_inputs.has_auto_recovery_config():
+        require(not has_current_runtime_mirror(rig),
+                "reviewed local runtime mirror refuses ambient stock recovery")
+        port_stock_inputs.auto_recover_from_env(home)
+    port_stock_inputs.verify_worker(home)
+
+
 def prepare_companion(root, revision, rig, inputs):
     """Only a new plan can acquire a new Companion digest."""
     _, _, _, _, _, home, pwsh, verified_path = inputs
-    if port_stock_inputs.has_auto_recovery_config():
-        port_stock_inputs.auto_recover_from_env(home)
-    port_stock_inputs.verify_worker(home)
+    verify_stock_worker(home, rig)
     script = tracked(root, revision, "scripts/prepare-stock-companion.ps1")
     tracked(root, revision, "scripts/client-companion-artifact.ps1")
     tracked(root, revision, "companion/gradle/wrapper/gradle-wrapper.jar")
     verify_pwsh7(pwsh, rig["pwsh"]["sha256"])
     env = dict(os.environ, MMC_CLIENT_OFFLINE="1", GRADLE_USER_HOME=str(home), PATH=verified_path)
+    env.update(stock_native_mirror(rig))
     result = subprocess.run([pwsh, "-NoProfile", "-NonInteractive", "-File", script, "-Java", rig["java"]["path"]],
                             cwd=root, env=env, stdout=subprocess.PIPE)
     digest = result.stdout.strip()
@@ -887,9 +931,7 @@ def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=Fals
         if kind == "stock":
             harness, scenes, server, bot, mods, home, pwsh, verified_path = checked
             # A reviewed plan can outlive its VM or use a prebuilt Companion.
-            if port_stock_inputs.has_auto_recovery_config():
-                port_stock_inputs.auto_recover_from_env(home)
-            port_stock_inputs.verify_worker(home)
+            verify_stock_worker(home, row["rig"])
             fixture_digests = {name: nb.sha(path) for name, path in zip(
                 row.get("scenarios") or [row["scenario"]], scenes, strict=True)}
             verify_pwsh7(pwsh, row["rig"]["pwsh"]["sha256"])
@@ -1296,7 +1338,7 @@ def prepare_stock(argv):
     parser.add_argument("--build-companion", action="store_true",
                         help="verify or build Companion offline before pinning the draft (automatic with --run)")
     parser.add_argument("--rigs", action="store_true", help="enable MODDEDMC_TESTKIT_RIGS=1")
-    parser.add_argument("--linux-natives", type=Path, default=None, help="optional approved Linux native mirror directory")
+    parser.add_argument("--linux-natives", type=Path, default=None, help="optional exact versioned Linux runtime mirror directory")
     parser.add_argument("--headless-audio", choices=("pulse",), default=None,
                         help="optional explicit Linux headless software audio mode")
     parser.add_argument("--asset-jar", action="append", type=Path, default=[])
@@ -1351,11 +1393,10 @@ def prepare_stock(argv):
                    pwsh=file_pin(args.pwsh, executable=True),
                    companion=None)
         if args.linux_natives is not None:
-            # This is the existing pinned directory manifest, not a ZIP or a
-            # digest of a directory listing. prep() checks the same canonical
-            # path/pin as execution; Gradle verifies all 34 files at launch.
+            # An exact versioned manifest pin, not a ZIP or a directory listing.
+            # Preparation and execution select the same tracked Minecraft release.
             rig["linux_natives"] = dict(path=str(args.linux_natives.absolute()),
-                                        sha256=LINUX_NATIVE_MIRROR_SHA256)
+                                        sha256=stock_runtime_mirror_pin(root, revision))
         if args.headless_audio is not None:
             rig["headless_audio"] = args.headless_audio
         harness = file_pin(args.harness, executable=True)

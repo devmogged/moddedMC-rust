@@ -266,6 +266,8 @@ class CapacityTests(unittest.TestCase):
         }.items():
             (repo / f"tests/client/{name}.txt").write_text(source)
         (repo / "client-testkit").mkdir()
+        (repo / "companion/gradle.properties").write_text("minecraft_version=26.3\n")
+        (repo / "client-testkit/gradle.properties").write_text("minecraft_version=26.3\n")
         (repo / "client-testkit/settings.gradle").write_text("// tracked mirror authority\n")
         (repo / "client-testkit/build.gradle").write_text("// tracked runtime verification\n")
         (repo / ".gitignore").write_text("/run\n/cache\n/companion/build\n")

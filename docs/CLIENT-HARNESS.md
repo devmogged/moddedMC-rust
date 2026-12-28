@@ -52,6 +52,26 @@ with `--offline -p client-testkit verifyStockRuntimeArtifacts` to resolve and
 verify real selected files without launching the game. This is dependency
 readiness, not graphical or gameplay qualification.
 
+For ordinary 26.4.1 source builds on Linux x86_64, an already authorized
+Gradle cache can stage the reviewed runtime Maven closure without network:
+
+```
+python -B scripts/mmc_port.py stock-inputs --gradle-home HOME --stage-runtime-mirror NEW_DIRECTORY
+```
+
+The tracked `scripts/stock-runtime-mirror-26.4.1.json` pins 197 files
+(83 runtime JARs and 114 real Maven descriptors). Use the reported manifest
+SHA-256 and canonical fresh private directory with the same two mirror
+environment variables, or pass `--linux-natives NEW_DIRECTORY` when preparing
+the stock cohort. Both source builds independently verify the local mirror;
+the Companion cache key also requires the verified current path and manifest.
+Run the same offline `verifyStockRuntimeArtifacts` task to check all 84
+actual selected runtime artifacts, including the independently generated
+merged Minecraft artifact. The current opt-in ordinary launcher also runs
+that check. This does not provision plugin metadata, wrapper, Companion
+compile/test dependencies, game inputs, or optional rigs; the old 26.3
+prebuilt path is unchanged. No external recovery or upload is part of this stage.
+
 ### Separately prepared prebuilt stock client (#3115)
 
 A prebuilt bundle is an opt-in binary input for the same isolated harness, not a

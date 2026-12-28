@@ -557,6 +557,13 @@ def guide(args):
 
 def stock_inputs(args):
     import port_stock_inputs as stock
+    if args.stage_runtime_mirror:
+        if any((args.archive, args.archive_sha256, args.modal_volume, args.modal_profile,
+                args.modal_remote_path, args.drive_id, args.archive_url)):
+            raise ValueError("local stock runtime staging does not accept recovery or upload options")
+        report = stock.stage_runtime_mirror(args.gradle_home, args.stage_runtime_mirror)
+        report["next"] = "Use the exact local mirror pin with offline ordinary source builds; plugin and game inputs are separate."
+        return report
     if args.export_assets:
         report = stock.stage(args.gradle_home, args.export_assets, assets_only=True)
         report["next"] = "Keep parts private. Use --restore-assets DIR only on an authorized isolated worker."
@@ -790,6 +797,8 @@ def main(argv=None):
             sub.add_argument("--gradle-home", required=True, type=Path, help="explicit source Gradle home")
             mode = sub.add_mutually_exclusive_group()
             mode.add_argument("--stage-to", type=Path, help="copy only verified game inputs into a new private directory")
+            mode.add_argument("--stage-runtime-mirror", type=Path,
+                              help="stage reviewed 26.4.1 Linux runtime Maven files from the local cache only")
             mode.add_argument("--export-assets", type=Path, help="write verified object parts into a new private directory")
             mode.add_argument("--restore-assets", type=Path, help="fill missing objects from local private parts")
             mode.add_argument("--auto-recover", action="store_true",

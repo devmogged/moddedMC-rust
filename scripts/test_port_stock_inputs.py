@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -51,6 +52,30 @@ class StockInputVersionPins(unittest.TestCase):
         self.assertEqual(stock._part_name("ab"), "0ce67b61b37acccf33b9851b92095c2b8343f9a9-ab.part")
 
 
+    def test_current_runtime_mirror_manifest_is_complete_and_pinned(self):
+        manifest = stock.read_runtime_mirror()
+        rows = manifest["files"]
+        paths = [row["path"] for row in rows]
+        self.assertEqual(len(rows), 197)
+        self.assertEqual(paths, sorted(set(paths)))
+        self.assertEqual(sum(row["bytes"] for row in rows), 91370865)
+        jars = [row for row in rows if row["path"].endswith(".jar")]
+        poms = [row for row in rows if row["path"].endswith(".pom")]
+        modules = [row for row in rows if row["path"].endswith(".module")]
+        self.assertEqual((len(jars), len(poms), len(modules)), (83, 106, 8))
+        base = {":".join(row["coord"].split(":")[:3]) for row in jars}
+        self.assertEqual(len(base), 70)
+        self.assertFalse(base - {row["coord"] for row in poms})
+        for row in rows:
+            group, artifact, version, *classifier = row["coord"].split(":")
+            self.assertEqual(Path(row["path"]).parent.as_posix(),
+                             f"{group.replace('.', '/')}/{artifact}/{version}")
+            suffix = "-" + classifier[0] if classifier else ""
+            self.assertEqual(Path(row["path"]).stem, f"{artifact}-{version}{suffix}")
+        self.assertEqual(len({Path(row["path"]).name for row in jars} | {manifest["generated"]["name"]}), 84)
+        self.assertNotIn(manifest["generated"]["name"], {Path(path).name for path in paths})
+
+
 class StockInputs(unittest.TestCase):
     def setUp(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
@@ -88,6 +113,73 @@ class StockInputs(unittest.TestCase):
             stock.stage(self.home, self.output)
         with self.assertRaises(ValueError):
             stock.stage(self.home, self.home / "nested")
+
+    def _runtime_fixture(self):
+        rows, cache_files = [], []
+        directory = self.home / "caches/modules-2/files-2.1/example.code/demo/1"
+        for name, data in (("demo-1.jar", b"code fixture"), ("demo-1.pom", b"pom fixture")):
+            row = dict(path=f"example/code/demo/1/{name}", coord="example.code:demo:1",
+                       mode="standard", bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+            cache = directory / hashlib.sha1(data).hexdigest().lstrip("0") / name
+            cache.parent.mkdir(parents=True)
+            cache.write_bytes(data)
+            rows.append(row)
+            cache_files.append(cache)
+        self.enterContext(patch.object(stock, "read_runtime_mirror", return_value=dict(
+            minecraft="26.4.1", platform="linux-amd64", files=rows,
+            generated=dict(name="generated.jar", bytes=1, sha256="1" * 64))))
+        return rows, cache_files
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and os.uname().machine in ("x86_64", "amd64"),
+                         "reviewed runtime staging is Linux x86_64 only")
+    def test_stage_runtime_mirror_exact_local_scope_and_no_replace(self):
+        rows, sources = self._runtime_fixture()
+        (self.home / "gradle.properties").write_text("private")
+        (sources[0].parent / "unreviewed.jar").write_bytes(b"not selected")
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(mmc_port.main(["stock-inputs", "--gradle-home", str(self.home),
+                                            "--stage-runtime-mirror", str(self.output)]), 0)
+        report = json.loads(output.getvalue())
+        self.assertEqual((report["runtime_files"], report["missing"], report["changed"]), (2, 0, 0))
+        self.assertEqual({p.relative_to(self.output).as_posix() for p in self.output.rglob("*") if p.is_file()},
+                         {row["path"] for row in rows})
+        for row, source in zip(rows, sources, strict=True):
+            self.assertEqual((self.output / row["path"]).read_bytes(), source.read_bytes())
+        with self.assertRaises(ValueError):
+            stock.stage_runtime_mirror(self.home, self.output)
+        collision = self.output.parent / "collision"
+        collision.mkdir()
+        spare = self.output.parent / "spare"
+        spare.mkdir()
+        with self.assertRaises(FileExistsError):
+            stock._publish_runtime_directory(spare, collision)
+        self.assertTrue(collision.is_dir() and spare.is_dir())
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and os.uname().machine in ("x86_64", "amd64"),
+                         "reviewed runtime staging is Linux x86_64 only")
+    def test_stage_runtime_mirror_refuses_missing_changed_linked_or_ambiguous_inputs(self):
+        rows, sources = self._runtime_fixture()
+        first = sources[0]
+        original = first.read_bytes()
+        first.unlink()
+        with self.assertRaisesRegex(ValueError, "missing or changed"):
+            stock.stage_runtime_mirror(self.home, self.output)
+        first.write_bytes(b"x" * len(original))
+        with self.assertRaisesRegex(ValueError, "missing or changed"):
+            stock.stage_runtime_mirror(self.home, self.output)
+        first.unlink()
+        first.symlink_to(sources[1])
+        with self.assertRaisesRegex(ValueError, "linked or indirect"):
+            stock.stage_runtime_mirror(self.home, self.output)
+        first.unlink()
+        first.write_bytes(original)
+        duplicate = first.parent.parent / "0" / first.name
+        duplicate.parent.mkdir()
+        duplicate.write_bytes(original)
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            stock.stage_runtime_mirror(self.home, self.output)
+        self.assertFalse(self.output.exists())
+        self.assertEqual(first.read_bytes(), original)
 
     def test_missing_and_same_size_damage_do_not_publish(self):
         self.obj.unlink()

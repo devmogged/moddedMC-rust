@@ -580,6 +580,51 @@ class ClientTrials(unittest.TestCase):
         importer_cohort.stock_native_mirror_receipt(log, rig["linux_natives"])
         importer_cohort.stock_native_mirror_receipt(log, None)
 
+    def test_current_runtime_mirror_selects_version_and_prepares_companion_with_same_pin(self):
+        cohort = importer_cohort
+        stock = cohort.port_stock_inputs
+        mirror = self.root / "mirror"
+        mirror.mkdir()
+        for project in ("companion", "client-testkit"):
+            path = self.root / project
+            path.mkdir()
+            (path / "gradle.properties").write_text("minecraft_version=26.3\n")
+        manifest = Path(stock.__file__).with_name(stock.RUNTIME_MIRROR_MANIFEST)
+        def tracked(root, revision, name):
+            return manifest if name == "scripts/" + stock.RUNTIME_MIRROR_MANIFEST else root / name
+
+        with patch.object(cohort, "tracked", side_effect=tracked):
+            self.assertEqual(cohort.stock_runtime_mirror_pin(self.root, "fixture"), cohort.LINUX_NATIVE_MIRROR_SHA256)
+            (self.root / "companion/gradle.properties").write_text("minecraft_version=26.4.1\n")
+            with self.assertRaisesRegex(ValueError, "versions differ"):
+                cohort.stock_runtime_mirror_pin(self.root, "fixture")
+            (self.root / "client-testkit/gradle.properties").write_text("minecraft_version=26.4.1\n")
+            self.assertEqual(cohort.stock_runtime_mirror_pin(self.root, "fixture"), stock.RUNTIME_MIRROR_SHA256)
+        rig = dict(linux_natives=dict(path=str(mirror), sha256=stock.RUNTIME_MIRROR_SHA256),
+                   pwsh=dict(sha256="0" * 64), java=dict(path="fixture"))
+        selected = dict(zip(cohort.LINUX_NATIVE_MIRROR_VARS, (str(mirror), stock.RUNTIME_MIRROR_SHA256), strict=True))
+        response = argparse.Namespace(returncode=0, stdout=b"1" * 64)
+        args = (None, None, None, None, None, self.root, "pwsh", "fixture-path")
+        with (patch.dict(os.environ, {}, clear=True), patch.object(cohort, "tracked", side_effect=tracked),
+              patch.object(stock, "has_auto_recovery_config", return_value=False),
+              patch.object(stock, "verify_worker"), patch.object(cohort, "verify_pwsh7"),
+              patch.object(cohort, "clean"), patch.object(cohort.subprocess, "run", return_value=response) as run):
+            self.assertEqual(cohort.stock_native_mirror(rig), selected)
+            self.assertEqual(cohort.prepare_companion(self.root, "fixture", rig, args), "1" * 64)
+            self.assertEqual({name: run.call_args.kwargs["env"][name] for name in selected}, selected)
+        with (patch.object(stock, "has_auto_recovery_config", return_value=True),
+              patch.object(stock, "auto_recover_from_env") as recover):
+            with self.assertRaisesRegex(ValueError, "refuses ambient stock recovery"):
+                cohort.verify_stock_worker(self.root, rig)
+            recover.assert_not_called()
+        log = self.root / "current-launcher.log"
+        marker = "[stock-runtime] native-mirror-sha256=" + stock.RUNTIME_MIRROR_SHA256 + " files=197\n"
+        log.write_text(marker)
+        cohort.stock_native_mirror_receipt(log, rig["linux_natives"])
+        log.write_text(marker.replace("files=197", "files=34"))
+        with self.assertRaisesRegex(ValueError, "did not verify"):
+            cohort.stock_native_mirror_receipt(log, rig["linux_natives"])
+
     def test_selection_uses_commands_and_explicit_packages_only(self):
         self.package("garden-addon", ["base"])
         self.package("base", [])

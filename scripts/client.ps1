@@ -38,11 +38,16 @@ if ($prebuiltBundle) {
     }
 }
 # Optional exact code-only Linux runtime repository; settings.gradle verifies
-# every pinned local file before exposing these 11 versions to the resolver.
+# every pinned local file before exposing only reviewed versions to the resolver.
 $nativeMirrorVars = @('MMC_CLIENT_LINUX_NATIVES_REPO','MMC_CLIENT_LINUX_NATIVES_SHA256')
 if (@($nativeMirrorVars | Where-Object { $null -ne [Environment]::GetEnvironmentVariable($_) }).Count -gt 0) {
+    $currentRuntimeMirror = $env:MMC_CLIENT_LINUX_NATIVES_SHA256 -ceq '63b0d2864f96c586761cd4fb7a48e82e6b90a76021757fb8bfbb8a8811d2565a'
+    if ($currentRuntimeMirror -and ($prebuiltBundle -or $env:MODDEDMC_TESTKIT_RIGS -eq '1' -or
+            $null -ne [Environment]::GetEnvironmentVariable('MODDEDMC_TESTKIT_EXTRA_MODS'))) {
+        throw 'The reviewed 26.4.1 runtime mirror is for ordinary source builds only.'
+    }
     if (-not $IsLinux -or $env:MMC_CLIENT_OFFLINE -ne '1' -or
-            $env:MMC_CLIENT_LINUX_NATIVES_SHA256 -cne '755d781765e4b2ac5530494373f619fa64fef7c5e68e40f206dff2b1e8e9dc8e' -or
+            ($env:MMC_CLIENT_LINUX_NATIVES_SHA256 -cne '755d781765e4b2ac5530494373f619fa64fef7c5e68e40f206dff2b1e8e9dc8e' -and -not $currentRuntimeMirror) -or
             -not $env:MMC_CLIENT_LINUX_NATIVES_REPO -or
             -not [IO.Path]::IsPathFullyQualified($env:MMC_CLIENT_LINUX_NATIVES_REPO) -or
             [IO.Path]::GetFullPath($env:MMC_CLIENT_LINUX_NATIVES_REPO) -cne $env:MMC_CLIENT_LINUX_NATIVES_REPO -or

@@ -7,19 +7,27 @@ pluginManagement {
 }
 rootProject.name = 'moddedmc-testkit'
 
-// The exact 26.3 x86_64 Linux classifier cache recovery is optional and
-// offline only. Never add a general Maven mirror or accept ambient init
-// scripts. All local files (including Maven metadata) are pinned code inputs.
+// Optional exact Linux offline code inputs: the historical 26.3 classifier
+// mirror or the reviewed ordinary 26.4.1 runtime Maven closure. Never expose a
+// general repository; the plugin and game-input prerequisites remain separate.
 def nativeMirrorPath = System.getenv('MMC_CLIENT_LINUX_NATIVES_REPO')
 def nativeMirrorPin = System.getenv('MMC_CLIENT_LINUX_NATIVES_SHA256')
 if (nativeMirrorPath != null || nativeMirrorPin != null) {
-    def expectedPin = '755d781765e4b2ac5530494373f619fa64fef7c5e68e40f206dff2b1e8e9dc8e'
+    def minecraft = providers.gradleProperty('minecraft_version').orNull
+    def currentRuntime = minecraft == '26.4.1'
+    def expectedPin = currentRuntime ? '63b0d2864f96c586761cd4fb7a48e82e6b90a76021757fb8bfbb8a8811d2565a' :
+            '755d781765e4b2ac5530494373f619fa64fef7c5e68e40f206dff2b1e8e9dc8e'
     if (!nativeMirrorPath || nativeMirrorPin != expectedPin ||
             !gradle.startParameter.offline ||
             System.getProperty('os.name') != 'Linux' ||
             !(System.getProperty('os.arch') in ['amd64', 'x86_64']) ||
-            providers.gradleProperty('minecraft_version').orNull != '26.3') {
-        throw new GradleException('Use the exact pinned 26.3 Linux native mirror with offline Gradle')
+            !(minecraft in ['26.3', '26.4.1'])) {
+        throw new GradleException('Use the exact version-pinned Linux mirror with offline Gradle')
+    }
+    if (currentRuntime && (System.getenv('MODDEDMC_TESTKIT_RIGS') == '1' ||
+            System.getenv('MODDEDMC_TESTKIT_EXTRA_MODS') != null ||
+            System.getenv('MODDEDMC_TESTKIT_PREBUILT_JAR') != null)) {
+        throw new GradleException('The reviewed 26.4.1 runtime mirror is for ordinary source builds only')
     }
     def rows = '''com/mojang/jtracy/1.14.38/jtracy-1.14.38-natives-linux.jar 256636 6c64f455ebaa5f663136102b75fca635078d79efe284aa0aa3c60fa31ce48203
 com/mojang/jtracy/1.14.38/jtracy-1.14.38.jar 14292 721bff502a9664d689d781ab7bfed19330606c2e1ef6b8e4d59fba67e7e765da
@@ -59,13 +67,35 @@ org/lwjgl/lwjgl/3.4.3/lwjgl-3.4.3.pom 1107 d75f72e77bd2069c7e84d3e521998d3fd7e5f
     def sha256 = { byte[] bytes ->
         java.security.MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString()
     }
-    if (sha256(rows.getBytes(java.nio.charset.StandardCharsets.UTF_8)) != expectedPin) {
-        throw new GradleException('Changed reviewed Linux native mirror manifest')
-    }
     def pins = [:]
-    rows.readLines().each { line ->
-        def cells = line.split(' ')
-        pins[cells[0]] = [size: cells[1].toLong(), sha256: cells[2]]
+    def runtimeManifest = null
+    if (currentRuntime) {
+        def manifest = new File(settingsDir.parentFile, 'scripts/stock-runtime-mirror-26.4.1.json')
+        def path = manifest.toPath().toAbsolutePath()
+        if (!java.nio.file.Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
+                path.toRealPath() != path || manifest.length() != 46631) {
+            throw new GradleException('Missing canonical reviewed 26.4.1 runtime mirror manifest')
+        }
+        def bytes = manifest.bytes
+        if (sha256(bytes) != expectedPin) {
+            throw new GradleException('Changed reviewed 26.4.1 runtime mirror manifest')
+        }
+        runtimeManifest = new groovy.json.JsonSlurper().parse(bytes)
+        if (runtimeManifest.format != 1 || runtimeManifest.minecraft != minecraft ||
+                runtimeManifest.platform != 'linux-amd64' || runtimeManifest.files.size() != 197) {
+            throw new GradleException('Unexpected reviewed 26.4.1 runtime mirror closure')
+        }
+        runtimeManifest.files.each { row ->
+            pins[row.path] = [size: row.bytes, sha256: row.sha256]
+        }
+    } else {
+        if (sha256(rows.getBytes(java.nio.charset.StandardCharsets.UTF_8)) != expectedPin) {
+            throw new GradleException('Changed reviewed Linux native mirror manifest')
+        }
+        rows.readLines().each { line ->
+            def cells = line.split(' ')
+            pins[cells[0]] = [size: cells[1].toLong(), sha256: cells[2]]
+        }
     }
     def mirror = java.nio.file.Path.of(nativeMirrorPath)
     if (!mirror.isAbsolute() || mirror != mirror.normalize() ||
@@ -121,33 +151,67 @@ org/lwjgl/lwjgl/3.4.3/lwjgl-3.4.3.pom 1107 d75f72e77bd2069c7e84d3e521998d3fd7e5f
 
     // The exact early repository identity is required: adding it after Loom
     // uses the original repositories cannot resolve the restored offline cache.
-    gradle.beforeProject { project ->
-        project.repositories {
-            exclusiveContent {
-                forRepository {
-                    maven {
-                        name = 'ModdedmcExactLinuxNative26_3'
-                        url = mirror.toUri()
-                        metadataSources { mavenPom(); artifact() }
+    if (currentRuntime) {
+        def byMode = runtimeManifest.files.groupBy { it.mode }
+        gradle.beforeProject { project ->
+            project.repositories {
+                ['mojang', 'standard'].each { mode ->
+                    def coordinates = byMode[mode].collect { it.coord.split(':').take(3) }.unique()
+                    exclusiveContent {
+                        forRepository {
+                            maven {
+                                name = 'ModdedmcExactRuntime26_4_1_' + mode
+                                url = mirror.toUri()
+                                metadataSources {
+                                    mavenPom()
+                                    if (mode == 'mojang') ignoreGradleMetadataRedirection()
+                                    else gradleMetadata()
+                                }
+                            }
+                        }
+                        filter {
+                            coordinates.each { gav -> includeVersion(gav[0], gav[1], gav[2]) }
+                        }
                     }
-                }
-                filter {
-                    includeVersion('com.mojang', 'jtracy', '1.14.38')
-                    includeVersion('org.lwjgl', 'lwjgl-freetype', '3.4.3-mojang-2.15.0')
-                    includeVersion('org.lwjgl', 'lwjgl-jemalloc', '3.4.3')
-                    includeVersion('org.lwjgl', 'lwjgl-openal', '3.4.3')
-                    includeVersion('org.lwjgl', 'lwjgl-opengl', '3.4.3')
-                    includeVersion('org.lwjgl', 'lwjgl-sdl', '3.4.3')
-                    includeVersion('org.lwjgl', 'lwjgl-shaderc', '3.4.3')
-                    includeVersion('org.lwjgl', 'lwjgl-spvc', '3.4.3')
-                    includeVersion('org.lwjgl', 'lwjgl-stb', '3.4.3')
-                    includeVersion('org.lwjgl', 'lwjgl-vma', '3.4.3')
-                    includeVersion('org.lwjgl', 'lwjgl', '3.4.3')
                 }
             }
         }
+        gradle.ext.mmcStockRuntimePins = runtimeManifest.files.findAll { it.path.endsWith('.jar') }
+                .collectEntries { row ->
+                    [(row.path.tokenize('/').last()): [size: row.bytes, sha256: row.sha256,
+                            gav: row.coord.split(':').take(3).join(':')]]
+                }
+        def generated = runtimeManifest.generated
+        gradle.ext.mmcStockRuntimePins[generated.name] = [size: generated.bytes, sha256: generated.sha256, gav: null]
+    } else {
+        gradle.beforeProject { project ->
+            project.repositories {
+                exclusiveContent {
+                    forRepository {
+                        maven {
+                            name = 'ModdedmcExactLinuxNative26_3'
+                            url = mirror.toUri()
+                            metadataSources { mavenPom(); artifact() }
+                        }
+                    }
+                    filter {
+                        includeVersion('com.mojang', 'jtracy', '1.14.38')
+                        includeVersion('org.lwjgl', 'lwjgl-freetype', '3.4.3-mojang-2.15.0')
+                        includeVersion('org.lwjgl', 'lwjgl-jemalloc', '3.4.3')
+                        includeVersion('org.lwjgl', 'lwjgl-openal', '3.4.3')
+                        includeVersion('org.lwjgl', 'lwjgl-opengl', '3.4.3')
+                        includeVersion('org.lwjgl', 'lwjgl-sdl', '3.4.3')
+                        includeVersion('org.lwjgl', 'lwjgl-shaderc', '3.4.3')
+                        includeVersion('org.lwjgl', 'lwjgl-spvc', '3.4.3')
+                        includeVersion('org.lwjgl', 'lwjgl-stb', '3.4.3')
+                        includeVersion('org.lwjgl', 'lwjgl-vma', '3.4.3')
+                        includeVersion('org.lwjgl', 'lwjgl', '3.4.3')
+                    }
+                }
+            }
+        }
+        gradle.ext.mmcLinuxNativePins = pins.findAll { name, pin -> name.endsWith('-natives-linux.jar') }
+                .collectEntries { name, pin -> [(name.substring(name.lastIndexOf('/') + 1)): pin] }
     }
-    gradle.ext.mmcLinuxNativePins = pins.findAll { name, pin -> name.endsWith('-natives-linux.jar') }
-            .collectEntries { name, pin -> [(name.substring(name.lastIndexOf('/') + 1)): pin] }
     println('[stock-runtime] native-mirror-sha256=' + expectedPin + ' files=' + actual.size())
 }

@@ -195,7 +195,9 @@ tasks.register('verifyStockRuntimeArtifacts') {
         if (!gradle.startParameter.offline) {
             throw new GradleException('Stock runtime artifact verification requires --offline')
         }
-        def pins = gradle.ext.has('mmcLinuxNativePins') ? gradle.ext.mmcLinuxNativePins : [:]
+        def fullRuntime = gradle.ext.has('mmcStockRuntimePins')
+        def pins = fullRuntime ? gradle.ext.mmcStockRuntimePins :
+                (gradle.ext.has('mmcLinuxNativePins') ? gradle.ext.mmcLinuxNativePins : [:])
         def seen = [] as Set
         def artifacts = configurations.runtimeClasspath.incoming.artifactView {
             lenient(false)
@@ -216,13 +218,26 @@ tasks.register('verifyStockRuntimeArtifacts') {
             }
             def sha = digest.digest().encodeHex().toString()
             def pin = pins[source.name]
+            if (fullRuntime) {
+                if (pin == null) throw new GradleException('Unexpected reviewed runtime artifact: ' + source.name)
+                def component = artifact.id.componentIdentifier
+                if (pin.gav != null &&
+                        (!(component instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier) ||
+                                [component.group, component.module, component.version].join(':') != pin.gav)) {
+                    throw new GradleException('Changed reviewed runtime component: ' + source.name)
+                }
+            }
             if (pin != null && (size != pin.size || sha != pin.sha256 || !seen.add(source.name))) {
                 throw new GradleException('Changed or duplicate selected Linux runtime classifier: ' + source.name)
             }
             logger.lifecycle('stock-runtime-artifact ' + sha + ' ' + size + ' ' + source.name)
         }
-        if (seen != pins.keySet()) throw new GradleException('Missing selected Linux runtime classifier')
+        if (seen != pins.keySet()) throw new GradleException(fullRuntime ?
+                'Missing selected stock runtime artifact' : 'Missing selected Linux runtime classifier')
         logger.lifecycle('Verified offline stock runtime artifacts: ' + artifacts.size() +
-                '; exact Linux native classifiers: ' + seen.size())
+                (fullRuntime ? '; exact reviewed runtime artifacts: ' : '; exact Linux native classifiers: ') + seen.size())
     }
+}
+if (gradle.ext.has('mmcStockRuntimePins')) {
+    tasks.named('runClientGameTest') { dependsOn tasks.named('verifyStockRuntimeArtifacts') }
 }

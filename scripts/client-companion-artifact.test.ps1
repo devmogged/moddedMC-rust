@@ -94,7 +94,8 @@ try {
     # neither printed nor used by these synthetic tests.
     foreach ($name in [Environment]::GetEnvironmentVariables().Keys) {
         if ($name.StartsWith('ORG_GRADLE_PROJECT_', [StringComparison]::OrdinalIgnoreCase) -or
-                $name -in @('JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS', 'JAVA_OPTS', 'GRADLE_OPTS', 'GRADLE_USER_HOME')) {
+                $name -in @('JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS', 'JAVA_OPTS', 'GRADLE_OPTS', 'GRADLE_USER_HOME',
+                    'MMC_CLIENT_LINUX_NATIVES_REPO', 'MMC_CLIENT_LINUX_NATIVES_SHA256')) {
             $environment[$name] = [Environment]::GetEnvironmentVariable($name)
             Remove-Item -LiteralPath "Env:$name"
         }
@@ -111,6 +112,36 @@ try {
     ) -join [char]10)
     $context = Get-CompanionBuildContext $project $directory 'synthetic-java-version' $true
     Assert-That $context.Cacheable 'known test context must be cacheable'
+    $env:MMC_CLIENT_LINUX_NATIVES_SHA256 = '63b0d2864f96c586761cd4fb7a48e82e6b90a76021757fb8bfbb8a8811d2565a'
+    Assert-Throws { Get-CompanionBuildContext $project $directory 'synthetic-java-version' $true } 'current partial mirror pin must fail before cache'
+    Remove-Item Env:MMC_CLIENT_LINUX_NATIVES_SHA256
+    $versionProperties = Join-Path $project 'gradle.properties'
+    Write-TestText $versionProperties 'minecraft_version=26.4.1'
+    $env:MMC_CLIENT_LINUX_NATIVES_SHA256 = '755d781765e4b2ac5530494373f619fa64fef7c5e68e40f206dff2b1e8e9dc8e'
+    Assert-Throws { Get-CompanionBuildContext $project $directory 'synthetic-java-version' $true } 'historical pin on current source must fail before cache'
+    Remove-Item Env:MMC_CLIENT_LINUX_NATIVES_SHA256
+    Remove-Item -LiteralPath $versionProperties
+    Assert-That ((Get-CompanionBuildContext $project $directory 'synthetic-java-version' $true).Key -ceq $context.Key) 'no mirror preserves old context'
+    if ($IsLinux) {
+        $mirror = Join-Path $directory 'mirror'
+        $relative = 'example/code/demo/1/demo-1.pom'
+        $file = Join-Path $mirror $relative
+        Write-TestText $file 'reviewed code descriptor'
+        $rows = @(@{ path = $relative; bytes = (Get-Item -LiteralPath $file).Length; sha256 = Get-CompanionFileHash $file })
+        Test-CompanionRuntimeMirrorFiles $mirror $rows
+        Assert-Throws { Test-CompanionRuntimeMirrorFiles ($mirror + '/') $rows } 'noncanonical mirror must fail'
+        Write-TestText $file 'changed! code descriptor'
+        Assert-Throws { Test-CompanionRuntimeMirrorFiles $mirror $rows } 'changed current mirror file must fail'
+        Write-TestText $file 'reviewed code descriptor'
+        Write-TestText (Join-Path $mirror 'extra.jar') 'unreviewed'
+        Assert-Throws { Test-CompanionRuntimeMirrorFiles $mirror $rows } 'extra file must fail'
+        Remove-Item -LiteralPath (Join-Path $mirror 'extra.jar')
+        Remove-Item -LiteralPath $file
+        New-Item -ItemType SymbolicLink -Path $file -Target $wrapperProperties | Out-Null
+        Assert-Throws { Test-CompanionRuntimeMirrorFiles $mirror $rows } 'linked mirror file must fail'
+        Remove-Item -LiteralPath $file
+        Assert-Throws { Test-CompanionRuntimeMirrorFiles $mirror $rows } 'missing mirror file must fail'
+    }
     $warningMemory = "[0.001s][warning][os,container] Cgroup memory controller path at '/sys/fs/cgroup' seems to have moved to '/synthetic-test', detected limits won't be accurate"
     $warningCpu = $warningMemory.Replace('memory controller', 'cpu controller')
     $versionText = @($warningMemory, $warningCpu, 'openjdk version "25.0.5" LTS',
@@ -270,7 +301,7 @@ try {
     Write-Host 'Companion artifact freshness synthetic checks passed.'
 } finally {
     if ($lock) { $lock.Dispose() }
-    Remove-Item Env:GRADLE_USER_HOME,Env:ORG_GRADLE_PROJECT_version -ErrorAction SilentlyContinue
+    Remove-Item Env:GRADLE_USER_HOME,Env:ORG_GRADLE_PROJECT_version,Env:MMC_CLIENT_LINUX_NATIVES_REPO,Env:MMC_CLIENT_LINUX_NATIVES_SHA256 -ErrorAction SilentlyContinue
     foreach ($name in $environment.Keys) {
         [Environment]::SetEnvironmentVariable($name, $environment[$name])
     }

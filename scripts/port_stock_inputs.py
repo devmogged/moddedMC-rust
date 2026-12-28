@@ -1,11 +1,14 @@
 """Verify the stock client's pinned 26.4.1 Loom files without starting Gradle."""
 
+import ctypes
 import hashlib
 import json
 import os
+import platform
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -35,6 +38,10 @@ _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _DRIVE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{10,128}$")
 _MAX_ARCHIVE_MEMBERS = 65536
 _MAX_ARCHIVE_BYTES = 4 << 30  # 4 GiB safety cap for extracted payload.
+RUNTIME_MIRROR_MANIFEST = "stock-runtime-mirror-26.4.1.json"
+RUNTIME_MIRROR_SHA256 = "63b0d2864f96c586761cd4fb7a48e82e6b90a76021757fb8bfbb8a8811d2565a"
+RUNTIME_MIRROR_FILES = 197
+RUNTIME_MIRROR_MANIFEST_BYTES = 46631
 
 
 def _objects(index):
@@ -259,6 +266,107 @@ def stage(home, output, *, assets_only=False):
             report.update(parts_exported=len(list(target.iterdir())), index_sha1=INDEX[2])
         target.rename(output)
     return report
+
+
+def read_runtime_mirror():
+    """One reviewed 26.4.1 ordinary Linux runtime closure, not a plugin or game-input cache."""
+    source = safe_path(Path(__file__).absolute().with_name(RUNTIME_MIRROR_MANIFEST))
+    with source.open("rb") as stream:
+        raw = stream.read(RUNTIME_MIRROR_MANIFEST_BYTES + 1)
+    if len(raw) != RUNTIME_MIRROR_MANIFEST_BYTES or hashlib.sha256(raw).hexdigest() != RUNTIME_MIRROR_SHA256:
+        raise ValueError("changed reviewed stock runtime mirror manifest")
+    manifest = json.loads(raw)
+    if (manifest["format"], manifest["minecraft"], manifest["platform"]) != (1, "26.4.1", "linux-amd64"):
+        raise ValueError("unexpected stock runtime mirror manifest version")
+    rows = manifest["files"]
+    if len(rows) != RUNTIME_MIRROR_FILES or len({row["path"] for row in rows}) != len(rows):
+        raise ValueError("unexpected stock runtime mirror closure")
+    return manifest
+
+
+def _cached_runtime_file(home, row):
+    group, artifact, version, *_ = row["coord"].split(":")
+    name = Path(row["path"]).name
+    folder = safe_path(home / "caches/modules-2/files-2.1" / group / artifact / version,
+                       directory=True)
+    if not folder.is_dir():
+        raise ValueError("missing reviewed stock runtime coordinate: " + row["coord"])
+    matches = []
+    with os.scandir(folder) as entries:
+        for index, entry in enumerate(entries):
+            if index >= 128:
+                raise ValueError("too many cache candidates for reviewed stock runtime coordinate")
+            # Gradle cache SHA-1 directory names may omit leading zeroes.
+            if not re.fullmatch(r"[0-9a-f]{1,40}", entry.name):
+                continue
+            candidate_dir = safe_path(folder / entry.name, directory=True)
+            candidate = safe_path(candidate_dir / name)
+            if not candidate.is_file() or candidate.stat().st_size != row["bytes"]:
+                continue
+            # Read only the exact authorized file, bounded by its reviewed size.
+            with os.fdopen(os.open(candidate, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+                info = os.fstat(stream.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_size != row["bytes"]:
+                    continue
+                data = stream.read(row["bytes"] + 1)
+            if len(data) == row["bytes"] and hashlib.sha256(data).hexdigest() == row["sha256"]:
+                matches.append(data)
+                if len(matches) > 1:
+                    raise ValueError("ambiguous reviewed stock runtime cache file: " + row["path"])
+    if not matches:
+        raise ValueError("missing or changed reviewed stock runtime cache file: " + row["path"])
+    return matches[0]
+
+
+def _publish_runtime_directory(source, output):
+    # Only Linux x86_64 is supported. A normal rename can silently replace an
+    # existing empty directory, so require atomic no-replace publication.
+    libc = ctypes.CDLL(None, use_errno=True)
+    rename = getattr(libc, "renameat2", None)
+    if rename is None:
+        raise ValueError("atomic no-replace runtime staging is unavailable")
+    rename.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+    rename.restype = ctypes.c_int
+    if rename(-100, os.fsencode(source), -100, os.fsencode(output), 1):
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error))
+
+
+def stage_runtime_mirror(home, output):
+    """Stage only the reviewed runtime Maven artifacts/descriptors from an explicit local cache."""
+    if not sys.platform.startswith("linux") or platform.machine() not in ("x86_64", "amd64"):
+        raise ValueError("stock runtime mirror staging requires Linux x86_64")
+    home = safe_path(home.absolute(), directory=True)
+    output = safe_path(output.absolute(), directory=True)
+    if not home.is_dir() or output.exists() or output.is_relative_to(home):
+        raise ValueError("choose a new private runtime directory outside the source Gradle home")
+    manifest = read_runtime_mirror()
+    _private_directory(output)
+    rows = manifest["files"]
+    with tempfile.TemporaryDirectory(prefix=".stock-runtime-", dir=output.parent) as tmp:
+        target = Path(tmp) / "repo"
+        target.mkdir(mode=0o700)
+        _private_directory(target)
+        directories = {target}
+        for row in rows:
+            dest = safe_path(target / row["path"])
+            if not dest.is_relative_to(target) or dest.suffix not in (".jar", ".pom", ".module"):
+                raise ValueError("unexpected reviewed stock runtime file")
+            dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            directories.update(parent for parent in dest.parents if parent.is_relative_to(target))
+            data = _cached_runtime_file(home, row)
+            with dest.open("xb") as stream:
+                stream.write(data)
+            dest.chmod(0o400)
+        for directory in sorted(directories, key=lambda path: len(path.parts), reverse=True):
+            directory.chmod(0o500)
+        safe_path(output, directory=True)
+        _publish_runtime_directory(target, output)
+    return dict(missing=0, changed=0, runtime_files=len(rows),
+                runtime_bytes=sum(row["bytes"] for row in rows),
+                runtime_mirror_sha256=RUNTIME_MIRROR_SHA256,
+                minecraft=manifest["minecraft"], platform=manifest["platform"],
+                generated_runtime_artifact=manifest["generated"])
 
 
 def wrapper_present(home):
