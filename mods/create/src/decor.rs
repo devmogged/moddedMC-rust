@@ -53,6 +53,7 @@ pub(crate) fn add_plain_item(
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    moddedmc_api::content::require()?.require_state_map_color()?;
     let _ = WEATHERING.set(weathering_copper::require()?);
     let physics = block_physics::require()?;
     physics.require_sound_profile()?;
@@ -136,6 +137,69 @@ fn stone_material(path: &str) -> Option<BlockMaterial<'static>> {
     })
 }
 
+// The released natural stones and exactly their six full-block patterns copy
+// these seven base map colors. Do not infer palette material from an arbitrary
+// name token: partials and other decorative registrations keep their own policy.
+fn full_palette_map_color(path: &str) -> Option<&'static str> {
+    let family = if let Some(family) = path.strip_prefix("polished_cut_") {
+        family
+    } else if let Some(family) = path.strip_prefix("cut_") {
+        family.strip_suffix("_bricks").unwrap_or(family)
+    } else if let Some(family) = path
+        .strip_prefix("small_")
+        .and_then(|path| path.strip_suffix("_bricks"))
+    {
+        family
+    } else if let Some(family) = path.strip_prefix("layered_") {
+        family
+    } else if let Some(family) = path.strip_suffix("_pillar") {
+        family
+    } else {
+        path
+    };
+    if !matches!(
+        family,
+        "asurine" | "crimsite" | "limestone" | "ochrum" | "scoria" | "scorchia" | "veridium"
+    ) {
+        return None;
+    }
+    stone_material(family)?.map_color
+}
+
+fn full_palette_map_overrides<'a>(
+    path: &str,
+    properties: impl IntoIterator<Item = &'a str>,
+) -> Vec<(String, &'static str)> {
+    let Some(color) = full_palette_map_color(path) else {
+        return Vec::new();
+    };
+    properties
+        .into_iter()
+        .map(|property| {
+            let selector = if property.is_empty() {
+                format!("create:{path}")
+            } else {
+                format!("create:{path}[{property}]")
+            };
+            (selector, color)
+        })
+        .collect()
+}
+
+fn set_full_palette_map_colors(
+    content: Content,
+    registry: &mut Registry<'_>,
+    path: &str,
+    states: &[State<'_>],
+) -> Result<(), RegistrationError> {
+    for (selector, color) in
+        full_palette_map_overrides(path, states.iter().map(|state| state.properties))
+    {
+        content.set_state_map_color(registry, &selector, color)?;
+    }
+    Ok(())
+}
+
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     register_cardboard(content, registry)?;
     for &(path, name, physical, model) in data::BLOCKS {
@@ -158,6 +222,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             },
             None,
         )?;
+        set_full_palette_map_colors(content, registry, path, &states)?;
         content.skip_tick_events(registry, &id)?;
     }
     for &(path, name, physical, vertical, horizontal) in data::PILLARS {
@@ -178,6 +243,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             },
             Some(crate::placed_state),
         )?;
+        set_full_palette_map_colors(content, registry, path, &states)?;
         content.skip_tick_events(registry, &id)?;
     }
     for &(path, name, physical, double) in slab_data::SLABS {
@@ -750,4 +816,76 @@ pub(crate) fn placed_state(args: &Placement<'_>, content: Content) -> Option<u32
         properties = AXIS_PROPERTIES[index];
     }
     content.state(&format!("{name}[{properties}]"))
+}
+
+#[cfg(test)]
+mod palette_map_tests {
+    use super::{AXIS_PROPERTIES, data, full_palette_map_overrides};
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn all_released_full_palette_states_use_their_exact_base_color() {
+        let mut expected = BTreeMap::new();
+        for (family, color) in [
+            ("asurine", "color_blue"),
+            ("crimsite", "color_red"),
+            ("limestone", "sand"),
+            ("ochrum", "terracotta_yellow"),
+            ("scoria", "color_brown"),
+            ("scorchia", "terracotta_gray"),
+            ("veridium", "warped_nylium"),
+        ] {
+            for path in [
+                family.to_owned(),
+                format!("cut_{family}"),
+                format!("polished_cut_{family}"),
+                format!("cut_{family}_bricks"),
+                format!("small_{family}_bricks"),
+                format!("layered_{family}"),
+            ] {
+                assert!(expected.insert(format!("create:{path}"), color).is_none());
+            }
+            for property in AXIS_PROPERTIES {
+                assert!(
+                    expected
+                        .insert(format!("create:{family}_pillar[{property}]"), color)
+                        .is_none()
+                );
+            }
+        }
+
+        let mut actual = BTreeMap::new();
+        for &(path, ..) in data::BLOCKS {
+            for (selector, color) in full_palette_map_overrides(path, [""]) {
+                assert!(actual.insert(selector, color).is_none());
+            }
+        }
+        for &(path, ..) in data::PILLARS {
+            for (selector, color) in full_palette_map_overrides(path, AXIS_PROPERTIES) {
+                assert!(actual.insert(selector, color).is_none());
+            }
+        }
+        assert_eq!(actual.len(), 63);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn other_decor_and_partial_names_have_no_full_palette_override() {
+        for path in [
+            "andesite_casing",
+            "andesite_pillar",
+            "rose_quartz_block",
+            "framed_glass",
+            "asurine_stairs",
+            "cut_asurine_slab",
+            "cut_asurine_brick_wall",
+            "asurine_casing",
+            "small_asurine",
+            "cut_cut_asurine",
+            "polished_cut_asurine_bricks",
+            "create:asurine",
+        ] {
+            assert!(full_palette_map_overrides(path, [""]).is_empty(), "{path}");
+        }
+    }
 }
