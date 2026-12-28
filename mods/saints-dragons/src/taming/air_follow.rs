@@ -157,6 +157,12 @@ fn horizontal_look(yaw: f32, pitch: f32) -> Point {
     air::scale(air::forward(yaw), f64::from(pitch).to_radians().cos())
 }
 
+// DragonFollowOwnerBehaviour uses the dragon's own tickCount for airborne bob.
+fn owner_air_bob(age: Option<i32>, now: u64) -> f64 {
+    let ticks = age.filter(|age| *age >= 0).map_or(now as f64, f64::from);
+    (ticks * 0.2).sin() * 0.3
+}
+
 fn anchor_airborne(world: World<'_>, anchor: EntityView, wet: bool, id: i32) -> bool {
     !anchor.on_ground
         && !wet
@@ -424,7 +430,7 @@ pub(super) fn follow(
         };
         [
             owner.position[0] - heading[0] * 3.0,
-            y + 2.5 + (now as f64 * 0.2).sin() * 0.3,
+            y + 2.5 + owner_air_bob(mob.age(), now),
             owner.position[2] - heading[2] * 3.0,
         ]
     } else if let Some((point, _, _)) = state.landing_setup {
@@ -464,6 +470,24 @@ pub(super) fn follow(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn owner_air_bob_uses_local_age_even_at_zero() {
+        for age in [0, 1, 17, 100, i32::MAX] {
+            let expected = (f64::from(age) * 0.2).sin() * 0.3;
+            assert_eq!(owner_air_bob(Some(age), 37).to_bits(), expected.to_bits());
+            assert_eq!(owner_air_bob(Some(age), 980).to_bits(), expected.to_bits());
+        }
+    }
+
+    #[test]
+    fn owner_air_bob_keeps_global_fallback_when_age_is_unavailable() {
+        for now in [0, 1, 37, 980, u64::MAX] {
+            let expected = (now as f64 * 0.2).sin() * 0.3;
+            assert_eq!(owner_air_bob(None, now).to_bits(), expected.to_bits());
+            assert_eq!(owner_air_bob(Some(-1), now).to_bits(), expected.to_bits());
+        }
+    }
 
     #[test]
     fn owner_formation_uses_the_horizontal_projection_of_actual_look() {
