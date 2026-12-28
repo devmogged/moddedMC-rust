@@ -1,6 +1,7 @@
 """Check the exact owned stopped mixed-wool JEI report; never start a client."""
 import argparse
 import json
+import re
 from pathlib import Path
 
 
@@ -95,7 +96,8 @@ def verify(report, scene):
             if line == "expect \\b" + marker + "$":
                 result = step["result"]
                 require(isinstance(result, dict) and isinstance(result.get("line"), str)
-                        and result["line"].endswith(marker) and "run say" not in result["line"],
+                        and re.search(r"\b" + re.escape(marker) + r"$", result["line"]) is not None
+                        and "run say" not in result["line"],
                         "missing actual server identity/payment marker: " + marker)
     transfer = steps[at]["result"]
     require(isinstance(transfer, dict) and transfer.get("handled") is True

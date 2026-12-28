@@ -141,6 +141,11 @@ class SleepingJeiFixture(unittest.TestCase):
         row["result"] = {"line": "run say SBJEI_MIXED_PAID"}
         variants.append(report)
         report = copy.deepcopy(base)
+        row = next(step for step in report["steps"]
+                   if step["step"] == "expect \\bSBJEI_MIXED_PAID$")
+        row["result"] = {"line": "garbageSBJEI_MIXED_PAID"}
+        variants.append(report)
+        report = copy.deepcopy(base)
         report["steps"][-2]["result"] = None
         variants.append(report)
         report = copy.deepcopy(base)
