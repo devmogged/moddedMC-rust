@@ -1041,6 +1041,69 @@ class NativeTest(JavaFixture):
                 (_, rows), = list(port_native.analyze_many([jar], {"items"}))
                 self.assertEqual(rows["items"], expected)
 
+    def test_crafting_material_proof_requires_rectangular_ordinary_shape(self):
+        value = {"type": "minecraft:crafting_shaped", "key": {
+            "A": "demo:material", "B": {"item": "minecraft:stick"}, "C": "demo:unused"},
+            "result": {"id": "demo:output"}}
+        for pattern in (["AB"], ["AB", "A "], [" A ", " BB"]):
+            with self.subTest(pattern=pattern):
+                self.assertEqual(port_native.recipe_materials(dict(value, pattern=pattern)),
+                                 {"demo:material", "minecraft:stick"})
+        for pattern in (["AB", "A"], ["A", "BB"], ["AB", "B", "BB"]):
+            with self.subTest(pattern=pattern):
+                with self.assertRaisesRegex(ValueError, "invalid shaped matrix"):
+                    port_native.recipe_materials(dict(value, pattern=pattern))
+        self.assertEqual(port_native.recipe_materials({
+            "type": "minecraft:crafting_shapeless", "ingredients": [
+                "demo:material", {"item": "minecraft:stick"}, "#demo:tag"],
+            "result": {"id": "demo:output"}}), {"demo:material", "minecraft:stick"})
+
+    def test_ragged_material_recipe_refuses_existing_generated_module_write(self):
+        jar = self.root / "material-shape.jar"
+        port = self.root / "material-port"
+        (port / "src").mkdir(parents=True)
+        policy = self.root / "material-shape.json"
+        output = port / port_native.CRAFT_MATERIALS
+        items = ("demo/Init", "ITEMS", f"L{NEO}$Items;")
+        methods = {("demo/Init", "<clinit>", "()V"): [
+            ("STRING", "demo"), ("INVOKESTATIC", NEO, "createItems", f"(Ljava/lang/String;)L{NEO}$Items;"),
+            ("PUTSTATIC", *items), ("GETSTATIC", *items), ("STRING", "material"),
+            ("FACTORY", ITEM, "<init>", f"(L{PROPS};)V"),
+            ("INVOKEVIRTUAL", f"{NEO}$Items", "registerItem",
+             f"(Ljava/lang/String;Ljava/util/function/Function;)L{NEO.rpartition('/')[0]}/DeferredItem;"),
+            ("POP",),
+        ]}
+        args = [str(self.root), "--crafting-materials", str(policy), "--port", str(port), "--write"]
+
+        def fixture(pattern):
+            with zipfile.ZipFile(jar, "w") as file:
+                file.writestr("assets/demo/lang/en_us.json", '{"item.demo.material": "Material"}')
+                file.writestr("assets/demo/models/item/material.json", "{}")
+                file.writestr("data/demo/recipe/selected.json", json.dumps({
+                    "type": "minecraft:crafting_shaped", "pattern": pattern,
+                    "key": {"A": "demo:material", "B": "minecraft:stick"},
+                    "result": {"id": "demo:output"}}))
+            policy.write_text(json.dumps({"demo": {"source_jar": jar.name,
+                "source_sha256": hashlib.sha256(jar.read_bytes()).hexdigest(), "recipes": ["selected"]}}))
+
+        with patch.object(Registrations, "methods", return_value=methods):
+            fixture(["AB", "A "])
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(port_native.main(args), 0)
+            prior = output.read_bytes()
+            self.assertIn(b'"demo:material"', prior)
+            fixture(["AB", "A"])
+            policy_prior = policy.read_bytes()
+            jar_prior = jar.read_bytes()
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as errors:
+                with self.assertRaises(SystemExit) as stopped:
+                    port_native.main(args)
+            self.assertEqual(stopped.exception.code, 2)
+            self.assertIn("invalid shaped matrix", errors.getvalue())
+            self.assertEqual(output.read_bytes(), prior)
+            self.assertEqual(policy.read_bytes(), policy_prior)
+            self.assertEqual(jar.read_bytes(), jar_prior)
+
     def test_no_matching_classes_need_no_jdk(self):
         with patch("port_classfile.subprocess.run") as launch:
             self.assertEqual(Registrations().methods(), {})

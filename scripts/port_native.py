@@ -133,6 +133,7 @@ def recipe_materials(recipe):
         shape, keys = recipe.get("pattern"), recipe.get("key")
         if (not isinstance(shape, list) or not 1 <= len(shape) <= 3
                 or not all(isinstance(row, str) and 1 <= len(row) <= 3 for row in shape)
+                or len({len(row) for row in shape}) != 1
                 or not isinstance(keys, dict)):
             raise ValueError("invalid shaped matrix")
         symbols = set("".join(shape)) - {" "}
