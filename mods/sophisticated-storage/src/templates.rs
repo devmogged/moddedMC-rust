@@ -145,6 +145,14 @@ fn name_ok(name: &str) -> bool {
         && !name.chars().any(char::is_control)
 }
 
+// Java's per-player TreeMap<String, ...> orders the named display entries
+// by UTF-16 units. Keep the archive's exact String keys and lookup policy.
+fn named_choices(book: &Presets) -> impl Iterator<Item = Choice> + '_ {
+    let mut names: Vec<_> = book.named.keys().collect();
+    names.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+    names.into_iter().map(|name| Choice::Name(name.clone()))
+}
+
 fn decode(bytes: &[u8]) -> Option<Archive> {
     let doc: Compound = fastnbt::from_bytes(bytes).ok()?;
     doc.into_iter()
@@ -342,21 +350,17 @@ fn draw(
                     );
                 }
             }
-            let extra = book
-                .named
-                .keys()
-                .map(|name| Choice::Name(name.clone()))
-                .chain(pack.iter().flat_map(|(generation, entries)| {
-                    entries
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, entry)| entry.template.has_slot_settings())
-                        .map(|(index, entry)| Choice::Pack {
-                            generation: *generation,
-                            index,
-                            name: entry.label.clone(),
-                        })
-                }));
+            let extra = named_choices(book).chain(pack.iter().flat_map(|(generation, entries)| {
+                entries
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, entry)| entry.template.has_slot_settings())
+                    .map(|(index, entry)| Choice::Pack {
+                        generation: *generation,
+                        index,
+                        name: entry.label.clone(),
+                    })
+            }));
             for (i, choice) in extra.skip(offset).take(NAMED).enumerate() {
                 let index = i + NUMBERED;
                 match &choice {
@@ -797,6 +801,68 @@ pub(crate) fn tick(world: World<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn named_template_choices_use_utf16_at_the_actual_page_boundary() {
+        let names = [
+            "00", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12",
+            "13", "A", "a", "a0", "\u{10000}", "\u{e000}",
+        ];
+        assert_eq!(names.len(), NAMED + 1);
+        let mut book = Presets::default();
+        book.numbered.push(PersonalPreset::default());
+        for (index, &name) in names.iter().enumerate().rev() {
+            assert!(name_ok(name));
+            let data = Compound::from([(
+                "sophisticatedstorage:noSortSlots".into(),
+                Value::IntArray(fastnbt::IntArray::new(vec![i32::try_from(index).unwrap()])),
+            )]);
+            book.named
+                .insert(name.into(), PersonalPreset::capture(&data, names.len()));
+        }
+        let before = book.named.clone();
+        let owner = owner_key([1; 16]);
+        let saved = encode(BTreeMap::from([(owner.clone(), book)])).unwrap();
+        let archive = decode(&saved).unwrap();
+        let book = &archive[&owner];
+        assert_eq!(book.named, before);
+        assert_eq!(book.numbered.len(), 1);
+
+        // Use the existing named-plus-pack pagination, with invented pack
+        // choices in the order provided by the pack iterator.
+        let pack = [
+            Choice::Pack {
+                generation: 17,
+                index: 4,
+                name: "Pack B".into(),
+            },
+            Choice::Pack {
+                generation: 17,
+                index: 1,
+                name: "Pack A".into(),
+            },
+        ];
+        let first: Vec<_> = named_choices(book).chain(pack.clone()).take(NAMED).collect();
+        assert_eq!(first.len(), NAMED);
+        for (choice, &name) in first.iter().zip(&names[..NAMED]) {
+            assert!(matches!(choice, Choice::Name(actual) if actual == name));
+            assert_eq!(lookup(book, choice), before.get(name));
+        }
+        let mut second = named_choices(book).chain(pack).skip(NAMED).take(NAMED);
+        let last = second.next().unwrap();
+        assert!(matches!(&last, Choice::Name(actual) if actual == names[NAMED]));
+        assert_eq!(lookup(book, &last), before.get(names[NAMED]));
+        assert!(matches!(
+            second.next(),
+            Some(Choice::Pack { generation: 17, index: 4, name }) if name == "Pack B"
+        ));
+        assert!(matches!(
+            second.next(),
+            Some(Choice::Pack { generation: 17, index: 1, name }) if name == "Pack A"
+        ));
+        assert!(second.next().is_none());
+        assert_eq!(book.named, before);
+    }
+
     #[test]
     fn archive_isolates_numbered_and_named_by_player_identity() {
         let (alice, bob) = (owner_key([1; 16]), owner_key([2; 16]));
