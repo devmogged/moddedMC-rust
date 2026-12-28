@@ -12,8 +12,7 @@ use crate::scenario::{Area, Position};
 
 use super::{compound, decode_named_palette, read_region_chunk, validate_terrain_chunk};
 
-pub const USAGE: &str =
-    "moddedmc-harness compare-biome-cells <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1> (saved Minecraft 26.4.1 only)";
+pub const USAGE: &str = "moddedmc-harness compare-biome-cells <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1> (saved Minecraft 26.4.1 only)";
 const DATA_VERSION: i32 = 5141;
 const MAX_SAMPLES: usize = 65_536;
 
@@ -279,7 +278,10 @@ mod tests {
             ("DataVersion", None),
             ("xPos", Some(NbtTag::Int(0))),
             ("zPos", Some(NbtTag::Int(0))),
-            ("status", Some(NbtTag::String("minecraft:noise_biomes".into()))),
+            (
+                "status",
+                Some(NbtTag::String("minecraft:noise_biomes".into())),
+            ),
             ("status", None),
             ("Status", Some(NbtTag::String("minecraft:spawn".into()))),
         ] {
