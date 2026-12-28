@@ -28,6 +28,10 @@ cmd setblock 1028 150 1025 minecraft:cauldron
 cmd setblock 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false]
 cmd setblock 1025 150 1022 refinedstorage:importer[facing=north]
 cmd setblock 1025 150 1021 minecraft:barrel
+cmd execute if loaded 1022 149 1030 if block 1022 149 1030 minecraft:stone if block 1022 150 1030 minecraft:air if block 1022 151 1030 minecraft:air run say RF_OFFLINE_LOCK_SAFE_SPAWN_SUPPORT
+expect \bRF_OFFLINE_LOCK_SAFE_SPAWN_SUPPORT$
+cmd setworldspawn 1022 150 1030
+expect Set the world spawn point.*1022.*150.*1030
 live 120000
 client join {"timeout_ms":120000}
 freeze
@@ -35,6 +39,9 @@ completed-clock
 client wait_resource_pack {"required":true,"timeout_ms":90000}
 client wait_chunks
 completed-clock
+client read_screen {"expected_class":null}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {Health:20.0f,DeathTime:0s} run say RF_OFFLINE_LOCK_ALIVE_AFTER_JOIN
+expect \bRF_OFFLINE_LOCK_ALIVE_AFTER_JOIN$
 cmd gamemode survival TestClient
 cmd tp TestClient 1022.5 150 1030.5 180 20
 expect Teleported TestClient
@@ -70,6 +77,9 @@ cmd tp TestClient 1021.9 150 1024.5 -90 25
 expect Teleported TestClient
 client wait_position {"pos":[1021.9,150,1024.5],"tolerance":0.35}
 client wait_chunks
+client read_screen {"expected_class":null}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {Health:20.0f,DeathTime:0s} run say RF_OFFLINE_LOCK_ALIVE_BEFORE_FIRST_HOTBAR
+expect \bRF_OFFLINE_LOCK_ALIVE_BEFORE_FIRST_HOTBAR$
 client hotbar_select {"slot":8}
 cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_1
 expect \bRF_OFFLINE_LOCK_SELECT_8_1$
