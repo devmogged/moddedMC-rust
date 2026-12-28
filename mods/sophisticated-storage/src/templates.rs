@@ -804,8 +804,25 @@ mod tests {
     #[test]
     fn named_template_choices_use_utf16_at_the_actual_page_boundary() {
         let names = [
-            "00", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12",
-            "13", "A", "a", "a0", "\u{10000}", "\u{e000}",
+            "00",
+            "01",
+            "02",
+            "03",
+            "04",
+            "05",
+            "06",
+            "07",
+            "08",
+            "09",
+            "10",
+            "11",
+            "12",
+            "13",
+            "A",
+            "a",
+            "a0",
+            "\u{10000}",
+            "\u{e000}",
         ];
         assert_eq!(names.len(), NAMED + 1);
         let mut book = Presets::default();
@@ -841,7 +858,10 @@ mod tests {
                 name: "Pack A".into(),
             },
         ];
-        let first: Vec<_> = named_choices(book).chain(pack.clone()).take(NAMED).collect();
+        let first: Vec<_> = named_choices(book)
+            .chain(pack.clone())
+            .take(NAMED)
+            .collect();
         assert_eq!(first.len(), NAMED);
         for (choice, &name) in first.iter().zip(&names[..NAMED]) {
             assert!(matches!(choice, Choice::Name(actual) if actual == name));
