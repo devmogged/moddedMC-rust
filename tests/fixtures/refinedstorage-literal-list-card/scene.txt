@@ -1,0 +1,155 @@
+# Opt-in literal-list configuration card receipt (#46); authored only.
+# One physical ordinary Grid family, a name-only card; no payment or resource click.
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd setworldspawn 0 150 -3
+cmd setblock 0 150 0 refinedstorage:grid
+cmd data merge block 0 150 0 {CustomName:["Ore ","","Hall"]}
+cmd setblock 1 150 0 refinedstorage:creative_controller
+cmd setblock 2 150 0 refinedstorage:grid
+cmd data merge block 2 150 0 {CustomName:"Old"}
+cmd setblock 1 150 1 refinedstorage:1k_storage_block
+cmd data merge block 1 150 1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CardNameStock:5768}}},amount:7L}]}}
+tick 20
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.4 with refinedstorage:configuration_card[minecraft:custom_data={CardNameProbe:5766}]
+cmd item replace entity TestClient hotbar.5 with refinedstorage:configuration_card[minecraft:custom_data={CardNameMalformed:5767,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:grid",config:{CustomName:[1]}}}]
+tick 10
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":20}
+client wait_chunks
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 0 150 0 refinedstorage:grid if block 1 150 0 refinedstorage:creative_controller if block 2 150 0 refinedstorage:grid if block 1 150 1 refinedstorage:1k_storage_block if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] if data block 0 150 0 {CustomName:["Ore ","","Hall"]} unless data block 0 150 0 CustomName[3] if data block 2 150 0 {CustomName:"Old"} if data entity TestClient Inventory[{Slot:4b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardNameProbe:5766}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."refinedstorage:configuration_card" if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardNameMalformed:5767,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:grid",config:{CustomName:[1]}}}}}] unless data entity TestClient Inventory[2] if data block 1 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CardNameStock:5768}}},amount:7L}] unless data block 1 150 1 refinedstorage_storage_block.items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] run say RSLN_SOURCE_TITLE_PRE
+expect \bRSLN_SOURCE_TITLE_PRE$
+cmd data get block 0 150 0 CustomName
+expect following block data: \["Ore ", "", "Hall"\]$
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/title","equals":"Ore Hall"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 10 close_screen
+client hotbar_select {"slot":4}
+client-step 5 wait_ticks {"ticks":3}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 0 150 0 refinedstorage:grid if block 1 150 0 refinedstorage:creative_controller if block 2 150 0 refinedstorage:grid if block 1 150 1 refinedstorage:1k_storage_block if data entity TestClient {SelectedItemSlot:4} if data block 0 150 0 {CustomName:["Ore ","","Hall"]} unless data block 0 150 0 CustomName[3] if data block 2 150 0 {CustomName:"Old"} if data entity TestClient Inventory[{Slot:4b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardNameProbe:5766}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."refinedstorage:configuration_card" if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardNameMalformed:5767,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:grid",config:{CustomName:[1]}}}}}] unless data entity TestClient Inventory[2] if data block 1 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CardNameStock:5768}}},amount:7L}] unless data block 1 150 1 refinedstorage_storage_block.items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] run say RSLN_BLANK_CAPTURE_PRE
+expect \bRSLN_BLANK_CAPTURE_PRE$
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":null}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Copied configuration: Grid"}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 0 150 0 refinedstorage:grid if block 1 150 0 refinedstorage:creative_controller if block 2 150 0 refinedstorage:grid if block 1 150 1 refinedstorage:1k_storage_block if data block 0 150 0 {CustomName:["Ore ","","Hall"]} unless data block 0 150 0 CustomName[3] if data block 2 150 0 {CustomName:"Old"} if data entity TestClient Inventory[{Slot:4b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardNameProbe:5766,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:grid",config:{CustomName:["Ore ","","Hall"]}}}}}] if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardNameMalformed:5767,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:grid",config:{CustomName:[1]}}}}}] unless data entity TestClient Inventory[2] if data block 1 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CardNameStock:5768}}},amount:7L}] unless data block 1 150 1 refinedstorage_storage_block.items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] run say RSLN_CAPTURED
+expect \bRSLN_CAPTURED$
+cmd data get block 0 150 0 CustomName
+expect following block data: \["Ore ", "", "Hall"\]$
+cmd data get entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."refinedstorage:configuration_card".config.CustomName
+expect following entity data: \["Ore ", "", "Hall"\]$
+client camera {"pos":[2.5,150,-2.5],"yaw":0,"pitch":20}
+client wait_chunks
+client look_at {"pos":[2.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,0]}
+client hotbar_select {"slot":4}
+client-step 5 wait_ticks {"ticks":3}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 0 150 0 refinedstorage:grid if block 1 150 0 refinedstorage:creative_controller if block 2 150 0 refinedstorage:grid if block 1 150 1 refinedstorage:1k_storage_block if data entity TestClient {SelectedItemSlot:4} if data block 0 150 0 {CustomName:["Ore ","","Hall"]} unless data block 0 150 0 CustomName[3] if data block 2 150 0 {CustomName:"Old"} if data entity TestClient Inventory[{Slot:4b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardNameProbe:5766,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:grid",config:{CustomName:["Ore ","","Hall"]}}}}}] if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardNameMalformed:5767,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:grid",config:{CustomName:[1]}}}}}] unless data entity TestClient Inventory[2] if data block 1 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CardNameStock:5768}}},amount:7L}] unless data block 1 150 1 refinedstorage_storage_block.items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] run say RSLN_APPLY_PRE
+expect \bRSLN_APPLY_PRE$
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":null}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Applied configuration"}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 0 150 0 refinedstorage:grid if block 1 150 0 refinedstorage:creative_controller if block 2 150 0 refinedstorage:grid if block 1 150 1 refinedstorage:1k_storage_block if data block 0 150 0 {CustomName:["Ore ","","Hall"]} unless data block 0 150 0 CustomName[3] if data block 2 150 0 {CustomName:["Ore ","","Hall"]} unless data block 2 150 0 CustomName[3] if data entity TestClient Inventory[{Slot:4b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardNameProbe:5766,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:grid",config:{CustomName:["Ore ","","Hall"]}}}}}] if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardNameMalformed:5767,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:grid",config:{CustomName:[1]}}}}}] unless data entity TestClient Inventory[2] if data block 1 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CardNameStock:5768}}},amount:7L}] unless data block 1 150 1 refinedstorage_storage_block.items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] run say RSLN_APPLIED
+expect \bRSLN_APPLIED$
+cmd data get block 0 150 0 CustomName
+expect following block data: \["Ore ", "", "Hall"\]$
+cmd data get block 2 150 0 CustomName
+expect following block data: \["Ore ", "", "Hall"\]$
+cmd data get entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."refinedstorage:configuration_card".config.CustomName
+expect following entity data: \["Ore ", "", "Hall"\]$
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 0 150 0 refinedstorage:grid if block 1 150 0 refinedstorage:creative_controller if block 2 150 0 refinedstorage:grid if block 1 150 1 refinedstorage:1k_storage_block if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] if data block 0 150 0 {CustomName:["Ore ","","Hall"]} unless data block 0 150 0 CustomName[3] if data block 2 150 0 {CustomName:["Ore ","","Hall"]} unless data block 2 150 0 CustomName[3] if data entity TestClient Inventory[{Slot:4b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardNameProbe:5766,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:grid",config:{CustomName:["Ore ","","Hall"]}}}}}] if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardNameMalformed:5767,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:grid",config:{CustomName:[1]}}}}}] unless data entity TestClient Inventory[2] if data block 1 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CardNameStock:5768}}},amount:7L}] unless data block 1 150 1 refinedstorage_storage_block.items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] run say RSLN_TARGET_TITLE_PRE
+expect \bRSLN_TARGET_TITLE_PRE$
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/title","equals":"Ore Hall"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 10 close_screen
+client hotbar_select {"slot":5}
+client-step 5 wait_ticks {"ticks":3}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 0 150 0 refinedstorage:grid if block 1 150 0 refinedstorage:creative_controller if block 2 150 0 refinedstorage:grid if block 1 150 1 refinedstorage:1k_storage_block if data entity TestClient {SelectedItemSlot:5} if data block 0 150 0 {CustomName:["Ore ","","Hall"]} unless data block 0 150 0 CustomName[3] if data block 2 150 0 {CustomName:["Ore ","","Hall"]} unless data block 2 150 0 CustomName[3] if data entity TestClient Inventory[{Slot:4b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardNameProbe:5766,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:grid",config:{CustomName:["Ore ","","Hall"]}}}}}] if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardNameMalformed:5767,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:grid",config:{CustomName:[1]}}}}}] unless data entity TestClient Inventory[2] if data block 1 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CardNameStock:5768}}},amount:7L}] unless data block 1 150 1 refinedstorage_storage_block.items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] run say RSLN_MALFORMED_PRE
+expect \bRSLN_MALFORMED_PRE$
+cmd data get entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."refinedstorage:configuration_card".config.CustomName
+expect following entity data: \[1\]$
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":null}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Invalid configuration card"}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 0 150 0 refinedstorage:grid if block 1 150 0 refinedstorage:creative_controller if block 2 150 0 refinedstorage:grid if block 1 150 1 refinedstorage:1k_storage_block if data block 0 150 0 {CustomName:["Ore ","","Hall"]} unless data block 0 150 0 CustomName[3] if data block 2 150 0 {CustomName:["Ore ","","Hall"]} unless data block 2 150 0 CustomName[3] if data entity TestClient Inventory[{Slot:4b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardNameProbe:5766,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:grid",config:{CustomName:["Ore ","","Hall"]}}}}}] if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardNameMalformed:5767,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:grid",config:{CustomName:[1]}}}}}] unless data entity TestClient Inventory[2] if data block 1 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CardNameStock:5768}}},amount:7L}] unless data block 1 150 1 refinedstorage_storage_block.items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] run say RSLN_MALFORMED_REFUSED
+expect \bRSLN_MALFORMED_REFUSED$
+cmd data get block 2 150 0 CustomName
+expect following block data: \["Ore ", "", "Hall"\]$
+cmd data get entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."refinedstorage:configuration_card".config.CustomName
+expect following entity data: \[1\]$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+tick 20
+client camera {"pos":[2.5,150,-2.5],"yaw":0,"pitch":20}
+client wait_chunks
+client look_at {"pos":[2.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,0]}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 0 150 0 refinedstorage:grid if block 1 150 0 refinedstorage:creative_controller if block 2 150 0 refinedstorage:grid if block 1 150 1 refinedstorage:1k_storage_block if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] if data block 0 150 0 {CustomName:["Ore ","","Hall"]} unless data block 0 150 0 CustomName[3] if data block 2 150 0 {CustomName:["Ore ","","Hall"]} unless data block 2 150 0 CustomName[3] if data entity TestClient Inventory[{Slot:4b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardNameProbe:5766,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:grid",config:{CustomName:["Ore ","","Hall"]}}}}}] if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardNameMalformed:5767,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:grid",config:{CustomName:[1]}}}}}] unless data entity TestClient Inventory[2] if data block 1 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CardNameStock:5768}}},amount:7L}] unless data block 1 150 1 refinedstorage_storage_block.items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] run say RSLN_COLD_TITLE_PRE
+expect \bRSLN_COLD_TITLE_PRE$
+cmd data get block 0 150 0 CustomName
+expect following block data: \["Ore ", "", "Hall"\]$
+cmd data get block 2 150 0 CustomName
+expect following block data: \["Ore ", "", "Hall"\]$
+cmd data get entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."refinedstorage:configuration_card".config.CustomName
+expect following entity data: \["Ore ", "", "Hall"\]$
+cmd data get entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."refinedstorage:configuration_card".config.CustomName
+expect following entity data: \[1\]$
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/title","equals":"Ore Hall"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 10 close_screen
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 0 150 0 refinedstorage:grid if block 1 150 0 refinedstorage:creative_controller if block 2 150 0 refinedstorage:grid if block 1 150 1 refinedstorage:1k_storage_block if data block 0 150 0 {CustomName:["Ore ","","Hall"]} unless data block 0 150 0 CustomName[3] if data block 2 150 0 {CustomName:["Ore ","","Hall"]} unless data block 2 150 0 CustomName[3] if data entity TestClient Inventory[{Slot:4b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardNameProbe:5766,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:grid",config:{CustomName:["Ore ","","Hall"]}}}}}] if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardNameMalformed:5767,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:grid",config:{CustomName:[1]}}}}}] unless data entity TestClient Inventory[2] if data block 1 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CardNameStock:5768}}},amount:7L}] unless data block 1 150 1 refinedstorage_storage_block.items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] run say RSLN_COLD_FINAL
+expect \bRSLN_COLD_FINAL$
+client assert_no_render_errors
+client disconnect
+reject-log (?i)panicked|trapped|failed to register|content is disabled|\[bot\] error
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+stop
