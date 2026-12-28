@@ -299,6 +299,12 @@ impl Transaction {
         self.before_slots.as_deref()
     }
 
+    pub fn cooking_prepare_server(&self) -> Option<std::sync::Arc<pumpkin_core::server::Server>> {
+        self.cooking_before_prepare()?;
+        // SAFETY: the active managed Transaction lends its actual world through the callback.
+        unsafe { content::world(self.world) }?.server.upgrade()
+    }
+
     pub fn record_cooking(&mut self, award: crate::inventory_menu::cooking_awards::Award) {
         self.cooking_award = Some(award);
     }

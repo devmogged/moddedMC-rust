@@ -597,8 +597,8 @@ impl ReturnSlot {
 }
 
 /// Whether the host exposes the existing fixed managed cooking awards v1 table.
-/// Check this before admitting a new recipe claim debit on an optional host.
-/// This does not reserve, persist, or publish a cooking award.
+/// This is the legacy post-commit capability, not an admission or current
+/// recipe resolution receipt for a new claim debit.
 pub fn managed_cooking_awards_available() -> bool {
     crate::managed_cooking_awards_v1().is_some()
 }
@@ -614,7 +614,13 @@ impl ManagedChange<'_> {
     /// cooking take before committing the backing record. A false return must
     /// not clear the recipe claims. Success only stages the award; the same
     /// transaction must commit for publication. No post-commit retry is needed.
-    /// Recipe IDs must resolve in the live machine book, not be automated or retired.
+    /// Pass all original paid recipe IDs, including potentially retired ones;
+    /// do not pre-filter with fallible per-ID lookups or include automated results.
+    /// The host resolves the whole set against one stable live recipe revision.
+    /// Stable absent recipes retire without an award; unavailable, invalid or
+    /// unsupported live definitions and moved revisions refuse preparation.
+    /// An unblocked vanilla ID outside the known cooking catalog also refuses.
+    /// In every refusal preserve the backing claims.
     pub fn prepare_cooking_result(&mut self, slots: &[u8], recipes: &[&str]) -> bool {
         let Some(table) = crate::managed_cooking_awards_v2() else {
             return false;

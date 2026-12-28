@@ -14049,9 +14049,11 @@ const _: () = {
 };
 
 /// Explicit version 2 of the fixed cooking-awards table. Prepare a real
-/// proposed cooking take before committing its backing record. Recipe proofs
-/// include valid vanilla resource IDs. The host publishes only after the same
-/// managed transaction commits; no post-commit retry or v1 fallback.
+/// proposed cooking take before committing its backing record. Pass all
+/// originally paid recipe IDs, including potentially retired ones. The host
+/// resolves them against one stable live recipe catalog revision, including
+/// vanilla IDs, and publishes only after the same managed transaction commits.
+/// No post-commit retry or v1 fallback.
 #[repr(C)]
 pub struct ManagedCookingAwardsV2 {
     pub prepare: unsafe extern "C" fn(
