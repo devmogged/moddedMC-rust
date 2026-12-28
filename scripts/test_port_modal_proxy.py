@@ -106,6 +106,155 @@ class ModalProxyAndRouterTests(unittest.TestCase):
                     self.assertIn(f'{hashlib.sha256(body).hexdigest()}  {row["path"]}\n'.encode(),
                                   packed["checksums"])
 
+
+    def test_public_manifest_draft_is_exact_immutable_and_no_provider(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, original = _public_check_plan(Path(tmp))
+            source = repo / "mods/demo/src/lib.rs"
+            source.write_text("dirty private bytes\n", encoding="utf-8")
+            (source.parent / "untracked.rs").write_text("untracked private bytes\n", encoding="utf-8")
+            def getter(url):
+                if url.endswith(original["head"]):
+                    return {"sha": original["head"], "tree": {"sha": original["rootTree"]}}
+                return {"private": False, "visibility": "public", "full_name": "devmogged/moddedMC-rust"}
+
+            with (mock.patch.object(modal_proxy, "_run_public_sdk", side_effect=AssertionError("provider")),
+                  mock.patch.object(modal_proxy, "ModalAccountPool", side_effect=AssertionError("pool"))):
+                draft = modal_proxy.public_check_manifest(
+                    repo, original["head"], "demo", ["mods/demo/src/data.json"], getter=getter)
+                with self.assertRaisesRegex(ValueError, "not independently public"):
+                    modal_proxy.public_check_manifest(repo, original["head"], "demo", [],
+                                                     getter=lambda _: {"private": True})
+            self.assertEqual(draft["rows"], original["rows"])
+            self.assertEqual(draft["rowsSHA"], original["rowsSHA"])
+            self.assertEqual(draft["selected"], ["mods/demo"])
+            data = [row for row in original["rows"] if row["path"].endswith(".json")]
+            self.assertEqual(draft["compileDataSHA"], port_delta._public_rows_sha(data))
+
+    def test_public_manifest_real_workspace_targets_local_roots_and_exact_includes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, _ = _public_check_plan(Path(tmp))
+            files = {
+                "Cargo.toml": '[workspace]\nresolver="3"\nmembers=["mods/*","shared/helper"]\n'
+                              '[workspace.package]\nlicense-file="LICENSE"\n'
+                              '[workspace.dependencies]\nhelper={path="shared/helper"}\n',
+                "Cargo.lock": ('version = 4\n[[package]]\nname="demo"\nversion="0.1.0"\n'
+                               'dependencies=["helper"]\n[[package]]\nname="helper"\nversion="0.1.0"\n'
+                               '[[package]]\nname="other"\nversion="0.1.0"\n'),
+                "mods/demo/Cargo.toml": '[package]\nname="demo"\nversion="0.1.0"\nedition="2024"\n'
+                                       'license-file.workspace=true\n'
+                                       '[dependencies]\nhelper.workspace=true\n',
+                "mods/demo/src/lib.rs": ('#[path = "local.rs"]\nmod local;\n'
+                                         '#[path = "../../../shared/direct.rs"]\nmod direct;\n'
+                                         'include!("more.rs");\n'
+                                         'const A:&str=include_str!(concat!("data", ".json",));\n'
+                                         'const B:&str=include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/data.json"));\n'),
+                "mods/demo/src/local.rs": "pub fn local() {}\n",
+                "mods/demo/src/more.rs": "const EXTRA: u8 = 1;\n",
+                "shared/direct.rs": '#[path = "second.rs"]\nmod second;\npub fn direct() {}\n',
+                "shared/second.rs": "pub fn second() {}\n",
+                "shared/helper/Cargo.toml": '[package]\nname="helper"\nversion="0.1.0"\nedition="2024"\n'
+                                          'license-file="LICENSE.md"\n',
+                "shared/helper/src/lib.rs": "pub fn helper() {}\n",
+                "shared/helper/src/more.rs": "fn helper2() {}\n",
+                "shared/helper/LICENSE.md": "Public helper license\n",
+                "mods/other/Cargo.toml": '[package]\nname="other"\nversion="0.1.0"\nedition="2024"\n'
+                                        '[[bin]]\nname="extra"\npath="src/extra.rs"\n',
+                "mods/other/src/lib.rs": "pub fn other() {}\n",
+                "mods/other/src/extra.rs": "fn main() {}\n",
+                "mods/other/src/bin/cli/main.rs": "fn main() {}\n",
+                "mods/other/tests/recipe.rs": "#[test] fn marker() {}\n",
+                "mods/other/examples/tool/main.rs": "fn main() {}\n",
+                "mods/other/build.rs": "fn main() {}\n",
+                "mods/other/src/unselected.rs": "fn unselected() {}\n",
+                "mods/other/tests/data/private.json": "{}\n",
+                "mods/other/LICENSE.md": "Not part of selected public check\n",
+            }
+            for name, body in files.items():
+                path = repo / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(body, encoding="utf-8")
+            _git(repo, "add", ".")
+            _git(repo, "commit", "-m", "public workspace closure fixture")
+            head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo).decode().strip()
+            plan = port_delta.prepare_public_check_manifest(repo, head, "demo",
+                                                            compile_data=["mods/demo/src/data.json"])
+            self.assertEqual(plan["selected"], ["mods/demo", "shared/helper"])
+            actual = {row["path"] for row in plan["rows"]}
+            self.assertEqual(actual, set(files) - {"mods/other/src/unselected.rs",
+                                                  "mods/other/tests/data/private.json",
+                                                  "mods/other/LICENSE.md"}
+                             | {".cargo/config.toml", "LICENSE", "rust-toolchain.toml",
+                                "mods/demo/src/data.json"})
+            self.assertEqual(plan["rowsSHA"], port_delta._public_rows_sha(plan["rows"]))
+            (repo / "shared/direct.rs").write_text("pub fn direct() {} mod /* comment */ hidden;\n", encoding="utf-8")
+            _git(repo, "add", ".")
+            _git(repo, "commit", "-m", "unsupported implicit shared module")
+            head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo).decode().strip()
+            with self.assertRaisesRegex(ValueError, "implicit or ambiguous shared public module"):
+                port_delta.prepare_public_check_manifest(repo, head, "demo",
+                                                          compile_data=["mods/demo/src/data.json"])
+
+    def test_public_manifest_refuses_uncertain_or_unapproved_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, plan = _public_check_plan(Path(tmp))
+            for inputs in ([], ["mods/demo/src/data.json", "mods/demo/src/extra.json"],
+                           ["mods/demo/src/data.json", "mods/demo/src/data.json"],
+                           ["mods/demo/src/music.ogg"]):
+                with self.subTest(inputs=inputs), self.assertRaises(ValueError):
+                    port_delta.prepare_public_check_manifest(repo, plan["head"], "demo", compile_data=inputs)
+
+            before = {
+                "mods/demo/src/lib.rs": (repo / "mods/demo/src/lib.rs").read_text(),
+                "mods/demo/Cargo.toml": (repo / "mods/demo/Cargo.toml").read_text(),
+            }
+            approved = ["mods/demo/src/data.json"]
+            for path, body, message, inputs in (
+                ("mods/demo/src/lib.rs", 'const X:&str=include_str!(concat!(env!("OUT_DIR"),"/data.json"));\n',
+                 "unsupported public compile include", approved),
+                ("mods/demo/src/lib.rs", 'const X:&str=include_str /* outer /* nested */ */ !("data.json");\n',
+                 "unsupported public compile include trivia", []),
+                ("mods/demo/src/lib.rs", 'use std::include_str as read; const X:&str=read!("data.json");\n',
+                 "unsupported public compile include alias", []),
+                ("mods/demo/src/lib.rs", '#[path = "../outside.rs"]\nmod outside;\n',
+                 "public module path outside selected Rust closure", []),
+                ("mods/demo/src/lib.rs", '#[cfg_attr(test, path = "../outside.rs")]\nmod outside;\n',
+                 "unsupported conditional public module path", []),
+                ("mods/demo/src/lib.rs", '#[path /* comment */ = "outside.rs"]\nmod outside;\n',
+                 "unsupported public module path", []),
+                ("mods/demo/src/lib.rs", 'mod inside {\n#[path = "outside.rs"]\nmod outside;\n}\n',
+                 "unsupported public module path", []),
+                ("mods/demo/src/lib.rs", '#[path = "../../../shared/missing.rs"]\nmod missing;\n',
+                 "missing public manifest input", []),
+                ("mods/demo/Cargo.toml", before["mods/demo/Cargo.toml"] +
+                 '\n[dependencies]\nunknown={path="../../missing"}\n', "unresolved local public Cargo dependency", approved),
+                ("mods/demo/Cargo.toml", before["mods/demo/Cargo.toml"] +
+                 '\n[dev_dependencies]\nunknown={path="../../missing"}\n', "deprecated public Cargo dependency table", approved),
+                ("mods/demo/Cargo.toml", before["mods/demo/Cargo.toml"] +
+                 '\n[build_dependencies]\nunknown={path="../../missing"}\n', "deprecated public Cargo dependency table", approved),
+                ("mods/demo/Cargo.toml", before["mods/demo/Cargo.toml"] +
+                 '\nlicense-file="LICENSE.txt"\n', "unsupported public Cargo license-file", approved),
+                ("mods/demo/Cargo.toml", before["mods/demo/Cargo.toml"] +
+                 '\nlicense-file="LICENSE.md"\n', "missing exact declared public Cargo license-file", approved),
+                ("mods/demo/Cargo.toml", before["mods/demo/Cargo.toml"] +
+                 '\nlicense-file.workspace=true\n', "unresolved public Cargo license-file", approved),
+                ("mods/demo/build.rs", "fn main() {}\n", "review selected public Cargo build script", approved),
+            ):
+                file = repo / path
+                file.write_text(body, encoding="utf-8")
+                _git(repo, "add", ".")
+                _git(repo, "commit", "-m", "unsupported public manifest fixture")
+                head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo).decode().strip()
+                with self.subTest(path=path, message=message), self.assertRaisesRegex(ValueError, message):
+                    port_delta.prepare_public_check_manifest(repo, head, "demo", compile_data=inputs)
+                if path in before:
+                    file.write_text(before[path], encoding="utf-8")
+                else:
+                    file.unlink()
+                _git(repo, "add", ".")
+                _git(repo, "commit", "-m", "restore reviewed public manifest fixture")
+
+
     def test_public_check_uses_original_tree_membership_and_checkout_context(self):
         from test_port_fast_tooling import PackModTests
 
@@ -122,6 +271,16 @@ class ModalProxyAndRouterTests(unittest.TestCase):
         public_tree = plan["rootTree"]
         original = port_delta.pack_public_check(repo, plan, compile_data_sha=data_sha)
         self.assertEqual(original["tree"], public_tree)
+
+        def draft(checkout=repo):
+            return port_delta.prepare_public_check_manifest(
+                checkout, plan["head"], "demo", compile_data=["mods/demo/src/data.json"])
+
+        prepared = draft()
+        self.assertEqual(prepared["rootTree"], public_tree)
+        self.assertEqual(prepared["rows"], plan["rows"])
+        self.assertEqual(prepared["rowsSHA"], plan["rowsSHA"])
+        self.assertEqual(prepared["compileDataSHA"], data_sha)
         # These are invented bytes in an owned fixture, not other repository
         # content. The shadow tree is not the selected public commit's tree.
         (repo / path).write_bytes(b"// inert shadow fixture source\n")
@@ -147,9 +306,12 @@ class ModalProxyAndRouterTests(unittest.TestCase):
         # The checked reader still packages the original authorized fixture,
         # never the shadow tree even before the local replacement is removed.
         self.assertEqual(port_delta.pack_public_check(repo, plan, compile_data_sha=data_sha), original)
+        self.assertEqual(draft(), prepared)
         _git(repo, "replace", "-d", public_tree)
         with self.assertRaisesRegex(ValueError, "selected root"):
             port_delta.pack_public_check(repo / "mods/demo", plan, compile_data_sha=data_sha)
+        with self.assertRaisesRegex(ValueError, "selected root"):
+            draft(repo / "mods/demo")
 
         # A separate owned caller repository is provided by the sentinel
         # helper. All mutating commands above ran outside the hostile context.
@@ -170,6 +332,7 @@ class ModalProxyAndRouterTests(unittest.TestCase):
         with (mock.patch.dict(os.environ, hostile),
               mock.patch.object(port_delta.subprocess, "run", wraps=port_delta.subprocess.run) as calls):
             self.assertEqual(port_delta.pack_public_check(repo, plan, compile_data_sha=data_sha), original)
+            self.assertEqual(draft(), prepared)
         self.assertTrue(calls.call_args_list)
         overrides = {
             "GIT_CONFIG_NOSYSTEM": "1",
@@ -1379,6 +1542,135 @@ class ModalProxyAndRouterTests(unittest.TestCase):
                 self.assertEqual([call.args[1:] for call in git.call_args_list],
                                  [("rev-parse", "--verify", "HEAD")] * 2)
             self.assertEqual(staged.read_bytes(), raw)
+
+    def test_apply_delta_refuses_direct_hardlink_writes_and_retains_prior_entries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            root, outside = base / "checkout", base / "outside"
+            root.mkdir()
+            outside.mkdir()
+            foreign = outside / "inert.py"
+            other_plan = outside / "inert.json"
+            foreign.write_bytes(b"other source")
+            other_plan.write_bytes(b"other plan")
+            alias = root / "source.py"
+            cache = root / "cache"
+            cache.mkdir()
+            staged_alias = cache / "plan.json"
+            try:
+                os.link(foreign, alias)
+                os.link(other_plan, staged_alias)
+            except (OSError, NotImplementedError):
+                self.skipTest("hardlinks are not supported in this fixture")
+            head = subprocess.CompletedProcess([], 0, stdout=b"a" * 40, stderr=b"")
+            original_read = gzip.GzipFile.read
+            observed = []
+
+            def bounded_read(stream, size):
+                observed.append(size)
+                return original_read(stream, size)
+
+            # The first safe entry is written; the later stable alias is
+            # refused before decoding, preserving existing partial order.
+            with (mock.patch.object(port_delta, "_git", return_value=head),
+                  mock.patch.object(gzip.GzipFile, "read", autospec=True, side_effect=bounded_read)):
+                with self.assertRaisesRegex(ValueError, "multiply-linked delta destination"):
+                    port_delta.apply_delta(root, self.delta_apply_fixture(
+                        files=[("ordinary.py", b"first"), ("source.py", b"replacement")]))
+                self.assertEqual(observed, [port_delta.DEFAULT_MAX_FILE_BYTES + 1])
+                self.assertEqual((root / "ordinary.py").read_bytes(), b"first")
+            untouched = self.delta_apply_fixture(plans=[("cache/plan.json", b"replacement")])
+            with (mock.patch.object(port_delta, "_git", return_value=head),
+                  mock.patch.object(port_delta.gzip, "GzipFile", side_effect=AssertionError("aliased decode"))):
+                with self.assertRaisesRegex(ValueError, "multiply-linked staged plan destination"):
+                    port_delta.apply_delta(root, untouched)
+            self.assertEqual(foreign.read_bytes(), b"other source")
+            self.assertEqual(alias.read_bytes(), b"other source")
+            self.assertEqual(other_plan.read_bytes(), b"other plan")
+            self.assertEqual(staged_alias.read_bytes(), b"other plan")
+
+            valid = self.delta_apply_fixture(files=[("ordinary.py", b"updated"), ("new/file.py", b"new")])
+            valid["untracked"][1]["executable"] = True
+            with mock.patch.object(port_delta, "_git", return_value=head):
+                self.assertEqual(port_delta.apply_delta(root, valid)["untracked_written"], 2)
+            self.assertEqual((root / "ordinary.py").read_bytes(), b"updated")
+            created = root / "new/file.py"
+            self.assertEqual(created.read_bytes(), b"new")
+            if os.name != "nt":
+                self.assertTrue(created.stat().st_mode & 0o111)
+
+    def test_apply_delta_refuses_stable_redirects_and_wrong_destination_shapes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            root, outside = base / "checkout", base / "outside"
+            root.mkdir()
+            outside.mkdir()
+            foreign = outside / "file.py"
+            foreign.write_bytes(b"untouched")
+            cache = root / "cache"
+            cache.mkdir()
+            head = subprocess.CompletedProcess([], 0, stdout=b"a" * 40, stderr=b"")
+
+            def link(path, target, *, directory=False):
+                try:
+                    path.symlink_to(target, target_is_directory=directory)
+                except (OSError, NotImplementedError):
+                    self.skipTest("symlinks are not supported in this fixture")
+
+            def reject(payload, expected):
+                with (mock.patch.object(port_delta, "_git", return_value=head),
+                      mock.patch.object(port_delta.gzip, "GzipFile", side_effect=AssertionError("decode")),
+                      mock.patch.object(Path, "mkdir", side_effect=AssertionError("mkdir")),
+                      mock.patch.object(Path, "write_bytes", side_effect=AssertionError("write"))):
+                    with self.assertRaisesRegex(ValueError, expected):
+                        port_delta.apply_delta(root, payload)
+
+            link(root / "linked-dir", outside, directory=True)
+            link(cache / "linked.json", foreign)
+            reject(self.delta_apply_fixture(files=[("linked-dir/file.py", b"x")]), "symlink or reparse")
+            reject(self.delta_apply_fixture(plans=[("cache/linked.json", b"x")]), "symlink or reparse")
+            self.assertEqual(foreign.read_bytes(), b"untouched")
+
+            normal_dir = root / "normal"
+            normal_dir.mkdir()
+            ordinary = normal_dir / "file.py"
+            ordinary.write_bytes(b"prior")
+            plan = cache / "plan.json"
+            plan.write_bytes(b"{}")
+            original_lstat = Path.lstat
+            for redirected, payload in (
+                (normal_dir, self.delta_apply_fixture(files=[("normal/file.py", b"x")])),
+                (ordinary, self.delta_apply_fixture(files=[("normal/file.py", b"x")])),
+                (cache, self.delta_apply_fixture(plans=[("cache/plan.json", b"x")])),
+                (plan, self.delta_apply_fixture(plans=[("cache/plan.json", b"x")])),
+            ):
+                def lstat(path):
+                    if path != redirected and path.is_relative_to(redirected):
+                        raise AssertionError("looked below redirected destination")
+                    info = original_lstat(path)
+                    if path == redirected:
+                        return mock.Mock(st_mode=info.st_mode, st_file_attributes=0x400)
+                    return info
+
+                with (self.subTest(redirected=redirected),
+                      mock.patch.object(port_delta.stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400, create=True),
+                      mock.patch.object(Path, "lstat", autospec=True, side_effect=lstat)):
+                    reject(payload, "symlink or reparse")
+            self.assertEqual(ordinary.read_bytes(), b"prior")
+            self.assertEqual(plan.read_bytes(), b"{}")
+
+            bad_parent = root / "not-dir"
+            bad_parent.write_bytes(b"file")
+            reject(self.delta_apply_fixture(files=[("not-dir/file.py", b"x")]), "non-directory")
+            self.assertEqual(bad_parent.read_bytes(), b"file")
+            bad_leaf = cache / "directory.json"
+            bad_leaf.mkdir()
+            reject(self.delta_apply_fixture(plans=[("cache/directory.json", b"x")]), "nonregular")
+            self.assertTrue(bad_leaf.is_dir())
+            if hasattr(os, "mkfifo"):
+                os.mkfifo(root / "never-open.py")
+                reject(self.delta_apply_fixture(files=[("never-open.py", b"x")]), "nonregular")
+                (root / "never-open.py").unlink()
 
     def test_hard_timeout_kills_hung_remote_job(self):
         with tempfile.TemporaryDirectory() as tmp:

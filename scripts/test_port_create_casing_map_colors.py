@@ -35,7 +35,7 @@ def read_registry(name, limit):
 
 
 class CreateCoreCasingMapTests(unittest.TestCase):
-    def test_inherited_core_casing_map_matches_released_color(self):
+    def test_registered_core_casing_map_matches_released_color(self):
         # Released Create AllBlocks explicitly overrides all four colors.
         # Verify the exact registrations, including their actual physical
         # templates and empty-state helper, instead of assuming all casings
@@ -58,19 +58,21 @@ class CreateCoreCasingMapTests(unittest.TestCase):
             register,
         )
         self.assertIn("content.add_block(", register)
-        self.assertNotIn("set_state_map_color", register)
+        self.assertEqual(register.count("content.set_state_map_color("), 4)
         rows = {}
-        for symbol, physical in re.findall(
+        for symbol, physical, setter, color in re.findall(
             r'\badd\(\s*registry,\s*(CASING|COPPER_CASING|BRASS_CASING|RAILWAY_CASING)'
             r'\s*,\s*"[^"]+"\s*,\s*""\s*,\s*"[^"]*"\s*,\s*&single\("[^"]+"\)'
-            r'\s*,\s*&\[\]\s*,\s*(STONE|"minecraft:[^"]+")\s*,?\s*\)\?',
+            r'\s*,\s*&\[\]\s*,\s*(STONE|"minecraft:[^"]+")\s*,?\s*\)\?;'
+            r'\s+content\.set_state_map_color\(registry,\s*(\w+)\s*,\s*"([^"]+)"\)\?;',
             register,
         ):
             self.assertNotIn(symbol, rows)
+            self.assertEqual(setter, symbol)
             donor = constants["STONE"] if physical == "STONE" else physical.strip('"')
             self.assertTrue(donor.startswith("minecraft:"))
-            rows[symbol] = (constants[symbol], donor.removeprefix("minecraft:"))
-        self.assertEqual(rows, {symbol: row[:2] for symbol, row in TARGETS.items()})
+            rows[symbol] = (constants[symbol], donor.removeprefix("minecraft:"), color)
+        self.assertEqual(rows, TARGETS)
 
         colors, colors_blob = read_registry("map_colors.json", 1024 * 1024)
         by_id, by_name = {}, {}
@@ -97,9 +99,9 @@ class CreateCoreCasingMapTests(unittest.TestCase):
             donors[donor] = block["map_color"]
 
         observed, expected, evidence = {}, {}, {}
-        for selector, donor, color in TARGETS.values():
+        for symbol, (selector, donor, color) in TARGETS.items():
             expected[selector] = by_name[color]
-            observed[selector] = donors[donor]
+            observed[selector] = by_name[rows[symbol][2]]
             evidence[selector] = {
                 "donor": donor,
                 "actual": by_id[donors[donor]],
