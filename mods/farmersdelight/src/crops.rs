@@ -493,11 +493,7 @@ fn panicle_growth_space(state: u32, air: &[Option<u32>; 3]) -> bool {
     state != moddedmc_api::abi::UNLOADED_STATE && air.contains(&Some(state))
 }
 
-fn compare_single_growth(
-    expected: u32,
-    next: u32,
-    compare: impl FnOnce(u32, u32) -> bool,
-) -> bool {
+fn compare_single_growth(expected: u32, next: u32, compare: impl FnOnce(u32, u32) -> bool) -> bool {
     let unloaded = moddedmc_api::abi::UNLOADED_STATE;
     expected != unloaded && next != unloaded && expected != next && compare(expected, next)
 }
