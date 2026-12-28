@@ -4,8 +4,8 @@ use std::ffi::c_void;
 
 use super::{
     Block, BlockDirection, CONTENT_AUTOMATION, Cell, ContentHandler, ItemStack, NO_FACE, Nbt,
-    PlannedEntity, PlannedExtraction, Pos, Sink, Str, WorldRef, abi, block_pos, collect_extract_plan,
-    collect_plan, content_handler, dispatch_content, read_stack, world,
+    PlannedEntity, PlannedExtraction, Pos, Sink, Str, WorldRef, abi, block_pos,
+    collect_extract_plan, collect_plan, content_handler, dispatch_content, read_stack, world,
 };
 
 pub static ITEM_PLANS: abi::ContainerItemPlansV1 = abi::ContainerItemPlansV1 {
