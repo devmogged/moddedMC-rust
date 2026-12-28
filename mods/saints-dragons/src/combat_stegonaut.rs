@@ -316,6 +316,21 @@ fn baby_threat(world: World<'_>, mob: Entity<'_>) -> (bool, Option<i32>) {
     (protecting, newest.map(|(id, _)| id))
 }
 
+// The original chooses the first usable target, not just the first present
+// one. It applies the pack-assist distance only after that selection.
+fn first_usable_pack_target(
+    target: Option<i32>,
+    attacker: Option<i32>,
+    mut valid: impl FnMut(i32) -> bool,
+    in_range: impl FnOnce(i32) -> bool,
+) -> Option<i32> {
+    let selected = [target, attacker]
+        .into_iter()
+        .flatten()
+        .find(|&id| valid(id))?;
+    in_range(selected).then_some(selected)
+}
+
 /// Retaliation, owner defense, baby protection and compatible packmates' combat targets.
 /// Recognized active raiders are the lowest-priority defensive target.
 pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -366,27 +381,26 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let leader = pack::leader(mob).and_then(|uuid| MOBS.get()?.by_uuid(world, &uuid));
             let candidates = leader.into_iter().chain(nearby(world, mob, 48.0));
             for other_id in candidates {
-                let threat = entities
+                let pair = entities
                     .with_entity(world, other_id, |other| {
                         if !pack::participates(other) || other.id() == mob.id() {
                             return None;
                         }
-                        ai.target(other)
-                            .or_else(|| ai.last_hurt_by(other).map(|(id, _)| id))
+                        Some((ai.target(other), ai.last_hurt_by(other).map(|(id, _)| id)))
                     })
                     .flatten();
-                if let Some(id) = threat
-                    && usable(
-                        world,
-                        mob,
-                        id,
-                        if Some(other_id) == leader {
-                            f64::INFINITY
-                        } else {
-                            36.0
-                        },
-                    )
-                {
+                let Some((target, attacker)) = pair else {
+                    continue;
+                };
+                let range = if Some(other_id) == leader {
+                    f64::INFINITY
+                } else {
+                    36.0
+                };
+                let threat = first_usable_pack_target(target, attacker, valid, |id| {
+                    usable(world, mob, id, range)
+                });
+                if let Some(id) = threat {
                     chosen = Some((id, 3, false));
                     break;
                 }
