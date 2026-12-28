@@ -94,7 +94,12 @@ pub fn commit_death_claim(
                 return None;
             }
             let (transfer, after) = super::death_claim_transfer(
-                &before, drops, inventories, key, expected, replacement,
+                &before,
+                drops,
+                inventories,
+                key,
+                expected,
+                replacement,
             )?;
             let mut nbt = save.nbt.clone();
             after.write_nbt(&mut nbt)?;
