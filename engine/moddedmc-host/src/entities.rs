@@ -42,9 +42,9 @@ pub use query::{entities_in, entities_matching, flags, players};
 
 mod riding;
 pub use riding::{
-    controlling_passenger, has_indirect_passenger, launch_from_vehicle, seat_occupant, start_riding,
-    start_riding_in_exact_seat, start_riding_in_seat, stop_riding, teleport_with_passengers,
-    vehicle,
+    controlling_passenger, has_indirect_passenger, launch_from_vehicle, seat_occupant,
+    start_riding, start_riding_in_exact_seat, start_riding_in_seat, stop_riding,
+    teleport_with_passengers, vehicle,
 };
 
 static ITEM_DESTROYED: crate::native::HookList<abi::ItemDestroyedFn> =
