@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Exact ID-only paid Storage cooking result criteria",
+    "min_format": [
+      129,
+      0
+    ],
+    "max_format": [
+      129,
+      0
+    ]
+  }
+}
