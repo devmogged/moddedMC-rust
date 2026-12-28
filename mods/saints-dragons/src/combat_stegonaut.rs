@@ -1938,3 +1938,35 @@ mod mounted_sweep_query_tests {
         assert_eq!(actual, ids);
     }
 }
+
+#[cfg(test)]
+mod nearby_query_tests {
+    use super::nearby_candidates;
+
+    #[test]
+    fn baby_and_pack_queries_keep_exact_bounds_and_complete_candidate_order() {
+        let ids: Vec<_> = (1000..1300).rev().collect();
+        for (radius, want_min, want_max) in [
+            (16.0, [-17.0, 54.0, -17.0], [18.0, 89.0, 17.0]),
+            (48.0, [-49.0, 22.0, -49.0], [50.0, 121.0, 49.0]),
+        ] {
+            let actual = nearby_candidates(
+                [-1.0, 70.0, -1.0],
+                [2.0, 73.0, 1.0],
+                radius,
+                42,
+                |min, max, except, exclude| {
+                    assert_eq!(min, want_min);
+                    assert_eq!(max, want_max);
+                    assert_eq!(except, 42);
+                    assert_eq!(
+                        exclude,
+                        moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER
+                    );
+                    ids.clone()
+                },
+            );
+            assert_eq!(actual, ids);
+        }
+    }
+}
