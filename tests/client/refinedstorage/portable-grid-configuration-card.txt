@@ -360,5 +360,5 @@ cmd execute if data block 0 150 0 {stored:115L,rm:2,CustomName:"CardNormalSource
 expect RS_PGC_SOURCE_AND_HELD_COLD$
 client assert_no_render_errors
 client disconnect
-stop
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+stop
