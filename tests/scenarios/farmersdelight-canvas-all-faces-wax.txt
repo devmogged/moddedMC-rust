@@ -1,0 +1,117 @@
+# All four canvas mounts: Survival placement, distinct saved faces, paid waxing and cold readback.
+# Text is seeded using the privileged data command, NOT the client sign editor.
+# Requires a later matching native run. Client editing, presentation and filtering are separate acceptance.
+mods target/mods/farmersdelight.mmc
+start
+expect registered content block farmersdelight:red_canvas_sign
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 12 \b(?-i:FD2191SetupLoaded)$ && execute if loaded 1028 104 1029 run say FD2191SetupLoaded
+cmd fill 1024 105 1024 1032 110 1032 minecraft:air
+cmd fill 1024 104 1024 1032 104 1032 minecraft:stone
+cmd setblock 1028 105 1029 minecraft:stone
+cmd setblock 1024 107 1028 minecraft:stone
+cmd setblock 1027 106 1029 minecraft:stone
+await-cmd 8 \b(?-i:FD2191SupportsReady)$ && execute if block 1028 105 1029 minecraft:stone if block 1024 107 1028 minecraft:stone if block 1027 106 1029 minecraft:stone run say FD2191SupportsReady
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 105 1026.5 0 0
+await 8 \[bot\] teleported to .*1026\.5
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with farmersdelight:red_canvas_sign 2
+await 8 Replaced a slot on tester with \[Red Canvas Sign\]
+bot use 1026 104 1028 up
+await-cmd 8 \b(?-i:FD2191StandingPlaced)$ && execute if block 1026 105 1028 farmersdelight:red_canvas_sign run say FD2191StandingPlaced
+bot use 1028 105 1029 north
+await-cmd 8 \b(?-i:FD2191WallPlaced)$ && execute if block 1028 105 1028 farmersdelight:red_canvas_wall_sign run say FD2191WallPlaced
+await-cmd 8 ^No items were found on player tester$ && clear tester farmersdelight:red_canvas_sign 0
+cmd item replace entity tester hotbar.0 with farmersdelight:blue_hanging_canvas_sign 2
+await 8 Replaced a slot on tester with \[Blue Hanging Canvas Sign\]
+bot use 1024 107 1028 down
+await-cmd 8 \b(?-i:FD2191CeilingPlaced)$ && execute if block 1024 106 1028 farmersdelight:blue_hanging_canvas_sign run say FD2191CeilingPlaced
+bot use 1027 106 1029 north
+await-cmd 8 \b(?-i:FD2191WallHangingPlaced)$ && execute if block 1027 106 1028 farmersdelight:blue_wall_hanging_canvas_sign run say FD2191WallHangingPlaced
+await-cmd 8 ^No items were found on player tester$ && clear tester farmersdelight:blue_hanging_canvas_sign 0
+
+# Seed only saved text, then verify distinct faces and unwaxed state before ordinary Survival use.
+cmd data merge block 1026 105 1028 {front_text:{messages:["FD2191StandingFront","","",""]},back_text:{messages:["FD2191StandingBack","","",""]}}
+await-cmd 8 ^(?-i:1026, 105, 1028 has the following block data: "FD2191StandingFront")$ && data get block 1026 105 1028 front_text.messages[0].text
+await-cmd 8 ^(?-i:1026, 105, 1028 has the following block data: "FD2191StandingBack")$ && data get block 1026 105 1028 back_text.messages[0].text
+await-cmd 8 ^(?-i:1026, 105, 1028 has the following block data: "white")$ && data get block 1026 105 1028 front_text.color
+await-cmd 8 ^(?-i:1026, 105, 1028 has the following block data: "black")$ && data get block 1026 105 1028 back_text.color
+await-cmd 8 ^(?-i:1026, 105, 1028 has the following block data: 0b)$ && data get block 1026 105 1028 is_waxed
+cmd data merge block 1028 105 1028 {front_text:{messages:["FD2191WallFront","","",""]},back_text:{messages:["FD2191WallBack","","",""]}}
+await-cmd 8 ^(?-i:1028, 105, 1028 has the following block data: "FD2191WallFront")$ && data get block 1028 105 1028 front_text.messages[0].text
+await-cmd 8 ^(?-i:1028, 105, 1028 has the following block data: "FD2191WallBack")$ && data get block 1028 105 1028 back_text.messages[0].text
+await-cmd 8 ^(?-i:1028, 105, 1028 has the following block data: "white")$ && data get block 1028 105 1028 front_text.color
+await-cmd 8 ^(?-i:1028, 105, 1028 has the following block data: "black")$ && data get block 1028 105 1028 back_text.color
+await-cmd 8 ^(?-i:1028, 105, 1028 has the following block data: 0b)$ && data get block 1028 105 1028 is_waxed
+cmd data merge block 1024 106 1028 {front_text:{messages:["FD2191CeilingFront","","",""]},back_text:{messages:["FD2191CeilingBack","","",""]}}
+await-cmd 8 ^(?-i:1024, 106, 1028 has the following block data: "FD2191CeilingFront")$ && data get block 1024 106 1028 front_text.messages[0].text
+await-cmd 8 ^(?-i:1024, 106, 1028 has the following block data: "FD2191CeilingBack")$ && data get block 1024 106 1028 back_text.messages[0].text
+await-cmd 8 ^(?-i:1024, 106, 1028 has the following block data: "white")$ && data get block 1024 106 1028 front_text.color
+await-cmd 8 ^(?-i:1024, 106, 1028 has the following block data: "white")$ && data get block 1024 106 1028 back_text.color
+await-cmd 8 ^(?-i:1024, 106, 1028 has the following block data: 0b)$ && data get block 1024 106 1028 is_waxed
+cmd data merge block 1027 106 1028 {front_text:{messages:["FD2191WallHangingFront","","",""]},back_text:{messages:["FD2191WallHangingBack","","",""]}}
+await-cmd 8 ^(?-i:1027, 106, 1028 has the following block data: "FD2191WallHangingFront")$ && data get block 1027 106 1028 front_text.messages[0].text
+await-cmd 8 ^(?-i:1027, 106, 1028 has the following block data: "FD2191WallHangingBack")$ && data get block 1027 106 1028 back_text.messages[0].text
+await-cmd 8 ^(?-i:1027, 106, 1028 has the following block data: "white")$ && data get block 1027 106 1028 front_text.color
+await-cmd 8 ^(?-i:1027, 106, 1028 has the following block data: "white")$ && data get block 1027 106 1028 back_text.color
+await-cmd 8 ^(?-i:1027, 106, 1028 has the following block data: 0b)$ && data get block 1027 106 1028 is_waxed
+
+# Honeycomb is applied to the actual sign using the ordinary main-hand interaction.
+cmd item replace entity tester hotbar.0 with minecraft:honeycomb 4
+await 8 Replaced a slot on tester with \[Honeycomb\]
+bot use 1026 105 1028 north
+await-cmd 8 ^(?-i:1026, 105, 1028 has the following block data: 1b)$ && data get block 1026 105 1028 is_waxed
+await-cmd 8 ^(?-i:1026, 105, 1028 has the following block data: "FD2191StandingFront")$ && data get block 1026 105 1028 front_text.messages[0].text
+await-cmd 8 ^(?-i:1026, 105, 1028 has the following block data: "FD2191StandingBack")$ && data get block 1026 105 1028 back_text.messages[0].text
+await-cmd 8 ^Found 3 matching item(?:s|\(s\))? on player tester$ && clear tester minecraft:honeycomb 0
+bot use 1028 105 1028 north
+await-cmd 8 ^(?-i:1028, 105, 1028 has the following block data: 1b)$ && data get block 1028 105 1028 is_waxed
+await-cmd 8 ^(?-i:1028, 105, 1028 has the following block data: "FD2191WallFront")$ && data get block 1028 105 1028 front_text.messages[0].text
+await-cmd 8 ^(?-i:1028, 105, 1028 has the following block data: "FD2191WallBack")$ && data get block 1028 105 1028 back_text.messages[0].text
+await-cmd 8 ^Found 2 matching item(?:s|\(s\))? on player tester$ && clear tester minecraft:honeycomb 0
+bot use 1024 106 1028 north
+await-cmd 8 ^(?-i:1024, 106, 1028 has the following block data: 1b)$ && data get block 1024 106 1028 is_waxed
+await-cmd 8 ^(?-i:1024, 106, 1028 has the following block data: "FD2191CeilingFront")$ && data get block 1024 106 1028 front_text.messages[0].text
+await-cmd 8 ^(?-i:1024, 106, 1028 has the following block data: "FD2191CeilingBack")$ && data get block 1024 106 1028 back_text.messages[0].text
+await-cmd 8 ^Found 1 matching item(?:s|\(s\))? on player tester$ && clear tester minecraft:honeycomb 0
+bot use 1027 106 1028 north
+await-cmd 8 ^(?-i:1027, 106, 1028 has the following block data: 1b)$ && data get block 1027 106 1028 is_waxed
+await-cmd 8 ^(?-i:1027, 106, 1028 has the following block data: "FD2191WallHangingFront")$ && data get block 1027 106 1028 front_text.messages[0].text
+await-cmd 8 ^(?-i:1027, 106, 1028 has the following block data: "FD2191WallHangingBack")$ && data get block 1027 106 1028 back_text.messages[0].text
+await-cmd 8 ^No items were found on player tester$ && clear tester minecraft:honeycomb 0
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 20 \b(?-i:FD2191ColdLoaded)$ && execute if loaded 1026 105 1028 if loaded 1028 105 1028 if loaded 1024 106 1028 if loaded 1027 106 1028 run say FD2191ColdLoaded
+await-cmd 8 \b(?-i:FD2191StandingCold)$ && execute if block 1026 105 1028 farmersdelight:red_canvas_sign run say FD2191StandingCold
+await-cmd 8 ^(?-i:1026, 105, 1028 has the following block data: "FD2191StandingFront")$ && data get block 1026 105 1028 front_text.messages[0].text
+await-cmd 8 ^(?-i:1026, 105, 1028 has the following block data: "FD2191StandingBack")$ && data get block 1026 105 1028 back_text.messages[0].text
+await-cmd 8 ^(?-i:1026, 105, 1028 has the following block data: "white")$ && data get block 1026 105 1028 front_text.color
+await-cmd 8 ^(?-i:1026, 105, 1028 has the following block data: "black")$ && data get block 1026 105 1028 back_text.color
+await-cmd 8 ^(?-i:1026, 105, 1028 has the following block data: 1b)$ && data get block 1026 105 1028 is_waxed
+await-cmd 8 \b(?-i:FD2191WallCold)$ && execute if block 1028 105 1028 farmersdelight:red_canvas_wall_sign run say FD2191WallCold
+await-cmd 8 ^(?-i:1028, 105, 1028 has the following block data: "FD2191WallFront")$ && data get block 1028 105 1028 front_text.messages[0].text
+await-cmd 8 ^(?-i:1028, 105, 1028 has the following block data: "FD2191WallBack")$ && data get block 1028 105 1028 back_text.messages[0].text
+await-cmd 8 ^(?-i:1028, 105, 1028 has the following block data: "white")$ && data get block 1028 105 1028 front_text.color
+await-cmd 8 ^(?-i:1028, 105, 1028 has the following block data: "black")$ && data get block 1028 105 1028 back_text.color
+await-cmd 8 ^(?-i:1028, 105, 1028 has the following block data: 1b)$ && data get block 1028 105 1028 is_waxed
+await-cmd 8 \b(?-i:FD2191CeilingCold)$ && execute if block 1024 106 1028 farmersdelight:blue_hanging_canvas_sign run say FD2191CeilingCold
+await-cmd 8 ^(?-i:1024, 106, 1028 has the following block data: "FD2191CeilingFront")$ && data get block 1024 106 1028 front_text.messages[0].text
+await-cmd 8 ^(?-i:1024, 106, 1028 has the following block data: "FD2191CeilingBack")$ && data get block 1024 106 1028 back_text.messages[0].text
+await-cmd 8 ^(?-i:1024, 106, 1028 has the following block data: "white")$ && data get block 1024 106 1028 front_text.color
+await-cmd 8 ^(?-i:1024, 106, 1028 has the following block data: "white")$ && data get block 1024 106 1028 back_text.color
+await-cmd 8 ^(?-i:1024, 106, 1028 has the following block data: 1b)$ && data get block 1024 106 1028 is_waxed
+await-cmd 8 \b(?-i:FD2191WallHangingCold)$ && execute if block 1027 106 1028 farmersdelight:blue_wall_hanging_canvas_sign run say FD2191WallHangingCold
+await-cmd 8 ^(?-i:1027, 106, 1028 has the following block data: "FD2191WallHangingFront")$ && data get block 1027 106 1028 front_text.messages[0].text
+await-cmd 8 ^(?-i:1027, 106, 1028 has the following block data: "FD2191WallHangingBack")$ && data get block 1027 106 1028 back_text.messages[0].text
+await-cmd 8 ^(?-i:1027, 106, 1028 has the following block data: "white")$ && data get block 1027 106 1028 front_text.color
+await-cmd 8 ^(?-i:1027, 106, 1028 has the following block data: "white")$ && data get block 1027 106 1028 back_text.color
+await-cmd 8 ^(?-i:1027, 106, 1028 has the following block data: 1b)$ && data get block 1027 106 1028 is_waxed
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+stop
