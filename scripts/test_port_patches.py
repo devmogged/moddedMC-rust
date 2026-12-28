@@ -246,6 +246,49 @@ class PatchImportTest(unittest.TestCase):
         self.assertEqual(json.loads((self.data / minecraft_target).read_text())["config"]["tries"], 22)
         self.assertEqual(foreign.read_text(encoding="utf-8"), '{"feature":"patch","placement":[]}')
 
+    def test_extra_foreign_placed_consumer_explicit_configured_id_blocks_all_writes(self):
+        previous = self.jar("before-qualified-shared.jar")
+        self.run_import("--write")
+        extra = self.data / "foreign/worldgen/placed_feature/local_flowers.json"
+        extra.parent.mkdir(parents=True)
+        extra.write_text('{"feature":"demo:patch","placement":[]}', encoding="utf-8")
+        extra_biome = self.data / "foreign/worldgen/biome/local_patch_consumer.json"
+        extra_biome.parent.mkdir(parents=True)
+        extra_biome.write_text(self.biome.read_text(encoding="utf-8").replace(
+            "demo:flowers", "foreign:local_flowers"), encoding="utf-8")
+        watched = (self.biome, self.data / TARGET, self.data / PLACED, extra, extra_biome)
+        before = {path: path.read_bytes() for path in watched}
+        # Nothing changes the selected configured leaf yet.
+        self.assertEqual(self.run_import("--check")["pending"], [])
+        self.assertEqual({path: path.read_bytes() for path in watched}, before)
+
+        self.patch["config"]["tries"] = 22
+        self.steps[0]["count"]["value"]["max_inclusive"] = 5
+        after = self.jar("changed-qualified-shared.jar")
+        with redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit) as exit:
+            port_patches.main([str(after), "--port", str(self.port), "--against", str(previous), "--write"])
+        self.assertEqual(exit.exception.code, 2)
+        self.assertIn("review shared configured patch demo/worldgen/feature/patch.json", errors.getvalue())
+        self.assertIn("foreign/worldgen/placed_feature/local_flowers.json", errors.getvalue())
+        self.assertEqual({path: path.read_bytes() for path in watched}, before)
+
+        # The foreign record is never admitted or rewritten. Only its exact
+        # qualified holder can protect a selected output; a tag or unrelated
+        # qualified ID must not imply the same dependency.
+        for raw in (b'{"feature":"#demo:patch","placement":[]}',
+                    b'{"feature":"foreign:patch","placement":[]}',
+                    b'{"feature":"demo:unrelated","placement":[]}'):
+            extra.write_bytes(raw)
+            report = port_patches.audit(Release(self.jar()), self.port, Release(previous))
+            self.assertEqual(report["status"], "differs")
+            self.assertEqual(extra.read_bytes(), raw)
+        unrelated = extra.read_bytes()
+        self.run_import("--against", str(previous), "--write")
+        self.assertEqual(json.loads((self.data / TARGET).read_text())["config"]["tries"], 22)
+        self.assertEqual(json.loads((self.data / PLACED).read_text())["placement"][0]["count"]["max_inclusive"], 5)
+        self.assertEqual(extra.read_bytes(), unrelated)
+        self.assertEqual(extra_biome.read_bytes(), before[extra_biome])
+
     def test_generated_worldgen_json_byte_boundary_and_exact_existing_encoding(self):
         ordinary = {"text": "café 🌱", "numbers": [1, 2], "nested": {"enabled": True}}
         expected = (json.dumps(ordinary, ensure_ascii=False, indent=2) + "\n").encode("utf-8")

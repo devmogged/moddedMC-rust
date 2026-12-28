@@ -415,7 +415,16 @@ def review_shared_configured_consumers(local, selected_paths, changed_configured
         features = [v for k, v in value if k == "feature"]
         for reference in features:
             try:
-                configured = dependency_path(namespace, "feature", reference)
+                if isinstance(reference, str) and ":" in reference:
+                    # An explicit qualified native holder addresses the
+                    # global configured registry. Derive only its strict
+                    # canonical output path; do not resolve or stage it.
+                    owner = item(reference).split(":")[0]
+                    configured = path_for(owner, "feature", reference)
+                else:
+                    # Keep the existing same-namespace default-ID fence;
+                    # cross-namespace bare aliases remain outside this guard.
+                    configured = dependency_path(namespace, "feature", reference)
             except ValueError:
                 continue
             if configured in changed_configured:
