@@ -1821,6 +1821,37 @@ class TestStructures(unittest.TestCase):
                     structures.stage(output, release, report, files)
                 self.assertFalse(output.exists())
 
+    def test_jigsaw_shared_float_fields_admit_finite_boundary_and_refuse_overflow(self):
+        path = "demo/worldgen/structure/town.json"
+        source = "worldgen/structure/town.json"
+        boundary = float.fromhex("0x1.fffffep+127")  # exact maximum finite binary32
+        for i, pair in enumerate(((boundary, -boundary), (-boundary, boundary))):
+            with self.subTest(pair=pair):
+                rows = data()
+                rows[source].update(cluster_probability=pair[0], large_probability=pair[1])
+                release = self.jar("jigsaw-f32-boundary.jar", rows)
+                report, files = structures.inspect(release)
+                self.assertNotIn("review", report["sets"][0])
+                output = self.root / f"jigsaw-f32-boundary-{i}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/" + path),
+                                     json.dumps(rows[source]).encode())
+
+        output = self.root / "jigsaw-f32-overflow.zip"
+        for field in ("cluster_probability", "large_probability"):
+            for value in (1e39, -1e39, 10 ** 309, -(10 ** 309)):
+                with self.subTest(field=field, value=value):
+                    rows = data()
+                    rows[source][field] = value
+                    release = self.jar("jigsaw-f32-overflow.jar", rows)
+                    report, files = structures.inspect(release)
+                    diagnostic = f"shared structure field {field} outside finite f32 admission"
+                    self.assertIn(diagnostic, report["sets"][0]["review"][path])
+                    with self.assertRaisesRegex(ValueError, "unresolved"):
+                        structures.stage(output, release, report, files)
+                    self.assertFalse(output.exists())
+
     def test_native_height_provider_shapes_and_optional_defaults(self):
         for provider in (
                 -80, -(1 << 15), (1 << 15) - 1,
