@@ -221,7 +221,10 @@ mod tests {
         .unwrap();
         for (advancement, recipe) in [
             (default_advance, "quark:automation/crafting/iron_rod"),
-            (pre_end_advance, "quark:automation/crafting/iron_rod_pre_end"),
+            (
+                pre_end_advance,
+                "quark:automation/crafting/iron_rod_pre_end",
+            ),
         ] {
             assert_eq!(advancement["rewards"]["recipes"], json!([recipe]));
             assert_eq!(
