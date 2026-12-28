@@ -9,6 +9,11 @@ use crate::{
 pub const NAME: &str = "create:mounted_energy";
 pub const VERSION: u32 = 1;
 
+/// Reserved identity in the existing StoreQuote slot namespace for the
+/// ordinary base Create bearing CAA intake. External controlled bearings
+/// retain their existing u32::MAX identity; no ABI table layout changes.
+pub const BASE_CAA_BEARING_SLOT: u32 = u32::MAX - 1;
+
 /// Upright square multiblock. Saved controllers use Size, Height,
 /// EnergyCapacity and EnergyContent.energy; members use Controller (int[3]).
 /// Block states have exact bottom/top boolean properties.
