@@ -126,10 +126,10 @@ class PostboxExteriorFixtureTests(unittest.TestCase):
         restart = self.lines.index(COLD_BEGIN)
         self.assertFalse(any(line.startswith(("cmd fill ", "cmd setblock ", "cmd data merge ", "cmd clear "))
                              for line in self.lines[restart:]))
-        self.assertEqual(self.lines[restart - 3:restart + 1],
-                         ["cmd save-all flush", "expect Saved the game", "client disconnect", "restart"])
-        self.assertEqual(self.lines[-7:], [
-            "cmd save-all flush", "expect Saved the game", "client assert_no_render_errors",
+        self.assertEqual(self.lines[restart - 1:restart + 1],
+                         ["client disconnect", "restart"])
+        self.assertEqual(self.lines[-5:], [
+            "client assert_no_render_errors",
             "client disconnect",
             r"reject-log (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error",
             "reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)",
@@ -139,7 +139,8 @@ class PostboxExteriorFixtureTests(unittest.TestCase):
         self.assertEqual(self.lines.count("restart"), 1)
         self.assertEqual(self.lines.count("stop"), 1)
         self.assertEqual(self.lines.count("client disconnect"), 2)
-        self.assertEqual(self.lines.count("cmd save-all flush"), 2)
+        self.assertFalse(any(line.startswith(("cmd save-all", "cmd save-on", "cmd save-off"))
+                             for line in self.lines))
 
 
 if __name__ == "__main__":

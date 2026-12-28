@@ -104,8 +104,6 @@ client screenshot {"name":"postbox_warm_closed_after","hide_hud":true}
 client assert_result {"pointer":"/hide_hud","equals":true}
 client assert_result {"pointer":"/camera/camera_is_player","equals":true}
 client assert_result {"pointer":"/camera/target/block_pos","equals":[0,150,0]}
-cmd save-all flush
-expect Saved the game
 client disconnect
 restart
 cmd time set noon
@@ -197,8 +195,6 @@ client screenshot {"name":"postbox_cold_closed_after","hide_hud":true}
 client assert_result {"pointer":"/hide_hud","equals":true}
 client assert_result {"pointer":"/camera/camera_is_player","equals":true}
 client assert_result {"pointer":"/camera/target/block_pos","equals":[0,150,0]}
-cmd save-all flush
-expect Saved the game
 client assert_no_render_errors
 client disconnect
 reject-log (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
