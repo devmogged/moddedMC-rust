@@ -492,6 +492,18 @@ class ClientTrials(unittest.TestCase):
             return importer_cohort.stock_boots(report, trial, kit, scene, headless_audio="pulse",
                                                companion_sha256=expected)
         self.assertEqual(verify(), 2)
+        pf_emi = {"path": str(self.root / "compile-mirror"), "sha256": importer_cohort.PF_EMI_MIRROR_SHA256}
+        with self.assertRaisesRegex(ValueError, "did not verify"):
+            importer_cohort.stock_boots(report, trial, kit, scene, companion_sha256=companion,
+                                        pf_emi_mirror=pf_emi)
+        pf_marker = "[stock-runtime] pf-emi-mirror-sha256=" + pf_emi["sha256"] + " files=2\n"
+        (run / "launcher.log").write_text(marker + pf_marker, encoding="utf-8")
+        self.assertEqual(importer_cohort.stock_boots(report, trial, kit, scene, companion_sha256=companion,
+                                                       pf_emi_mirror=pf_emi), 2)
+        with self.assertRaisesRegex(ValueError, "different Companion"):
+            importer_cohort.stock_boots(report, trial, kit, scene, companion_sha256="b" * 64,
+                                        pf_emi_mirror=pf_emi)
+        (run / "launcher.log").write_text(marker, encoding="utf-8")
         # The aggregate result and this very case's own launch are distinct.
         batch, = importer_cohort.stock_batch([report], 0, [scene], trial, kit)
         self.assertEqual((batch["status"], batch["verified_package_boots"]), ("passed", 2))
@@ -587,6 +599,104 @@ class ClientTrials(unittest.TestCase):
         log.write_text("normal startup\n" + expected, encoding="utf-8")
         importer_cohort.stock_native_mirror_receipt(log, rig["linux_natives"])
         importer_cohort.stock_native_mirror_receipt(log, None)
+
+    def test_explicit_pf_emi_compile_mirror_pin_and_actual_launcher_receipt(self):
+        mirror = self.root / "pf-emi-mirror"
+        mirror.mkdir()
+        pin = importer_cohort.PF_EMI_MIRROR_SHA256
+        names = importer_cohort.PF_EMI_MIRROR_VARS
+        rig = {"pf_emi_mirror": {"path": str(mirror), "sha256": pin}}
+        selected = dict(zip(names, (str(mirror), pin), strict=True))
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(importer_cohort.stock_pf_emi_mirror({}), {})
+            self.assertEqual(importer_cohort.stock_pf_emi_mirror(rig), selected)
+            for spec in ({"path": str(mirror), "sha256": "0" * 64},
+                         {"path": str(mirror) + "/.", "sha256": pin},
+                         {"path": "relative", "sha256": pin}):
+                with self.subTest(spec=spec), self.assertRaises(ValueError):
+                    importer_cohort.stock_pf_emi_mirror({"pf_emi_mirror": spec})
+            with patch.dict(os.environ, selected):
+                self.assertEqual(importer_cohort.stock_pf_emi_mirror(rig), selected)
+                with self.assertRaisesRegex(ValueError, "explicit rig pin"):
+                    importer_cohort.stock_pf_emi_mirror({})
+            with patch.dict(os.environ, {names[0]: str(self.root)}):
+                with self.assertRaisesRegex(ValueError, "ambient PF-EMI"):
+                    importer_cohort.stock_pf_emi_mirror(rig)
+        # Preparation must pass the exact same rig pin to the actual ordinary
+        # launcher subprocess; no inherited ambient mirror is needed.
+        prep_rig = dict(rig, java={"path": "java-fixture"}, pwsh={"sha256": "1" * 64})
+        inputs = (None, None, None, None, None, self.root, Path("pwsh-fixture"), "verified-path")
+        with (patch.dict(os.environ, {}, clear=True),
+              patch.object(importer_cohort.port_stock_inputs, "has_auto_recovery_config", return_value=False),
+              patch.object(importer_cohort.port_stock_inputs, "verify_worker"),
+              patch.object(importer_cohort, "tracked", return_value=self.root / "prepare.ps1"),
+              patch.object(importer_cohort, "verify_pwsh7"),
+              patch.object(importer_cohort, "clean"),
+              patch.object(importer_cohort.subprocess, "run",
+                           return_value=argparse.Namespace(returncode=0, stdout=b"2" * 64)) as run):
+            self.assertEqual(importer_cohort.prepare_companion(self.root, "revision", prep_rig, inputs),
+                             "2" * 64)
+            self.assertEqual({key: run.call_args.kwargs["env"][key] for key in names}, selected)
+        log = self.root / "launcher.log"
+        expected = "[stock-runtime] pf-emi-mirror-sha256=" + pin + " files=2\n"
+        for value in ("", "unrelated\n", expected.replace("files=2", "files=1"),
+                      expected + expected.replace(pin, "0" * 64)):
+            log.write_text(value, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "did not verify"):
+                importer_cohort.stock_pf_emi_mirror_receipt(log, rig["pf_emi_mirror"])
+        log.write_text("normal startup\n" + expected, encoding="utf-8")
+        importer_cohort.stock_pf_emi_mirror_receipt(log, rig["pf_emi_mirror"])
+        importer_cohort.stock_pf_emi_mirror_receipt(log, None)
+
+    def test_original_minecraft_metadata_must_be_explicit_and_have_both_actual_markers(self):
+        pin = importer_cohort.ORIGINAL_MINECRAFT_METADATA_SHA256
+        name = importer_cohort.ORIGINAL_MINECRAFT_METADATA_ENV
+        home = self.root.resolve()
+        info = home / importer_cohort.ORIGINAL_MINECRAFT_METADATA_PATH
+        rig = {"gradle_home": str(home), "original_minecraft_metadata_sha256": pin}
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(importer_cohort.stock_original_minecraft_metadata({}), {})
+            with self.assertRaises(ValueError):
+                importer_cohort.stock_original_minecraft_metadata({**rig, "original_minecraft_metadata_sha256": "0"*64})
+            with self.assertRaises((OSError, ValueError)):
+                importer_cohort.stock_original_minecraft_metadata(rig)
+            info.parent.mkdir(parents=True)
+            info.write_bytes(b"x"*47944)
+            with self.assertRaises(ValueError):
+                importer_cohort.stock_original_minecraft_metadata(rig)
+            # Do not embed real release bytes in a synthetic fixture. The
+            # actual file-path, regular-file, size and pin scope still run.
+            with patch.object(importer_cohort.nb, "verify_file", return_value=info) as verify:
+                self.assertEqual(importer_cohort.stock_original_minecraft_metadata(rig), {name: pin})
+                verify.assert_called_once_with({"path": str(info), "sha256": pin})
+            with patch.dict(os.environ, {name: pin}), self.assertRaisesRegex(ValueError, "explicit reviewed rig pin"):
+                importer_cohort.stock_original_minecraft_metadata({})
+            with patch.dict(os.environ, {name: "0"*64}), self.assertRaisesRegex(ValueError, "ambient"):
+                importer_cohort.stock_original_minecraft_metadata(rig)
+        prep = {**rig, "java": {"path": "java-fixture"}, "pwsh": {"sha256": "1"*64}}
+        inputs = (None, None, None, None, None, home, Path("pwsh-fixture"), "verified-path")
+        with (patch.dict(os.environ, {}, clear=True),
+              patch.object(importer_cohort.nb, "verify_file", return_value=info),
+              patch.object(importer_cohort.port_stock_inputs, "has_auto_recovery_config", return_value=False),
+              patch.object(importer_cohort.port_stock_inputs, "verify_worker"),
+              patch.object(importer_cohort, "tracked", return_value=home / "prepare.ps1"),
+              patch.object(importer_cohort, "verify_pwsh7"),
+              patch.object(importer_cohort, "clean"),
+              patch.object(importer_cohort.subprocess, "run",
+                           return_value=argparse.Namespace(returncode=0, stdout=b"2"*64)) as run):
+            self.assertEqual(importer_cohort.prepare_companion(home, "revision", prep, inputs), "2"*64)
+            self.assertEqual(run.call_args.kwargs["env"][name], pin)
+        log = home / "original-metadata-launcher.log"
+        context = "[stock-runtime] original-minecraft-metadata-context-sha256=" + pin + "\n"
+        actual = "[stock-runtime] original-minecraft-metadata-sha256=" + pin + "\n"
+        for value in ("", context, actual, context + actual.replace(pin, "0"*64),
+                      context + actual + context.replace(pin, "0"*64)):
+            log.write_text(value, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "receipt missing or changed"):
+                importer_cohort.stock_original_minecraft_metadata_receipt(log, pin)
+        log.write_text(context + actual + actual, encoding="utf-8")
+        importer_cohort.stock_original_minecraft_metadata_receipt(log, pin)
+        importer_cohort.stock_original_minecraft_metadata_receipt(log, None)
 
     def test_selection_uses_commands_and_explicit_packages_only(self):
         self.package("garden-addon", ["base"])
