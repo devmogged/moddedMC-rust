@@ -572,7 +572,59 @@ pub(super) fn use_colony(args: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     };
     host.effects
         .play_sound(args.world, position, sound, effects::SOUND_BLOCKS, 1.0, 1.0);
+    colony_harvest_particles(shears, args.state, position, |state, at, spread, speed, count| {
+        host.effects.particles_with_options(
+            args.world,
+            "minecraft:block",
+            at,
+            spread,
+            speed,
+            count,
+            effects::ParticleOption::Block(state),
+            None,
+        );
+    });
     Some(BlockUseResult::Success)
+}
+
+// The release sends particles from the pre-harvest block state, with a
+// distinct count and spread for the two accepted tool routes.
+fn colony_harvest_particles(
+    shears: bool,
+    state: u32,
+    position: [f64; 3],
+    emit: impl FnOnce(u32, [f64; 3], [f64; 3], f32, u32),
+) {
+    let (spread, speed, count) = if shears {
+        ([0.1; 3], 0.001, 3)
+    } else {
+        ([0.2; 3], 0.1, 10)
+    };
+    emit(state, position, spread, speed, count);
+}
+
+#[cfg(test)]
+mod colony_harvest_particle_tests {
+    use super::{center, colony_harvest_particles};
+    use moddedmc_api::Pos;
+
+    #[test]
+    fn colony_harvest_uses_one_packet_with_the_pre_harvest_state_and_tool_spec() {
+        let position = center(Pos { x: 2, y: -3, z: 4 });
+        for (shears, state, expected) in [
+            (true, 2001, ([0.1; 3], 0.001, 3)),
+            (false, 2002, ([0.2; 3], 0.1, 10)),
+        ] {
+            let mut calls = 0;
+            colony_harvest_particles(shears, state, position, |before, at, spread, speed, count| {
+                calls += 1;
+                assert_eq!(before, state);
+                assert_eq!(at, [2.5, -2.5, 4.5]);
+                assert_eq!((spread, speed, count), expected);
+            });
+            assert_eq!(calls, 1);
+        }
+    }
 }
 
 fn center(pos: Pos) -> [f64; 3] {
