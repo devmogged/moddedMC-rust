@@ -7,4 +7,4 @@ stop
 start frozen
 steps saints-ivy-restock-cold
 stop
-reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)|(?i:panic|panicked|failed to register|\[bot\] error)
+reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task during shutdown)|(?i:panic|panicked|failed to register|\[bot\] error)

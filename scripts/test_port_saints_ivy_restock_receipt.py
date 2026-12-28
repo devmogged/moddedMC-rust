@@ -110,7 +110,7 @@ class IvyRestockReceiptTests(unittest.TestCase):
         self.assertEqual([i for i, (a, b) in enumerate(zip(low, high)) if a != b], [1])
         self.assertEqual(len(low), len(high))
         self.assertEqual([i for i, line in enumerate(low) if line.startswith("reject-log ")], [len(low) - 1])
-        self.assertEqual(low[-1], r"reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)|(?i:panic|panicked|failed to register|\[bot\] error)")
+        self.assertEqual(low[-1], r"reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task during shutdown)|(?i:panic|panicked|failed to register|\[bot\] error)")
         self.assertEqual(low[1], "config-file low.toml saints-dragons/server/servercommon.toml")
         self.assertEqual(high[1], "config-file high.toml saints-dragons/server/servercommon.toml")
         self.assertEqual([v for v in low if v in ("start", "start frozen", "stop")],
@@ -125,6 +125,11 @@ class IvyRestockReceiptTests(unittest.TestCase):
                             for v in low[low.index("start frozen"):]))
         self.assertEqual(receipt.expected_config("low"), b"[ivy]\nivyRestockInterval = 19\n")
         self.assertEqual(receipt.expected_config("high"), b"[ivy]\nivyRestockInterval = 72001\n")
+        terminal = low[-1].removeprefix("reject-log ")
+        for marker in receipt.STOP_FAILURES:
+            self.assertIsNotNone(re.search(terminal, marker + ": synthetic error", re.I))
+        self.assertIsNone(re.search(terminal, "Failed to flush packets for client 1", re.I))
+        self.assertIsNone(re.search(terminal, "Failed to flush packet for client 1", re.I))
 
     def test_all_four_synthetic_intervals_and_same_cold_deadline(self):
         for product in ("baseline", "candidate"):
@@ -151,14 +156,32 @@ class IvyRestockReceiptTests(unittest.TestCase):
         transcript = text.splitlines()[:-2]
         absent = raw.copy()
         absent.remove("[Server] IR_PRE_UNROLLED")
-        late_failure = raw + ["Failed to flush"]
+        disk_failures = [raw + [marker + ": synthetic error"] for marker in (
+            "Failed to save",
+            "Failed flushing chunk data",
+            "Failed flushing entity data",
+            "Failed flushing due regions",
+            "Failed syncing idle regions",
+            "Failed writing Chunk to disk",
+            "Failed writing region file",
+            "Failed to join map save task during shutdown",
+        )]
         local_asset = raw + ["moddedmc: using local synthetic-path"]
         wrong_stop = [line.replace("normal-stop exit-code=0", "normal-stop exit-code=1")
                       for line in raw]
-        for mutated in (absent, late_failure, local_asset, wrong_stop):
+        for mutated in (absent, *disk_failures, local_asset, wrong_stop):
             with self.subTest(mutated=len(mutated)), self.assertRaises(ValueError):
                 changed_text, changed_log = finish(transcript, mutated)
                 receipt.verify("candidate", "high", changed_text, changed_log, SHA, 0, config)
+        # Current protocol/network output is not a native disk-write failure.
+        # This is classification only, not approval of an actual failed client operation.
+        for network in ("Failed to flush packets for client 1: synthetic error",
+                        "Failed to flush packet for client 1: synthetic error"):
+            changed_text, changed_log = finish(transcript, raw + [network])
+            self.assertEqual(
+                receipt.verify("candidate", "high", changed_text, changed_log, SHA, 0, config),
+                (72000, START_TICK + 72000),
+            )
         with self.assertRaises(ValueError):
             receipt.verify("candidate", "high", text, log + b"\nlate line", SHA, 0, config)
 

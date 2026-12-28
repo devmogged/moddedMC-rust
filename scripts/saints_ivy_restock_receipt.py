@@ -16,7 +16,14 @@ ACTOR = (5771, 20261228, 17, 91)
 INTERVAL = {"low": 19, "high": 72001}
 BOUNDS = {"low": 20, "high": 72000}
 STOP_FAILURES = (
-    "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
+    "Failed to save",
+    "Failed flushing chunk data",
+    "Failed flushing entity data",
+    "Failed flushing due regions",
+    "Failed syncing idle regions",
+    "Failed writing Chunk to disk",
+    "Failed writing region file",
+    "Failed to join map save task during shutdown",
 )
 FAILURE = re.compile(r"panic|panicked|failed to register|\[bot\] error", re.I)
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
