@@ -1,11 +1,14 @@
 """Tests for multi-account Modal proxy, failover, delta sync, timeout kill, receipt writeback, and BackendRouter."""
 
 from contextlib import closing
+import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import unittest
@@ -39,7 +42,213 @@ def _make_git_repo(root: Path) -> Path:
     return repo
 
 
+def _public_check_plan(root: Path, *, bad_registry: bool = False) -> tuple[Path, dict]:
+    repo = _make_git_repo(root)
+    (repo / ".cargo").mkdir()
+    (repo / "mods/demo/src").mkdir(parents=True)
+    files = {
+        "Cargo.toml": '[workspace]\nresolver = "3"\nmembers = ["mods/demo"]\n',
+        "Cargo.lock": ('version = 4\n[[package]]\nname = "demo"\nversion = "0.1.0"\n'
+                       + ('source = "registry+https://example.invalid/index"\n' if bad_registry else "")),
+        "rust-toolchain.toml": '[toolchain]\nchannel = "1.100.0"\n',
+        ".cargo/config.toml": '[build]\ntarget-dir = "target"\n',
+        "LICENSE": "Test public source license\n",
+        "mods/demo/Cargo.toml": '[package]\nname = "demo"\nversion = "0.1.0"\nedition = "2024"\n',
+        "mods/demo/src/lib.rs": 'pub const TEST_DATA: &str = include_str!("data.json");\n',
+        "mods/demo/src/data.json": '{"proof":true}\n',
+    }
+    for name, body in files.items():
+        (repo / name).write_text(body, encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "public check source fixture")
+    def read(*args):
+        return subprocess.check_output(["git", *args], cwd=repo).decode("ascii").strip()
+
+    head, tree = read("rev-parse", "HEAD"), read("rev-parse", "HEAD^{tree}")
+    rows = []
+    for name in sorted(files):
+        meta, path = read("ls-tree", "-l", head, "--", name).split("\t")
+        mode, kind, blob, size = meta.split()
+        assert kind == "blob"
+        rows.append({"path": path, "mode": mode, "git_blob": blob, "bytes": int(size)})
+    plan = {"repo": "devmogged/moddedMC-rust", "public": True, "toolchain": "1.100.0",
+            "head": head, "rootTree": tree, "rows": rows,
+            "rowsSHA": hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest(),
+            "command": "cargo check --locked --tests -p demo --message-format=json"}
+    return repo, plan
+
+
 class ModalProxyAndRouterTests(unittest.TestCase):
+    def test_public_check_packs_exact_git_objects_not_dirty_worktree(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, plan = _public_check_plan(Path(tmp))
+            source = repo / "mods/demo/src/lib.rs"
+            original = subprocess.check_output(["git", "show", "HEAD:mods/demo/src/lib.rs"], cwd=repo)
+            source.write_text("dirty private working bytes\n", encoding="utf-8")
+            (repo / "mods/demo/src/untracked.rs").write_text("untracked private data\n", encoding="utf-8")
+            data_rows = [r for r in plan["rows"] if r["path"].endswith(".json")]
+            data_sha = hashlib.sha256(json.dumps(data_rows, separators=(",", ":")).encode()).hexdigest()
+            packed = port_delta.pack_public_check(repo, plan, compile_data_sha=data_sha)
+            self.assertEqual(packed["file_count"], len(plan["rows"]))
+            self.assertEqual(packed["blob_bytes"], sum(r["bytes"] for r in plan["rows"]))
+            self.assertEqual(packed["archive_sha256"], hashlib.sha256(packed["archive"]).hexdigest())
+            with tarfile.open(fileobj=io.BytesIO(packed["archive"])) as tar:
+                self.assertEqual(tar.getnames(), [r["path"] for r in plan["rows"]])
+                self.assertIn("LICENSE", tar.getnames())
+                self.assertEqual(tar.extractfile("mods/demo/src/lib.rs").read(), original)
+                self.assertNotIn("mods/demo/src/untracked.rs", tar.getnames())
+                for row in plan["rows"]:
+                    member = tar.getmember(row["path"])
+                    self.assertTrue(member.isfile())
+                    body = tar.extractfile(member).read()
+                    self.assertIn(f'{hashlib.sha256(body).hexdigest()}  {row["path"]}\n'.encode(),
+                                  packed["checksums"])
+
+    def test_public_check_refuses_unreviewed_data_and_non_public_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, plan = _public_check_plan(Path(tmp))
+            sha = port_delta._public_rows_sha([r for r in plan["rows"] if r["path"].endswith(".json")])
+            for bad_data in (None, "0" * 64):
+                with self.assertRaisesRegex(ValueError, "compile data"):
+                    port_delta.pack_public_check(repo, plan, compile_data_sha=bad_data)
+            for bad in (dict(plan, public=False), dict(plan, toolchain="stable"),
+                        dict(plan, command="cargo build -p demo"), dict(plan, rowsSHA="1" * 64),
+                        dict(plan, rootTree="2" * 40)):
+                with self.subTest(bad=bad.keys()), self.assertRaises(ValueError):
+                    port_delta.pack_public_check(repo, bad, compile_data_sha=sha)
+            rows = [r for r in plan["rows"] if r["path"] != "LICENSE"]
+            with self.assertRaisesRegex(ValueError, "workspace root inputs"):
+                port_delta.pack_public_check(repo, dict(plan, rows=rows, rowsSHA=port_delta._public_rows_sha(rows)),
+                                             compile_data_sha=sha)
+            for path, mode in (("mods/demo/src/music.ogg", "100644"), ("mods/demo/src/../x.rs", "100644"),
+                               ("mods/demo/src/link.rs", "120000"), ("mods/demo/.env", "100644")):
+                extra = {"path": path, "mode": mode, "git_blob": "0" * 40, "bytes": 1}
+                rows = sorted([*plan["rows"], extra], key=lambda r: r["path"])
+                bad = dict(plan, rows=rows, rowsSHA=port_delta._public_rows_sha(rows))
+                with self.subTest(path=path), self.assertRaises(ValueError):
+                    port_delta.pack_public_check(repo, bad, compile_data_sha=sha)
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, plan = _public_check_plan(Path(tmp), bad_registry=True)
+            sha = port_delta._public_rows_sha([r for r in plan["rows"] if r["path"].endswith(".json")])
+            with self.assertRaisesRegex(ValueError, "checksum-locked crates.io"):
+                port_delta.pack_public_check(repo, plan, compile_data_sha=sha)
+
+    def test_public_check_explicit_mode_requires_public_source_and_terminal_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, plan = _public_check_plan(Path(tmp))
+            manifest = Path(tmp) / "manifest.json"
+            raw = json.dumps(plan).encode()
+            manifest.write_bytes(raw)
+            sha = hashlib.sha256(raw).hexdigest()
+            data_sha = port_delta._public_rows_sha([r for r in plan["rows"] if r["path"].endswith(".json")])
+            getter = mock.Mock(side_effect=lambda url: (
+                {"private": False, "visibility": "public", "full_name": "devmogged/moddedMC-rust"}
+                if not url.endswith(plan["head"]) else {"sha": plan["head"], "tree": {"sha": plan["rootTree"]}}))
+
+            def invoke(payload, profile, sdk_site):
+                self.assertEqual(profile, "acct-test")
+                self.assertEqual(payload["workspace"], "workspace-test")
+                self.assertEqual(payload["package"], "demo")
+                self.assertEqual(payload["package_manifest"], "mods/demo/Cargo.toml")
+                directory = Path(payload["archive_path"]).parent
+                self.assertEqual({p.name for p in directory.iterdir()},
+                                 {"source.tar", "source.sha256", "files.sha256"})
+                self.assertNotIn("env", payload)
+                self.assertNotIn("delta", payload)
+                artifact = "/tmp/mmc-public-target/debug/deps/libdemo.rmeta"
+                events = [
+                    {"reason": "compiler-artifact", "manifest_path": "/tmp/mmc-public-src/mods/demo/Cargo.toml",
+                     "fresh": False, "profile": {"test": True}, "filenames": [artifact]},
+                    {"reason": "build-finished", "success": True},
+                    {"mmc_public_check": 1, "files": payload["file_count"],
+                     "archive_sha256": payload["archive_sha256"], "lock_sha256": payload["lock_sha256"],
+                     "checksums_sha256": payload["checksums_sha256"],
+                     "source_verified_after": True, "metadata": [
+                         {"path": artifact, "bytes": 0, "sha256": hashlib.sha256(b"").hexdigest()}]},
+                ]
+                return {"exit_code": 0, "terminal_exit_code": 0, "workspace_verified": True,
+                        "sandbox": "fake-only", "stdout": "release: 1.100.0\nhost: x86_64-unknown-linux-gnu\n"
+                        "cargo 1.100.0 (fixture)\n" + "\n".join(json.dumps(event) for event in events),
+                        "stderr": ""}
+
+            invoker = mock.Mock(side_effect=invoke)
+            with (mock.patch.object(modal_proxy, "load_backends_config", side_effect=AssertionError("pool config")),
+                  mock.patch.object(modal_proxy, "discover_modal_profiles", side_effect=AssertionError("discovery")),
+                  mock.patch.object(modal_proxy, "ModalAccountPool", side_effect=AssertionError("account pool"))):
+                common = dict(compile_data_sha=data_sha, getter=getter, invoker=invoker)
+                review = modal_proxy.public_check(repo, manifest, sha, "acct-test", "workspace-test", **common)
+                self.assertTrue(review["success"])
+                self.assertFalse(review["executed"])
+                invoker.assert_not_called()
+                report = modal_proxy.public_check(repo, manifest, sha, "acct-test", "workspace-test",
+                                                  execute=True, **common)
+                self.assertTrue(report["success"])
+                self.assertTrue(report["executed"])
+                self.assertEqual(report["scope"], "check-only")
+                invoker.assert_called_once()
+                # The same explicit route never promotes a stale or unconfirmed result.
+                payload = invoker.call_args.args[0]
+                stale = dict(report["actual"], terminal_exit_code=None)
+                self.assertFalse(modal_proxy._validate_public_check_result(stale, payload))
+                stale = dict(report["actual"], stdout=report["actual"]["stdout"].replace('"fresh": false',
+                                                                                       '"fresh": true'))
+                self.assertFalse(modal_proxy._validate_public_check_result(stale, payload))
+                stale = dict(report["actual"], stdout=report["actual"]["stdout"].replace(
+                    '"source_verified_after": true', '"source_verified_after": false'))
+                self.assertFalse(modal_proxy._validate_public_check_result(stale, payload))
+                stale = dict(report["actual"], stdout=report["actual"]["stdout"].replace(
+                    "/tmp/mmc-public-target/debug/deps/libdemo.rmeta", "/tmp/mmc-public-target/../libdemo.rmeta"))
+                self.assertFalse(modal_proxy._validate_public_check_result(stale, payload))
+                with self.assertRaisesRegex(ValueError, "not independently public"):
+                    modal_proxy.public_check(repo, manifest, sha, "acct-test", "workspace-test",
+                                             execute=True, compile_data_sha=data_sha,
+                                             getter=lambda _: {"private": True}, invoker=invoker)
+                invoker.assert_called_once()
+                with self.assertRaisesRegex(ValueError, "manifest SHA"):
+                    modal_proxy.public_check(repo, manifest, "0" * 64, "acct-test", "workspace-test",
+                                             execute=True, **common)
+                invoker.assert_called_once()
+
+    def test_public_check_sdk_only_explicit_identity_no_mounts_no_secret_and_terminal_cleanup(self):
+        modal = mock.Mock()
+        workspace = modal.Workspace.from_context.return_value
+        workspace.name = "different-workspace"
+        payload = {"workspace": "workspace-test", "archive_path": "/public/source.tar",
+                   "archive_manifest_path": "/public/source.sha256", "files_manifest_path": "/public/files.sha256",
+                   "package": "demo", "package_manifest": "mods/demo/Cargo.toml",
+                   "file_count": 8, "archive_sha256": "a" * 64, "lock_sha256": "b" * 64,
+                   "checksums_sha256": "c" * 64}
+        with self.assertRaisesRegex(ValueError, "identity did not match"):
+            modal_proxy._run_public_sdk(modal, payload)
+        modal.App.lookup.assert_not_called()
+        modal.Sandbox.create.assert_not_called()
+        workspace.name = "workspace-test"
+        image = modal.Image.from_registry.return_value
+        image.add_local_file.return_value = image
+        sb = modal.Sandbox.create.return_value
+        sb.object_id = "fake-sandbox"
+        sb.poll.return_value = 0
+        sb.stdout.read.return_value = ""
+        sb.stderr.read.return_value = ""
+        result = modal_proxy._run_public_sdk(modal, payload)
+        self.assertEqual(result["terminal_exit_code"], 0)
+        modal.Sandbox.create.assert_called_once()
+        kwargs = modal.Sandbox.create.call_args.kwargs
+        self.assertEqual(kwargs["volumes"], {})
+        self.assertEqual(kwargs["secrets"], [])
+        self.assertFalse(kwargs["include_oidc_identity_token"])
+        self.assertNotIn("block_network", kwargs)
+        self.assertNotIn("env", kwargs)
+        self.assertEqual(kwargs["timeout"], modal_proxy.PUBLIC_CHECK_TIMEOUT)
+        modal.OutboundRoute.tls.assert_called_once_with(domains=["index.crates.io", "static.crates.io"])
+        modal.OutboundRoute.any.return_value.block.assert_called_once()
+        modal.Image.from_registry.assert_called_once_with(modal_proxy.PUBLIC_CHECK_IMAGE,
+                                                         platform="linux/amd64", add_python="3.12")
+        self.assertEqual(image.add_local_file.call_count, 3)
+        sb.terminate.assert_not_called()
+        self.assertIn("check --locked --tests -p", modal_proxy._PUBLIC_CHECK_SCRIPT)
+        self.assertIn("verify_source", modal_proxy._PUBLIC_CHECK_SCRIPT)
+
     def test_profile_discovery_reads_names_only_and_never_exposes_tokens(self):
         with tempfile.TemporaryDirectory() as tmp:
             toml_path = Path(tmp) / ".modal.toml"
