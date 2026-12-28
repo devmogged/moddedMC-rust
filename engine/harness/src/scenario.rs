@@ -1237,7 +1237,17 @@ fn relative_path(text: &str) -> Option<PathBuf> {
     parts
         .iter()
         .all(|part| {
-            !part.is_empty()
+            // Keep the authored destination portable across Windows and
+            // Linux: Win32 reserves device basenames even with extensions.
+            let stem = part.split('.').next().unwrap_or_default();
+            let stem = stem.to_ascii_uppercase();
+            let device_name = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+                || matches!(
+                    stem.as_bytes(),
+                    [b'C', b'O', b'M', b'1'..=b'9'] | [b'L', b'P', b'T', b'1'..=b'9']
+                );
+            !device_name
+                && !part.is_empty()
                 && !part.ends_with('.')
                 && part
                     .bytes()
@@ -1532,6 +1542,54 @@ mod one_tunnel_scenario_tests {
             parse_client("area 0 0 0 1 1 1\nexpect-startup loaded\nstart\nexpect ordinary\nstop")
                 .is_err()
         );
+        Ok(())
+    }
+
+    #[test]
+    fn fixture_destinations_are_portable_plain_names() -> Result<(), String> {
+        let scenario = |setup: &str, steps: &str| {
+            format!("area 0 0 0 1 1 1\n{setup}\nstart\n{steps}\nexpect fixture\nstop")
+        };
+        let mut reserved = vec![
+            "CON".to_owned(),
+            "prn.toml".to_owned(),
+            "a/AuX.txt".to_owned(),
+            "NUL.tar.gz".to_owned(),
+        ];
+        for number in 1..=9 {
+            reserved.push(format!("tree/CoM{number}.cfg"));
+            reserved.push(format!("lPt{number}/leaf"));
+        }
+        for dest in reserved {
+            for verb in ["world-file", "config-file", "client-config-file"] {
+                let error = parse_client(&scenario(&format!("{verb} source.toml {dest}"), ""))
+                    .err()
+                    .unwrap_or_default();
+                assert!(error.contains("relative destination"), "{verb} {dest}");
+            }
+            let error = parse_client(&scenario(
+                "config-file old.toml ordinary.toml",
+                &format!("config-update new.toml {dest}"),
+            ))
+            .err()
+            .unwrap_or_default();
+            assert!(error.contains("relative destination"), "config-update {dest}");
+        }
+        for dest in [
+            "console.toml",
+            ".con",
+            "auxiliary",
+            "nested/COM10.toml",
+            "LPT10/a",
+        ] {
+            for verb in ["world-file", "config-file", "client-config-file"] {
+                parse_client(&scenario(&format!("{verb} source.toml {dest}"), ""))?;
+            }
+            parse_client(&scenario(
+                &format!("config-file old.toml {dest}"),
+                &format!("config-update new.toml {dest}"),
+            ))?;
+        }
         Ok(())
     }
 
