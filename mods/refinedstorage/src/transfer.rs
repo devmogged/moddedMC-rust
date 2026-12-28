@@ -416,6 +416,9 @@ impl Port {
     pub fn enabled(&self, signal: bool) -> bool {
         self.redstone.active(signal)
     }
+    pub(crate) fn has_explicit_configuration_schedule(root: &Compound) -> bool {
+        matches!(root.get(POLICY), Some(Value::Compound(saved)) if saved.contains_key("schedule"))
+    }
     pub fn decode(root: &Compound, exporter: bool) -> Option<Self> {
         let Some(saved) = root.get(POLICY) else {
             return Some(Self::defaults(exporter));

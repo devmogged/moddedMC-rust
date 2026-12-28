@@ -183,6 +183,12 @@ fn apply(
             let desired = std::mem::take(&mut state.upgrades);
             let current = Port::decode(root, exporter)?;
             state.fluid_edit = current.fluid_edit;
+            // An older card may predate exporter scheduling entirely. The
+            // released reader leaves the existing scheduler intact in that case.
+            if exporter && !Port::has_explicit_configuration_schedule(config) {
+                state.scheduling = current.scheduling;
+                state.index = current.index;
+            }
             state.upgrades = current.upgrades;
             for item in desired {
                 pay(&item, &mut |stack| state.install_item(stack));
@@ -1180,6 +1186,139 @@ fn importer_and_exporter_cards_keep_editor_mode_local_and_paid_upgrades() {
             assert_eq!(root.get("synthetic_witness"), Some(&sentinel));
         }
     }
+}
+
+#[test]
+fn legacy_exporter_card_preserves_absent_schedule_and_applies_explicit_modes() {
+    use crate::{constructor::Scheduling, storage_policy::Redstone, transfer::Upgrade};
+
+    let blank = Stack::of(ID).unwrap();
+    let speed = Stack::of(Upgrade::Speed.id()).unwrap();
+    let stack = Stack::of(Upgrade::Stack.id()).unwrap();
+    let mut source = Port::defaults(true);
+    source.allowlist = false;
+    source.fuzzy = true;
+    source.redstone = Redstone::High;
+    assert!(
+        source
+            .filters
+            .set(2, Some(&Stack::of("minecraft:gold_ingot").unwrap()))
+    );
+    source.upgrades.push(speed.clone());
+    let mut old_config = Compound::new();
+    source.encode(&mut old_config).unwrap();
+    // The v1 card writer e399f740 predated exporter scheduling, fluid filters
+    // and the native fluid editor. Reconstruct its exact six-field policy.
+    let Value::Compound(old_policy) = old_config.get_mut("refinedstorage_port").unwrap() else {
+        panic!("missing port configuration");
+    };
+    for key in ["schedule", "index", "fluid_filters", "fluid_edit"] {
+        old_policy.remove(key).unwrap();
+    }
+    assert_eq!(old_policy.len(), 6);
+
+    let kind = "refinedstorage:exporter";
+    let mut target = Port::defaults(true);
+    target.scheduling = Scheduling::RoundRobin;
+    target.index = 4;
+    target.fluid_edit = true;
+    target.upgrades.push(stack.clone());
+    let mut original = Compound::new();
+    target.encode(&mut original).unwrap();
+    original.insert("synthetic_witness".into(), Value::String("retain target".into()));
+
+    for (mode, index, expected_mode, expected_index) in [
+        (None, None, Scheduling::RoundRobin, 4),
+        (None, Some(1), Scheduling::RoundRobin, 4),
+        (Some(0), Some(0), Scheduling::Default, 0),
+        (Some(1), None, Scheduling::RoundRobin, 0),
+        (Some(1), Some(2), Scheduling::RoundRobin, 2),
+    ] {
+        let mut config = old_config.clone();
+        let Value::Compound(policy) = config.get_mut("refinedstorage_port").unwrap() else {
+            panic!("missing port configuration");
+        };
+        if let Some(mode) = mode {
+            policy.insert("schedule".into(), Value::Byte(mode));
+        }
+        if let Some(index) = index {
+            policy.insert("index".into(), Value::Int(index));
+        }
+        let raw = encode(
+            &blank,
+            Card {
+                kind: kind.into(),
+                config,
+            },
+        )
+        .unwrap();
+        let card = decode(&Stack::parse(&raw).unwrap()).unwrap().unwrap();
+        for paid in [false, true] {
+            let mut root = original.clone();
+            let mut offered = 0;
+            apply(&card, kind, Role::Exporter, &mut root, |desired, install| {
+                offered += 1;
+                assert!(desired.same_item(&speed));
+                if paid {
+                    assert!(install(desired));
+                }
+            })
+            .unwrap();
+            assert_eq!(offered, 1);
+            let mut expected = Port::decode(&card.config, true).unwrap();
+            expected.scheduling = expected_mode;
+            expected.index = expected_index;
+            expected.fluid_edit = target.fluid_edit;
+            expected.upgrades = vec![stack.clone()];
+            if paid {
+                expected.upgrades.push(speed.clone());
+            }
+            let mut expected_root = original.clone();
+            expected.encode(&mut expected_root).unwrap();
+            assert_eq!(root, expected_root);
+        }
+    }
+
+    for (key, value) in [
+        ("schedule", Value::Byte(3)),
+        ("schedule", Value::String("invalid".into())),
+        ("index", Value::Int(-1)),
+    ] {
+        let mut config = old_config.clone();
+        let Value::Compound(policy) = config.get_mut("refinedstorage_port").unwrap() else {
+            panic!("missing port configuration");
+        };
+        policy.insert(key.into(), value);
+        let card = Card {
+            kind: kind.into(),
+            config,
+        };
+        let mut root = original.clone();
+        assert!(
+            apply(&card, kind, Role::Exporter, &mut root, |_, _| {
+                panic!("invalid card must not offer upgrades")
+            })
+            .is_none()
+        );
+        assert_eq!(root, original);
+    }
+    let card = Card {
+        kind: kind.into(),
+        config: old_config,
+    };
+    let mut invalid_target = original;
+    let Value::Compound(policy) = invalid_target.get_mut("refinedstorage_port").unwrap() else {
+        panic!("missing target configuration");
+    };
+    policy.insert("schedule".into(), Value::Byte(3));
+    let before = invalid_target.clone();
+    assert!(
+        apply(&card, kind, Role::Exporter, &mut invalid_target, |_, _| {
+            panic!("invalid target must not offer upgrades")
+        })
+        .is_none()
+    );
+    assert_eq!(invalid_target, before);
 }
 
 #[test]
