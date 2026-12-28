@@ -1249,10 +1249,7 @@ fn fixture_destination_prefix(first: &Fixture, second: &Fixture, ignore_case: bo
     first.dest.components().all(|component| {
         suffix.next().is_some_and(|next| {
             component == next
-                || ignore_case
-                    && component
-                        .as_os_str()
-                        .eq_ignore_ascii_case(next.as_os_str())
+                || ignore_case && component.as_os_str().eq_ignore_ascii_case(next.as_os_str())
         })
     }) && suffix.next().is_some()
 }
@@ -1573,9 +1570,8 @@ mod one_tunnel_scenario_tests {
 
     #[test]
     fn staged_fixture_destinations_cannot_be_each_others_parent() -> Result<(), String> {
-        let scenario = |setup: &str| {
-            format!("area 0 0 0 1 1 1\n{setup}\nstart\nexpect fixture\nstop")
-        };
+        let scenario =
+            |setup: &str| format!("area 0 0 0 1 1 1\n{setup}\nstart\nexpect fixture\nstop");
         for verb in ["world-file", "config-file", "client-config-file"] {
             for (first, second) in [("tree", "tree/leaf.toml"), ("tree/leaf.toml", "tree")] {
                 let error = parse_client(&scenario(&format!(
@@ -1606,9 +1602,8 @@ mod one_tunnel_scenario_tests {
         let lower = fixture("config-file", "second.toml tree/leaf.toml", "config")?;
         assert!(!fixture_destination_prefix(&upper, &lower, false));
         assert!(fixture_destination_prefix(&upper, &lower, true));
-        let case_variant = scenario(
-            "config-file first.toml Tree\nconfig-file second.toml tree/leaf.toml",
-        );
+        let case_variant =
+            scenario("config-file first.toml Tree\nconfig-file second.toml tree/leaf.toml");
         if cfg!(windows) {
             assert!(
                 parse_client(&case_variant)
