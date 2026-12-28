@@ -371,6 +371,16 @@ class LibrarySettingsTest(JavaFixture):
         self.assertEqual(port_modules.read_lock(port), lock)
 
     def test_retained_json_direct_scalar_preserves_exact_provider_sibling(self):
+        from unittest.mock import patch
+        from test_port_fast_tooling import PackModTests
+
+        def exercise(root):
+            with patch.object(self, "root", root):
+                self._exercise_retained_json_direct_scalar_preserves_exact_provider_sibling()
+
+        PackModTests()._with_isolated_git_fixture(exercise)
+
+    def _exercise_retained_json_direct_scalar_preserves_exact_provider_sibling(self):
         import subprocess
         from unittest.mock import patch
 
