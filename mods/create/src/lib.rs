@@ -386,6 +386,7 @@ impl Mod for Create {
         logistics_package_entity::require()?;
         potato_cannon::require()?;
         moddedmc_api::player_transactions::require_durable_block_overflow_give()?;
+        moddedmc_api::multi_entity_cas::require_player_cells()?;
         logistics_config::require()?;
         trains::schedule_mail::require()?;
         logistics_network::require()?;
@@ -406,6 +407,8 @@ impl Mod for Create {
         let _ = ENTITIES.set(entities);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
+        interaction.require_extension(InteractionExtension::HandBlockTransaction)?;
+        interaction.require_extension(InteractionExtension::HandBlockStateTransaction)?;
         interaction.require_extension(InteractionExtension::ItemUse)?;
         interaction.require_extension(InteractionExtension::VanillaItemUse)?;
         interaction.require_extension(InteractionExtension::PreBlockUse)?;
