@@ -23,7 +23,7 @@ pub const WATER: u64 = 659907;
 pub const SWIM: u64 = 659908;
 const BREED: &str = crate::release_diets::food::CAIMAN;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
     swim: i32,
@@ -63,12 +63,12 @@ impl Default for State {
 }
 impl State {
     fn load(e: Entity<'_>) -> Self {
-        crate::load_mob_state(e)
+        crate::load_mob_state_cached(e)
     }
     fn save(&self, e: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self))
-            && m.set_state(e, &b)
+        if crate::save_mob_state_cached(e, self)
             && let Some(owner) = self.owner
+            && let Ok(m) = mobs::require()
         {
             m.update_native_pet(e, owner, self.sitting);
         }
