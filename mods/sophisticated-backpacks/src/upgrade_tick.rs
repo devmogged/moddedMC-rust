@@ -5,12 +5,20 @@ use super::{
     complete_held_tier,
     cooking_view::{cooking_projection_page, tick_cooking},
     feeding, has_unique_loaded_carrier, inception, nerfs, no_foreign_carrier, player_bags,
-    processing, pump, read, single_bag, stack_bag, store_cache::StoreFlags, tank, worn, write, xp,
+    processing, pump, read, single_bag, stack_bag,
+    store_cache::StoreFlags,
+    tank, worn, write, xp,
 };
 use moddedmc_api::{content::World, entities::Entity};
 use std::collections::HashMap;
 
-pub(super) fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool, now: u64, flags: StoreFlags) {
+pub(super) fn carried_upgrades(
+    world: World<'_>,
+    host: &Host,
+    cooking: bool,
+    now: u64,
+    flags: StoreFlags,
+) {
     if !flags.has_bags {
         return;
     }
