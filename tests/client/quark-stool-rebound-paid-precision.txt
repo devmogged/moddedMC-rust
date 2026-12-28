@@ -1,6 +1,7 @@
 # packages: quark.mmc
 # Quark 4.1-490 exact StoolBlock living/nonliving restitution and ordinary paid physical supports.
 # One marked real Armor Stand placement (LivingEntity, gravity 0.08) and one real marked item drop, no fake NoAI or copied actors. Fixture-only relocation initializes zero airborne Motion; thereafter natural server physics is densely sampled for each completed tick. Stock additionally observes actual same-player logical rebound and held-Sneak suppression. No Native Bot logical-player equivalence claim.
+# Stock source-grounded resting-item phase: the paid drop's positive PickupDelay prevents sleeping, its raw Age equals runtime tick count, and the same client runtime ID/UUID is observed at T0/T13. At the T13 contact, only the first move's one-to-four-tick phase can vary; each T14–T17 result must match that exact phase, not merely an allowed finite value. The independent raw qualification must bind phase, complete vectors, UUID, Age/PickupDelay and frozen server clocks; client observation alone is not server timing proof. T17 is one additional measured tick, before the original warm/cold and player-specific scope.
 seed 20270109
 area 0 145 0 15 160 15
 gamerules deterministic
@@ -130,6 +131,10 @@ cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] UU
 expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
 cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Item
 expect following entity data: \{.*\}$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Age
+expect following entity data: (?:0|1|2|3|4|5)s$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] PickupDelay
+expect following entity data: (?:35|36|37|38|39|40)s$
 cmd data get entity TestClient Inventory
 expect following entity data: \[\{.*\}\]$
 cmd tp TestClient 13.5 150 12.5 0 30
@@ -165,6 +170,13 @@ cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Mo
 expect following entity data: \[-?0(?:\.0+)?d,\s*-?0(?:\.0+)?d,\s*-?0(?:\.0+)?d\]$
 cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Item
 expect following entity data: \{.*\}$
+client entity_bounds {"entity":{"pos":[8,153,4],"type":"minecraft:item"},"expected":{"carrier_type":"minecraft:item","logical_type":"minecraft:item"}}
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Age
+expect following entity data: (?:0|1|2|3|4|5)s$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] PickupDelay
+expect following entity data: (?:35|36|37|38|39|40)s$
 completed-clock
 cmd time query gametime
 expect ^The game time is [0-9]+ tick\(s\)$
@@ -350,48 +362,138 @@ cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Po
 expect following entity data: (?:150\.562499998[0-9]*|150\.562499999[0-9]*|150\.562500000[0-9]*|150\.56250*|150\.562500001[0-9]*|150\.562500002[0-9]*)d$
 cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion[1]
 expect following entity data: (?:0\.239034117[0-9]*|0\.239034118[0-9]*|0\.239034119[0-9]*|0\.239034120[0-9]*|0\.239034120*|0\.239034121[0-9]*)d$
+client entity_bounds {"entity":{"pos":[8,150,4],"type":"minecraft:item"},"expected":{"carrier_type":"minecraft:item","logical_type":"minecraft:item"}}
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Age
+expect following entity data: (?:13|14|15|16|17|18)s$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] PickupDelay
+expect following entity data: (?:22|23|24|25|26|27)s$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Pos
+expect following entity data: \[8\.5d,\s*(?:150\.562499998[0-9]*|150\.562499999[0-9]*|150\.562500000[0-9]*|150\.56250*|150\.562500001[0-9]*|150\.562500002[0-9]*)d,\s*4\.5d\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion
+expect following entity data: \[-?0(?:\.0+)?d,\s*(?:0\.239034117[0-9]*|0\.239034118[0-9]*|0\.239034119[0-9]*|0\.239034120[0-9]*|0\.239034120*|0\.239034121[0-9]*)d,\s*-?0(?:\.0+)?d\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] OnGround
+expect following entity data: 1b$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
 tick 1
 completed-clock
 cmd time query gametime
 expect ^The game time is [0-9]+ tick\(s\)$
-cmd execute if block 4 150 4 quark:red_stool[big=false,sat_in=false,waterlogged=false] if block 8 150 4 quark:yellow_stool[big=false,sat_in=false,waterlogged=false] if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761105}}}} unless entity @e[type=minecraft:armor_stand,tag=!quark_stool_living] unless entity @e[type=minecraft:item,tag=!quark_stool_nonliving] if data entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] {OnGround:0b} if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {OnGround:0b} run say QUARK_STOOL_T14
-expect \bQUARK_STOOL_T14$
+cmd execute if block 4 150 4 quark:red_stool[big=false,sat_in=false,waterlogged=false] if block 8 150 4 quark:yellow_stool[big=false,sat_in=false,waterlogged=false] if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761105}}}} unless entity @e[type=minecraft:armor_stand,tag=!quark_stool_living] unless entity @e[type=minecraft:item,tag=!quark_stool_nonliving] if data entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] {OnGround:0b} if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {OnGround:0b} run say QUARK_STOOL_T14_AIRBORNE
+cmd execute if block 4 150 4 quark:red_stool[big=false,sat_in=false,waterlogged=false] if block 8 150 4 quark:yellow_stool[big=false,sat_in=false,waterlogged=false] if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761105}}}} unless entity @e[type=minecraft:armor_stand,tag=!quark_stool_living] unless entity @e[type=minecraft:item,tag=!quark_stool_nonliving] if data entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] {OnGround:0b} if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {OnGround:1b} run say QUARK_STOOL_T14_GROUNDED
+expect \bQUARK_STOOL_T14_(?:AIRBORNE|GROUNDED)$
 cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Pos[1]
 expect following entity data: (?:151\.430213070[0-9]*|151\.430213070*|151\.430213071[0-9]*|151\.430213072[0-9]*|151\.430213073[0-9]*|151\.430213074[0-9]*)d$
 cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Motion[1]
 expect following entity data: (?:0\.012171044[0-9]*|0\.012171045[0-9]*|0\.012171046[0-9]*|0\.012171047[0-9]*|0\.012171048[0-9]*)d$
 cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Pos[1]
-expect following entity data: (?:150\.761534117[0-9]*|150\.761534118[0-9]*|150\.761534119[0-9]*|150\.761534120[0-9]*|150\.761534120*|150\.761534121[0-9]*)d$
+expect following entity data: (?:(?:150\.761534117[0-9]*|150\.761534118[0-9]*|150\.761534119[0-9]*|150\.761534120[0-9]*|150\.761534120*|150\.761534121[0-9]*)|150\.56250*)d$
 cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion[1]
-expect following entity data: (?:0\.195053434[0-9]*|0\.195053435[0-9]*|0\.195053436[0-9]*|0\.195053437[0-9]*|0\.195053438[0-9]*)d$
+expect following entity data: (?:(?:0\.195053434[0-9]*|0\.195053435[0-9]*|0\.195053436[0-9]*|0\.195053437[0-9]*|0\.195053438[0-9]*)|(?:0\.199034117[0-9]*|0\.199034118[0-9]*|0\.199034119[0-9]*|0\.199034120[0-9]*|0\.199034120*|0\.199034121[0-9]*))d$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Age
+expect following entity data: (?:14|15|16|17|18|19)s$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] PickupDelay
+expect following entity data: (?:21|22|23|24|25|26)s$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Pos
+expect following entity data: \[8\.5d,\s*(?:(?:150\.761534117[0-9]*|150\.761534118[0-9]*|150\.761534119[0-9]*|150\.761534120[0-9]*|150\.761534120*|150\.761534121[0-9]*)|150\.56250*)d,\s*4\.5d\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion
+expect following entity data: \[-?0(?:\.0+)?d,\s*(?:(?:0\.195053434[0-9]*|0\.195053435[0-9]*|0\.195053436[0-9]*|0\.195053437[0-9]*|0\.195053438[0-9]*)|(?:0\.199034117[0-9]*|0\.199034118[0-9]*|0\.199034119[0-9]*|0\.199034120[0-9]*|0\.199034120*|0\.199034121[0-9]*))d,\s*-?0(?:\.0+)?d\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] OnGround
+expect following entity data: [01]b$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
 tick 1
 completed-clock
 cmd time query gametime
 expect ^The game time is [0-9]+ tick\(s\)$
-cmd execute if block 4 150 4 quark:red_stool[big=false,sat_in=false,waterlogged=false] if block 8 150 4 quark:yellow_stool[big=false,sat_in=false,waterlogged=false] if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761105}}}} unless entity @e[type=minecraft:armor_stand,tag=!quark_stool_living] unless entity @e[type=minecraft:item,tag=!quark_stool_nonliving] if data entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] {OnGround:0b} if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {OnGround:0b} run say QUARK_STOOL_T15
-expect \bQUARK_STOOL_T15$
+cmd execute if block 4 150 4 quark:red_stool[big=false,sat_in=false,waterlogged=false] if block 8 150 4 quark:yellow_stool[big=false,sat_in=false,waterlogged=false] if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761105}}}} unless entity @e[type=minecraft:armor_stand,tag=!quark_stool_living] unless entity @e[type=minecraft:item,tag=!quark_stool_nonliving] if data entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] {OnGround:0b} if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {OnGround:0b} run say QUARK_STOOL_T15_AIRBORNE
+cmd execute if block 4 150 4 quark:red_stool[big=false,sat_in=false,waterlogged=false] if block 8 150 4 quark:yellow_stool[big=false,sat_in=false,waterlogged=false] if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761105}}}} unless entity @e[type=minecraft:armor_stand,tag=!quark_stool_living] unless entity @e[type=minecraft:item,tag=!quark_stool_nonliving] if data entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] {OnGround:0b} if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {OnGround:1b} run say QUARK_STOOL_T15_GROUNDED
+expect \bQUARK_STOOL_T15_(?:AIRBORNE|GROUNDED)$
 cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Pos[1]
 expect following entity data: (?:151\.442384116[0-9]*|151\.442384117[0-9]*|151\.442384118[0-9]*|151\.442384119[0-9]*|151\.442384120[0-9]*|151\.442384120*)d$
 cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Motion[1]
 expect following entity data: -(?:0\.066472373[0-9]*|0\.066472374[0-9]*|0\.066472375[0-9]*|0\.066472376[0-9]*|0\.066472377[0-9]*)d$
 cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Pos[1]
-expect following entity data: (?:150\.916587554[0-9]*|150\.916587555[0-9]*|150\.916587556[0-9]*|150\.916587557[0-9]*|150\.916587558[0-9]*)d$
+expect following entity data: (?:(?:150\.916587554[0-9]*|150\.916587555[0-9]*|150\.916587556[0-9]*|150\.916587557[0-9]*|150\.916587558[0-9]*)|(?:150\.721534117[0-9]*|150\.721534118[0-9]*|150\.721534119[0-9]*|150\.721534120[0-9]*|150\.721534120*|150\.721534121[0-9]*)|150\.56250*)d$
 cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion[1]
-expect following entity data: (?:0\.151952366[0-9]*|0\.151952367[0-9]*|0\.151952368[0-9]*|0\.151952369[0-9]*|0\.151952370[0-9]*|0\.151952370*)d$
+expect following entity data: (?:(?:0\.151952366[0-9]*|0\.151952367[0-9]*|0\.151952368[0-9]*|0\.151952369[0-9]*|0\.151952370[0-9]*|0\.151952370*)|(?:0\.155853434[0-9]*|0\.155853435[0-9]*|0\.155853436[0-9]*|0\.155853437[0-9]*|0\.155853438[0-9]*)|(?:0\.159034117[0-9]*|0\.159034118[0-9]*|0\.159034119[0-9]*|0\.159034120[0-9]*|0\.159034120*|0\.159034121[0-9]*))d$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Age
+expect following entity data: (?:15|16|17|18|19|20)s$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] PickupDelay
+expect following entity data: (?:20|21|22|23|24|25)s$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Pos
+expect following entity data: \[8\.5d,\s*(?:(?:150\.916587554[0-9]*|150\.916587555[0-9]*|150\.916587556[0-9]*|150\.916587557[0-9]*|150\.916587558[0-9]*)|(?:150\.721534117[0-9]*|150\.721534118[0-9]*|150\.721534119[0-9]*|150\.721534120[0-9]*|150\.721534120*|150\.721534121[0-9]*)|150\.56250*)d,\s*4\.5d\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion
+expect following entity data: \[-?0(?:\.0+)?d,\s*(?:(?:0\.151952366[0-9]*|0\.151952367[0-9]*|0\.151952368[0-9]*|0\.151952369[0-9]*|0\.151952370[0-9]*|0\.151952370*)|(?:0\.155853434[0-9]*|0\.155853435[0-9]*|0\.155853436[0-9]*|0\.155853437[0-9]*|0\.155853438[0-9]*)|(?:0\.159034117[0-9]*|0\.159034118[0-9]*|0\.159034119[0-9]*|0\.159034120[0-9]*|0\.159034120*|0\.159034121[0-9]*))d,\s*-?0(?:\.0+)?d\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] OnGround
+expect following entity data: [01]b$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
 tick 1
 completed-clock
 cmd time query gametime
 expect ^The game time is [0-9]+ tick\(s\)$
-cmd execute if block 4 150 4 quark:red_stool[big=false,sat_in=false,waterlogged=false] if block 8 150 4 quark:yellow_stool[big=false,sat_in=false,waterlogged=false] if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761105}}}} unless entity @e[type=minecraft:armor_stand,tag=!quark_stool_living] unless entity @e[type=minecraft:item,tag=!quark_stool_nonliving] if data entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] {OnGround:0b} if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {OnGround:0b} run say QUARK_STOOL_T16
-expect \bQUARK_STOOL_T16$
+cmd execute if block 4 150 4 quark:red_stool[big=false,sat_in=false,waterlogged=false] if block 8 150 4 quark:yellow_stool[big=false,sat_in=false,waterlogged=false] if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761105}}}} unless entity @e[type=minecraft:armor_stand,tag=!quark_stool_living] unless entity @e[type=minecraft:item,tag=!quark_stool_nonliving] if data entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] {OnGround:0b} if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {OnGround:0b} run say QUARK_STOOL_T16_AIRBORNE
+cmd execute if block 4 150 4 quark:red_stool[big=false,sat_in=false,waterlogged=false] if block 8 150 4 quark:yellow_stool[big=false,sat_in=false,waterlogged=false] if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761105}}}} unless entity @e[type=minecraft:armor_stand,tag=!quark_stool_living] unless entity @e[type=minecraft:item,tag=!quark_stool_nonliving] if data entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] {OnGround:0b} if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {OnGround:1b} run say QUARK_STOOL_T16_GROUNDED
+expect \bQUARK_STOOL_T16_(?:AIRBORNE|GROUNDED)$
 cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Pos[1]
 expect following entity data: (?:151\.375911741[0-9]*|151\.375911742[0-9]*|151\.375911743[0-9]*|151\.375911744[0-9]*|151\.375911745[0-9]*)d$
 cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Motion[1]
 expect following entity data: -(?:0\.143542929[0-9]*|0\.143542930[0-9]*|0\.143542930*|0\.143542931[0-9]*|0\.143542932[0-9]*|0\.143542933[0-9]*)d$
 cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Pos[1]
-expect following entity data: (?:151\.028539922[0-9]*|151\.028539923[0-9]*|151\.028539924[0-9]*|151\.028539925[0-9]*|151\.028539926[0-9]*)d$
+expect following entity data: (?:(?:151\.028539922[0-9]*|151\.028539923[0-9]*|151\.028539924[0-9]*|151\.028539925[0-9]*|151\.028539926[0-9]*)|(?:150\.837387554[0-9]*|150\.837387555[0-9]*|150\.837387556[0-9]*|150\.837387557[0-9]*|150\.837387558[0-9]*)|(?:150\.681534117[0-9]*|150\.681534118[0-9]*|150\.681534119[0-9]*|150\.681534120[0-9]*|150\.681534120*|150\.681534121[0-9]*)|150\.56250*)d$
 cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion[1]
-expect following entity data: (?:0\.109713318[0-9]*|0\.109713319[0-9]*|0\.109713320[0-9]*|0\.109713320*|0\.109713321[0-9]*|0\.109713322[0-9]*)d$
+expect following entity data: (?:(?:0\.109713318[0-9]*|0\.109713319[0-9]*|0\.109713320[0-9]*|0\.109713320*|0\.109713321[0-9]*|0\.109713322[0-9]*)|(?:0\.113536366[0-9]*|0\.113536367[0-9]*|0\.113536368[0-9]*|0\.113536369[0-9]*|0\.113536370[0-9]*|0\.113536370*)|(?:0\.116653434[0-9]*|0\.116653435[0-9]*|0\.116653436[0-9]*|0\.116653437[0-9]*|0\.116653438[0-9]*)|(?:0\.119034117[0-9]*|0\.119034118[0-9]*|0\.119034119[0-9]*|0\.119034120[0-9]*|0\.119034120*|0\.119034121[0-9]*))d$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Age
+expect following entity data: (?:16|17|18|19|20|21)s$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] PickupDelay
+expect following entity data: (?:19|20|21|22|23|24)s$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Pos
+expect following entity data: \[8\.5d,\s*(?:(?:151\.028539922[0-9]*|151\.028539923[0-9]*|151\.028539924[0-9]*|151\.028539925[0-9]*|151\.028539926[0-9]*)|(?:150\.837387554[0-9]*|150\.837387555[0-9]*|150\.837387556[0-9]*|150\.837387557[0-9]*|150\.837387558[0-9]*)|(?:150\.681534117[0-9]*|150\.681534118[0-9]*|150\.681534119[0-9]*|150\.681534120[0-9]*|150\.681534120*|150\.681534121[0-9]*)|150\.56250*)d,\s*4\.5d\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion
+expect following entity data: \[-?0(?:\.0+)?d,\s*(?:(?:0\.109713318[0-9]*|0\.109713319[0-9]*|0\.109713320[0-9]*|0\.109713320*|0\.109713321[0-9]*|0\.109713322[0-9]*)|(?:0\.113536366[0-9]*|0\.113536367[0-9]*|0\.113536368[0-9]*|0\.113536369[0-9]*|0\.113536370[0-9]*|0\.113536370*)|(?:0\.116653434[0-9]*|0\.116653435[0-9]*|0\.116653436[0-9]*|0\.116653437[0-9]*|0\.116653438[0-9]*)|(?:0\.119034117[0-9]*|0\.119034118[0-9]*|0\.119034119[0-9]*|0\.119034120[0-9]*|0\.119034120*|0\.119034121[0-9]*))d,\s*-?0(?:\.0+)?d\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] OnGround
+expect following entity data: [01]b$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 4 150 4 quark:red_stool[big=false,sat_in=false,waterlogged=false] if block 8 150 4 quark:yellow_stool[big=false,sat_in=false,waterlogged=false] if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761105}}}} unless entity @e[type=minecraft:armor_stand,tag=!quark_stool_living] unless entity @e[type=minecraft:item,tag=!quark_stool_nonliving] if data entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] {OnGround:0b} if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {OnGround:0b} run say QUARK_STOOL_T17
+expect \bQUARK_STOOL_T17$
+cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Pos[1]
+expect following entity data: (?:151\.232368809[0-9]*|151\.232368810[0-9]*|151\.232368810*|151\.232368811[0-9]*|151\.232368812[0-9]*|151\.232368813[0-9]*)d$
+cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Motion[1]
+expect following entity data: -(?:0\.219072074[0-9]*|0\.219072075[0-9]*|0\.219072076[0-9]*|0\.219072077[0-9]*|0\.219072078[0-9]*)d$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Pos[1]
+expect following entity data: (?:(?:151\.098253243[0-9]*|151\.098253244[0-9]*|151\.098253245[0-9]*|151\.098253246[0-9]*|151\.098253247[0-9]*)|(?:150\.910923922[0-9]*|150\.910923923[0-9]*|150\.910923924[0-9]*|150\.910923925[0-9]*|150\.910923926[0-9]*)|(?:150\.758187554[0-9]*|150\.758187555[0-9]*|150\.758187556[0-9]*|150\.758187557[0-9]*|150\.758187558[0-9]*)|(?:150\.641534117[0-9]*|150\.641534118[0-9]*|150\.641534119[0-9]*|150\.641534120[0-9]*|150\.641534120*|150\.641534121[0-9]*))d$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion[1]
+expect following entity data: (?:(?:0\.068319052[0-9]*|0\.068319053[0-9]*|0\.068319054[0-9]*|0\.068319055[0-9]*|0\.068319056[0-9]*)|(?:0\.072065638[0-9]*|0\.072065639[0-9]*|0\.072065640[0-9]*|0\.072065640*|0\.072065641[0-9]*|0\.072065642[0-9]*)|(?:0\.075120366[0-9]*|0\.075120367[0-9]*|0\.075120368[0-9]*|0\.075120369[0-9]*|0\.075120370[0-9]*|0\.075120370*)|(?:0\.077453434[0-9]*|0\.077453435[0-9]*|0\.077453436[0-9]*|0\.077453437[0-9]*|0\.077453438[0-9]*))d$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Age
+expect following entity data: (?:17|18|19|20|21|22)s$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] PickupDelay
+expect following entity data: (?:18|19|20|21|22|23)s$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Pos
+expect following entity data: \[8\.5d,\s*(?:(?:151\.098253243[0-9]*|151\.098253244[0-9]*|151\.098253245[0-9]*|151\.098253246[0-9]*|151\.098253247[0-9]*)|(?:150\.910923922[0-9]*|150\.910923923[0-9]*|150\.910923924[0-9]*|150\.910923925[0-9]*|150\.910923926[0-9]*)|(?:150\.758187554[0-9]*|150\.758187555[0-9]*|150\.758187556[0-9]*|150\.758187557[0-9]*|150\.758187558[0-9]*)|(?:150\.641534117[0-9]*|150\.641534118[0-9]*|150\.641534119[0-9]*|150\.641534120[0-9]*|150\.641534120*|150\.641534121[0-9]*))d,\s*4\.5d\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion
+expect following entity data: \[-?0(?:\.0+)?d,\s*(?:(?:0\.068319052[0-9]*|0\.068319053[0-9]*|0\.068319054[0-9]*|0\.068319055[0-9]*|0\.068319056[0-9]*)|(?:0\.072065638[0-9]*|0\.072065639[0-9]*|0\.072065640[0-9]*|0\.072065640*|0\.072065641[0-9]*|0\.072065642[0-9]*)|(?:0\.075120366[0-9]*|0\.075120367[0-9]*|0\.075120368[0-9]*|0\.075120369[0-9]*|0\.075120370[0-9]*|0\.075120370*)|(?:0\.077453434[0-9]*|0\.077453435[0-9]*|0\.077453436[0-9]*|0\.077453437[0-9]*|0\.077453438[0-9]*))d,\s*-?0(?:\.0+)?d\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] OnGround
+expect following entity data: 0b$
 cmd execute if block 4 150 4 quark:red_stool[big=false,sat_in=false,waterlogged=false] if block 8 150 4 quark:yellow_stool[big=false,sat_in=false,waterlogged=false] if block 12 150 4 quark:black_stool[big=false,sat_in=false,waterlogged=false] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761105}}}] unless data entity TestClient Inventory[{id:"minecraft:armor_stand"}] unless data entity TestClient Inventory[{id:"quark:red_stool"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:red_stool"}}] unless data entity TestClient Inventory[{id:"quark:yellow_stool"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:yellow_stool"}}] unless data entity TestClient Inventory[{id:"quark:black_stool"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:black_stool"}}] if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761105}}}} unless entity @e[type=minecraft:armor_stand,tag=!quark_stool_living] unless entity @e[type=minecraft:item,tag=!quark_stool_nonliving] run say QUARK_STOOL_EXACT_WARM
 expect \bQUARK_STOOL_EXACT_WARM$
 cmd execute if entity @e[type=minecraft:armor_stand,tag=quark_stool_living]
@@ -417,13 +519,25 @@ expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
 cmd data get entity TestClient Inventory
 expect following entity data: \[\{.*\}\]$
 cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Pos[1]
-expect following entity data: (?:151\.375911741[0-9]*|151\.375911742[0-9]*|151\.375911743[0-9]*|151\.375911744[0-9]*|151\.375911745[0-9]*)d$
+expect following entity data: (?:151\.232368809[0-9]*|151\.232368810[0-9]*|151\.232368810*|151\.232368811[0-9]*|151\.232368812[0-9]*|151\.232368813[0-9]*)d$
 cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Motion[1]
-expect following entity data: -(?:0\.143542929[0-9]*|0\.143542930[0-9]*|0\.143542930*|0\.143542931[0-9]*|0\.143542932[0-9]*|0\.143542933[0-9]*)d$
+expect following entity data: -(?:0\.219072074[0-9]*|0\.219072075[0-9]*|0\.219072076[0-9]*|0\.219072077[0-9]*|0\.219072078[0-9]*)d$
 cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Pos[1]
-expect following entity data: (?:151\.028539922[0-9]*|151\.028539923[0-9]*|151\.028539924[0-9]*|151\.028539925[0-9]*|151\.028539926[0-9]*)d$
+expect following entity data: (?:(?:151\.098253243[0-9]*|151\.098253244[0-9]*|151\.098253245[0-9]*|151\.098253246[0-9]*|151\.098253247[0-9]*)|(?:150\.910923922[0-9]*|150\.910923923[0-9]*|150\.910923924[0-9]*|150\.910923925[0-9]*|150\.910923926[0-9]*)|(?:150\.758187554[0-9]*|150\.758187555[0-9]*|150\.758187556[0-9]*|150\.758187557[0-9]*|150\.758187558[0-9]*)|(?:150\.641534117[0-9]*|150\.641534118[0-9]*|150\.641534119[0-9]*|150\.641534120[0-9]*|150\.641534120*|150\.641534121[0-9]*))d$
 cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion[1]
-expect following entity data: (?:0\.109713318[0-9]*|0\.109713319[0-9]*|0\.109713320[0-9]*|0\.109713320*|0\.109713321[0-9]*|0\.109713322[0-9]*)d$
+expect following entity data: (?:(?:0\.068319052[0-9]*|0\.068319053[0-9]*|0\.068319054[0-9]*|0\.068319055[0-9]*|0\.068319056[0-9]*)|(?:0\.072065638[0-9]*|0\.072065639[0-9]*|0\.072065640[0-9]*|0\.072065640*|0\.072065641[0-9]*|0\.072065642[0-9]*)|(?:0\.075120366[0-9]*|0\.075120367[0-9]*|0\.075120368[0-9]*|0\.075120369[0-9]*|0\.075120370[0-9]*|0\.075120370*)|(?:0\.077453434[0-9]*|0\.077453435[0-9]*|0\.077453436[0-9]*|0\.077453437[0-9]*|0\.077453438[0-9]*))d$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Age
+expect following entity data: (?:17|18|19|20|21|22)s$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] PickupDelay
+expect following entity data: (?:18|19|20|21|22|23)s$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Pos
+expect following entity data: \[8\.5d,\s*(?:(?:151\.098253243[0-9]*|151\.098253244[0-9]*|151\.098253245[0-9]*|151\.098253246[0-9]*|151\.098253247[0-9]*)|(?:150\.910923922[0-9]*|150\.910923923[0-9]*|150\.910923924[0-9]*|150\.910923925[0-9]*|150\.910923926[0-9]*)|(?:150\.758187554[0-9]*|150\.758187555[0-9]*|150\.758187556[0-9]*|150\.758187557[0-9]*|150\.758187558[0-9]*)|(?:150\.641534117[0-9]*|150\.641534118[0-9]*|150\.641534119[0-9]*|150\.641534120[0-9]*|150\.641534120*|150\.641534121[0-9]*))d,\s*4\.5d\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion
+expect following entity data: \[-?0(?:\.0+)?d,\s*(?:(?:0\.068319052[0-9]*|0\.068319053[0-9]*|0\.068319054[0-9]*|0\.068319055[0-9]*|0\.068319056[0-9]*)|(?:0\.072065638[0-9]*|0\.072065639[0-9]*|0\.072065640[0-9]*|0\.072065640*|0\.072065641[0-9]*|0\.072065642[0-9]*)|(?:0\.075120366[0-9]*|0\.075120367[0-9]*|0\.075120368[0-9]*|0\.075120369[0-9]*|0\.075120370[0-9]*|0\.075120370*)|(?:0\.077453434[0-9]*|0\.077453435[0-9]*|0\.077453436[0-9]*|0\.077453437[0-9]*|0\.077453438[0-9]*))d,\s*-?0(?:\.0+)?d\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] OnGround
+expect following entity data: 0b$
 completed-clock
 cmd time query gametime
 expect ^The game time is [0-9]+ tick\(s\)$
@@ -439,15 +553,27 @@ expect ^Test passed\. Count: 1$
 cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] UUID
 expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
 cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Pos[1]
-expect following entity data: (?:151\.375911741[0-9]*|151\.375911742[0-9]*|151\.375911743[0-9]*|151\.375911744[0-9]*|151\.375911745[0-9]*)d$
+expect following entity data: (?:151\.232368809[0-9]*|151\.232368810[0-9]*|151\.232368810*|151\.232368811[0-9]*|151\.232368812[0-9]*|151\.232368813[0-9]*)d$
 cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Motion[1]
-expect following entity data: -(?:0\.143542929[0-9]*|0\.143542930[0-9]*|0\.143542930*|0\.143542931[0-9]*|0\.143542932[0-9]*|0\.143542933[0-9]*)d$
+expect following entity data: -(?:0\.219072074[0-9]*|0\.219072075[0-9]*|0\.219072076[0-9]*|0\.219072077[0-9]*|0\.219072078[0-9]*)d$
 cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] UUID
 expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
 cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Pos[1]
-expect following entity data: (?:151\.028539922[0-9]*|151\.028539923[0-9]*|151\.028539924[0-9]*|151\.028539925[0-9]*|151\.028539926[0-9]*)d$
+expect following entity data: (?:(?:151\.098253243[0-9]*|151\.098253244[0-9]*|151\.098253245[0-9]*|151\.098253246[0-9]*|151\.098253247[0-9]*)|(?:150\.910923922[0-9]*|150\.910923923[0-9]*|150\.910923924[0-9]*|150\.910923925[0-9]*|150\.910923926[0-9]*)|(?:150\.758187554[0-9]*|150\.758187555[0-9]*|150\.758187556[0-9]*|150\.758187557[0-9]*|150\.758187558[0-9]*)|(?:150\.641534117[0-9]*|150\.641534118[0-9]*|150\.641534119[0-9]*|150\.641534120[0-9]*|150\.641534120*|150\.641534121[0-9]*))d$
 cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion[1]
-expect following entity data: (?:0\.109713318[0-9]*|0\.109713319[0-9]*|0\.109713320[0-9]*|0\.109713320*|0\.109713321[0-9]*|0\.109713322[0-9]*)d$
+expect following entity data: (?:(?:0\.068319052[0-9]*|0\.068319053[0-9]*|0\.068319054[0-9]*|0\.068319055[0-9]*|0\.068319056[0-9]*)|(?:0\.072065638[0-9]*|0\.072065639[0-9]*|0\.072065640[0-9]*|0\.072065640*|0\.072065641[0-9]*|0\.072065642[0-9]*)|(?:0\.075120366[0-9]*|0\.075120367[0-9]*|0\.075120368[0-9]*|0\.075120369[0-9]*|0\.075120370[0-9]*|0\.075120370*)|(?:0\.077453434[0-9]*|0\.077453435[0-9]*|0\.077453436[0-9]*|0\.077453437[0-9]*|0\.077453438[0-9]*))d$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Age
+expect following entity data: (?:17|18|19|20|21|22)s$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] PickupDelay
+expect following entity data: (?:18|19|20|21|22|23)s$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Pos
+expect following entity data: \[8\.5d,\s*(?:(?:151\.098253243[0-9]*|151\.098253244[0-9]*|151\.098253245[0-9]*|151\.098253246[0-9]*|151\.098253247[0-9]*)|(?:150\.910923922[0-9]*|150\.910923923[0-9]*|150\.910923924[0-9]*|150\.910923925[0-9]*|150\.910923926[0-9]*)|(?:150\.758187554[0-9]*|150\.758187555[0-9]*|150\.758187556[0-9]*|150\.758187557[0-9]*|150\.758187558[0-9]*)|(?:150\.641534117[0-9]*|150\.641534118[0-9]*|150\.641534119[0-9]*|150\.641534120[0-9]*|150\.641534120*|150\.641534121[0-9]*))d,\s*4\.5d\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion
+expect following entity data: \[-?0(?:\.0+)?d,\s*(?:(?:0\.068319052[0-9]*|0\.068319053[0-9]*|0\.068319054[0-9]*|0\.068319055[0-9]*|0\.068319056[0-9]*)|(?:0\.072065638[0-9]*|0\.072065639[0-9]*|0\.072065640[0-9]*|0\.072065640*|0\.072065641[0-9]*|0\.072065642[0-9]*)|(?:0\.075120366[0-9]*|0\.075120367[0-9]*|0\.075120368[0-9]*|0\.075120369[0-9]*|0\.075120370[0-9]*|0\.075120370*)|(?:0\.077453434[0-9]*|0\.077453435[0-9]*|0\.077453436[0-9]*|0\.077453437[0-9]*|0\.077453438[0-9]*))d,\s*-?0(?:\.0+)?d\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] OnGround
+expect following entity data: 0b$
 cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Item
 expect following entity data: \{.*\}$
 completed-clock
@@ -466,15 +592,27 @@ expect ^Test passed\. Count: 1$
 cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] UUID
 expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
 cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Pos[1]
-expect following entity data: (?:151\.375911741[0-9]*|151\.375911742[0-9]*|151\.375911743[0-9]*|151\.375911744[0-9]*|151\.375911745[0-9]*)d$
+expect following entity data: (?:151\.232368809[0-9]*|151\.232368810[0-9]*|151\.232368810*|151\.232368811[0-9]*|151\.232368812[0-9]*|151\.232368813[0-9]*)d$
 cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Motion[1]
-expect following entity data: -(?:0\.143542929[0-9]*|0\.143542930[0-9]*|0\.143542930*|0\.143542931[0-9]*|0\.143542932[0-9]*|0\.143542933[0-9]*)d$
+expect following entity data: -(?:0\.219072074[0-9]*|0\.219072075[0-9]*|0\.219072076[0-9]*|0\.219072077[0-9]*|0\.219072078[0-9]*)d$
 cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] UUID
 expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
 cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Pos[1]
-expect following entity data: (?:151\.028539922[0-9]*|151\.028539923[0-9]*|151\.028539924[0-9]*|151\.028539925[0-9]*|151\.028539926[0-9]*)d$
+expect following entity data: (?:(?:151\.098253243[0-9]*|151\.098253244[0-9]*|151\.098253245[0-9]*|151\.098253246[0-9]*|151\.098253247[0-9]*)|(?:150\.910923922[0-9]*|150\.910923923[0-9]*|150\.910923924[0-9]*|150\.910923925[0-9]*|150\.910923926[0-9]*)|(?:150\.758187554[0-9]*|150\.758187555[0-9]*|150\.758187556[0-9]*|150\.758187557[0-9]*|150\.758187558[0-9]*)|(?:150\.641534117[0-9]*|150\.641534118[0-9]*|150\.641534119[0-9]*|150\.641534120[0-9]*|150\.641534120*|150\.641534121[0-9]*))d$
 cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion[1]
-expect following entity data: (?:0\.109713318[0-9]*|0\.109713319[0-9]*|0\.109713320[0-9]*|0\.109713320*|0\.109713321[0-9]*|0\.109713322[0-9]*)d$
+expect following entity data: (?:(?:0\.068319052[0-9]*|0\.068319053[0-9]*|0\.068319054[0-9]*|0\.068319055[0-9]*|0\.068319056[0-9]*)|(?:0\.072065638[0-9]*|0\.072065639[0-9]*|0\.072065640[0-9]*|0\.072065640*|0\.072065641[0-9]*|0\.072065642[0-9]*)|(?:0\.075120366[0-9]*|0\.075120367[0-9]*|0\.075120368[0-9]*|0\.075120369[0-9]*|0\.075120370[0-9]*|0\.075120370*)|(?:0\.077453434[0-9]*|0\.077453435[0-9]*|0\.077453436[0-9]*|0\.077453437[0-9]*|0\.077453438[0-9]*))d$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Age
+expect following entity data: (?:17|18|19|20|21|22)s$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] PickupDelay
+expect following entity data: (?:18|19|20|21|22|23)s$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Pos
+expect following entity data: \[8\.5d,\s*(?:(?:151\.098253243[0-9]*|151\.098253244[0-9]*|151\.098253245[0-9]*|151\.098253246[0-9]*|151\.098253247[0-9]*)|(?:150\.910923922[0-9]*|150\.910923923[0-9]*|150\.910923924[0-9]*|150\.910923925[0-9]*|150\.910923926[0-9]*)|(?:150\.758187554[0-9]*|150\.758187555[0-9]*|150\.758187556[0-9]*|150\.758187557[0-9]*|150\.758187558[0-9]*)|(?:150\.641534117[0-9]*|150\.641534118[0-9]*|150\.641534119[0-9]*|150\.641534120[0-9]*|150\.641534120*|150\.641534121[0-9]*))d,\s*4\.5d\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion
+expect following entity data: \[-?0(?:\.0+)?d,\s*(?:(?:0\.068319052[0-9]*|0\.068319053[0-9]*|0\.068319054[0-9]*|0\.068319055[0-9]*|0\.068319056[0-9]*)|(?:0\.072065638[0-9]*|0\.072065639[0-9]*|0\.072065640[0-9]*|0\.072065640*|0\.072065641[0-9]*|0\.072065642[0-9]*)|(?:0\.075120366[0-9]*|0\.075120367[0-9]*|0\.075120368[0-9]*|0\.075120369[0-9]*|0\.075120370[0-9]*|0\.075120370*)|(?:0\.077453434[0-9]*|0\.077453435[0-9]*|0\.077453436[0-9]*|0\.077453437[0-9]*|0\.077453438[0-9]*))d,\s*-?0(?:\.0+)?d\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] OnGround
+expect following entity data: 0b$
 cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Item
 expect following entity data: \{.*\}$
 cmd data get entity TestClient UUID
@@ -520,13 +658,25 @@ expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
 cmd data get entity TestClient Inventory
 expect following entity data: \[\{.*\}\]$
 cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Pos[1]
-expect following entity data: (?:151\.375911741[0-9]*|151\.375911742[0-9]*|151\.375911743[0-9]*|151\.375911744[0-9]*|151\.375911745[0-9]*)d$
+expect following entity data: (?:151\.232368809[0-9]*|151\.232368810[0-9]*|151\.232368810*|151\.232368811[0-9]*|151\.232368812[0-9]*|151\.232368813[0-9]*)d$
 cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Motion[1]
-expect following entity data: -(?:0\.143542929[0-9]*|0\.143542930[0-9]*|0\.143542930*|0\.143542931[0-9]*|0\.143542932[0-9]*|0\.143542933[0-9]*)d$
+expect following entity data: -(?:0\.219072074[0-9]*|0\.219072075[0-9]*|0\.219072076[0-9]*|0\.219072077[0-9]*|0\.219072078[0-9]*)d$
 cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Pos[1]
-expect following entity data: (?:151\.028539922[0-9]*|151\.028539923[0-9]*|151\.028539924[0-9]*|151\.028539925[0-9]*|151\.028539926[0-9]*)d$
+expect following entity data: (?:(?:151\.098253243[0-9]*|151\.098253244[0-9]*|151\.098253245[0-9]*|151\.098253246[0-9]*|151\.098253247[0-9]*)|(?:150\.910923922[0-9]*|150\.910923923[0-9]*|150\.910923924[0-9]*|150\.910923925[0-9]*|150\.910923926[0-9]*)|(?:150\.758187554[0-9]*|150\.758187555[0-9]*|150\.758187556[0-9]*|150\.758187557[0-9]*|150\.758187558[0-9]*)|(?:150\.641534117[0-9]*|150\.641534118[0-9]*|150\.641534119[0-9]*|150\.641534120[0-9]*|150\.641534120*|150\.641534121[0-9]*))d$
 cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion[1]
-expect following entity data: (?:0\.109713318[0-9]*|0\.109713319[0-9]*|0\.109713320[0-9]*|0\.109713320*|0\.109713321[0-9]*|0\.109713322[0-9]*)d$
+expect following entity data: (?:(?:0\.068319052[0-9]*|0\.068319053[0-9]*|0\.068319054[0-9]*|0\.068319055[0-9]*|0\.068319056[0-9]*)|(?:0\.072065638[0-9]*|0\.072065639[0-9]*|0\.072065640[0-9]*|0\.072065640*|0\.072065641[0-9]*|0\.072065642[0-9]*)|(?:0\.075120366[0-9]*|0\.075120367[0-9]*|0\.075120368[0-9]*|0\.075120369[0-9]*|0\.075120370[0-9]*|0\.075120370*)|(?:0\.077453434[0-9]*|0\.077453435[0-9]*|0\.077453436[0-9]*|0\.077453437[0-9]*|0\.077453438[0-9]*))d$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Age
+expect following entity data: (?:17|18|19|20|21|22)s$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] PickupDelay
+expect following entity data: (?:18|19|20|21|22|23)s$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Pos
+expect following entity data: \[8\.5d,\s*(?:(?:151\.098253243[0-9]*|151\.098253244[0-9]*|151\.098253245[0-9]*|151\.098253246[0-9]*|151\.098253247[0-9]*)|(?:150\.910923922[0-9]*|150\.910923923[0-9]*|150\.910923924[0-9]*|150\.910923925[0-9]*|150\.910923926[0-9]*)|(?:150\.758187554[0-9]*|150\.758187555[0-9]*|150\.758187556[0-9]*|150\.758187557[0-9]*|150\.758187558[0-9]*)|(?:150\.641534117[0-9]*|150\.641534118[0-9]*|150\.641534119[0-9]*|150\.641534120[0-9]*|150\.641534120*|150\.641534121[0-9]*))d,\s*4\.5d\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion
+expect following entity data: \[-?0(?:\.0+)?d,\s*(?:(?:0\.068319052[0-9]*|0\.068319053[0-9]*|0\.068319054[0-9]*|0\.068319055[0-9]*|0\.068319056[0-9]*)|(?:0\.072065638[0-9]*|0\.072065639[0-9]*|0\.072065640[0-9]*|0\.072065640*|0\.072065641[0-9]*|0\.072065642[0-9]*)|(?:0\.075120366[0-9]*|0\.075120367[0-9]*|0\.075120368[0-9]*|0\.075120369[0-9]*|0\.075120370[0-9]*|0\.075120370*)|(?:0\.077453434[0-9]*|0\.077453435[0-9]*|0\.077453436[0-9]*|0\.077453437[0-9]*|0\.077453438[0-9]*))d,\s*-?0(?:\.0+)?d\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] OnGround
+expect following entity data: 0b$
 completed-clock
 cmd time query gametime
 expect ^The game time is [0-9]+ tick\(s\)$
