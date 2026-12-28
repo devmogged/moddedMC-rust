@@ -1,0 +1,669 @@
+# -Seed 2157
+# Ordinary Iron Shulker Compression + Stonecutter: paid cutting, protected coarse bank refill and storage-first result, reverse install order and cold.
+mods target/mods/sophisticated-storage.mmc
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+await-cmd 45 ^Completed overworld game time 6931001: 0 tick\(s\)$ && tick query completed 6931001
+await-cmd 30 ^The game time is 0 tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6931002: 5 tick\(s\)$ && tick query completed 6931002
+await-cmd 30 ^The game time is 5 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 9 150 4
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:block_drops true
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 1
+await-cmd 30 \bCUT_ARENA_LOADED$ && execute if loaded 4 150 4 if loaded 9 150 4 if block 4 149 4 minecraft:smooth_stone if block 9 149 4 minecraft:smooth_stone if block 4 150 4 minecraft:air if block 9 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CUT_ARENA_LOADED
+botstart CutKeeper
+await 30 \[bot\] joined as CutKeeper
+bot physics manual
+cmd gamemode survival CutKeeper
+cmd tp CutKeeper 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 CutKeeper has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity CutKeeper Pos
+await-cmd 30 CutKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CutKeeper UUID
+cmd item replace entity CutKeeper hotbar.0 with sophisticatedstorage:iron_shulker_box 1
+cmd item replace entity CutKeeper hotbar.1 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={CutPaid:6931}] 1
+cmd item replace entity CutKeeper hotbar.2 with sophisticatedstorage:stonecutter_upgrade[minecraft:custom_data={CutPaid:6932}] 1
+cmd item replace entity CutKeeper hotbar.3 with minecraft:copper_ingot 18
+cmd item replace entity CutKeeper hotbar.4 with minecraft:copper_block 1
+cmd item replace entity CutKeeper hotbar.5 with minecraft:emerald[minecraft:custom_data={CutPaid:6935}] 2
+cmd item replace entity CutKeeper hotbar.6 with sophisticatedstorage:iron_shulker_box 1
+cmd item replace entity CutKeeper hotbar.7 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={CutPaid:6937}] 1
+cmd item replace entity CutKeeper hotbar.8 with sophisticatedstorage:stonecutter_upgrade[minecraft:custom_data={CutPaid:6938}] 1
+cmd item replace entity CutKeeper inventory.0 with minecraft:copper_ingot 9
+cmd item replace entity CutKeeper inventory.1 with minecraft:copper_block 1
+await-cmd 30 \bCUT_REAL_FUNDS$ && execute if entity @a[name=CutKeeper,gamemode=survival,limit=1] if data entity CutKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}] if data entity CutKeeper Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6931}}}] if data entity CutKeeper Inventory[{Slot:2b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6932}}}] if data entity CutKeeper Inventory[{Slot:3b,id:"minecraft:copper_ingot",count:18}] if data entity CutKeeper Inventory[{Slot:4b,id:"minecraft:copper_block",count:1}] if data entity CutKeeper Inventory[{Slot:5b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CutPaid:6935}}}] if data entity CutKeeper Inventory[{Slot:6b,id:"sophisticatedstorage:iron_shulker_box",count:1}] if data entity CutKeeper Inventory[{Slot:7b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6937}}}] if data entity CutKeeper Inventory[{Slot:8b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6938}}}] if data entity CutKeeper Inventory[{Slot:9b,id:"minecraft:copper_ingot",count:9}] if data entity CutKeeper Inventory[{Slot:10b,id:"minecraft:copper_block",count:1}] unless data entity CutKeeper Inventory[11] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CUT_REAL_FUNDS
+await-cmd 30 CutKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity CutKeeper Inventory
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot look-at 4.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 4\.5 149\.99 4\.5$
+bot place 4 149 4 up
+await 15 ^\[bot\] did: place 4 149 4 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bCUT_A_REAL_SHELL$ && execute if entity @a[name=CutKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data entity CutKeeper Inventory[{Slot:0b}] unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CUT_A_REAL_SHELL
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 45 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:air 0$
+bot expect inventory-within 12 slot 83 sophisticatedstorage:stonecutter_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 sophisticatedstorage:stonecutter_upgrade 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 83 left
+await 15 ^\[bot\] did: inventory-click 83 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor sophisticatedstorage:stonecutter_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedstorage:stonecutter_upgrade 1$
+bot inventory-click 45 left
+await 15 ^\[bot\] did: inventory-click 45 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 45 sophisticatedstorage:stonecutter_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 sophisticatedstorage:stonecutter_upgrade 1$
+await-cmd 30 \bCUT_A_STONE_FIRST_PAID$ && execute if entity @a[name=CutKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6932}}}] unless data block 4 150 4 UpgradeItems[1] unless data entity CutKeeper Inventory[{Slot:2b}] if data entity CutKeeper Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6931}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CUT_A_STONE_FIRST_PAID
+bot expect inventory-within 12 slot 46 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 46 minecraft:air 0$
+bot expect inventory-within 12 slot 82 sophisticatedstorage:compression_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 sophisticatedstorage:compression_upgrade 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 82 left
+await 15 ^\[bot\] did: inventory-click 82 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor sophisticatedstorage:compression_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedstorage:compression_upgrade 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 46 left
+await 15 ^\[bot\] did: inventory-click 46 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 46 sophisticatedstorage:compression_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 46 sophisticatedstorage:compression_upgrade 1$
+await-cmd 30 \bCUT_A_COMP_SECOND_PAID$ && execute if entity @a[name=CutKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,storageInventorySlots:54,storageUpgradeSlots:2b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6932}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6931}}}] unless data block 4 150 4 UpgradeItems[2] unless data entity CutKeeper Inventory[{Slot:1b}] unless data entity CutKeeper Inventory[{Slot:2b}] unless data block 4 150 4 Items[{Slot:0b}] unless data block 4 150 4 Items[{Slot:1b}] unless data block 4 150 4 Items[{Slot:2b}] unless data block 4 150 4 Items[{Slot:5b}] unless data block 4 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CUT_A_COMP_SECOND_PAID
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 84 minecraft:copper_ingot 18
+await 15 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:copper_ingot 18$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 84 left
+await 15 ^\[bot\] did: inventory-click 84 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:copper_ingot 18
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:copper_ingot 18$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:copper_block 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:copper_block 2$
+bot expect inventory-within 12 slot 1 minecraft:copper_ingot 18
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:copper_ingot 18$
+await-cmd 30 \bCUT_A_REAL_COMPRESSED_RESERVE$ && execute if entity @a[name=CutKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,storageInventorySlots:54,storageUpgradeSlots:2b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6932}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6931}}}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:copper_block",count:2}] unless data block 4 150 4 Items[{Slot:1b}] unless data block 4 150 4 Items[{Slot:2b}] unless data block 4 150 4 Items[{Slot:5b}] unless data block 4 150 4 Items[1] unless data entity CutKeeper Inventory[{Slot:3b}] if data entity CutKeeper Inventory[{Slot:4b,id:"minecraft:copper_block",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CUT_A_REAL_COMPRESSED_RESERVE
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+bot expect inventory-within 12 slot 52 minecraft:book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:book 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 15 ^\[bot\] did: inventory-click 52 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:barrel 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:barrel 1$
+bot expect inventory-within 12 slot 5 minecraft:red_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:red_dye 1$
+bot expect inventory-within 12 slot 6 minecraft:barrel 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:barrel 1$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+bot expect inventory-within 12 slot 85 minecraft:copper_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:copper_block 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 85 left
+await 15 ^\[bot\] did: inventory-click 85 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:copper_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:copper_block 1$
+bot inventory-click 10 left
+await 15 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:copper_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:copper_block 1$
+bot expect inventory-within 12 slot 18 minecraft:chiseled_copper 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:chiseled_copper 4$
+bot expect inventory-within 12 slot 19 minecraft:copper_grate 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:copper_grate 4$
+bot expect inventory-within 12 slot 20 minecraft:cut_copper 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:cut_copper 4$
+bot expect inventory-within 12 slot 21 minecraft:cut_copper_slab 8
+await 15 ^\[bot\] did: expect inventory-within 12 slot 21 minecraft:cut_copper_slab 8$
+bot expect inventory-within 12 slot 22 minecraft:cut_copper_stairs 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 22 minecraft:cut_copper_stairs 4$
+bot expect inventory-within 12 slot 14 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+bot inventory-click 20 left
+await 15 ^\[bot\] did: inventory-click 20 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 14 minecraft:cut_copper 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:cut_copper 4$
+bot inventory-click 5 left
+await 15 ^\[bot\] did: inventory-click 5 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 5 minecraft:lime_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:lime_dye 1$
+await-cmd 30 \bCUT_A_REAL_INPUT_SELECTION$ && execute if entity @a[name=CutKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,storageInventorySlots:54,storageUpgradeSlots:2b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6932,"sophisticatedstorage:stonecutter":{refill:1b,shift_storage:1b,selected:{id:"minecraft:cut_copper",count:4},selected_from:"minecraft:copper_block",input:{id:"minecraft:copper_block",count:1}}}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6931}}}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:copper_block",count:2}] unless data block 4 150 4 Items[{Slot:1b}] unless data block 4 150 4 Items[{Slot:2b}] unless data block 4 150 4 Items[{Slot:5b}] unless data block 4 150 4 Items[1] unless data entity CutKeeper Inventory[{Slot:4b}] if data entity CutKeeper Inventory[{Slot:5b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CutPaid:6935}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CUT_A_REAL_INPUT_SELECTION
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+bot expect inventory-within 12 slot 86 minecraft:emerald 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 86 minecraft:emerald 2$
+bot inventory-click 86 left
+await 15 ^\[bot\] did: inventory-click 86 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:emerald 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:emerald 2$
+bot inventory-click 14 left
+await 15 ^\[bot\] did: inventory-click 14 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:emerald 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:emerald 2$
+bot expect inventory-within 12 slot 10 minecraft:copper_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:copper_block 1$
+bot expect inventory-within 12 slot 14 minecraft:cut_copper 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:cut_copper 4$
+bot expect inventory-within 12 slot 86 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 86 minecraft:air 0$
+bot inventory-click 86 left
+await 15 ^\[bot\] did: inventory-click 86 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 86 minecraft:emerald 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 86 minecraft:emerald 2$
+await-cmd 30 \bCUT_A_WRONG_CURSOR_REFUSED$ && execute if entity @a[name=CutKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,storageInventorySlots:54,storageUpgradeSlots:2b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6932,"sophisticatedstorage:stonecutter":{refill:1b,shift_storage:1b,selected:{id:"minecraft:cut_copper",count:4},selected_from:"minecraft:copper_block",input:{id:"minecraft:copper_block",count:1}}}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6931}}}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:copper_block",count:2}] unless data block 4 150 4 Items[{Slot:1b}] unless data block 4 150 4 Items[{Slot:2b}] unless data block 4 150 4 Items[{Slot:5b}] unless data block 4 150 4 Items[1] if data entity CutKeeper Inventory[{Slot:5b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CutPaid:6935}}}] unless data entity CutKeeper Inventory[{Slot:4b}] unless data entity CutKeeper Inventory[{id:"minecraft:cut_copper"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CUT_A_WRONG_CURSOR_REFUSED
+await-cmd 45 ^Completed overworld game time 6931003: 333 tick\(s\)$ && tick query completed 6931003
+await-cmd 30 ^The game time is 333 tick\(s\)$ && time query gametime
+bot inventory-click 14 left
+await 15 ^\[bot\] did: inventory-click 14 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:cut_copper 4
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:cut_copper 4$
+bot expect inventory-within 12 slot 10 minecraft:copper_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:copper_block 1$
+bot expect inventory-within 12 slot 14 minecraft:cut_copper 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:cut_copper 4$
+bot expect inventory-within 12 slot 11 minecraft:cut_copper 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:cut_copper 4$
+bot expect inventory-within 12 slot 85 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:air 0$
+bot inventory-click 85 left
+await 15 ^\[bot\] did: inventory-click 85 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 85 minecraft:cut_copper 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:cut_copper 4$
+await-cmd 30 \bCUT_A_ONE_REAL_REFILL_AND_RESULT$ && execute if entity @a[name=CutKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,storageInventorySlots:54,storageUpgradeSlots:2b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6932,"sophisticatedstorage:stonecutter":{refill:1b,shift_storage:1b,selected:{id:"minecraft:cut_copper",count:4},selected_from:"minecraft:copper_block",input:{id:"minecraft:copper_block",count:1}}}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6931}}}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:copper_block",count:1}] unless data block 4 150 4 Items[{Slot:1b}] unless data block 4 150 4 Items[{Slot:2b}] unless data block 4 150 4 Items[{Slot:5b}] unless data block 4 150 4 Items[1] if data entity CutKeeper Inventory[{Slot:4b,id:"minecraft:cut_copper",count:4}] if data entity CutKeeper Inventory[{Slot:5b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CutPaid:6935}}}] unless data entity CutKeeper Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CUT_A_ONE_REAL_REFILL_AND_RESULT
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 CutKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity CutKeeper Inventory
+await-cmd 45 ^Completed overworld game time 6931004: 373 tick\(s\)$ && tick query completed 6931004
+await-cmd 30 ^The game time is 373 tick\(s\)$ && time query gametime
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tp CutKeeper 9.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 9.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 CutKeeper has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity CutKeeper Pos
+bot hotbar 6
+await 15 ^\[bot\] did: hotbar 6$
+bot look-at 9.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 9\.5 149\.99 4\.5$
+bot place 9 149 4 up
+await 15 ^\[bot\] did: place 9 149 4 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bCUT_B_REAL_SHELL$ && execute if entity @a[name=CutKeeper,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 9 150 4 "sophisticatedstorage:shared_bank" unless data block 9 150 4 controllerPos unless data entity CutKeeper Inventory[{Slot:6b}] unless data block 9 150 4 UpgradeItems[0] unless data block 9 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CUT_B_REAL_SHELL
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 9.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 9\.5 150\.5 4\.02$
+bot use 9 150 4 north
+await 15 ^\[bot\] did: use 9 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 45 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:air 0$
+bot expect inventory-within 12 slot 88 sophisticatedstorage:compression_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 sophisticatedstorage:compression_upgrade 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 88 left
+await 15 ^\[bot\] did: inventory-click 88 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor sophisticatedstorage:compression_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedstorage:compression_upgrade 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 45 left
+await 15 ^\[bot\] did: inventory-click 45 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 45 sophisticatedstorage:compression_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 sophisticatedstorage:compression_upgrade 1$
+await-cmd 30 \bCUT_B_COMP_FIRST_PAID$ && execute if entity @a[name=CutKeeper,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 9 150 4 "sophisticatedstorage:shared_bank" unless data block 9 150 4 controllerPos if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,storageInventorySlots:54,storageUpgradeSlots:2b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6937}}}] unless data block 9 150 4 UpgradeItems[1] unless data entity CutKeeper Inventory[{Slot:7b}] if data entity CutKeeper Inventory[{Slot:8b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6938}}}] unless data block 9 150 4 Items[{Slot:0b}] unless data block 9 150 4 Items[{Slot:1b}] unless data block 9 150 4 Items[{Slot:2b}] unless data block 9 150 4 Items[{Slot:5b}] unless data block 9 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CUT_B_COMP_FIRST_PAID
+bot expect inventory-within 12 slot 46 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 46 minecraft:air 0$
+bot expect inventory-within 12 slot 89 sophisticatedstorage:stonecutter_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 89 sophisticatedstorage:stonecutter_upgrade 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 89 left
+await 15 ^\[bot\] did: inventory-click 89 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor sophisticatedstorage:stonecutter_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedstorage:stonecutter_upgrade 1$
+bot inventory-click 46 left
+await 15 ^\[bot\] did: inventory-click 46 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 46 sophisticatedstorage:stonecutter_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 46 sophisticatedstorage:stonecutter_upgrade 1$
+await-cmd 30 \bCUT_B_STONE_SECOND_PAID$ && execute if entity @a[name=CutKeeper,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 9 150 4 "sophisticatedstorage:shared_bank" unless data block 9 150 4 controllerPos if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,storageInventorySlots:54,storageUpgradeSlots:2b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6937}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6938}}}] unless data block 9 150 4 UpgradeItems[2] unless data entity CutKeeper Inventory[{Slot:7b}] unless data entity CutKeeper Inventory[{Slot:8b}] unless data block 9 150 4 Items[{Slot:0b}] unless data block 9 150 4 Items[{Slot:1b}] unless data block 9 150 4 Items[{Slot:2b}] unless data block 9 150 4 Items[{Slot:5b}] unless data block 9 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CUT_B_STONE_SECOND_PAID
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 54 minecraft:copper_ingot 9
+await 15 ^\[bot\] did: expect inventory-within 12 slot 54 minecraft:copper_ingot 9$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 54 left
+await 15 ^\[bot\] did: inventory-click 54 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:copper_ingot 9
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:copper_ingot 9$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:copper_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:copper_block 1$
+bot expect inventory-within 12 slot 1 minecraft:copper_ingot 9
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:copper_ingot 9$
+await-cmd 30 \bCUT_B_REAL_COMPRESSED_RESERVE$ && execute if entity @a[name=CutKeeper,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 9 150 4 "sophisticatedstorage:shared_bank" unless data block 9 150 4 controllerPos if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,storageInventorySlots:54,storageUpgradeSlots:2b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6937}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6938}}}] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:copper_block",count:1}] unless data block 9 150 4 Items[{Slot:1b}] unless data block 9 150 4 Items[{Slot:2b}] unless data block 9 150 4 Items[{Slot:5b}] unless data block 9 150 4 Items[1] unless data entity CutKeeper Inventory[{Slot:9b}] if data entity CutKeeper Inventory[{Slot:10b,id:"minecraft:copper_block",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CUT_B_REAL_COMPRESSED_RESERVE
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+bot expect inventory-within 12 slot 52 minecraft:book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:book 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 15 ^\[bot\] did: inventory-click 52 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:barrel 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:barrel 1$
+bot expect inventory-within 12 slot 5 minecraft:red_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:red_dye 1$
+bot expect inventory-within 12 slot 6 minecraft:barrel 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:barrel 1$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+bot expect inventory-within 12 slot 55 minecraft:copper_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 55 minecraft:copper_block 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 55 left
+await 15 ^\[bot\] did: inventory-click 55 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:copper_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:copper_block 1$
+bot inventory-click 10 left
+await 15 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:copper_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:copper_block 1$
+bot expect inventory-within 12 slot 20 minecraft:cut_copper 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:cut_copper 4$
+bot expect inventory-within 12 slot 14 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+bot inventory-click 20 left
+await 15 ^\[bot\] did: inventory-click 20 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 14 minecraft:cut_copper 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:cut_copper 4$
+bot inventory-click 5 left
+await 15 ^\[bot\] did: inventory-click 5 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 5 minecraft:lime_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:lime_dye 1$
+await-cmd 30 \bCUT_B_REAL_INPUT_SELECTION$ && execute if entity @a[name=CutKeeper,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 9 150 4 "sophisticatedstorage:shared_bank" unless data block 9 150 4 controllerPos if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,storageInventorySlots:54,storageUpgradeSlots:2b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6937}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6938,"sophisticatedstorage:stonecutter":{refill:1b,shift_storage:1b,selected:{id:"minecraft:cut_copper",count:4},selected_from:"minecraft:copper_block",input:{id:"minecraft:copper_block",count:1}}}}}] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:copper_block",count:1}] unless data block 9 150 4 Items[{Slot:1b}] unless data block 9 150 4 Items[{Slot:2b}] unless data block 9 150 4 Items[{Slot:5b}] unless data block 9 150 4 Items[1] unless data entity CutKeeper Inventory[{Slot:10b}] if data entity CutKeeper Inventory[{Slot:4b,id:"minecraft:cut_copper",count:4}] if data entity CutKeeper Inventory[{Slot:5b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CutPaid:6935}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CUT_B_REAL_INPUT_SELECTION
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 45 ^Completed overworld game time 6931005: 641 tick\(s\)$ && tick query completed 6931005
+await-cmd 30 ^The game time is 641 tick\(s\)$ && time query gametime
+await-cmd 30 \bCUT_BOTH_WARM_PAID$ && execute if entity @a[name=CutKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,storageInventorySlots:54,storageUpgradeSlots:2b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6932,"sophisticatedstorage:stonecutter":{refill:1b,shift_storage:1b,selected:{id:"minecraft:cut_copper",count:4},selected_from:"minecraft:copper_block",input:{id:"minecraft:copper_block",count:1}}}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6931}}}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:copper_block",count:1}] unless data block 4 150 4 Items[{Slot:1b}] unless data block 4 150 4 Items[{Slot:2b}] unless data block 4 150 4 Items[{Slot:5b}] unless data block 4 150 4 Items[1] if block 9 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 9 150 4 "sophisticatedstorage:shared_bank" unless data block 9 150 4 controllerPos if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,storageInventorySlots:54,storageUpgradeSlots:2b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6937}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6938,"sophisticatedstorage:stonecutter":{refill:1b,shift_storage:1b,selected:{id:"minecraft:cut_copper",count:4},selected_from:"minecraft:copper_block",input:{id:"minecraft:copper_block",count:1}}}}}] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:copper_block",count:1}] unless data block 9 150 4 Items[{Slot:1b}] unless data block 9 150 4 Items[{Slot:2b}] unless data block 9 150 4 Items[{Slot:5b}] unless data block 9 150 4 Items[1] if data entity CutKeeper Inventory[{Slot:4b,id:"minecraft:cut_copper",count:4}] if data entity CutKeeper Inventory[{Slot:5b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CutPaid:6935}}}] unless data entity CutKeeper Inventory[2] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CUT_BOTH_WARM_PAID
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 CutKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity CutKeeper Inventory
+await-cmd 30 CutKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CutKeeper UUID
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6931006: 641 tick\(s\)$ && tick query completed 6931006
+await-cmd 30 ^The game time is 641 tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6931007: 646 tick\(s\)$ && tick query completed 6931007
+await-cmd 30 ^The game time is 646 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 9 150 4
+botstart CutKeeper
+await 30 \[bot\] joined as CutKeeper
+bot physics manual
+await-cmd 30 CutKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CutKeeper UUID
+await-cmd 30 \bCUT_BOTH_FIRST_COLD_SAME_PAID$ && execute if entity @a[name=CutKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,storageInventorySlots:54,storageUpgradeSlots:2b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6932,"sophisticatedstorage:stonecutter":{refill:1b,shift_storage:1b,selected:{id:"minecraft:cut_copper",count:4},selected_from:"minecraft:copper_block",input:{id:"minecraft:copper_block",count:1}}}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6931}}}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:copper_block",count:1}] unless data block 4 150 4 Items[{Slot:1b}] unless data block 4 150 4 Items[{Slot:2b}] unless data block 4 150 4 Items[{Slot:5b}] unless data block 4 150 4 Items[1] if block 9 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 9 150 4 "sophisticatedstorage:shared_bank" unless data block 9 150 4 controllerPos if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,storageInventorySlots:54,storageUpgradeSlots:2b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6937}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6938,"sophisticatedstorage:stonecutter":{refill:1b,shift_storage:1b,selected:{id:"minecraft:cut_copper",count:4},selected_from:"minecraft:copper_block",input:{id:"minecraft:copper_block",count:1}}}}}] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:copper_block",count:1}] unless data block 9 150 4 Items[{Slot:1b}] unless data block 9 150 4 Items[{Slot:2b}] unless data block 9 150 4 Items[{Slot:5b}] unless data block 9 150 4 Items[1] if data entity CutKeeper Inventory[{Slot:4b,id:"minecraft:cut_copper",count:4}] if data entity CutKeeper Inventory[{Slot:5b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CutPaid:6935}}}] unless data entity CutKeeper Inventory[2] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CUT_BOTH_FIRST_COLD_SAME_PAID
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 CutKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity CutKeeper Inventory
+cmd tp CutKeeper 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 CutKeeper has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity CutKeeper Pos
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:copper_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:copper_block 1$
+bot expect inventory-within 12 slot 1 minecraft:copper_ingot 9
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:copper_ingot 9$
+bot expect inventory-within 12 slot 52 minecraft:book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:book 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 15 ^\[bot\] did: inventory-click 52 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:barrel 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:barrel 1$
+bot expect inventory-within 12 slot 5 minecraft:lime_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:lime_dye 1$
+bot expect inventory-within 12 slot 6 minecraft:barrel 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:barrel 1$
+bot expect inventory-within 12 slot 10 minecraft:copper_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:copper_block 1$
+bot expect inventory-within 12 slot 14 minecraft:cut_copper 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:cut_copper 4$
+bot expect inventory-within 12 slot 20 minecraft:cut_copper 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:cut_copper 4$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 11 minecraft:cut_copper 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:cut_copper 4$
+bot inventory-click 5 left
+await 15 ^\[bot\] did: inventory-click 5 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 5 minecraft:red_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:red_dye 1$
+bot expect inventory-within 12 slot 14 minecraft:cut_copper 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:cut_copper 4$
+bot inventory-click 14 shift-left
+await 15 ^\[bot\] did: inventory-click 14 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+await-cmd 30 \bCUT_A_COLD_SHIFT_STORED$ && execute if entity @a[name=CutKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,storageInventorySlots:54,storageUpgradeSlots:2b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6932,"sophisticatedstorage:stonecutter":{refill:0b,shift_storage:1b,selected:{id:"minecraft:cut_copper",count:4},selected_from:"minecraft:copper_block"}}}}] unless data block 4 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:stonecutter".input if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6931}}}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:copper_block",count:1}] unless data block 4 150 4 Items[{Slot:1b}] unless data block 4 150 4 Items[{Slot:2b}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:cut_copper",count:4}] unless data block 4 150 4 Items[2] if data entity CutKeeper Inventory[{Slot:4b,id:"minecraft:cut_copper",count:4}] if data entity CutKeeper Inventory[{Slot:5b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CutPaid:6935}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CUT_A_COLD_SHIFT_STORED
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+bot expect inventory-within 12 slot 0 minecraft:barrel 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:barrel 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:copper_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:copper_block 1$
+bot expect inventory-within 12 slot 1 minecraft:copper_ingot 9
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:copper_ingot 9$
+bot expect inventory-within 12 slot 5 minecraft:cut_copper 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:cut_copper 4$
+bot expect inventory-within 12 slot 45 sophisticatedstorage:stonecutter_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 sophisticatedstorage:stonecutter_upgrade 1$
+bot expect inventory-within 12 slot 83 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 minecraft:air 0$
+bot inventory-click 45 swap-2
+await 15 ^\[bot\] did: inventory-click 45 swap-2$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 45 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:air 0$
+bot expect inventory-within 12 slot 83 sophisticatedstorage:stonecutter_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 sophisticatedstorage:stonecutter_upgrade 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bCUT_A_REAL_WRAPPER_RETURN$ && execute if entity @a[name=CutKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,storageInventorySlots:54,storageUpgradeSlots:2b} if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6931}}}] unless data block 4 150 4 UpgradeItems[{Slot:0b}] unless data block 4 150 4 UpgradeItems[1] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:copper_block",count:1}] unless data block 4 150 4 Items[{Slot:1b}] unless data block 4 150 4 Items[{Slot:2b}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:cut_copper",count:4}] unless data block 4 150 4 Items[2] if data entity CutKeeper Inventory[{Slot:2b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6932,"sophisticatedstorage:stonecutter":{refill:0b,shift_storage:1b,selected:{id:"minecraft:cut_copper",count:4},selected_from:"minecraft:copper_block"}}}}] unless data entity CutKeeper Inventory[{Slot:2b}].components."minecraft:custom_data"."sophisticatedstorage:stonecutter".input if data entity CutKeeper Inventory[{Slot:4b,id:"minecraft:cut_copper",count:4}] if data entity CutKeeper Inventory[{Slot:5b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CutPaid:6935}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CUT_A_REAL_WRAPPER_RETURN
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 45 ^Completed overworld game time 6931008: 770 tick\(s\)$ && tick query completed 6931008
+await-cmd 30 ^The game time is 770 tick\(s\)$ && time query gametime
+cmd tp CutKeeper 9.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 9.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 CutKeeper has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity CutKeeper Pos
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 9.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 9\.5 150\.5 4\.02$
+bot use 9 150 4 north
+await 15 ^\[bot\] did: use 9 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:copper_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:copper_block 1$
+bot expect inventory-within 12 slot 1 minecraft:copper_ingot 9
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:copper_ingot 9$
+bot expect inventory-within 12 slot 52 minecraft:book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:book 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 15 ^\[bot\] did: inventory-click 52 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:barrel 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:barrel 1$
+bot expect inventory-within 12 slot 5 minecraft:lime_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:lime_dye 1$
+bot expect inventory-within 12 slot 6 minecraft:barrel 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:barrel 1$
+bot expect inventory-within 12 slot 10 minecraft:copper_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:copper_block 1$
+bot expect inventory-within 12 slot 14 minecraft:cut_copper 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:cut_copper 4$
+bot expect inventory-within 12 slot 20 minecraft:cut_copper 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:cut_copper 4$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 14 shift-left
+await 15 ^\[bot\] did: inventory-click 14 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+await-cmd 30 \bCUT_B_COLD_REFILL_AND_SHIFT_ALL_PAID$ && execute if entity @a[name=CutKeeper,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 9 150 4 "sophisticatedstorage:shared_bank" unless data block 9 150 4 controllerPos if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,storageInventorySlots:54,storageUpgradeSlots:2b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6937}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6938,"sophisticatedstorage:stonecutter":{refill:1b,shift_storage:1b,selected:{id:"minecraft:cut_copper",count:4},selected_from:"minecraft:copper_block"}}}}] unless data block 9 150 4 UpgradeItems[{Slot:1b}].components."minecraft:custom_data"."sophisticatedstorage:stonecutter".input unless data block 9 150 4 Items[{Slot:0b}] unless data block 9 150 4 Items[{Slot:1b}] unless data block 9 150 4 Items[{Slot:2b}] if data block 9 150 4 Items[{Slot:5b,id:"minecraft:cut_copper",count:8}] unless data block 9 150 4 Items[1] if data entity CutKeeper Inventory[{Slot:4b,id:"minecraft:cut_copper",count:4}] if data entity CutKeeper Inventory[{Slot:5b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CutPaid:6935}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CUT_B_COLD_REFILL_AND_SHIFT_ALL_PAID
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+bot expect inventory-within 12 slot 0 minecraft:barrel 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:barrel 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 5 minecraft:cut_copper 8
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:cut_copper 8$
+bot expect inventory-within 12 slot 46 sophisticatedstorage:stonecutter_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 46 sophisticatedstorage:stonecutter_upgrade 1$
+bot expect inventory-within 12 slot 89 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 89 minecraft:air 0$
+bot inventory-click 46 swap-8
+await 15 ^\[bot\] did: inventory-click 46 swap-8$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 46 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 46 minecraft:air 0$
+bot expect inventory-within 12 slot 89 sophisticatedstorage:stonecutter_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 89 sophisticatedstorage:stonecutter_upgrade 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bCUT_B_REAL_WRAPPER_RETURN$ && execute if entity @a[name=CutKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,storageInventorySlots:54,storageUpgradeSlots:2b} if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6931}}}] unless data block 4 150 4 UpgradeItems[{Slot:0b}] unless data block 4 150 4 UpgradeItems[1] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:copper_block",count:1}] unless data block 4 150 4 Items[{Slot:1b}] unless data block 4 150 4 Items[{Slot:2b}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:cut_copper",count:4}] unless data block 4 150 4 Items[2] if data entity CutKeeper Inventory[{Slot:2b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6932,"sophisticatedstorage:stonecutter":{refill:0b,shift_storage:1b,selected:{id:"minecraft:cut_copper",count:4},selected_from:"minecraft:copper_block"}}}}] unless data entity CutKeeper Inventory[{Slot:2b}].components."minecraft:custom_data"."sophisticatedstorage:stonecutter".input if block 9 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 9 150 4 "sophisticatedstorage:shared_bank" unless data block 9 150 4 controllerPos if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,storageInventorySlots:54,storageUpgradeSlots:2b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6937}}}] unless data block 9 150 4 UpgradeItems[{Slot:1b}] unless data block 9 150 4 UpgradeItems[1] unless data block 9 150 4 Items[{Slot:0b}] unless data block 9 150 4 Items[{Slot:1b}] unless data block 9 150 4 Items[{Slot:2b}] if data block 9 150 4 Items[{Slot:5b,id:"minecraft:cut_copper",count:8}] unless data block 9 150 4 Items[1] if data entity CutKeeper Inventory[{Slot:8b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6938,"sophisticatedstorage:stonecutter":{refill:1b,shift_storage:1b,selected:{id:"minecraft:cut_copper",count:4},selected_from:"minecraft:copper_block"}}}}] unless data entity CutKeeper Inventory[{Slot:8b}].components."minecraft:custom_data"."sophisticatedstorage:stonecutter".input if data entity CutKeeper Inventory[{Slot:4b,id:"minecraft:cut_copper",count:4}] if data entity CutKeeper Inventory[{Slot:5b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CutPaid:6935}}}] unless data entity CutKeeper Inventory[{Slot:0b}] unless data entity CutKeeper Inventory[{Slot:1b}] unless data entity CutKeeper Inventory[{Slot:3b}] unless data entity CutKeeper Inventory[{Slot:6b}] unless data entity CutKeeper Inventory[{Slot:7b}] unless data entity CutKeeper Inventory[{Slot:9b}] unless data entity CutKeeper Inventory[{Slot:10b}] unless data entity CutKeeper Inventory[4] unless data entity CutKeeper Inventory[{id:"minecraft:copper_block"}] unless data entity CutKeeper Inventory[{id:"minecraft:copper_ingot"}] unless data entity CutKeeper Inventory[{id:"minecraft:copper_nugget"}] unless data entity CutKeeper Inventory[{id:"sophisticatedstorage:compression_upgrade"}] unless data entity CutKeeper Inventory[{id:"sophisticatedstorage:iron_shulker_box"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CUT_B_REAL_WRAPPER_RETURN
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 45 ^Completed overworld game time 6931009: 874 tick\(s\)$ && tick query completed 6931009
+await-cmd 30 ^The game time is 874 tick\(s\)$ && time query gametime
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 CutKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity CutKeeper Inventory
+await-cmd 30 CutKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CutKeeper UUID
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6931010: 874 tick\(s\)$ && tick query completed 6931010
+await-cmd 30 ^The game time is 874 tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6931011: 879 tick\(s\)$ && tick query completed 6931011
+await-cmd 30 ^The game time is 879 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 9 150 4
+botstart CutKeeper
+await 30 \[bot\] joined as CutKeeper
+bot physics manual
+await-cmd 30 CutKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CutKeeper UUID
+await-cmd 30 \bCUT_FINAL_COLD_NO_COPY$ && execute if entity @a[name=CutKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,storageInventorySlots:54,storageUpgradeSlots:2b} if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6931}}}] unless data block 4 150 4 UpgradeItems[{Slot:0b}] unless data block 4 150 4 UpgradeItems[1] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:copper_block",count:1}] unless data block 4 150 4 Items[{Slot:1b}] unless data block 4 150 4 Items[{Slot:2b}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:cut_copper",count:4}] unless data block 4 150 4 Items[2] if data entity CutKeeper Inventory[{Slot:2b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6932,"sophisticatedstorage:stonecutter":{refill:0b,shift_storage:1b,selected:{id:"minecraft:cut_copper",count:4},selected_from:"minecraft:copper_block"}}}}] unless data entity CutKeeper Inventory[{Slot:2b}].components."minecraft:custom_data"."sophisticatedstorage:stonecutter".input if block 9 150 4 sophisticatedstorage:iron_shulker_box[facing=up] unless data block 9 150 4 "sophisticatedstorage:shared_bank" unless data block 9 150 4 controllerPos if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b,storageInventorySlots:54,storageUpgradeSlots:2b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6937}}}] unless data block 9 150 4 UpgradeItems[{Slot:1b}] unless data block 9 150 4 UpgradeItems[1] unless data block 9 150 4 Items[{Slot:0b}] unless data block 9 150 4 Items[{Slot:1b}] unless data block 9 150 4 Items[{Slot:2b}] if data block 9 150 4 Items[{Slot:5b,id:"minecraft:cut_copper",count:8}] unless data block 9 150 4 Items[1] if data entity CutKeeper Inventory[{Slot:8b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{CutPaid:6938,"sophisticatedstorage:stonecutter":{refill:1b,shift_storage:1b,selected:{id:"minecraft:cut_copper",count:4},selected_from:"minecraft:copper_block"}}}}] unless data entity CutKeeper Inventory[{Slot:8b}].components."minecraft:custom_data"."sophisticatedstorage:stonecutter".input if data entity CutKeeper Inventory[{Slot:4b,id:"minecraft:cut_copper",count:4}] if data entity CutKeeper Inventory[{Slot:5b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CutPaid:6935}}}] unless data entity CutKeeper Inventory[{Slot:0b}] unless data entity CutKeeper Inventory[{Slot:1b}] unless data entity CutKeeper Inventory[{Slot:3b}] unless data entity CutKeeper Inventory[{Slot:6b}] unless data entity CutKeeper Inventory[{Slot:7b}] unless data entity CutKeeper Inventory[{Slot:9b}] unless data entity CutKeeper Inventory[{Slot:10b}] unless data entity CutKeeper Inventory[4] unless data entity CutKeeper Inventory[{id:"minecraft:copper_block"}] unless data entity CutKeeper Inventory[{id:"minecraft:copper_ingot"}] unless data entity CutKeeper Inventory[{id:"minecraft:copper_nugget"}] unless data entity CutKeeper Inventory[{id:"sophisticatedstorage:compression_upgrade"}] unless data entity CutKeeper Inventory[{id:"sophisticatedstorage:iron_shulker_box"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CUT_FINAL_COLD_NO_COPY
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 CutKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity CutKeeper Inventory
+await-cmd 30 CutKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CutKeeper UUID
+await-cmd 45 ^Completed overworld game time 6931012: 879 tick\(s\)$ && tick query completed 6931012
+await-cmd 30 ^The game time is 879 tick\(s\)$ && time query gametime
+reject-log (?i)panicked|trapped|failed to register|failed.*recovery|\[bot\] error:
+bot quit
+stop
