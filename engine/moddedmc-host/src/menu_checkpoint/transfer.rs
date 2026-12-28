@@ -420,6 +420,127 @@ impl Storage for &mut dyn Storage {
     }
 }
 
+/// Route the existing one-decision cell journal into its two pinned worlds.
+/// Player records, when present in an existing catalogue decision, remain local.
+pub(crate) struct SplitContentStorage<'a> {
+    pub(crate) local_dimension: &'a str,
+    pub(crate) remote_dimension: &'a str,
+    pub(crate) local: &'a mut dyn Storage,
+    pub(crate) remote: &'a mut dyn Storage,
+}
+
+impl SplitContentStorage<'_> {
+    fn for_target(&mut self, target: &Target) -> Result<&mut dyn Storage, ReplayError> {
+        if matches!(target, Target::Player(_)) {
+            return Ok(&mut *self.local);
+        }
+        let Target::Cell { dimension, .. } = target else {
+            return Err(ReplayError::Unavailable);
+        };
+        if dimension == self.local_dimension {
+            Ok(&mut *self.local)
+        } else if dimension == self.remote_dimension {
+            Ok(&mut *self.remote)
+        } else {
+            Err(ReplayError::Unavailable)
+        }
+    }
+}
+
+impl Storage for SplitContentStorage<'_> {
+    fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+        self.for_target(target)?.read(target)
+    }
+
+    fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
+        self.for_target(&edit.target)?.apply(edit)
+    }
+
+    fn finish(&mut self) -> Result<(), ReplayError> {
+        let local = self.local.finish();
+        local.and(self.remote.finish())
+    }
+}
+
+#[cfg(test)]
+mod split_content_storage_tests {
+    use super::*;
+
+    struct Side {
+        value: u8,
+        writes: usize,
+        finishes: usize,
+    }
+
+    impl Storage for Side {
+        fn read(&mut self, _: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+            Ok(Some(vec![self.value]))
+        }
+
+        fn apply(&mut self, _: &Edit) -> Result<(), ReplayError> {
+            self.writes += 1;
+            Ok(())
+        }
+
+        fn finish(&mut self) -> Result<(), ReplayError> {
+            self.finishes += 1;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn split_content_storage_keeps_equal_positions_in_distinct_worlds() {
+        let mut local = Side {
+            value: 1,
+            writes: 0,
+            finishes: 0,
+        };
+        let mut remote = Side {
+            value: 2,
+            writes: 0,
+            finishes: 0,
+        };
+        let here = Target::Cell {
+            dimension: "here".into(),
+            pos: [1, 70, 2],
+        };
+        let there = Target::Cell {
+            dimension: "there".into(),
+            pos: [1, 70, 2],
+        };
+        let unknown = Target::Cell {
+            dimension: "unknown".into(),
+            pos: [1, 70, 2],
+        };
+        {
+            let mut split = SplitContentStorage {
+                local_dimension: "here",
+                remote_dimension: "there",
+                local: &mut local,
+                remote: &mut remote,
+            };
+            assert_eq!(split.read(&here), Ok(Some(vec![1])));
+            assert_eq!(split.read(&there), Ok(Some(vec![2])));
+            assert_eq!(split.read(&unknown), Err(ReplayError::Unavailable));
+            // Preserve the existing catalogue player's local record routing.
+            assert_eq!(split.read(&Target::Player(Uuid::nil())), Ok(Some(vec![1])));
+            for target in [here, there] {
+                assert_eq!(
+                    split.apply(&Edit {
+                        target,
+                        before: Some(vec![1]),
+                        after: Some(vec![2]),
+                    }),
+                    Ok(())
+                );
+            }
+            assert_eq!(split.finish(), Ok(()));
+        }
+        assert_eq!((local.writes, remote.writes), (1, 1));
+        assert_eq!((local.finishes, remote.finishes), (1, 1));
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ReplayError {
     Unavailable,

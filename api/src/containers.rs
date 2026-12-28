@@ -439,6 +439,82 @@ impl LinkedItemTransfer {
     }
 }
 
+/// An exact changed owned content cell and the unchanged positive route
+/// witnesses selected by the caller in this loaded world.
+pub struct LinkedContentSide<'w, 'a> {
+    pub world: World<'w>,
+    pub storage: crate::multi_entity_cas::Participant<'a>,
+    pub guards: &'a [(Pos, &'a crate::content::EntitySnapshot)],
+}
+
+#[derive(Clone, Copy)]
+pub struct GuardedLinkedContentTransfer(&'static abi::LinkedItemTransferV2);
+
+/// Negotiate the guarded content suffix; older Hosts have no unguarded fallback.
+pub fn require_linked_content_transfer()
+    -> Result<GuardedLinkedContentTransfer, InterfaceUnavailable>
+{
+    // SAFETY: v2 appends the complete guarded content operation to the v1 prefix.
+    unsafe { crate::require_interface(abi::LINKED_ITEM_TRANSFER, 2) }
+        .map(GuardedLinkedContentTransfer)
+}
+
+impl GuardedLinkedContentTransfer {
+    /// The exact changed endpoints and route cells must have the same registered
+    /// owner. One endpoint is in the current owning world tick; both worlds
+    /// must be distinct and loaded in the same save. The caller still owns
+    /// item accounting and route policy.
+    pub fn compare(
+        self,
+        source: LinkedContentSide<'_, '_>,
+        destination: LinkedContentSide<'_, '_>,
+        moved: &[u8],
+    ) -> bool {
+        if moved.is_empty()
+            || moved.len() > abi::MAX_STACK_BYTES
+            || source.guards.is_empty()
+            || destination.guards.is_empty()
+            || source.guards.len().saturating_add(destination.guards.len())
+                > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS - 2
+        {
+            return false;
+        }
+        let guards = |side: &LinkedContentSide<'_, '_>| {
+            side.guards
+                .iter()
+                .map(|&(position, snapshot)| abi::OutputCellGuard {
+                    position,
+                    state: snapshot.state,
+                    incarnation: snapshot.incarnation,
+                    expected: abi::Str::new(&snapshot.nbt),
+                })
+                .collect::<Vec<_>>()
+        };
+        let here = guards(&source);
+        let there = guards(&destination);
+        let debit = abi::LinkedContentSide {
+            endpoint: source.storage.raw(),
+            guards: here.as_ptr(),
+            guard_count: here.len(),
+        };
+        let credit = abi::LinkedContentSide {
+            endpoint: destination.storage.raw(),
+            guards: there.as_ptr(),
+            guard_count: there.len(),
+        };
+        // SAFETY: worlds, descriptors, guard arrays and NBT remain borrowed through return.
+        unsafe {
+            (self.0.compare_guarded_content)(
+                source.world.raw(),
+                &raw const debit,
+                destination.world.raw(),
+                &raw const credit,
+                abi::Str::new(moved),
+            )
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct LinkedItemActions(&'static abi::LinkedItemActionsV1);
 
