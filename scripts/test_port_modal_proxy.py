@@ -1380,6 +1380,135 @@ class ModalProxyAndRouterTests(unittest.TestCase):
                                  [("rev-parse", "--verify", "HEAD")] * 2)
             self.assertEqual(staged.read_bytes(), raw)
 
+    def test_apply_delta_refuses_direct_hardlink_writes_and_retains_prior_entries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            root, outside = base / "checkout", base / "outside"
+            root.mkdir()
+            outside.mkdir()
+            foreign = outside / "inert.py"
+            other_plan = outside / "inert.json"
+            foreign.write_bytes(b"other source")
+            other_plan.write_bytes(b"other plan")
+            alias = root / "source.py"
+            cache = root / "cache"
+            cache.mkdir()
+            staged_alias = cache / "plan.json"
+            try:
+                os.link(foreign, alias)
+                os.link(other_plan, staged_alias)
+            except (OSError, NotImplementedError):
+                self.skipTest("hardlinks are not supported in this fixture")
+            head = subprocess.CompletedProcess([], 0, stdout=b"a" * 40, stderr=b"")
+            original_read = gzip.GzipFile.read
+            observed = []
+
+            def bounded_read(stream, size):
+                observed.append(size)
+                return original_read(stream, size)
+
+            # The first safe entry is written; the later stable alias is
+            # refused before decoding, preserving existing partial order.
+            with (mock.patch.object(port_delta, "_git", return_value=head),
+                  mock.patch.object(gzip.GzipFile, "read", autospec=True, side_effect=bounded_read)):
+                with self.assertRaisesRegex(ValueError, "multiply-linked delta destination"):
+                    port_delta.apply_delta(root, self.delta_apply_fixture(
+                        files=[("ordinary.py", b"first"), ("source.py", b"replacement")]))
+                self.assertEqual(observed, [port_delta.DEFAULT_MAX_FILE_BYTES + 1])
+                self.assertEqual((root / "ordinary.py").read_bytes(), b"first")
+            untouched = self.delta_apply_fixture(plans=[("cache/plan.json", b"replacement")])
+            with (mock.patch.object(port_delta, "_git", return_value=head),
+                  mock.patch.object(port_delta.gzip, "GzipFile", side_effect=AssertionError("aliased decode"))):
+                with self.assertRaisesRegex(ValueError, "multiply-linked staged plan destination"):
+                    port_delta.apply_delta(root, untouched)
+            self.assertEqual(foreign.read_bytes(), b"other source")
+            self.assertEqual(alias.read_bytes(), b"other source")
+            self.assertEqual(other_plan.read_bytes(), b"other plan")
+            self.assertEqual(staged_alias.read_bytes(), b"other plan")
+
+            valid = self.delta_apply_fixture(files=[("ordinary.py", b"updated"), ("new/file.py", b"new")])
+            valid["untracked"][1]["executable"] = True
+            with mock.patch.object(port_delta, "_git", return_value=head):
+                self.assertEqual(port_delta.apply_delta(root, valid)["untracked_written"], 2)
+            self.assertEqual((root / "ordinary.py").read_bytes(), b"updated")
+            created = root / "new/file.py"
+            self.assertEqual(created.read_bytes(), b"new")
+            if os.name != "nt":
+                self.assertTrue(created.stat().st_mode & 0o111)
+
+    def test_apply_delta_refuses_stable_redirects_and_wrong_destination_shapes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            root, outside = base / "checkout", base / "outside"
+            root.mkdir()
+            outside.mkdir()
+            foreign = outside / "file.py"
+            foreign.write_bytes(b"untouched")
+            cache = root / "cache"
+            cache.mkdir()
+            head = subprocess.CompletedProcess([], 0, stdout=b"a" * 40, stderr=b"")
+
+            def link(path, target, *, directory=False):
+                try:
+                    path.symlink_to(target, target_is_directory=directory)
+                except (OSError, NotImplementedError):
+                    self.skipTest("symlinks are not supported in this fixture")
+
+            def reject(payload, expected):
+                with (mock.patch.object(port_delta, "_git", return_value=head),
+                      mock.patch.object(port_delta.gzip, "GzipFile", side_effect=AssertionError("decode")),
+                      mock.patch.object(Path, "mkdir", side_effect=AssertionError("mkdir")),
+                      mock.patch.object(Path, "write_bytes", side_effect=AssertionError("write"))):
+                    with self.assertRaisesRegex(ValueError, expected):
+                        port_delta.apply_delta(root, payload)
+
+            link(root / "linked-dir", outside, directory=True)
+            link(cache / "linked.json", foreign)
+            reject(self.delta_apply_fixture(files=[("linked-dir/file.py", b"x")]), "symlink or reparse")
+            reject(self.delta_apply_fixture(plans=[("cache/linked.json", b"x")]), "symlink or reparse")
+            self.assertEqual(foreign.read_bytes(), b"untouched")
+
+            normal_dir = root / "normal"
+            normal_dir.mkdir()
+            ordinary = normal_dir / "file.py"
+            ordinary.write_bytes(b"prior")
+            plan = cache / "plan.json"
+            plan.write_bytes(b"{}")
+            original_lstat = Path.lstat
+            for redirected, payload in (
+                (normal_dir, self.delta_apply_fixture(files=[("normal/file.py", b"x")])),
+                (ordinary, self.delta_apply_fixture(files=[("normal/file.py", b"x")])),
+                (cache, self.delta_apply_fixture(plans=[("cache/plan.json", b"x")])),
+                (plan, self.delta_apply_fixture(plans=[("cache/plan.json", b"x")])),
+            ):
+                def lstat(path):
+                    if path != redirected and path.is_relative_to(redirected):
+                        raise AssertionError("looked below redirected destination")
+                    info = original_lstat(path)
+                    if path == redirected:
+                        return mock.Mock(st_mode=info.st_mode, st_file_attributes=0x400)
+                    return info
+
+                with (self.subTest(redirected=redirected),
+                      mock.patch.object(port_delta.stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400, create=True),
+                      mock.patch.object(Path, "lstat", autospec=True, side_effect=lstat)):
+                    reject(payload, "symlink or reparse")
+            self.assertEqual(ordinary.read_bytes(), b"prior")
+            self.assertEqual(plan.read_bytes(), b"{}")
+
+            bad_parent = root / "not-dir"
+            bad_parent.write_bytes(b"file")
+            reject(self.delta_apply_fixture(files=[("not-dir/file.py", b"x")]), "non-directory")
+            self.assertEqual(bad_parent.read_bytes(), b"file")
+            bad_leaf = cache / "directory.json"
+            bad_leaf.mkdir()
+            reject(self.delta_apply_fixture(plans=[("cache/directory.json", b"x")]), "nonregular")
+            self.assertTrue(bad_leaf.is_dir())
+            if hasattr(os, "mkfifo"):
+                os.mkfifo(root / "never-open.py")
+                reject(self.delta_apply_fixture(files=[("never-open.py", b"x")]), "nonregular")
+                (root / "never-open.py").unlink()
+
     def test_hard_timeout_kills_hung_remote_job(self):
         with tempfile.TemporaryDirectory() as tmp:
             cwd = Path(tmp)

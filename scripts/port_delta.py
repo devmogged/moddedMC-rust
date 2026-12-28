@@ -461,13 +461,7 @@ def apply_delta(worktree_dir: Path | str, delta: dict[str, Any]) -> dict[str, An
         rel = entry["path"]
         if _is_excluded_untracked(rel):
             raise ValueError(f"refusing excluded untracked file in delta: {rel}")
-        dest = wt / _validate_rel_path(rel)
-        # Ensure no symlink along destination ancestry.
-        for parent in (dest, *dest.parents):
-            if parent == wt:
-                break
-            if parent.is_symlink():
-                raise ValueError(f"symlink in delta destination path: {rel}")
+        dest = _write_destination(wt, rel, context="delta", single_link=True)
         limit = min(DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_DELTA_BYTES - total)
         data = _bounded_delta_payload(entry["data_b64"], limit, f"untracked file {rel}")
         if hashlib.sha256(data).hexdigest() != entry["sha256"]:
@@ -484,12 +478,7 @@ def apply_delta(worktree_dir: Path | str, delta: dict[str, Any]) -> dict[str, An
         rel = entry["path"]
         if not _is_safe_staged_plan(rel):
             raise ValueError(f"refusing unsafe staged plan path in delta: {rel}")
-        dest = wt / _validate_rel_path(rel)
-        for parent in (dest, *dest.parents):
-            if parent == wt:
-                break
-            if parent.is_symlink():
-                raise ValueError(f"symlink in staged plan path: {rel}")
+        dest = _write_destination(wt, rel, context="staged plan", single_link=True)
         limit = min(DEFAULT_MAX_PLAN_BYTES, DEFAULT_MAX_DELTA_BYTES - total)
         data = _bounded_delta_payload(entry["data_b64"], limit, f"staged plan {rel}")
         if hashlib.sha256(data).hexdigest() != entry["sha256"]:
@@ -652,7 +641,7 @@ def collect_receipts(
     return receipts
 
 
-def _receipt_destination(root: Path, rel: str) -> Path:
+def _write_destination(root: Path, rel: str, *, context: str, single_link: bool) -> Path:
     relative = _validate_rel_path(rel)
     # Walk outward from the selected root before any decoding or mutation.
     # In particular, Windows directory junctions need not be symbolic links.
@@ -668,12 +657,16 @@ def _receipt_destination(root: Path, rel: str) -> Path:
         reparse = getattr(info, "st_file_attributes", 0) & getattr(
             stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
         if reparse or stat.S_ISLNK(info.st_mode):
-            raise ValueError(f"symlink or reparse in local receipt writeback path: {rel}")
+            raise ValueError(f"symlink or reparse in {context} path: {rel}")
         leaf = index == len(relative.parts) - 1
         if not leaf and not stat.S_ISDIR(info.st_mode):
-            raise ValueError(f"non-directory in local receipt writeback path: {rel}")
+            raise ValueError(f"non-directory in {context} path: {rel}")
         if leaf and not stat.S_ISREG(info.st_mode):
-            raise ValueError(f"nonregular local receipt writeback destination: {rel}")
+            raise ValueError(f"nonregular {context} destination: {rel}")
+        if leaf and single_link and info.st_nlink != 1:
+            # Direct write_bytes would modify every alias. The atomic
+            # receipt name replacement below does not write that inode.
+            raise ValueError(f"multiply-linked {context} destination: {rel}")
     return root / relative
 
 
@@ -686,7 +679,7 @@ def writeback_receipts(local_checkout_root: Path | str, receipts: list[dict[str,
         rel = str(entry.get("path", "")).replace("\\", "/")
         if not _is_collectible_receipt(rel):
             raise ValueError(f"refusing remote writeback outside allowed receipt paths: {rel}")
-        dest = _receipt_destination(root, rel)
+        dest = _write_destination(root, rel, context="local receipt writeback", single_link=False)
         # Match the worker's default expanded-byte contract locally: a
         # returned entry is not yet trusted just because it has a digest.
         # Bound the materialized bytes, not the encoded response itself.
