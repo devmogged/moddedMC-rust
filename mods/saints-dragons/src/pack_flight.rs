@@ -200,13 +200,48 @@ fn formation_velocity(
     limit(add(velocity, separation), SPEED * 1.65)
 }
 
+// The original searches the member's full inflated body, not a bounded point box.
+fn separation_candidates(
+    min: [f64; 3],
+    max: [f64; 3],
+    source: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    query(
+        min.map(|v| v - 8.0),
+        max.map(|v| v + 8.0),
+        source,
+        moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
+    )
+}
+
+// Java UUID.compareTo compares the signed most-significant long, then the
+// signed least-significant long. Do not use the unsigned pack-leader order here.
+fn separation_direction(
+    delta: [f64; 3],
+    distance: f64,
+    uuids: impl FnOnce() -> Option<([u8; 16], [u8; 16])>,
+) -> Option<[f64; 3]> {
+    if distance > 1.0e-4 {
+        return Some(scale(delta, 1.0 / distance));
+    }
+    let (member, other) = uuids()?;
+    let key = |uuid: [u8; 16]| {
+        let (parts, _) = uuid.as_chunks::<8>();
+        (i64::from_be_bytes(parts[0]), i64::from_be_bytes(parts[1]))
+    };
+    Some([if key(member) < key(other) { -1.0 } else { 1.0 }, 0.0, 0.0])
+}
+
 fn separation(world: World<'_>, mob: Entity<'_>, at: [f64; 3], body: EntityBody) -> [f64; 3] {
     let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
         return [0.0; 3];
     };
     let mut sum = [0.0; 3];
     let width = body.max[0] - body.min[0];
-    for id in entities.entities_in(world, at.map(|c| c - 8.0), at.map(|c| c + 8.0), mob.id()) {
+    for id in separation_candidates(body.min, body.max, mob.id(), |min, max, except, exclude| {
+        entities.entities_matching(world, min, max, except, exclude)
+    }) {
         let Some(Some(away)) = entities.with_entity(world, id, |other| {
             if mobs.kind(other) != Some(CINDERVANE) || other.flags() & ENTITY_ALIVE == 0 {
                 return None;
@@ -222,11 +257,9 @@ fn separation(world: World<'_>, mob: Entity<'_>, at: [f64; 3], body: EntityBody)
             if dist >= clearance {
                 return None;
             }
-            let direction = if dist > 1.0e-4 {
-                scale(delta, 1.0 / dist)
-            } else {
-                [if mob.id() < id { -1.0 } else { 1.0 }, 0.0, 0.0]
-            };
+            let direction = separation_direction(delta, dist, || {
+                Some((mobs.uuid(mob)?, mobs.uuid(other)?))
+            })?;
             Some(scale(direction, (1.0 - dist / clearance).powi(2)))
         }) else {
             continue;
