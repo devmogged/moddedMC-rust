@@ -57,6 +57,7 @@ fn load_chance() -> f64 {
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::Bonemeal)?;
+    crate::world_vegetation::require_bonemeal()?;
     let _ = STACKS.set(stacks::require()?);
     let _ = EFFECTS.set(effects::require()?);
     let _ = CHANCE.set(load_chance());
@@ -74,6 +75,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             crate::petals::bonemeal(world, pos, state)
                 || crate::chorus_behavior::bonemeal(world, pos, state)
                 || crate::trees::bonemeal(world, pos, state)
+                || crate::world_vegetation::bonemeal(world, pos, state)
                 || bonemeal(world, actor, pos, state)
         })
 }

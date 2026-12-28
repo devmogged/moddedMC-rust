@@ -1,12 +1,14 @@
 //! Placeable Glimmering Weald and Chorus Vegetation blocks.
 use moddedmc_api::{
-    Pos, RegistrationError, Registry,
-    abi::CollisionBox,
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::{BlockUpdate, CollisionBox, UPDATE_ALL},
     block_fire, block_light,
     block_physics::BlockPhysics,
-    content::{Block, BlockMaterial, Content, Placement, State, World},
+    content::{Block, BlockMaterial, Content, Placement, State, World, WorldExtension},
     items, tags,
 };
+
+use rand::Rng;
 
 use crate::{CONTENT, IDENTITY, module_enabled, potted_plants};
 
@@ -58,6 +60,7 @@ const CHORUS_SHAPE: CollisionBox = CollisionBox {
     max: [14.0 / 16.0, 13.0 / 16.0, 14.0 / 16.0],
 };
 
+const LICHEN: &str = "quark:glow_lichen_growth";
 const RING: &str = "quark:glow_shroom_ring";
 const SIDES: [(&str, i16, i32, i32, CollisionBox); 4] = [
     ("north", 0, 0, -1, ring_shape(0.0, 5.0 / 16.0, 1.0, 1.0)),
@@ -71,6 +74,19 @@ const fn ring_shape(x0: f64, z0: f64, x1: f64, z1: f64) -> CollisionBox {
         min: [x0, 4.0 / 16.0, z0],
         max: [x1, 12.0 / 16.0, z1],
     }
+}
+
+pub(crate) fn require_bonemeal() -> Result<(), InterfaceUnavailable> {
+    if module_enabled("glimmering-weald.json") {
+        let content = moddedmc_api::content::require()?;
+        for extension in [
+            WorldExtension::CompareTransition,
+            WorldExtension::FaceSturdy,
+        ] {
+            content.require_extension(extension)?;
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn register(
@@ -266,6 +282,70 @@ pub(crate) fn register(
     Ok(())
 }
 
+// The release shuffles four horizontal neighbors and places at most one
+// eligible air cell above a sturdy support. Choosing uniformly among eligible
+// cells is equivalent for a stable snapshot; no PRNG sequence parity is claimed.
+fn choose_lichen_spread<T>(
+    origin: Pos,
+    mut candidate: impl FnMut(Pos) -> Option<T>,
+    draw: impl FnOnce(usize) -> Option<usize>,
+) -> Option<(Pos, T)> {
+    let mut eligible = Vec::new();
+    for [dx, dz] in [[0, -1], [0, 1], [-1, 0], [1, 0]] {
+        let Some(x) = origin.x.checked_add(dx) else {
+            continue;
+        };
+        let Some(z) = origin.z.checked_add(dz) else {
+            continue;
+        };
+        let pos = Pos { x, y: origin.y, z };
+        if let Some(value) = candidate(pos) {
+            eligible.push((pos, value));
+        }
+    }
+    if eligible.is_empty() {
+        return None;
+    }
+    let selected = draw(eligible.len())?;
+    eligible.into_iter().nth(selected)
+}
+
+pub(crate) fn bonemeal(world: World<'_>, origin: Pos, observed: u32) -> bool {
+    let Some(content) = CONTENT.get() else {
+        return false;
+    };
+    if content.state(LICHEN) != Some(observed) || world.block_state(origin) != Some(observed) {
+        return false;
+    }
+    let Some(support_y) = origin.y.checked_sub(1) else {
+        return false;
+    };
+    let sturdy = |pos: Pos| world.face_sturdy(Pos { y: support_y, ..pos }, 1);
+    let Some((destination, expected)) = choose_lichen_spread(
+        origin,
+        |pos| {
+            let expected = world.block_state(pos)?;
+            (crate::is_air(expected) && sturdy(pos)).then_some(expected)
+        },
+        |count| Some(rand::rng().random_range(0..count)),
+    ) else {
+        return false;
+    };
+    // The host performs the bone-meal debit for a successful callback. Only
+    // report success when one exact destination transition was committed.
+    world.block_state(origin) == Some(observed)
+        && sturdy(destination)
+        && world.compare_transition(
+            BlockUpdate {
+                position: destination,
+                state: observed,
+                flags: UPDATE_ALL,
+            },
+            expected,
+            None,
+        )
+}
+
 pub(crate) fn can_survive(world: World<'_>, position: Pos, state: u32) -> bool {
     let Some(content) = CONTENT.get() else {
         return true;
@@ -324,4 +404,51 @@ pub(crate) fn place_ring(place: &Placement<'_>) -> Option<u32> {
     let (face, _, _, _, _) = SIDES.get(usize::from(place.face).checked_sub(2)?)?;
     let waterlogged = place.world.fluid_id(place.position).as_deref() == Some("minecraft:water");
     content.state(&format!("{RING}[facing={face},waterlogged={waterlogged}]"))
+}
+
+#[cfg(test)]
+mod lichen_spread_tests {
+    use super::*;
+
+    #[test]
+    fn one_eligible_lichen_destination_is_selected_from_the_four_neighbors() {
+        let origin = Pos { x: -2, y: 40, z: 7 };
+        let mut seen = Vec::new();
+        let selected = choose_lichen_spread(
+            origin,
+            |pos| {
+                seen.push((pos.x, pos.y, pos.z));
+                let air = pos.z != 6;
+                let sturdy = pos.z != 8;
+                (air && sturdy).then_some(pos.x)
+            },
+            |count| {
+                assert_eq!(count, 2);
+                Some(1)
+            },
+        )
+        .unwrap();
+        assert_eq!(seen, [(-2, 40, 6), (-2, 40, 8), (-3, 40, 7), (-1, 40, 7)]);
+        assert_eq!(
+            (selected.0.x, selected.0.y, selected.0.z, selected.1),
+            (-1, 40, 7, -1)
+        );
+    }
+
+    #[test]
+    fn no_eligible_lichen_destination_never_draws_and_overflow_is_refused() {
+        let origin = Pos { x: i32::MAX, y: 40, z: 7 };
+        let mut visited = 0;
+        let none = choose_lichen_spread(
+            origin,
+            |_| {
+                visited += 1;
+                None::<u32>
+            },
+            |_| panic!("no eligible cell"),
+        );
+        assert!(none.is_none());
+        assert_eq!(visited, 3);
+        assert!(choose_lichen_spread(origin, |_| Some(1), |n| Some(n)).is_none());
+    }
 }
