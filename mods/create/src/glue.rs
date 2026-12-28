@@ -395,10 +395,7 @@ fn automatic_ray(
         });
         let axis = (0..3).min_by(|&a, &b| crossing[a].total_cmp(&crossing[b]))?;
         let t = crossing[axis];
-        if !t.is_finite()
-            || t <= last
-            || direction[axis].abs() * (reach - t) <= MARGIN
-        {
+        if !t.is_finite() || t <= last || direction[axis].abs() * (reach - t) <= MARGIN {
             return None;
         }
         for other in (0..3).filter(|&other| other != axis) {
@@ -441,7 +438,10 @@ fn full_dry_movable(
     face: u8,
     selection: moddedmc_api::content::SelectionShape,
 ) -> Option<()> {
-    let unit = moddedmc_api::abi::CollisionBox { min: [0.0; 3], max: [1.0; 3] };
+    let unit = moddedmc_api::abi::CollisionBox {
+        min: [0.0; 3],
+        max: [1.0; 3],
+    };
     let properties = world.block_movement_properties(pos)?;
     if properties.replaceable
         || properties.has_block_entity
@@ -508,7 +508,9 @@ fn automatic_placement_inner(
     };
     let custom_data = match root.get("components") {
         None => false,
-        Some(fastnbt::Value::Compound(components)) => components.contains_key("minecraft:custom_data"),
+        Some(fastnbt::Value::Compound(components)) => {
+            components.contains_key("minecraft:custom_data")
+        }
         _ => return None,
     };
     if custom_data
@@ -520,15 +522,24 @@ fn automatic_placement_inner(
     let view = actor.view()?;
     let mut eye = view.position;
     eye[1] += actor.eye_height()?;
-    let (pitch, yaw) = (f64::from(view.pitch).to_radians(), -f64::from(view.yaw).to_radians());
-    let direction = [yaw.sin() * pitch.cos(), -pitch.sin(), yaw.cos() * pitch.cos()];
+    let (pitch, yaw) = (
+        f64::from(view.pitch).to_radians(),
+        -f64::from(view.yaw).to_radians(),
+    );
+    let direction = [
+        yaw.sin() * pitch.cos(),
+        -pitch.sin(),
+        yaw.cos() * pitch.cos(),
+    ];
     let reach = actor.attribute_value("minecraft:block_interaction_range")?;
     let ray = automatic_ray(eye, direction, reach, placed)?;
     let selection = moddedmc_api::content::require_selection_shape().ok()?;
     for pos in ray.approach {
         let name = content.describe_state(world.block_state(pos)?)?;
-        if !matches!(name.as_str(), "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air")
-            || world.fluid_id(pos)?.as_str() != "minecraft:empty"
+        if !matches!(
+            name.as_str(),
+            "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+        ) || world.fluid_id(pos)?.as_str() != "minecraft:empty"
         {
             return None;
         }
@@ -579,9 +590,24 @@ mod automatic_tests {
     fn full_interior_rays_recover_the_exact_adjacent_support_face() {
         let placed = Pos { x: 4, y: 151, z: 5 };
         for (eye, direction, support, face) in [
-            ([4.5, 151.62, 8.5], [0.0, 0.0, -1.0], Pos { x: 4, y: 151, z: 4 }, 3),
-            ([1.5, 151.62, 5.5], [1.0, 0.0, 0.0], Pos { x: 5, y: 151, z: 5 }, 4),
-            ([4.5, 155.5, 5.5], [0.0, -1.0, 0.0], Pos { x: 4, y: 150, z: 5 }, 1),
+            (
+                [4.5, 151.62, 8.5],
+                [0.0, 0.0, -1.0],
+                Pos { x: 4, y: 151, z: 4 },
+                3,
+            ),
+            (
+                [1.5, 151.62, 5.5],
+                [1.0, 0.0, 0.0],
+                Pos { x: 5, y: 151, z: 5 },
+                4,
+            ),
+            (
+                [4.5, 155.5, 5.5],
+                [0.0, -1.0, 0.0],
+                Pos { x: 4, y: 150, z: 5 },
+                1,
+            ),
         ] {
             let ray = automatic_ray(eye, direction, 5.0, placed).unwrap();
             assert_eq!(ray.support, support);
