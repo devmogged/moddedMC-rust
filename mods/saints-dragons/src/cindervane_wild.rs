@@ -926,3 +926,108 @@ mod parent_search_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod pack_capacity_tests {
+    use super::{Member, capacity};
+
+    fn test_member(id: i32, key: u8, leader: Option<[u8; 16]>) -> Member {
+        Member {
+            id,
+            uuid: [key; 16],
+            leader,
+            female: false,
+            health: 1.0,
+        }
+    }
+
+    #[test]
+    fn capacity_counts_all_followers_in_the_candidate_box() {
+        let candidate = test_member(42, 250, None);
+        let me = test_member(43, 128, None);
+        let bounds = Some(([47.5, 80.0, -0.5], [48.5, 83.0, 0.5]));
+        // Three linked followers at x=80 are outside the member's old x<=48
+        // search, and appear after 297 unrelated mock-returned candidates.
+        let x = |id| if id >= 1297 { 80.0 } else { 0.0 };
+        for (last, expected) in [(1299, false), (1298, true)] {
+            assert_eq!(
+                capacity(
+                    candidate,
+                    me,
+                    bounds,
+                    |min, max, except, exclude| {
+                        assert_eq!(min, [-0.5, 32.0, -48.5]);
+                        assert_eq!(max, [96.5, 131.0, 48.5]);
+                        assert_eq!(except, candidate.id);
+                        assert_eq!(
+                            exclude,
+                            moddedmc_api::abi::ENTITY_NON_LIVING
+                                | moddedmc_api::abi::ENTITY_IS_PLAYER
+                        );
+                        (1000..=last)
+                            .filter(|&id| x(id) >= min[0] && x(id) <= max[0])
+                            .collect()
+                    },
+                    |id| {
+                        if id >= 1297 {
+                            let key = u8::try_from(id - 1296).unwrap();
+                            Some(test_member(id, key, Some(candidate.uuid)))
+                        } else {
+                            None
+                        }
+                    },
+                ),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn assigned_member_uses_total_capacity_then_unsigned_rank() {
+        let candidate = test_member(42, 250, None);
+        let me = test_member(43, 128, Some(candidate.uuid));
+        let allowed = |ids| {
+            capacity(
+                candidate,
+                me,
+                Some(([-1.0; 3], [1.0; 3])),
+                |_, _, _, _| ids,
+                |id| {
+                    let key = match id {
+                        1 => 1,
+                        2 => 2,
+                        3 => 127,
+                        4 => 129,
+                        43 => return Some(me),
+                        42 => return Some(candidate),
+                        _ => return None,
+                    };
+                    Some(test_member(id, key, Some(candidate.uuid)))
+                },
+            )
+        };
+        // An assigned member outside the candidate box retains a link at
+        // exactly three local followers, even when all their UUIDs rank lower.
+        assert!(allowed(vec![1, 2, 3]));
+        assert!(!allowed(vec![1, 2, 3, 4]));
+        // Include the member when intersecting, but never in its own rank.
+        assert!(allowed(vec![1, 2, 43, 4]));
+        assert!(!allowed(vec![1, 2, 3, 43]));
+        assert!(allowed(vec![1, 2, 43, 42]));
+    }
+
+    #[test]
+    fn absent_candidate_body_cannot_admit_a_new_or_assigned_follower() {
+        let candidate = test_member(42, 250, None);
+        for leader in [None, Some(candidate.uuid)] {
+            let me = test_member(43, 128, leader);
+            assert!(!capacity(
+                candidate,
+                me,
+                None,
+                |_, _, _, _| panic!("no candidate body"),
+                |_| panic!("no candidate query"),
+            ));
+        }
+    }
+}
