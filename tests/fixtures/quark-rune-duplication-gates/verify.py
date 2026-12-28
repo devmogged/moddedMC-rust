@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import re
+import stat
 from pathlib import Path
 
 CASES = {"DEFAULT": (True, True), "NO_CORUNDUM": (True, False), "RUNES_OFF": (False, True)}
@@ -136,6 +137,14 @@ def verify(log: str, mode: str) -> str:
     return packages[1][1]
 
 
+def ordinary_entry(metadata, *, directory: bool) -> bool:
+    # lstat describes the entry itself, not a symlink's target. On Windows
+    # also reject reparse entries (including junctions), like the PS runner.
+    reparse = getattr(metadata, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    kind = stat.S_ISDIR if directory else stat.S_ISREG
+    return not reparse and kind(metadata.st_mode)
+
+
 def verify_run(run: Path, mode: str) -> str:
     require(mode in CASES, "unknown fixture case")
     for filename, enabled in zip(("color-runes.json", "corundum.json"), CASES[mode]):
@@ -147,10 +156,18 @@ def verify_run(run: Path, mode: str) -> str:
                 and parsed["enabled"] is enabled, f"{mode}: authored config changed")
     sha = verify((run / "scenario.log").read_text(encoding="utf-8-sig"), mode)
     mods = run / "mods"
-    require(mods.is_dir() and not mods.is_symlink(), f"{mode}: missing retained mod directory")
-    archives = list(mods.iterdir())
+    require(ordinary_entry(mods.lstat(), directory=True), f"{mode}: missing retained mod directory")
+    archives = []
+    for entry in mods.iterdir():
+        if entry.name == ".cache":
+            # Both boots have finished. The host's native extraction/key-cache
+            # directory is explicitly permitted by PackagedAssetsOnly.
+            require(ordinary_entry(entry.lstat(), directory=True),
+                    f"{mode}: invalid retained native cache directory")
+        else:
+            archives.append(entry)
     require(len(archives) == 1 and archives[0].name == "quark.mmc"
-            and archives[0].is_file() and not archives[0].is_symlink(),
+            and ordinary_entry(archives[0].lstat(), directory=False),
             f"{mode}: wrong retained package selection")
     with archives[0].open("rb") as stream:
         retained_sha = hashlib.file_digest(stream, "sha256").hexdigest()

@@ -2,7 +2,9 @@
 import hashlib
 from pathlib import Path
 import runpy
+import stat
 import tempfile
+from types import SimpleNamespace
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -146,6 +148,10 @@ class RuneDuplicationReceipt(unittest.TestCase):
                         (FIXTURE / ("enabled.json" if enabled else "disabled.json")).read_bytes())
                 (run / "mods").mkdir()
                 (run / "mods/quark.mmc").write_bytes(inert_package)
+                # Host-created cache contents are opaque and never traversed.
+                cache = run / "mods/.cache"
+                cache.mkdir()
+                (cache / "inert-cache-member").write_bytes(b"ignored native cache")
                 (run / "scenario.log").write_text(synthetic_log(mode, sha), encoding="utf-8")
                 runs.append(run)
             self.assertEqual(verify_all(*runs), sha)
@@ -156,6 +162,16 @@ class RuneDuplicationReceipt(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "config|bytes"):
                 verify_all(*runs)
             wrong.write_bytes((FIXTURE / "disabled.json").read_bytes())
+            cache = runs[2] / "mods/.cache"
+            (cache / "inert-cache-member").unlink()
+            cache.rmdir()
+            self.assertEqual(verify_all(*runs), sha)
+            # An actual file with the reserved name is not an ordinary cache.
+            cache.write_bytes(b"unexpected file")
+            with self.assertRaisesRegex(ValueError, "invalid retained native cache"):
+                verify_all(*runs)
+            cache.unlink()
+            cache.mkdir()
             extra = runs[2] / "mods/extra.mmc"
             extra.write_bytes(b"inert wrong file")
             with self.assertRaisesRegex(ValueError, "package selection"):
@@ -169,6 +185,18 @@ class RuneDuplicationReceipt(unittest.TestCase):
             (runs[2] / "scenario.log").write_text(synthetic_log("RUNES_OFF", changed_sha), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "same matched package"):
                 verify_all(*runs)
+
+    def test_cache_whitelist_refuses_link_and_reparse_metadata_without_following(self):
+        ordinary = CHECKER["ordinary_entry"]
+        self.assertTrue(ordinary(SimpleNamespace(st_mode=stat.S_IFDIR), directory=True))
+        self.assertTrue(ordinary(SimpleNamespace(st_mode=stat.S_IFREG), directory=False))
+        self.assertFalse(ordinary(SimpleNamespace(st_mode=stat.S_IFREG), directory=True))
+        self.assertFalse(ordinary(SimpleNamespace(st_mode=stat.S_IFLNK), directory=True))
+        self.assertFalse(ordinary(SimpleNamespace(st_mode=stat.S_IFLNK), directory=False))
+        for mode, directory in ((stat.S_IFDIR, True), (stat.S_IFREG, False)):
+            metadata = SimpleNamespace(
+                st_mode=mode, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
+            self.assertFalse(ordinary(metadata, directory=directory))
 
     def test_actual_scene_scope_and_exact_read_only_cold_matrix(self):
         for mode, stem in STEMS.items():

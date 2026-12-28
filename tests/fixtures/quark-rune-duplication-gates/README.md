@@ -86,7 +86,9 @@ Retain three independent actual PASS results, clean normal exits,
 matched host/bot/package identity, full logs and exact staged config
 pairs. The supplementary checker enforces the six ordered package
 receipts, identical package SHA-256 and exact retained regular quark.mmc bytes matching
-both boot hashes, named recipe/advancement/item
+both boot hashes (the pinned runner permits only the ordinary host-created
+mods/.cache directory as an extra direct entry, which is not traversed),
+named recipe/advancement/item
 refusals, active display counts, exact read-only item count order,
 registration, save/stop chronology and native failure rejection.
 The actual runner independently verifies the commanded slot layout,
