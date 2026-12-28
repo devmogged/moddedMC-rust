@@ -252,6 +252,10 @@ fn strike(hold: u16) -> bool {
 fn grab_offset(progress: f64) -> f64 {
     2. + (1. - progress * 0.2) * 7.
 }
+fn land_pose(contact: Option<(bool, bool, bool)>, fallback: impl FnOnce() -> bool) -> bool {
+    !contact.map_or_else(fallback, |(body, _, _)| body)
+}
+
 fn pressure(depth: u32) -> f64 {
     1. - f64::from(depth.min(10)) / 10.
 }
@@ -360,7 +364,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             mob,
             if s.grab {
                 "grab"
-            } else if !wet {
+            } else if land_pose(mob.water_contact(), || wet) {
                 "land"
             } else {
                 ""
@@ -565,4 +569,38 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     s.save(mob);
     false
+}
+
+#[cfg(test)]
+mod land_pose_tests {
+    use super::land_pose;
+    use std::cell::Cell;
+
+    #[test]
+    fn known_body_contact_selects_land_without_using_point_fluid() {
+        assert!(!land_pose(Some((true, false, false)), || {
+            panic!("known body water must not use the fallback")
+        }));
+        assert!(land_pose(Some((false, true, true)), || {
+            panic!("eyes and lava must not replace the body water flag")
+        }));
+        assert!(land_pose(Some((false, false, false)), || {
+            panic!("known dry body must not use the fallback")
+        }));
+    }
+
+    #[test]
+    fn unavailable_body_contact_preserves_the_existing_land_predicate() {
+        for wet in [false, true] {
+            let reads = Cell::new(0);
+            assert_eq!(
+                land_pose(None, || {
+                    reads.set(reads.get() + 1);
+                    wet
+                }),
+                !wet
+            );
+            assert_eq!(reads.get(), 1);
+        }
+    }
 }
