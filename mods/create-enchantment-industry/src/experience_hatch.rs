@@ -153,7 +153,8 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::Fail;
     };
     let pos = attached(ctx.position, facing);
-    let Some((owner, old, next, moved)) = proposal(ctx.world, pos, &fluid, max, ctx.sneaking) else {
+    let Some((owner, old, next, moved)) = proposal(ctx.world, pos, &fluid, max, ctx.sneaking)
+    else {
         return BlockUseResult::Pass;
     };
     let points = (moved / unit) as i32;
@@ -206,8 +207,7 @@ impl HatchLimit {
         // nonzero fluid movement with zero points. Leave room for that
         // remainder without overflowing the existing signed XP balance.
         let cap = if drain {
-            u64::from(i32::MAX as u32 - available) * u64::from(self.unit)
-                + u64::from(self.unit - 1)
+            u64::from(i32::MAX as u32 - available) * u64::from(self.unit) + u64::from(self.unit - 1)
         } else {
             u64::from(available) * u64::from(self.unit)
         };

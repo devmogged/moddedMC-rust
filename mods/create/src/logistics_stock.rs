@@ -20,7 +20,8 @@ use moddedmc_api::{
     },
     entities::{ENTITY_LIVING, Entity},
     interaction::{
-        BlockUseResult, ItemUse, ItemUsePhase, ItemUseResult, PreUseRay, UseBlock, UseMob, UseResult,
+        BlockUseResult, ItemUse, ItemUsePhase, ItemUseResult, PreUseRay, UseBlock, UseMob,
+        UseResult,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -1012,7 +1013,9 @@ fn cooler_keeper(world: World<'_>, pos: Pos) -> bool {
     {
         return false;
     }
-    world.entity_snapshot(pos).is_some_and(|saved| saved.state == id)
+    world
+        .entity_snapshot(pos)
+        .is_some_and(|saved| saved.state == id)
 }
 
 // CMR's ordinary keeper interaction precedes fuel and empty-hand goggles
