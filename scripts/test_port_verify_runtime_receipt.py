@@ -151,10 +151,11 @@ class ReceiptTest(unittest.TestCase):
         self.assertEqual(result["qa_and_importer"], sorted(paths[:2]))
         self.assertEqual(result["runtime_or_unclassified"], paths[2:])
 
-    def archive_fixture(self, *, duplicate=False, asset=b"approved asset"):
+    def archive_fixture(self, *, duplicate=False, asset=b"approved asset",
+                        manifest='{"id":"example","version":"1.2","abi":1}'):
         buffer = BytesIO()
         with ZipFile(buffer, "w") as zip_file:
-            zip_file.writestr("mod.json", '{"id":"example","version":"1.2","abi":1}')
+            zip_file.writestr("mod.json", manifest)
             zip_file.writestr("windows-x86_64.dll", b"DLL fixture")
             zip_file.writestr("assets/example/data.json", asset)
             if duplicate:
@@ -177,6 +178,44 @@ class ReceiptTest(unittest.TestCase):
                     ("abi", 2, "version/ABI mismatch")):
                 with self.subTest(key=key), self.assertRaisesRegex(ValueError, error):
                     verifier.archive_receipt(Path("example.mmc"), pkg | {key: value})
+
+    def test_archive_manifest_and_receipt_require_typed_identity(self):
+        # These are in-memory fixtures, not a current-host ABI assertion.
+        for abi in (0, 1, 0xFFFFFFFF):
+            data, pkg = self.archive_fixture(
+                manifest=f'{{"id":"example","version":"1.2","abi":{abi}}}')
+            with patch.object(Path, "open", side_effect=lambda *_: BytesIO(data)):
+                result = verifier.archive_receipt(Path("example.mmc"), pkg | {"abi": abi})
+                self.assertEqual((result["id"], result["version"], result["abi"]),
+                                 ("example", "1.2", abi))
+
+        for manifest in (
+                '{"id":"example","version":"1.2","abi":true}',
+                '{"id":"example","version":"1.2","abi":1.0}',
+                '{"id":"example","version":"1.2","abi":-1}',
+                '{"id":"example","version":"1.2","abi":4294967296}',
+                '{"id":1,"version":"1.2","abi":1}',
+                '{"id":"example","version":2,"abi":1}',
+                '{"id":"example","version":"1.2"}',
+                '[]', 'null'):
+            data, pkg = self.archive_fixture(manifest=manifest)
+            with (self.subTest(manifest=manifest),
+                  patch.object(Path, "open", side_effect=lambda *_: BytesIO(data)),
+                  self.assertRaisesRegex(ValueError, r"package (identity|id/version/ABI) must be")):
+                verifier.archive_receipt(Path("example.mmc"), pkg)
+
+        _, pkg = self.archive_fixture()
+        for invalid in ({"abi": True}, {"abi": 1.0}, {"abi": -1}, {"abi": 0x100000000},
+                        {"id": False}, {"version": 2}, {"abi": None}):
+            with (self.subTest(receipt=invalid),
+                  patch.object(Path, "open", side_effect=AssertionError("invalid receipt opened archive")),
+                  self.assertRaisesRegex(ValueError, "package id/version/ABI must be")):
+                verifier.archive_receipt(Path("example.mmc"), pkg | invalid)
+        for invalid in ([], None):
+            with (self.subTest(receipt=invalid),
+                  patch.object(Path, "open", side_effect=AssertionError("invalid receipt opened archive")),
+                  self.assertRaisesRegex(ValueError, "package identity must be")):
+                verifier.archive_receipt(Path("example.mmc"), invalid)
 
     def test_archive_rejects_duplicate_even_with_matching_hash(self):
         data, pkg = self.archive_fixture(duplicate=True)
