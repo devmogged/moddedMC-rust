@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test from "node:test";
@@ -112,11 +112,30 @@ test("jq execution failure cannot become an empty successful test list", shell, 
   failedWithoutTests(f.run({ packages: [] }), f, /jq/);
 });
 
+test("invalid manifest paths fail discovery before package scanning", shell, (t) => {
+  const f = fixture(t);
+  const first = f.pkg("host-tests", "#[test]\nfn one() {}\n");
+  const empty = join(f.root, "empty-parent");
+  mkdirSync(empty);
+  const linked = join(empty, "linked.toml");
+  symlinkSync(first.manifest_path, linked);
+  for (const manifest_path of [join(empty, "Cargo.toml"), "host-tests/Cargo.toml", linked]) {
+    failedWithoutTests(f.run({ packages: [{ name: first.name, manifest_path }] }),
+      f, /Invalid or unavailable manifest/);
+  }
+  failedWithoutTests(f.run({ packages: [{ ...first, manifest_path: first.manifest_path + "\0" }] }),
+    f, /jq/);
+});
+
 test("grep discovery error fails even after an earlier test package matched", shell, (t) => {
   const f = fixture(t);
   const first = f.pkg("host-tests", "#[test]\nfn one() {}\n");
-  const missing = { name: "missing", manifest_path: join(f.root, "absent", "Cargo.toml") };
-  failedWithoutTests(f.run({ packages: [first, missing] }), f, /grep exit/);
+  const second = f.pkg("bot-tests", "#[tokio::test]\nasync fn two() {}\n");
+  // Both manifests really exist. Simulate a succeeded inspection followed
+  // by a failed read (not grep's ordinary no-match status).
+  writeFileSync(join(f.bin, "grep"), "#!/usr/bin/env bash\nif [[ \"$*\" == *host-tests ]]; then exit 0; fi\nexit 2\n",
+    { mode: 0o700 });
+  failedWithoutTests(f.run({ packages: [first, second] }), f, /grep exit 2/);
 });
 
 test("selected cargo test failures propagate", shell, (t) => {
