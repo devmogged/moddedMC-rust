@@ -324,6 +324,10 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
     }
 }
 
+fn compost_water(id: Option<&str>) -> bool {
+    matches!(id, Some("minecraft:water" | "minecraft:flowing_water"))
+}
+
 fn compost(
     world: World<'_>,
     pos: Pos,
@@ -351,7 +355,7 @@ fn compost(
         .fold(0.0, |chance, _| chance + 0.02);
     let wet = positions
         .iter()
-        .any(|&neighbor| world.fluid_id(neighbor).as_deref() == Some("minecraft:water"));
+        .any(|&neighbor| compost_water(world.fluid_id(neighbor).as_deref()));
     let bright = positions.iter().any(|&neighbor| {
         world
             .sky_light(above(neighbor))
@@ -622,5 +626,27 @@ mod tests {
             );
             assert_eq!(calls, before + 1);
         }
+    }
+}
+
+#[cfg(test)]
+mod compost_water_tests {
+    use super::compost_water;
+
+    #[test]
+    fn compost_water_bonus_accepts_both_reported_vanilla_water_states() {
+        for id in ["minecraft:water", "minecraft:flowing_water"] {
+            assert!(compost_water(Some(id)));
+        }
+        for id in [
+            "minecraft:empty",
+            "minecraft:lava",
+            "minecraft:flowing_lava",
+            "test:water",
+            "water",
+        ] {
+            assert!(!compost_water(Some(id)));
+        }
+        assert!(!compost_water(None));
     }
 }
