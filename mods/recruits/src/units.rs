@@ -189,7 +189,6 @@ fn transfer_feedback(transferred: Option<bool>) -> (&'static str, i32) {
     }
 }
 
-
 fn army_command_bounds(min: [f64; 3], max: [f64; 3]) -> ([f64; 3], [f64; 3]) {
     (
         min.map(|value| value - ARMY_COMMAND_RANGE),
