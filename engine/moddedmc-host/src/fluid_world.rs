@@ -127,16 +127,28 @@ pub fn admitted_machine_source(before: BlockStateId, after: BlockStateId) -> boo
         || machine_displacement(before, after)
 }
 
-/// The plain-cell subset of the original machine placement rules.
+/// The plain-cell subset plus ordinary dry oak stairs with no block entity.
+/// The linked journal already supports this exact waterlogged transition;
+/// other containers and displacement stay outside this linked admission.
 fn linked_plain_machine_source(before: BlockStateId, fluid: &str) -> Option<BlockStateId> {
     let source = match fluid {
         WATER => Block::WATER.default_state.id,
         LAVA => Block::LAVA.default_state.id,
         _ => return None,
     };
-    (!contains_source(before)
-        && (plain_source(before, source) || replaceable_machine_flow(before, source)))
-    .then_some(source)
+    if contains_source(before) {
+        return None;
+    }
+    if fluid == WATER
+        && before.is_vanilla()
+        && before.to_block() == &Block::OAK_STAIRS
+        && !before.to_state().has_block_entity()
+    {
+        let fill = machine_waterlogging(before)?;
+        return (before.to_block().set_waterlogged(before, true) == Some(fill.state))
+            .then_some(fill.state);
+    }
+    (plain_source(before, source) || replaceable_machine_flow(before, source)).then_some(source)
 }
 
 /// Fabric 3.2.1 checks the existing fluid for a source, not for a family
@@ -1607,6 +1619,51 @@ unsafe extern "C" fn water_evaporates(raw: WorldRef, pos: Pos) -> bool {
                 .get_block_state_id_if_loaded(&block_pos(pos))
                 .is_some()
     })
+}
+
+#[cfg(test)]
+mod linked_stair_waterlogging_tests {
+    use super::*;
+    use pumpkin_data::{Property, block_properties::StairsShape};
+
+    #[test]
+    fn linked_source_waterlogs_only_ordinary_dry_oak_stairs() -> Result<(), &'static str> {
+        let stairs = &Block::OAK_STAIRS;
+        let shaped = stairs
+            .with_property(
+                stairs.default_state.id,
+                Property::StairsShape(StairsShape::InnerLeft),
+            )
+            .ok_or("dry inner stair")?;
+        for dry in [stairs.default_state.id, shaped] {
+            let wet = stairs.set_waterlogged(dry, true).ok_or("wet stair")?;
+            assert_eq!(linked_plain_machine_source(dry, WATER), Some(wet));
+            assert_eq!(stairs.set_waterlogged(wet, false), Some(dry));
+            assert!(admitted_machine_source(dry, wet));
+            assert_eq!(linked_plain_machine_source(dry, LAVA), None);
+            assert_eq!(linked_plain_machine_source(wet, WATER), None);
+            assert_eq!(linked_plain_machine_source(wet, LAVA), None);
+        }
+        for other in [
+            Block::STONE.default_state.id,
+            Block::BIRCH_STAIRS.default_state.id,
+            Block::STONE_SLAB.default_state.id,
+            Block::CANDLE.default_state.id,
+            Block::CAMPFIRE.default_state.id,
+            Block::DANDELION.default_state.id,
+        ] {
+            assert_eq!(linked_plain_machine_source(other, WATER), None);
+        }
+        assert_eq!(
+            linked_plain_machine_source(BlockStateId::AIR, WATER),
+            Some(Block::WATER.default_state.id)
+        );
+        assert_eq!(
+            linked_plain_machine_source(BlockStateId::AIR, LAVA),
+            Some(Block::LAVA.default_state.id)
+        );
+        Ok(())
+    }
 }
 
 #[cfg(test)]
