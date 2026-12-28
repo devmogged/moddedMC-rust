@@ -3994,6 +3994,25 @@ fn apply_mending(world: World<'_>, ivy: Entity<'_>, xp: u32) -> u32 {
     if saved.is_some() { remaining } else { xp }
 }
 
+// The released pickup checks every orb in Ivy's existing one-block inflated
+// body. Keep nonliving candidates: the actual orb-value callback filters them.
+fn experience_orb_candidates(
+    min: [f64; 3],
+    max: [f64; 3],
+    ivy: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    if (0..3).any(|i| !min[i].is_finite() || !max[i].is_finite() || min[i] > max[i]) {
+        return Vec::new();
+    }
+    let min = min.map(|v| v - 1.0);
+    let max = max.map(|v| v + 1.0);
+    if min.iter().chain(&max).any(|v| !v.is_finite()) {
+        return Vec::new();
+    }
+    query(min, max, ivy, 0)
+}
+
 pub fn experience_tick(world: World<'_>, ivy: Entity<'_>) {
     if !taming::is_tamed(ivy) || ivy.age().unwrap_or(0) % 5 != 0 {
         return;
@@ -4003,12 +4022,13 @@ pub fn experience_tick(world: World<'_>, ivy: Entity<'_>) {
     else {
         return;
     };
-    for id in entities.entities_in(
-        world,
-        body.min.map(|v| v - 1.0),
-        body.max.map(|v| v + 1.0),
+    let candidates = experience_orb_candidates(
+        body.min,
+        body.max,
         ivy.id(),
-    ) {
+        |min, max, except, exclude| entities.entities_matching(world, min, max, except, exclude),
+    );
+    for id in candidates {
         entities.with_entity(world, id, |orb| {
             let xp = effects.experience_orb_value(orb);
             // Ivy leaves newly spawned orbs alone for their first three ticks.
@@ -4848,5 +4868,45 @@ mod downed_tests {
         passive.interrupt_for_downing();
         assert!(passive.recovery_start.is_none() && passive.recovery_kind.is_none());
         assert_eq!(passive.recovery_ready, 111);
+    }
+}
+
+#[cfg(test)]
+mod experience_query_tests {
+    use super::experience_orb_candidates;
+
+    #[test]
+    fn ivy_xp_query_preserves_body_bounds_and_nonliving_candidates() {
+        let ids = experience_orb_candidates(
+            [12.0, 3.0, -8.0],
+            [15.0, 6.0, -3.0],
+            701,
+            |min, max, except, exclude| {
+                assert_eq!(min, [11.0, 2.0, -9.0]);
+                assert_eq!(max, [16.0, 7.0, -2.0]);
+                assert_eq!(except, 701);
+                assert_eq!(exclude, 0);
+                (1..=300).collect()
+            },
+        );
+        assert_eq!(ids, (1..=300).collect::<Vec<_>>());
+        assert_eq!(ids.last(), Some(&300));
+    }
+
+    #[test]
+    fn malformed_ivy_xp_bounds_never_query() {
+        for (min, max) in [
+            ([f64::NAN, 0.0, 0.0], [1.0; 3]),
+            ([0.0; 3], [1.0, f64::INFINITY, 1.0]),
+            ([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3]),
+            ([0.0, 2.0, 0.0], [1.0; 3]),
+        ] {
+            assert!(
+                experience_orb_candidates(min, max, 701, |_, _, _, _| {
+                    panic!("invalid bounds must not query")
+                })
+                .is_empty()
+            );
+        }
     }
 }
