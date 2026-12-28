@@ -79,4 +79,4 @@ await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gameti
 await-cmd 15 ^Completed overworld game time 206: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 206
 bot quit
 stop
-reject-log (?i)panicked|could not register|\[bot\] error
+reject-log (?i)panicked|could not register|\[bot\] error|(?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task during shutdown)

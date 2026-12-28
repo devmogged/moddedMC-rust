@@ -2,6 +2,7 @@
 import hashlib
 import importlib.util
 from pathlib import Path
+import re
 import struct
 import unittest
 
@@ -205,6 +206,41 @@ class ControllerCurrentStateReceipt(unittest.TestCase):
             self.check(trace.replace("  ok: none\n", ""), log)
         with self.assertRaises(ValueError):
             self.check(trace.replace(hashlib.sha256(log).hexdigest(), "f" * 64), log)
+
+
+    def test_current_native_storage_failures_refuse_even_after_zero_exit(self):
+        trace, log = synthetic_receipt()
+        terminal_directives = [line for line in receipt.directives() if line.startswith("reject-log ")]
+        self.assertEqual(terminal_directives, [receipt.directives()[-1]])
+        pattern = terminal_directives[0].removeprefix("reject-log ")
+        markers = (
+            "Failed to save",
+            "Failed flushing chunk data",
+            "Failed flushing entity data",
+            "Failed flushing due regions",
+            "Failed syncing idle regions",
+            "Failed writing Chunk to disk",
+            "Failed writing region file",
+            "Failed to join map save task during shutdown",
+        )
+        stop = b"[scenario] normal-stop exit-code=0"
+        for marker in markers:
+            with self.subTest(marker=marker):
+                line = "12:34:56 ERROR " + marker + ": synthetic error"
+                self.assertIsNotNone(re.search(pattern, line, re.IGNORECASE))
+                self.assertIsNone(re.search(pattern, line.lower(), re.IGNORECASE))
+                self.assertIsNone(receipt.DISK_FAILURE.search(line.lower()))
+                raw = line.encode() + b"\n"
+                for altered in (log.replace(stop, raw + stop), log + raw):
+                    with self.assertRaisesRegex(ValueError, "forbidden native log admission/failure"):
+                        self.check(*rebind(trace, log, altered))
+        for network in ("Failed to flush packets for client 1: synthetic error",
+                        "Failed to flush packet for client 1: synthetic error"):
+            with self.subTest(network=network):
+                self.assertIsNone(re.search(pattern, network, re.IGNORECASE))
+                self.assertIsNone(receipt.DISK_FAILURE.search(network))
+                self.assertEqual(self.check(*rebind(trace, log, log + network.encode() + b"\n")),
+                                 (OWNER, 100, 150))
 
     def test_exact_directives_do_not_allow_mutation_shortcuts(self):
         trace, log = synthetic_receipt()

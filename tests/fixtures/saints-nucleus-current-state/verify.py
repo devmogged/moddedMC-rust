@@ -38,6 +38,15 @@ STAMP = re.compile(
     r"\[scenario\] packaged-assets-only: 1 complete normal boots, "
     r"0 local asset JAR admission/failure lines, log SHA256=([0-9a-fA-F]{64})"
 )
+
+# The exact d067 engine's save/flush failure paths can log without a
+# nonzero process exit. Keep these storage prefixes case-sensitive.
+DISK_FAILURE = re.compile(
+    r"Failed to save|Failed flushing (?:chunk data|entity data|due regions)"
+    r"|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file"
+    r"|Failed to join map save task during shutdown"
+)
+
 FORBIDDEN = re.compile(
     r"moddedmc: (?:using local |cannot read local asset JAR|\S+(?:: registration failed| failed to register))"
     r"|panicked|could not register|\[bot\] error", re.IGNORECASE,
@@ -62,7 +71,7 @@ def verify_package_epoch(log, expected):
     epoch = []
     for raw in log.decode("utf-8-sig").splitlines():
         line = normalized(raw)
-        if FORBIDDEN.search(line):
+        if FORBIDDEN.search(line) or DISK_FAILURE.search(line):
             raise ValueError("forbidden native log admission/failure")
         if line.startswith("[mods] SHA256 "):
             match = re.fullmatch(r"\[mods\] SHA256 ([0-9a-fA-F]{64}) saints-dragons\.mmc", line)
