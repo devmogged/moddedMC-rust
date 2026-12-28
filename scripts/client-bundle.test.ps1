@@ -312,6 +312,23 @@ try {
     Assert-Bundle ([IO.File]::ReadAllText((Join-Path $launchProject 'build.gradle')) -ceq 'trusted build.gradle') 'Launch script did not come from trusted checkout.'
     Assert-BundleThrows { New-ClientBundleLaunchProject $root $run } 'Existing prebuilt project accepted.'
 
+    # Pure exit/output predicate: no Git command, config, filter or checkout.
+    Assert-ClientBundleGitFilterClear 1 @()
+    $filterCases = @(
+        @{Status=0; Output=@('filter.fixture.clean')}
+        @{Status=0; Output=@('filter.fixture.process')}
+        @{Status=0; Output=@()}
+        @{Status=1; Output=@('synthetic query diagnostic')}
+        @{Status=128; Output=@()}
+        @{Status=128; Output=@('synthetic query diagnostic')}
+    )
+    foreach ($case in $filterCases) {
+        $failure = $null
+        try { Assert-ClientBundleGitFilterClear $case.Status $case.Output }
+        catch { $failure = $_.Exception.Message }
+        Assert-Bundle ($failure -ceq 'Bundle source has effective Git clean/process filters or the filter query failed.') 'Unexpected filter query accepted or diagnostic changed.'
+    }
+
     foreach ($name in @('client-bundle.ps1','prepare-client-bundle.ps1','client.ps1')) {
         $tokens = $null; $parseErrors = $null
         $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $name),[ref]$tokens,[ref]$parseErrors)
@@ -333,6 +350,7 @@ try {
             $expectedGitArgv = @(
                 'git|--no-replace-objects|-C|$source|rev-parse|--show-toplevel'
                 'git|--no-replace-objects|-C|$source|rev-parse|--verify|HEAD'
+                'git|--no-replace-objects|-c|core.fsmonitor=|-C|$source|config|--includes|--name-only|--get-regexp|^filter\..*\.(clean|process)$'
                 'git|--no-replace-objects|-c|core.fsmonitor=|-C|$source|status|--porcelain=v1|--untracked-files=all|--ignore-submodules=all'
                 'git|--no-replace-objects|-c|core.fsmonitor=|-C|$source|ls-files|-v|--|companion|client-testkit'
                 'git|--no-replace-objects|-c|core.fsmonitor=|-C|$source|ls-files|--others|--ignored|--exclude-standard|--|companion|client-testkit'
@@ -341,6 +359,29 @@ try {
             for ($i = 0; $i -lt $expectedGitArgv.Count; $i++) {
                 Assert-Bundle ($actualGitArgv[$i] -ceq $expectedGitArgv[$i]) 'Producer Git argv or monitor override changed.'
             }
+
+            # The actual names-only query is captured with stderr, and its
+            # exact predicate consumes that result before the existing status.
+            $filterGuards = @($ast.FindAll({
+                param($node)
+                $node -is [System.Management.Automation.Language.CommandAst] -and
+                    $node.GetCommandName() -ceq 'Assert-ClientBundleGitFilterClear'
+            }, $true))
+            Assert-Bundle ($filterGuards.Count -eq 1) 'Missing unique producer Git filter result guard.'
+            $guardArgv = @($filterGuards[0].CommandElements | ForEach-Object { $_.Extent.Text }) -join '|'
+            Assert-Bundle ($guardArgv -ceq 'Assert-ClientBundleGitFilterClear|$LASTEXITCODE|$filters') 'Producer Git filter guard changed.'
+            $filterAssignment = @($ast.FindAll({
+                param($node)
+                $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+                    $node.Left.Extent.Text -ceq '$filters'
+            }, $true))
+            Assert-Bundle ($filterAssignment.Count -eq 1) 'Missing unique captured producer Git filter query.'
+            Assert-Bundle ($gitCalls[2].Redirections.Count -eq 1 -and
+                $gitCalls[2].Redirections[0].Extent.Text -ceq '2>&1') 'Producer Git filter query does not capture stderr.'
+            Assert-Bundle ($filterAssignment[0].Extent.StartOffset -lt $gitCalls[2].Extent.StartOffset -and
+                $filterAssignment[0].Extent.EndOffset -ge $gitCalls[2].Extent.EndOffset -and
+                $filterAssignment[0].Extent.EndOffset -lt $filterGuards[0].Extent.StartOffset -and
+                $filterGuards[0].Extent.EndOffset -lt $gitCalls[3].Extent.StartOffset) 'Producer Git filter check must precede status.'
 
             # Inspect the actual producer call, without running its build or opening any artifact.
             $artifactLookups = @($ast.FindAll({
