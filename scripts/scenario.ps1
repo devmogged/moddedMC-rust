@@ -280,6 +280,31 @@ function Add-ScenarioConfigDestination([Collections.Generic.HashSet[string]]$Des
     [void]$Destinations.Add($DestinationPath)
 }
 
+function Assert-InitialConfigDestination([string]$ConfigRoot, [string]$DestinationPath, [string]$Destination) {
+    # Resolve-ConfigDestination has already confined the lexical path and
+    # supplied a root ending in the platform separator. Check existing
+    # components top-down, including that root, before creating any directory.
+    $separator = [IO.Path]::DirectorySeparatorChar
+    $current = $ConfigRoot.TrimEnd($separator)
+    $parts = @('') + $DestinationPath.Substring($ConfigRoot.Length).Split($separator)
+    foreach ($part in $parts) {
+        if ($part) { $current = [IO.Path]::Combine($current, $part) }
+        try {
+            $attributes = [IO.File]::GetAttributes($current)
+        } catch {
+            $cause = $_.Exception.GetBaseException()
+            if ($cause -is [IO.FileNotFoundException] -or $cause -is [IO.DirectoryNotFoundException]) {
+                # Ordinary missing paths are allowed; the caller creates them.
+                return
+            }
+            throw
+        }
+        if ($attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "config-file cannot follow a redirected target: $Destination"
+        }
+    }
+}
+
 function Set-ScenarioConfig([string]$SourcePath, [string]$DestinationPath, [switch]$Initial) {
     $temporary = "$DestinationPath.$([guid]::NewGuid()).staging"
     try {
@@ -816,6 +841,7 @@ try {
                 $destinationPath = Resolve-ConfigDestination $destination
                 Add-ScenarioConfigDestination $script:configDestinations $destinationPath $destination
                 if ((Get-Item -LiteralPath $sourcePath).Length -gt 64MB) { throw "config-file fixture exceeds 64 MiB: $source" }
+                Assert-InitialConfigDestination $script:configRoot $destinationPath $destination
                 New-Item -ItemType Directory -Force (Split-Path $destinationPath -Parent) | Out-Null
                 Set-ScenarioConfig $sourcePath $destinationPath -Initial
             }
