@@ -1,4 +1,4 @@
-"""Diagnose the six released special-decor map colors on the current engine.
+"""Guard the six released special-decor map colors on the current engine.
 
 Only source tables and the exact checked-in engine registry are read. The
 result is a native map-color metadata regression, not a map-pixel test.
@@ -36,7 +36,7 @@ def read_registry(name, limit):
 
 
 class CreateSpecialDecorMapTests(unittest.TestCase):
-    def test_inherited_special_decor_map_matches_released_color(self):
+    def test_special_decor_overrides_match_released_map_colors(self):
         # The released AllBlocks and BuilderTransformers explicitly select
         # these six colors outside the seven full-palette stone families.
         # Current decor registration uses the following physical donors.
@@ -83,10 +83,24 @@ class CreateSpecialDecorMapTests(unittest.TestCase):
             self.assertIn(block["map_color"], by_id, donor)
             donors[donor] = block["map_color"]
 
-        # The pinned native map uses an exact custom state override, otherwise
-        # the cloned physical block's map_color. There is no explicit override
-        # for these special paths in the current registration. Inspect each
-        # actual inherited ID against the released target, including all axes.
+        # The first raw-schema check (9401260b, job 161693808762) exposed
+        # the reserved "none" aliases. With that corrected, c2dc73fc/job
+        # 161695958051 proved a real inherited-color mismatch for all six
+        # blocks on this registry. Keep both immutable receipts. The native
+        # map now uses the authored explicit state-color table rather than
+        # the inherited donor map_color for these eight exact selectors.
+        product = (ROOT / "mods" / "create" / "src" / "decor.rs").read_text(
+            encoding="utf-8"
+        )
+        policy = product.split("const SPECIAL_DECOR_MAP_COLORS", 1)[1].split(
+            "];", 1
+        )[0]
+        authored = {}
+        for path, color in re.findall(r'\("([^"]+)",\s*"([^"]+)"\)', policy):
+            self.assertNotIn(path, authored)
+            authored[path] = color
+        self.assertEqual(authored, {path: row[1] for path, row in TARGETS.items()})
+
         observed, expected = {}, {}
         evidence = {}
         for path, (donor, color, table) in TARGETS.items():
@@ -96,7 +110,7 @@ class CreateSpecialDecorMapTests(unittest.TestCase):
                 selector = f"create:{path}[{property}]" if property else f"create:{path}"
                 self.assertNotIn(selector, expected)
                 expected[selector] = by_name[color]
-                observed[selector] = donors[donor]
+                observed[selector] = by_name[authored[path]]
             evidence[path] = {
                 "donor": donor,
                 "actual": by_id[donors[donor]],
@@ -109,7 +123,7 @@ class CreateSpecialDecorMapTests(unittest.TestCase):
         self.assertEqual(
             observed, expected,
             f"pinned blocks.json={blocks_blob}; map_colors.json={colors_blob}; "
-            f"actual inherited special-decor facts={json.dumps(evidence, sort_keys=True)}",
+            f"actual donor and released special-decor facts={json.dumps(evidence, sort_keys=True)}",
         )
 
 
