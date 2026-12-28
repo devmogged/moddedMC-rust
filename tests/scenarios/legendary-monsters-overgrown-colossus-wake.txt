@@ -38,8 +38,14 @@ await-cmd 8 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data ge
 cmd damage @e[tag=sleeper,limit=1] 10 minecraft:generic
 await 10 Target is invulnerable to the given damage type
 # Actual accessible floor at both the outside and inside distances.
+# Wait for every intersecting chunk before each fill: x probes are no more than 12 blocks apart,
+# and both z edges are checked. Unique acknowledgement markers separate the load/floor/air receipts.
+await-cmd 45 \bCOLOSSUS_CORRIDOR_FLOOR_LOADED$ && execute at @e[tag=sleeper,limit=1] if loaded ~-4 ~ ~-4 if loaded ~-4 ~ ~4 if loaded ~8 ~ ~-4 if loaded ~8 ~ ~4 if loaded ~20 ~ ~-4 if loaded ~20 ~ ~4 run say COLOSSUS_CORRIDOR_FLOOR_LOADED
 cmd execute at @e[tag=sleeper,limit=1] run fill ~-4 ~-1 ~-4 ~20 ~-1 ~4 minecraft:stone
+await-cmd 15 \bCOLOSSUS_CORRIDOR_FLOOR_READY$ && execute at @e[tag=sleeper,limit=1] if block ~8 ~-1 ~ minecraft:stone if block ~16 ~-1 ~ minecraft:stone run say COLOSSUS_CORRIDOR_FLOOR_READY
+await-cmd 45 \bCOLOSSUS_CORRIDOR_AIR_LOADED$ && execute at @e[tag=sleeper,limit=1] if loaded ~-4 ~ ~-4 if loaded ~-4 ~ ~4 if loaded ~8 ~ ~-4 if loaded ~8 ~ ~4 if loaded ~20 ~ ~-4 if loaded ~20 ~ ~4 run say COLOSSUS_CORRIDOR_AIR_LOADED
 cmd execute at @e[tag=sleeper,limit=1] run fill ~-4 ~ ~-4 ~20 ~4 ~4 minecraft:air
+await-cmd 15 \bCOLOSSUS_CORRIDOR_AIR_READY$ && execute at @e[tag=sleeper,limit=1] if block ~8 ~ ~ minecraft:air if block ~16 ~ ~ minecraft:air run say COLOSSUS_CORRIDOR_AIR_READY
 await-cmd 15 ^Test passed$ && execute at @e[tag=sleeper,limit=1] if loaded ~8 ~ ~ if loaded ~16 ~ ~ if block ~8 ~-1 ~ minecraft:stone if block ~16 ~-1 ~ minecraft:stone if block ~8 ~ ~ minecraft:air if block ~16 ~ ~ minecraft:air
 cmd execute at @e[tag=sleeper,limit=1] run tp keeper ~16 ~ ~
 cmd effect give keeper minecraft:resistance 120 4 true
