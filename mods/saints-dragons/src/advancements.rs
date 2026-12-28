@@ -45,8 +45,29 @@ pub fn award_uuid(world: World<'_>, uuid: [u8; 16], advancement: &str, criterion
         .is_some()
 }
 
-/// Award every living player within `radius` of `at`: a sphere, or with `boxed` an axis-aligned
-/// box inflated by `radius`.
+// The egg hatch fallback iterates level.players() even if a nearby player is
+// dead. Keep the separate legacy boxed eligibility rule unchanged.
+fn nearby_award_eligible(
+    position: Option<[f64; 3]>,
+    at: [f64; 3],
+    radius: f64,
+    boxed: bool,
+    alive: impl FnOnce() -> bool,
+) -> bool {
+    let near = position.is_some_and(|position| {
+        let offset = [0, 1, 2].map(|i| position[i] - at[i]);
+        if boxed {
+            offset.iter().all(|d| d.abs() <= radius)
+        } else {
+            offset.iter().map(|d| d * d).sum::<f64>() <= radius * radius
+        }
+    });
+    let eligible = !boxed || alive();
+    near && eligible
+}
+
+/// Award every player within the spherical `radius` of `at`; the legacy
+/// `boxed` mode retains its living-player rule.
 pub fn award_near(
     world: World<'_>,
     at: [f64; 3],
@@ -60,21 +81,52 @@ pub fn award_near(
     };
     for id in entities.players(world) {
         entities.with_entity(world, id, |player| {
-            let near = player.view().is_some_and(|view| {
-                let offset = [0, 1, 2].map(|i| view.position[i] - at[i]);
-                if boxed {
-                    offset.iter().all(|d| d.abs() <= radius)
-                } else {
-                    offset.iter().map(|d| d * d).sum::<f64>() <= radius * radius
-                }
-            });
-            let alive = MOBS
-                .get()
-                .and_then(|mobs| mobs.health(player))
-                .is_some_and(|(health, _)| health > 0.0);
-            if near && alive {
+            if nearby_award_eligible(
+                player.view().map(|view| view.position),
+                at,
+                radius,
+                boxed,
+                || {
+                    MOBS.get()
+                        .and_then(|mobs| mobs.health(player))
+                        .is_some_and(|(health, _)| health > 0.0)
+                },
+            ) {
                 award(player, advancement, criterion);
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::nearby_award_eligible;
+    use std::cell::Cell;
+
+    #[test]
+    fn hatch_fallback_uses_distance_without_a_living_gate() {
+        let checks = Cell::new(0);
+        let dead_or_unavailable = || {
+            checks.set(checks.get() + 1);
+            false
+        };
+        let eligible = |position| {
+            nearby_award_eligible(position, [0.0; 3], 32.0, false, dead_or_unavailable)
+        };
+        assert!(eligible(Some([32.0, 0.0, 0.0])));
+        assert!(eligible(Some([0.0, 0.0, 0.0])));
+        assert!(!eligible(Some([32.01, 0.0, 0.0])));
+        assert!(!eligible(Some([32.0, 32.0, 0.0])));
+        assert!(!eligible(Some([f64::NAN, 0.0, 0.0])));
+        assert!(!eligible(None));
+        assert_eq!(checks.get(), 0);
+    }
+
+    #[test]
+    fn legacy_boxed_award_still_requires_living_evidence() {
+        let corner = Some([32.0; 3]);
+        assert!(nearby_award_eligible(corner, [0.0; 3], 32.0, true, || true));
+        assert!(!nearby_award_eligible(corner, [0.0; 3], 32.0, true, || false));
+        assert!(!nearby_award_eligible(corner, [0.0; 3], 32.0, false, || true));
     }
 }
