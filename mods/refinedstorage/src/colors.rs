@@ -450,7 +450,7 @@ pub(crate) fn recolor(
     let fastnbt::Value::String(color) = component.get("value")? else {
         return None;
     };
-    let destination = recolor_target(definition, &color)?;
+    let destination = recolor_target(definition, color)?;
     let descriptor = content.describe_state(event.state)?;
     let (_, properties) = descriptor.split_once('[')?;
     let state = content.state(&format!("{destination}[{properties}"))?;
