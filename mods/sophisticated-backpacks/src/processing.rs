@@ -4,9 +4,9 @@ use super::*;
 use moddedmc_api::stacks::{self, ItemStacks};
 
 mod anvil;
-pub use anvil::{Anvil, anvil_index, valid_anvil_name};
 #[cfg(test)]
 use anvil::same_anvil_equipment;
+pub use anvil::{Anvil, anvil_index, valid_anvil_name};
 pub(super) use anvil::{anvil_input, execute_anvil};
 mod compaction;
 pub use compaction::automatic_compaction;
