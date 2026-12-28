@@ -62,7 +62,10 @@ fn configuration_type(kind: &str) -> &str {
                         | "refinedstorage:security_manager"
                 )
         })
-        .map_or(kind, |variant| variant.base)
+        .map_or_else(
+            || crate::release_catalog::configuration_family(kind).unwrap_or(kind),
+            |variant| variant.base,
+        )
 }
 
 fn matches_target(card: &Card, kind: &str) -> bool {
@@ -122,11 +125,13 @@ fn capture(kind: &str, role: Role, root: &Compound) -> Option<Card> {
             state.redstone = Manager::decode(root)?.redstone;
             state.encode(&mut config)?;
         }
+        Role::AutocrafterManager => crate::manager::Settings::decode(root)?.encode(&mut config)?,
         Role::Autocrafter => {
             let state = Autocrafter::decode(root)?;
             Autocrafter {
                 lock_mode: state.lock_mode,
                 priority: state.priority,
+                hidden_from_manager: state.hidden_from_manager,
                 upgrades: state.upgrades,
                 ..Default::default()
             }
@@ -244,12 +249,14 @@ fn apply(
             state.redstone = Manager::decode(config)?.redstone;
             state.encode(root)?;
         }
+        Role::AutocrafterManager => crate::manager::Settings::decode(config)?.encode(root)?,
         Role::Autocrafter => {
             let copied = Autocrafter::decode(config)?;
             let mut state = Autocrafter::decode(root)?;
             // readConfiguration sets the mode, not the saved task/lock state.
             state.lock_mode = copied.lock_mode;
             state.priority = copied.priority;
+            state.hidden_from_manager = copied.hidden_from_manager;
             for item in copied.upgrades {
                 pay(&item, &mut |stack| state.install_upgrade(stack));
             }
@@ -631,7 +638,7 @@ fn applying_a_colored_autocrafter_card_keeps_runtime_state_and_requires_upgrade_
     assert_eq!(saved.redstone, target.redstone);
     assert_eq!(saved.locked, target.locked);
     assert_eq!(saved.was_powered, target.was_powered);
-    assert_eq!(saved.hidden_from_manager, target.hidden_from_manager);
+    assert_eq!(saved.hidden_from_manager, source.hidden_from_manager);
     assert_eq!(saved.upgrades.len(), 1);
     assert!(saved.upgrades[0].same_item(&target.upgrades[0]));
 
@@ -649,8 +656,161 @@ fn applying_a_colored_autocrafter_card_keeps_runtime_state_and_requires_upgrade_
     assert!(saved.upgrades[1].same_item(&source.upgrades[0]));
     assert_eq!(saved.priority, source.priority);
     assert_eq!(saved.lock_mode, source.lock_mode);
+    assert_eq!(saved.hidden_from_manager, source.hidden_from_manager);
     assert_eq!(saved.locked, target.locked);
     assert_eq!(saved.was_powered, target.was_powered);
+}
+
+#[test]
+fn registered_relay_and_manager_cards_keep_distinct_exact_types() {
+    for (family, role) in [
+        ("relay", Role::Relay),
+        ("autocrafter_manager", Role::AutocrafterManager),
+    ] {
+        let blue = format!("refinedstorage:blue_{family}");
+        let red = format!("refinedstorage:red_{family}");
+        let base = format!("refinedstorage:{family}");
+        let mut card = capture(&blue, role, &Compound::new()).unwrap();
+        assert_eq!(card.kind, base);
+        card.kind = blue;
+        assert!(matches_target(&card, &red));
+        assert!(matches_target(&card, &base));
+        assert!(!matches_target(
+            &card,
+            &format!("refinedstorage:fake_{family}")
+        ));
+        assert!(!matches_target(&card, "refinedstorage:portable_grid"));
+    }
+    assert_ne!(
+        configuration_type("refinedstorage:blue_relay"),
+        configuration_type("refinedstorage:blue_autocrafter_manager"),
+    );
+}
+
+#[test]
+fn colored_manager_card_copies_redstone_without_replacing_unrelated_state() {
+    use crate::storage_policy::Redstone;
+
+    let mut root = Compound::new();
+    crate::manager::Settings {
+        redstone: Redstone::High,
+    }
+    .encode(&mut root)
+    .unwrap();
+    let mut card = capture(
+        "refinedstorage:blue_autocrafter_manager",
+        Role::AutocrafterManager,
+        &root,
+    )
+    .unwrap();
+    crate::manager::Settings {
+        redstone: Redstone::Low,
+    }
+    .encode(&mut root)
+    .unwrap();
+    let sentinel = Value::String("retain target".into());
+    root.insert("synthetic_witness".into(), sentinel.clone());
+    let before = root.clone();
+    assert!(
+        apply(
+            &card,
+            "refinedstorage:red_relay",
+            Role::Relay,
+            &mut root,
+            |_, _| panic!("different type must not offer an upgrade"),
+        )
+        .is_none()
+    );
+    assert_eq!(root, before);
+    apply(
+        &card,
+        "refinedstorage:red_autocrafter_manager",
+        Role::AutocrafterManager,
+        &mut root,
+        |_, _| panic!("manager has no upgrade template"),
+    )
+    .unwrap();
+    assert_eq!(
+        crate::manager::Settings::decode(&root).unwrap().redstone,
+        Redstone::High
+    );
+    assert_eq!(root.get("synthetic_witness"), Some(&sentinel));
+
+    // The source base class reads a missing redstone mode as Ignore.
+    assert!(card.config.remove("rm").is_some());
+    apply(
+        &card,
+        "refinedstorage:red_autocrafter_manager",
+        Role::AutocrafterManager,
+        &mut root,
+        |_, _| panic!("manager has no upgrade template"),
+    )
+    .unwrap();
+    assert_eq!(
+        crate::manager::Settings::decode(&root).unwrap().redstone,
+        Redstone::Ignore
+    );
+    assert_eq!(root.get("synthetic_witness"), Some(&sentinel));
+}
+
+#[test]
+fn autocrafter_card_copies_manager_visibility_and_legacy_missing_means_visible() {
+    let source = Autocrafter {
+        hidden_from_manager: true,
+        ..Default::default()
+    };
+    let mut root = Compound::new();
+    source.encode(&mut root).unwrap();
+    let mut card = capture("refinedstorage:blue_autocrafter", Role::Autocrafter, &root).unwrap();
+    assert!(
+        Autocrafter::decode(&card.config)
+            .unwrap()
+            .hidden_from_manager
+    );
+
+    let target = Autocrafter {
+        locked: true,
+        was_powered: true,
+        upgrades: vec![Stack::of("refinedstorage:speed_upgrade").unwrap()],
+        ..Default::default()
+    };
+    target.encode(&mut root).unwrap();
+    apply(
+        &card,
+        "refinedstorage:red_autocrafter",
+        Role::Autocrafter,
+        &mut root,
+        |_, _| panic!("no upgrade template offered"),
+    )
+    .unwrap();
+    let saved = Autocrafter::decode(&root).unwrap();
+    assert!(saved.hidden_from_manager);
+    assert_eq!(saved.locked, target.locked);
+    assert_eq!(saved.was_powered, target.was_powered);
+    assert_eq!(saved.upgrades.len(), 1);
+    assert!(saved.upgrades[0].same_item(&target.upgrades[0]));
+
+    // A legacy card without the optional visibility field uses the released
+    // default (visible), not its target's existing hidden mode.
+    let Value::Compound(config) = card.config.get_mut("refinedstorage_autocrafting").unwrap()
+    else {
+        panic!("missing autocrafter configuration");
+    };
+    assert!(config.remove("vaum").is_some());
+    apply(
+        &card,
+        "refinedstorage:red_autocrafter",
+        Role::Autocrafter,
+        &mut root,
+        |_, _| panic!("no upgrade template offered"),
+    )
+    .unwrap();
+    let saved = Autocrafter::decode(&root).unwrap();
+    assert!(!saved.hidden_from_manager);
+    assert_eq!(saved.locked, target.locked);
+    assert_eq!(saved.was_powered, target.was_powered);
+    assert_eq!(saved.upgrades.len(), 1);
+    assert!(saved.upgrades[0].same_item(&target.upgrades[0]));
 }
 
 #[test]
