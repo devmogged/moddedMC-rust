@@ -1,5 +1,6 @@
-# Stock import counts same-ID item variants together only when component
-# matching is disabled. The exact-match mode must preserve both source stacks.
+# Pinned upstream import admission uses the configured matcher, but its Stock
+# reserve always counts exact item/components. The earlier native-only
+# combined-reserve expectation is superseded (not a new runtime receipt).
 mods target\mods\storagenetwork.mmc
 start
 expect moddedmc: loaded storagenetwork
@@ -17,7 +18,7 @@ cmd setblock 1028 100 1025 minecraft:barrel
 cmd setblock 1026 100 1026 storagenetwork:import_kabel[south=inventory]
 cmd setblock 1026 100 1027 minecraft:barrel
 # Configure a five-paper Sharpness reserve, exact component matching and allow-list mode.
-cmd item replace entity tester hotbar.0 with minecraft:paper[minecraft:custom_name="Sharpness"] 5
+cmd item replace entity tester hotbar.0 with minecraft:paper[minecraft:custom_name="Sharpness",minecraft:custom_data={StockVariant:1}] 5
 await-cmd 10 Found 5 matching item && clear tester minecraft:paper 0
 bot hotbar 0
 bot use 1026 100 1026
@@ -37,22 +38,24 @@ await-cmd 6 Found 1 matching item && clear tester storagenetwork:stock_upgrade 0
 bot use 1026 100 1026
 await 6 Storage cable upgrade installed
 # Only expose the inputs once the import policy is in place.
-cmd item replace block 1026 100 1027 container.0 with minecraft:paper[minecraft:custom_name="Sharpness"] 3
-cmd item replace block 1026 100 1027 container.1 with minecraft:paper[minecraft:custom_name="Unbreaking"] 5
+cmd item replace block 1026 100 1027 container.0 with minecraft:paper[minecraft:custom_name="Sharpness",minecraft:custom_data={StockVariant:1}] 3
+cmd item replace block 1026 100 1027 container.1 with minecraft:paper[minecraft:custom_name="Unbreaking",minecraft:custom_data={StockVariant:2}] 5
 wait 2
-await-cmd 6 following block data: 3$ && data get block 1026 100 1027 Items[{Slot:0b}].count
-await-cmd 6 following block data: 5$ && data get block 1026 100 1027 Items[{Slot:1b}].count
+await-cmd 8 ssn-stock-strict-source$ && execute if data block 1026 100 1027 Items[{Slot:0b,id:"minecraft:paper",count:3,components:{"minecraft:custom_data":{StockVariant:1}}}] if data block 1026 100 1027 Items[{Slot:1b,id:"minecraft:paper",count:5,components:{"minecraft:custom_data":{StockVariant:2}}}] unless data block 1026 100 1027 Items[2] run say ssn-stock-strict-source
+await-cmd 6 Sharpness && data get block 1026 100 1027 Items[{Slot:0b}].components."minecraft:custom_name"
+await-cmd 6 Unbreaking && data get block 1026 100 1027 Items[{Slot:1b}].components."minecraft:custom_name"
 await-cmd 6 following block data: \[\]$ && data get block 1028 100 1025 Items
-# With component matching off both variants contribute to the five-paper reserve.
+# With component matching off, both variants pass admission, but Sharpness
+# has an exact reserve of five and stays at three; Unbreaking has no reserve.
 bot use 1026 100 1026
 bot expect inventory-within 5 slot 49 minecraft:enchanted_book 1
 bot inventory-click 49 left
 bot expect inventory-within 5 slot 49 minecraft:book 1
 await 8 expect inventory ok slot 49 book 1
 bot inventory-close
-await-cmd 10 following block data: 5$ && data get block 1026 100 1027 Items[{Slot:1b}].count
-await-cmd 10 following block data: 3$ && data get block 1028 100 1025 Items[{Slot:0b}].count
-await-cmd 10 Sharpness && data get block 1028 100 1025 Items[0].components."minecraft:custom_name"
+await-cmd 10 ssn-stock-loose-paid$ && execute if data block 1026 100 1027 Items[{Slot:0b,id:"minecraft:paper",count:3,components:{"minecraft:custom_data":{StockVariant:1}}}] unless data block 1026 100 1027 Items[1] if data block 1028 100 1025 Items[{Slot:0b,id:"minecraft:paper",count:5,components:{"minecraft:custom_data":{StockVariant:2}}}] unless data block 1028 100 1025 Items[1] run say ssn-stock-loose-paid
+await-cmd 10 Sharpness && data get block 1026 100 1027 Items[0].components."minecraft:custom_name"
+await-cmd 10 Unbreaking && data get block 1028 100 1025 Items[0].components."minecraft:custom_name"
 bot quit
 stop
 start
@@ -61,14 +64,69 @@ botstart tester
 wait 3
 cmd tp tester 1025.5 101 1023.5
 wait 2
-await-cmd 10 following block data: 5$ && data get block 1026 100 1027 Items[{Slot:1b}].count
-await-cmd 10 following block data: 3$ && data get block 1028 100 1025 Items[{Slot:0b}].count
-await-cmd 10 Sharpness && data get block 1028 100 1025 Items[0].components."minecraft:custom_name"
+await-cmd 10 ssn-stock-loose-cold$ && execute if data block 1026 100 1027 Items[{Slot:0b,id:"minecraft:paper",count:3,components:{"minecraft:custom_data":{StockVariant:1}}}] unless data block 1026 100 1027 Items[1] if data block 1028 100 1025 Items[{Slot:0b,id:"minecraft:paper",count:5,components:{"minecraft:custom_data":{StockVariant:2}}}] unless data block 1028 100 1025 Items[1] run say ssn-stock-loose-cold
+await-cmd 10 Sharpness && data get block 1026 100 1027 Items[0].components."minecraft:custom_name"
+await-cmd 10 Unbreaking && data get block 1028 100 1025 Items[0].components."minecraft:custom_name"
 bot use 1026 100 1026
 bot expect inventory-within 5 slot 45 minecraft:lime_dye 1
 bot expect inventory-within 5 slot 49 minecraft:book 1
 await 8 expect inventory ok slot 49 book 1
 bot inventory-close
-reject (?i)panicked|could not restore|\[bot\] error:
+# Independent mixed-component Stock + Void case. Paid credit is exactly two
+# marker-47 diamonds; marker-48 is admitted only because NBT is off, and
+# emerald is denied. Gate the cable with redstone while preparing fixtures.
+cmd forceload add 1048 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1052 100 1025
+cmd fill 1046 100 1024 1055 105 1031 minecraft:air
+cmd fill 1046 99 1024 1055 99 1031 minecraft:stone
+cmd tp tester 1048.5 101 1026.5
+wait 2
+cmd setblock 1050 100 1025 storagenetwork:master
+cmd setblock 1051 100 1025 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1052 100 1025 minecraft:dropper
+cmd setblock 1050 100 1026 storagenetwork:import_filter_kabel[south=inventory]
+cmd setblock 1050 100 1027 minecraft:barrel
+cmd data merge block 1050 100 1026 {storagenetwork_filter:{needsRedstone:1b,allowlist:1b,nbt:0b,patterns:[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{StockVariant:47}}}],upgrades:["storagenetwork:stock_upgrade"]}}
+cmd item replace block 1052 100 1025 container.0 with minecraft:diamond[minecraft:custom_data={StockVariant:47}] 62
+cmd item replace block 1052 100 1025 container.1 with minecraft:diamond[minecraft:custom_data={StockVariant:48}] 64
+cmd item replace block 1052 100 1025 container.2 with minecraft:cobblestone 64
+cmd item replace block 1052 100 1025 container.3 with minecraft:cobblestone 64
+cmd item replace block 1052 100 1025 container.4 with minecraft:cobblestone 64
+cmd item replace block 1052 100 1025 container.5 with minecraft:cobblestone 64
+cmd item replace block 1052 100 1025 container.6 with minecraft:cobblestone 64
+cmd item replace block 1052 100 1025 container.7 with minecraft:cobblestone 64
+cmd item replace block 1052 100 1025 container.8 with minecraft:cobblestone 64
+cmd item replace block 1050 100 1027 container.0 with minecraft:diamond[minecraft:custom_data={StockVariant:47}] 7
+cmd item replace block 1050 100 1027 container.1 with minecraft:diamond[minecraft:custom_data={StockVariant:48}] 5
+cmd item replace block 1050 100 1027 container.2 with minecraft:emerald[minecraft:custom_data={StockVariant:49}] 4
+wait 2
+await-cmd 8 ssn-stock-void-initial$ && execute if data block 1050 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{StockVariant:47}}}] if data block 1050 100 1027 Items[{Slot:1b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{StockVariant:48}}}] if data block 1050 100 1027 Items[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{StockVariant:49}}}] unless data block 1050 100 1027 Items[3] if data block 1052 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:62,components:{"minecraft:custom_data":{StockVariant:47}}}] if data block 1052 100 1025 Items[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{StockVariant:48}}}] if data block 1052 100 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64}] unless data block 1052 100 1025 Items[9] run say ssn-stock-void-initial
+# Stock only: two paid exact components fit; every refused stack remains.
+cmd setblock 1049 100 1026 minecraft:redstone_block
+await-cmd 12 ssn-stock-void-paid$ && execute if data block 1050 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{StockVariant:47}}}] if data block 1050 100 1027 Items[{Slot:1b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{StockVariant:48}}}] if data block 1050 100 1027 Items[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{StockVariant:49}}}] unless data block 1050 100 1027 Items[3] if data block 1052 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{StockVariant:47}}}] if data block 1052 100 1025 Items[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{StockVariant:48}}}] if data block 1052 100 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64}] unless data block 1052 100 1025 Items[9] run say ssn-stock-void-paid
+wait 2
+await-cmd 8 ssn-stock-void-no-loss$ && execute if data block 1050 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{StockVariant:47}}}] if data block 1050 100 1027 Items[{Slot:1b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{StockVariant:48}}}] if data block 1050 100 1027 Items[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{StockVariant:49}}}] unless data block 1050 100 1027 Items[3] if data block 1052 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{StockVariant:47}}}] if data block 1052 100 1025 Items[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{StockVariant:48}}}] if data block 1052 100 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64}] unless data block 1052 100 1025 Items[9] run say ssn-stock-void-no-loss
+cmd setblock 1049 100 1026 minecraft:air
+cmd item replace entity tester hotbar.0 with storagenetwork:void_upgrade 1
+await-cmd 8 Found 1 matching item && clear tester storagenetwork:void_upgrade 0
+bot hotbar 0
+bot use 1050 100 1026 west
+await 8 Storage cable upgrade installed
+await-cmd 8 No items were found && clear tester storagenetwork:void_upgrade 0
+wait 2
+await-cmd 8 ssn-stock-void-unpowered$ && execute if data block 1050 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{StockVariant:47}}}] if data block 1050 100 1027 Items[{Slot:1b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{StockVariant:48}}}] if data block 1050 100 1027 Items[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{StockVariant:49}}}] unless data block 1050 100 1027 Items[3] if data block 1052 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{StockVariant:47}}}] if data block 1052 100 1025 Items[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{StockVariant:48}}}] if data block 1052 100 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64}] unless data block 1052 100 1025 Items[9] run say ssn-stock-void-unpowered
+# Void is explicitly enabled. Exactly two marker-47 surplus and all five
+# unreserved marker-48 disappear, not the three reserved or four denied.
+cmd setblock 1049 100 1026 minecraft:redstone_block
+await-cmd 12 ssn-stock-void-only-surplus$ && execute if data block 1050 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{StockVariant:47}}}] unless data block 1050 100 1027 Items[{Slot:1b}] if data block 1050 100 1027 Items[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{StockVariant:49}}}] unless data block 1050 100 1027 Items[2] if data block 1052 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{StockVariant:47}}}] if data block 1052 100 1025 Items[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{StockVariant:48}}}] if data block 1052 100 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64}] unless data block 1052 100 1025 Items[9] run say ssn-stock-void-only-surplus
+wait 2
+await-cmd 8 ssn-stock-void-stable$ && execute if data block 1050 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{StockVariant:47}}}] unless data block 1050 100 1027 Items[{Slot:1b}] if data block 1050 100 1027 Items[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{StockVariant:49}}}] unless data block 1050 100 1027 Items[2] if data block 1052 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{StockVariant:47}}}] if data block 1052 100 1025 Items[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{StockVariant:48}}}] if data block 1052 100 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64}] unless data block 1052 100 1025 Items[9] run say ssn-stock-void-stable
 bot quit
+stop
+start
+cmd forceload add 1048 1024
+cmd forceload add 1024 1024
+await-cmd 30 ssn-stock-void-cold$ && execute if data block 1050 100 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{StockVariant:47}}}] unless data block 1050 100 1027 Items[{Slot:1b}] if data block 1050 100 1027 Items[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{StockVariant:49}}}] unless data block 1050 100 1027 Items[2] if data block 1052 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{StockVariant:47}}}] if data block 1052 100 1025 Items[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{StockVariant:48}}}] if data block 1052 100 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64}] if data block 1052 100 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64}] unless data block 1052 100 1025 Items[9] run say ssn-stock-void-cold
+await-cmd 8 ssn-stock-first-arena-cold$ && execute if data block 1026 100 1027 Items[{Slot:0b,id:"minecraft:paper",count:3,components:{"minecraft:custom_data":{StockVariant:1}}}] unless data block 1026 100 1027 Items[1] if data block 1028 100 1025 Items[{Slot:0b,id:"minecraft:paper",count:5,components:{"minecraft:custom_data":{StockVariant:2}}}] unless data block 1028 100 1025 Items[1] run say ssn-stock-first-arena-cold
+reject (?i)panicked|could not restore|\[bot\] error:
 stop

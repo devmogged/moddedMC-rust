@@ -1321,9 +1321,12 @@ fn transfer_one(
         let mut amount = stack.count.min(policy.transfer_rate().min(64));
         if policy.has_upgrade(Upgrade::Stock) {
             let desired = policy.stock_target(&stack);
-            let Some(have) =
-                count_matching(destination, target, StockMatch::ExportPolicy(policy), &stack)
-            else {
+            let Some(have) = count_matching(
+                destination,
+                target,
+                StockMatch::ExportPolicy(policy),
+                &stack,
+            ) else {
                 return Break(false);
             };
             amount = amount.min(desired.saturating_sub(have));
