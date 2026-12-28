@@ -1,0 +1,364 @@
+# FUTURE OPT-IN: #46 placed Portable Grid Configuration Card redstone only.
+# Isolated d067-compatible matching host/Companion/Testkit with Refined Storage.
+# Real Survival client and real menu payments; pre-seeded block, charge and name
+# are controlled preconditions, not ordinary placement/name/charging acceptance.
+# Named disposable peer is only used as an operator to enable spawn protection.
+# No real result from authored source; separate nonplayer/stale-CAS checks remain.
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+properties spawn-protection=16
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd forceload add -7 -7 7 7
+tick 30
+completed-clock
+cmd execute if loaded -7 149 -7 if loaded 7 149 7 run say RS_PGC_AREA_READY
+expect RS_PGC_AREA_READY$
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd setworldspawn 2 150 2
+cmd setblock 0 150 0 refinedstorage:portable_grid
+cmd data merge block 0 150 0 {stored:125L,rm:0,CustomName:"CardNormalSource"}
+cmd setblock 4 150 0 refinedstorage:portable_grid
+cmd data merge block 4 150 0 {stored:125L,rm:0,CustomName:"CardNormalTarget"}
+cmd setblock 0 150 5 refinedstorage:creative_portable_grid
+cmd data merge block 0 150 5 {stored:89L,rm:0,CustomName:"CardCreativeSource"}
+cmd setblock 4 150 5 refinedstorage:creative_portable_grid
+cmd data merge block 4 150 5 {stored:89L,rm:0,CustomName:"CardCreativeTarget"}
+tick 20
+completed-clock
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:8b}] if block 0 150 0 refinedstorage:portable_grid if data block 0 150 0 {stored:125L,rm:0,CustomName:"CardNormalSource"} unless data block 0 150 0 inv if block 4 150 0 refinedstorage:portable_grid if data block 4 150 0 {stored:125L,rm:0,CustomName:"CardNormalTarget"} unless data block 4 150 0 inv if block 0 150 5 refinedstorage:creative_portable_grid if data block 0 150 5 {stored:89L,rm:0,CustomName:"CardCreativeSource"} unless data block 0 150 5 inv if block 4 150 5 refinedstorage:creative_portable_grid if data block 4 150 5 {stored:89L,rm:0,CustomName:"CardCreativeTarget"} unless data block 4 150 5 inv run say RS_PGC_FRESH_EMPTY
+expect RS_PGC_FRESH_EMPTY$
+# Actual paid disk installation and stock deposit on each target, before any card carries settings.
+client camera {"pos":[4.5,150,2.5],"yaw":180,"pitch":28}
+client wait_chunks
+client-step 8 wait_ticks {"ticks":5}
+client look_at {"pos":[4.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,0]}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+cmd item replace entity TestClient hotbar.1 with refinedstorage:1k_storage_disk[minecraft:custom_data={CardDisk:461}]
+client-step 8 wait_ticks {"ticks":5}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{CardDisk:461}}}] unless data block 4 150 0 inv run say RS_PGC_NORMAL_DISK_CARRIED
+expect RS_PGC_NORMAL_DISK_CARRIED$
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client-step 12 slot_click {"slot":47,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 close_screen
+client-step 8 wait_ticks {"ticks":5}
+client read_screen {"expected_class":null}
+completed-clock
+cmd execute if data block 4 150 0 {stored:120L,rm:0,CustomName:"CardNormalTarget"} if data block 4 150 0 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{CardDisk:461}}}} unless data entity TestClient Inventory[{Slot:1b}] run say RS_PGC_NORMAL_DISK_PAID
+expect RS_PGC_NORMAL_DISK_PAID$
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond[minecraft:custom_data={CardStock:471}] 7
+client-step 8 wait_ticks {"ticks":5}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{CardStock:471}}}] run say RS_PGC_NORMAL_STOCK_CARRIED
+expect RS_PGC_NORMAL_STOCK_CARRIED$
+client camera {"pos":[4.5,150,2.5],"yaw":180,"pitch":28}
+client wait_chunks
+client-step 8 wait_ticks {"ticks":5}
+client look_at {"pos":[4.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,0]}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client-step 12 slot_click {"slot":47,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 close_screen
+client-step 8 wait_ticks {"ticks":5}
+client read_screen {"expected_class":null}
+completed-clock
+cmd execute if block 4 150 0 refinedstorage:portable_grid if data block 4 150 0 {stored:110L,rm:0,CustomName:"CardNormalTarget"} if data block 4 150 0 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{CardDisk:461,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CardStock:471}}},amount:7L}]}}}}} unless data block 4 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk",components:{"minecraft:custom_data":{CardDisk:461}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{CardStock:471}}}] run say RS_PGC_NORMAL_STOCK_PAID
+expect RS_PGC_NORMAL_STOCK_PAID$
+client camera {"pos":[4.5,150,7.5],"yaw":180,"pitch":28}
+client wait_chunks
+client-step 8 wait_ticks {"ticks":5}
+client look_at {"pos":[4.5,150.5,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,5]}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+cmd item replace entity TestClient hotbar.1 with refinedstorage:1k_storage_disk[minecraft:custom_data={CardDisk:462}]
+client-step 8 wait_ticks {"ticks":5}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{CardDisk:462}}}] unless data block 4 150 5 inv run say RS_PGC_CREATIVE_DISK_CARRIED
+expect RS_PGC_CREATIVE_DISK_CARRIED$
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client-step 12 slot_click {"slot":47,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 close_screen
+client-step 8 wait_ticks {"ticks":5}
+client read_screen {"expected_class":null}
+completed-clock
+cmd execute if data block 4 150 5 {stored:89L,rm:0,CustomName:"CardCreativeTarget"} if data block 4 150 5 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{CardDisk:462}}}} unless data entity TestClient Inventory[{Slot:1b}] run say RS_PGC_CREATIVE_DISK_PAID
+expect RS_PGC_CREATIVE_DISK_PAID$
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond[minecraft:custom_data={CardStock:472}] 11
+client-step 8 wait_ticks {"ticks":5}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{CardStock:472}}}] run say RS_PGC_CREATIVE_STOCK_CARRIED
+expect RS_PGC_CREATIVE_STOCK_CARRIED$
+client camera {"pos":[4.5,150,7.5],"yaw":180,"pitch":28}
+client wait_chunks
+client-step 8 wait_ticks {"ticks":5}
+client look_at {"pos":[4.5,150.5,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,5]}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client-step 12 slot_click {"slot":47,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":11}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 close_screen
+client-step 8 wait_ticks {"ticks":5}
+client read_screen {"expected_class":null}
+completed-clock
+cmd execute if block 4 150 5 refinedstorage:creative_portable_grid if data block 4 150 5 {stored:89L,rm:0,CustomName:"CardCreativeTarget"} if data block 4 150 5 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{CardDisk:462,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CardStock:472}}},amount:11L}]}}}}} unless data block 4 150 5 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk",components:{"minecraft:custom_data":{CardDisk:462}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{CardStock:472}}}] run say RS_PGC_CREATIVE_STOCK_PAID
+expect RS_PGC_CREATIVE_STOCK_PAID$
+# Separate held Portable item route, seeded independently; no placed mode control or card operation.
+client camera {"pos":[2.5,150,2.5],"yaw":180,"pitch":-60}
+client wait_chunks
+cmd item replace entity TestClient hotbar.2 with refinedstorage:portable_grid[minecraft:custom_data={HeldGridMarker:463},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:40L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{CardDisk:464,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:emerald",count:1},amount:3L}]}}}}}]
+client hotbar_select {"slot":2}
+client-step 5 wait_ticks {"ticks":3}
+client assert_pick {"expected":null}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 35 / 1000 FE"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/slots/51/count","equals":0}
+client-step 12 close_screen
+client-step 8 wait_ticks {"ticks":5}
+client read_screen {"expected_class":null}
+completed-clock
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{HeldGridMarker:463},"minecraft:block_entity_data":{stored:35L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{CardDisk:464,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:emerald",count:1},amount:3L}]}}}}}}}] run say RS_PGC_HELD_OPEN_INDEPENDENT
+expect RS_PGC_HELD_OPEN_INDEPENDENT$
+# Actual placed normal source UI selects High; blank card copies on real sneak-use.
+client camera {"pos":[0.5,150,2.5],"yaw":180,"pitch":28}
+client wait_chunks
+client-step 8 wait_ticks {"ticks":5}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client-step 12 slot_click {"slot":51,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client-step 12 close_screen
+client-step 8 wait_ticks {"ticks":5}
+client read_screen {"expected_class":null}
+completed-clock
+cmd execute if data block 0 150 0 {stored:120L,rm:1,CustomName:"CardNormalSource"} unless data block 0 150 0 inv run say RS_PGC_NORMAL_SOURCE_HIGH
+expect RS_PGC_NORMAL_SOURCE_HIGH$
+cmd item replace entity TestClient hotbar.4 with refinedstorage:configuration_card[minecraft:custom_data={CardMarker:481}]
+client hotbar_select {"slot":4}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardMarker:481}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."refinedstorage:configuration_card" run say RS_PGC_BLANK_NORMAL
+expect RS_PGC_BLANK_NORMAL$
+client-step 12 use {"ticks":1,"sneaking":true}
+completed-clock
+client read_screen {"expected_class":null}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Copied configuration: Portable Grid"}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardMarker:481,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:portable_grid",config:{rm:1}}}}}] if data block 0 150 0 {stored:120L,rm:1,CustomName:"CardNormalSource"} unless data block 0 150 0 inv run say RS_PGC_NORMAL_CAPTURE_HIGH
+expect RS_PGC_NORMAL_CAPTURE_HIGH$
+# Cross-kind remains refused, including exact untouched paid creative target.
+client camera {"pos":[4.5,150,7.5],"yaw":180,"pitch":28}
+client wait_chunks
+client-step 8 wait_ticks {"ticks":5}
+client look_at {"pos":[4.5,150.5,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,5]}
+client-step 12 use {"ticks":1,"sneaking":true}
+completed-clock
+client read_screen {"expected_class":null}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Configuration card is configured for a different block type"}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardMarker:481,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:portable_grid",config:{rm:1}}}}}] if block 4 150 5 refinedstorage:creative_portable_grid if data block 4 150 5 {stored:89L,rm:0,CustomName:"CardCreativeTarget"} if data block 4 150 5 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{CardDisk:462,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CardStock:472}}},amount:11L}]}}}}} unless data block 4 150 5 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk",components:{"minecraft:custom_data":{CardDisk:462}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{CardStock:472}}}] run say RS_PGC_NORMAL_TO_CREATIVE_REFUSED
+expect RS_PGC_NORMAL_TO_CREATIVE_REFUSED$
+# Without sneak, the same carried card opens the ordinary placed grid and pays exactly its open fee, not card application.
+client camera {"pos":[4.5,150,2.5],"yaw":180,"pitch":28}
+client wait_chunks
+client-step 8 wait_ticks {"ticks":5}
+client look_at {"pos":[4.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,0]}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 105 / 1000 FE"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client-step 12 close_screen
+client-step 8 wait_ticks {"ticks":5}
+client read_screen {"expected_class":null}
+completed-clock
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardMarker:481,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:portable_grid",config:{rm:1}}}}}] if block 4 150 0 refinedstorage:portable_grid if data block 4 150 0 {stored:105L,rm:0,CustomName:"CardNormalTarget"} if data block 4 150 0 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{CardDisk:461,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CardStock:471}}},amount:7L}]}}}}} unless data block 4 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk",components:{"minecraft:custom_data":{CardDisk:461}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{CardStock:471}}}] run say RS_PGC_NORMAL_OPEN_NOT_APPLY
+expect RS_PGC_NORMAL_OPEN_NOT_APPLY$
+client-step 12 use {"ticks":1,"sneaking":true}
+completed-clock
+client read_screen {"expected_class":null}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Applied configuration"}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardMarker:481,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:portable_grid",config:{rm:1}}}}}] if block 4 150 0 refinedstorage:portable_grid if data block 4 150 0 {stored:105L,rm:1,CustomName:"CardNormalTarget"} if data block 4 150 0 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{CardDisk:461,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CardStock:471}}},amount:7L}]}}}}} unless data block 4 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk",components:{"minecraft:custom_data":{CardDisk:461}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{CardStock:471}}}] run say RS_PGC_NORMAL_APPLY_PAID_INTACT
+expect RS_PGC_NORMAL_APPLY_PAID_INTACT$
+# Independent creative source selects Low; both direction mismatches and exact creative application.
+client camera {"pos":[0.5,150,7.5],"yaw":180,"pitch":28}
+client wait_chunks
+client-step 8 wait_ticks {"ticks":5}
+client look_at {"pos":[0.5,150.5,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,5]}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client-step 12 slot_click {"slot":51,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client-step 12 slot_click {"slot":51,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client-step 12 close_screen
+client-step 8 wait_ticks {"ticks":5}
+client read_screen {"expected_class":null}
+completed-clock
+cmd execute if data block 0 150 5 {stored:89L,rm:2,CustomName:"CardCreativeSource"} unless data block 0 150 5 inv run say RS_PGC_CREATIVE_SOURCE_LOW
+expect RS_PGC_CREATIVE_SOURCE_LOW$
+cmd item replace entity TestClient hotbar.5 with refinedstorage:configuration_card[minecraft:custom_data={CardMarker:482}]
+client hotbar_select {"slot":5}
+client-step 5 wait_ticks {"ticks":3}
+client-step 12 use {"ticks":1,"sneaking":true}
+completed-clock
+client read_screen {"expected_class":null}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Copied configuration: Creative Portable Grid"}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardMarker:482,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:creative_portable_grid",config:{rm:2}}}}}] if data block 0 150 5 {stored:89L,rm:2,CustomName:"CardCreativeSource"} unless data block 0 150 5 inv run say RS_PGC_CREATIVE_CAPTURE_LOW
+expect RS_PGC_CREATIVE_CAPTURE_LOW$
+client camera {"pos":[4.5,150,2.5],"yaw":180,"pitch":28}
+client wait_chunks
+client-step 8 wait_ticks {"ticks":5}
+client look_at {"pos":[4.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,0]}
+client-step 12 use {"ticks":1,"sneaking":true}
+completed-clock
+client read_screen {"expected_class":null}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Configuration card is configured for a different block type"}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardMarker:482,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:creative_portable_grid",config:{rm:2}}}}}] if block 4 150 0 refinedstorage:portable_grid if data block 4 150 0 {stored:105L,rm:1,CustomName:"CardNormalTarget"} if data block 4 150 0 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{CardDisk:461,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CardStock:471}}},amount:7L}]}}}}} unless data block 4 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk",components:{"minecraft:custom_data":{CardDisk:461}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{CardStock:471}}}] run say RS_PGC_CREATIVE_TO_NORMAL_REFUSED
+expect RS_PGC_CREATIVE_TO_NORMAL_REFUSED$
+client camera {"pos":[4.5,150,7.5],"yaw":180,"pitch":28}
+client wait_chunks
+client-step 8 wait_ticks {"ticks":5}
+client look_at {"pos":[4.5,150.5,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,5]}
+client-step 12 use {"ticks":1,"sneaking":true}
+completed-clock
+client read_screen {"expected_class":null}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Applied configuration"}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardMarker:482,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:creative_portable_grid",config:{rm:2}}}}}] if block 4 150 5 refinedstorage:creative_portable_grid if data block 4 150 5 {stored:89L,rm:2,CustomName:"CardCreativeTarget"} if data block 4 150 5 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{CardDisk:462,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CardStock:472}}},amount:11L}]}}}}} unless data block 4 150 5 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk",components:{"minecraft:custom_data":{CardDisk:462}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{CardStock:472}}}] run say RS_PGC_CREATIVE_APPLY_PAID_INTACT
+expect RS_PGC_CREATIVE_APPLY_PAID_INTACT$
+# Real host spawn-protection refusal: prepare a distinct normal Low card, then
+# grant a disposable peer operator status. TestClient remains Survival non-op.
+# The denied Low use must leave target High; same card succeeds after deop.
+client camera {"pos":[0.5,150,2.5],"yaw":180,"pitch":28}
+client wait_chunks
+client-step 8 wait_ticks {"ticks":5}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client-step 12 slot_click {"slot":51,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client-step 12 close_screen
+client-step 8 wait_ticks {"ticks":5}
+client read_screen {"expected_class":null}
+completed-clock
+cmd execute if data block 0 150 0 {stored:115L,rm:2,CustomName:"CardNormalSource"} unless data block 0 150 0 inv run say RS_PGC_NORMAL_SOURCE_LOW
+expect RS_PGC_NORMAL_SOURCE_LOW$
+cmd item replace entity TestClient hotbar.6 with refinedstorage:configuration_card[minecraft:custom_data={CardMarker:483}]
+client hotbar_select {"slot":6}
+client-step 5 wait_ticks {"ticks":3}
+client-step 12 use {"ticks":1,"sneaking":true}
+completed-clock
+client read_screen {"expected_class":null}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Copied configuration: Portable Grid"}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardMarker:483,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:portable_grid",config:{rm:2}}}}}] if block 4 150 0 refinedstorage:portable_grid if data block 4 150 0 {stored:105L,rm:1,CustomName:"CardNormalTarget"} if data block 4 150 0 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{CardDisk:461,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CardStock:471}}},amount:7L}]}}}}} unless data block 4 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk",components:{"minecraft:custom_data":{CardDisk:461}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{CardStock:471}}}] run say RS_PGC_DENY_PREIMAGE
+expect RS_PGC_DENY_PREIMAGE$
+bot join CardGuard
+cmd tp CardGuard -5 150 -5
+cmd op CardGuard
+expect (?i)made CardGuard a server operator
+cmd execute if entity @a[name=TestClient,gamemode=survival] if entity @a[name=CardGuard] run say RS_PGC_REAL_GUARD_ONLINE
+expect RS_PGC_REAL_GUARD_ONLINE$
+client camera {"pos":[4.5,150,2.5],"yaw":180,"pitch":28}
+client wait_chunks
+client-step 8 wait_ticks {"ticks":5}
+client look_at {"pos":[4.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,0]}
+client-step 12 use {"ticks":1,"sneaking":true}
+completed-clock
+client read_screen {"expected_class":null}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardMarker:483,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:portable_grid",config:{rm:2}}}}}] if block 4 150 0 refinedstorage:portable_grid if data block 4 150 0 {stored:105L,rm:1,CustomName:"CardNormalTarget"} if data block 4 150 0 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{CardDisk:461,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CardStock:471}}},amount:7L}]}}}}} unless data block 4 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk",components:{"minecraft:custom_data":{CardDisk:461}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{CardStock:471}}}] run say RS_PGC_PROTECTED_MODE_UNCHANGED
+expect RS_PGC_PROTECTED_MODE_UNCHANGED$
+cmd deop CardGuard
+expect (?i)made CardGuard no longer a server operator
+client-step 12 use {"ticks":1,"sneaking":true}
+completed-clock
+client read_screen {"expected_class":null}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Applied configuration"}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardMarker:483,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:portable_grid",config:{rm:2}}}}}] if block 4 150 0 refinedstorage:portable_grid if data block 4 150 0 {stored:105L,rm:2,CustomName:"CardNormalTarget"} if data block 4 150 0 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{CardDisk:461,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CardStock:471}}},amount:7L}]}}}}} unless data block 4 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk",components:{"minecraft:custom_data":{CardDisk:461}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{CardStock:471}}}] run say RS_PGC_SAME_CARD_AFTER_DEOP
+expect RS_PGC_SAME_CARD_AFTER_DEOP$
+# After normal stop/restart, compare selected original fields and distinct carried cards;
+# no new opening or transfer before cold observations, no whole-save-byte/CAS claim.
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+tick 20
+completed-clock
+cmd execute if block 4 150 0 refinedstorage:portable_grid if data block 4 150 0 {stored:105L,rm:2,CustomName:"CardNormalTarget"} if data block 4 150 0 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{CardDisk:461,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CardStock:471}}},amount:7L}]}}}}} unless data block 4 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk",components:{"minecraft:custom_data":{CardDisk:461}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{CardStock:471}}}] if data entity TestClient Inventory[{Slot:4b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardMarker:481,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:portable_grid",config:{rm:1}}}}}] if data entity TestClient Inventory[{Slot:6b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardMarker:483,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:portable_grid",config:{rm:2}}}}}] run say RS_PGC_NORMAL_COLD_PAID_INTACT
+expect RS_PGC_NORMAL_COLD_PAID_INTACT$
+cmd execute if block 4 150 5 refinedstorage:creative_portable_grid if data block 4 150 5 {stored:89L,rm:2,CustomName:"CardCreativeTarget"} if data block 4 150 5 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{CardDisk:462,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CardStock:472}}},amount:11L}]}}}}} unless data block 4 150 5 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk",components:{"minecraft:custom_data":{CardDisk:462}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{CardStock:472}}}] if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:configuration_card",count:1,components:{"minecraft:custom_data":{CardMarker:482,"refinedstorage:configuration_card":{v:1,kind:"refinedstorage:creative_portable_grid",config:{rm:2}}}}}] run say RS_PGC_CREATIVE_COLD_PAID_INTACT
+expect RS_PGC_CREATIVE_COLD_PAID_INTACT$
+cmd execute if data block 0 150 0 {stored:115L,rm:2,CustomName:"CardNormalSource"} if data block 0 150 5 {stored:89L,rm:2,CustomName:"CardCreativeSource"} unless data block 0 150 0 inv unless data block 0 150 5 inv if data entity TestClient Inventory[{Slot:2b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{HeldGridMarker:463},"minecraft:block_entity_data":{stored:35L}}}] run say RS_PGC_SOURCE_AND_HELD_COLD
+expect RS_PGC_SOURCE_AND_HELD_COLD$
+client assert_no_render_errors
+client disconnect
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
