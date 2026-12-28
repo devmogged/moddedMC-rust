@@ -281,8 +281,8 @@ mod tests {
     }
 
     #[test]
-    fn cooking_awards_prepare_uses_paid_images_and_explicit_commit_gate()
-    -> Result<(), &'static str> {
+    fn cooking_awards_prepare_uses_paid_images_and_explicit_commit_gate() -> Result<(), &'static str>
+    {
         let paid = ItemStack::new(3, &Item::GOLD_INGOT)
             .to_nbt()
             .ok_or("before stack")?;
@@ -310,40 +310,138 @@ mod tests {
                 .with_before_slots(vec![Some(paid.clone())])
         };
         let mut legacy = transaction();
-        assert!(!accept_paid_result(&mut legacy, &after, &[0], &recipes, false, None));
+        assert!(!accept_paid_result(
+            &mut legacy,
+            &after,
+            &[0],
+            &recipes,
+            false,
+            None
+        ));
         legacy.committed = true;
-        assert!(!accept_paid_result(&mut legacy, &after, &[0], &recipes, false, None));
-        assert!(accept_paid_result(&mut legacy, &after, &[0], &legacy_recipe, false, None));
-        assert!(!accept_paid_result(&mut legacy, &after, &[0], &legacy_recipe, false, None));
+        assert!(!accept_paid_result(
+            &mut legacy,
+            &after,
+            &[0],
+            &recipes,
+            false,
+            None
+        ));
+        assert!(accept_paid_result(
+            &mut legacy,
+            &after,
+            &[0],
+            &legacy_recipe,
+            false,
+            None
+        ));
+        assert!(!accept_paid_result(
+            &mut legacy,
+            &after,
+            &[0],
+            &legacy_recipe,
+            false,
+            None
+        ));
         let award = legacy.take_cooking().ok_or("legacy award")?;
         assert_eq!(award.recipes.len(), 1);
         assert!(award.recipes.contains(CUSTOM));
         assert!(legacy.take_cooking().is_none());
 
         let mut refused = transaction();
-        assert!(!accept_paid_result(&mut refused, &after, &[0], &recipes, true, None));
-        assert!(!accept_paid_result(&mut refused, &after, &[0], &invalid, true, Some(&manager)));
-        assert!(!accept_paid_result(&mut refused, &unchanged, &[0], &recipes, true, Some(&manager)));
-        assert!(!accept_paid_result(&mut refused, &after, &[1], &recipes, true, Some(&manager)));
+        assert!(!accept_paid_result(
+            &mut refused,
+            &after,
+            &[0],
+            &recipes,
+            true,
+            None
+        ));
+        assert!(!accept_paid_result(
+            &mut refused,
+            &after,
+            &[0],
+            &invalid,
+            true,
+            Some(&manager)
+        ));
+        assert!(!accept_paid_result(
+            &mut refused,
+            &unchanged,
+            &[0],
+            &recipes,
+            true,
+            Some(&manager)
+        ));
+        assert!(!accept_paid_result(
+            &mut refused,
+            &after,
+            &[1],
+            &recipes,
+            true,
+            Some(&manager)
+        ));
         assert!(refused.take_cooking().is_none());
         let mut returned = transaction().with_return_slot(Some(0));
-        assert!(!accept_paid_result(&mut returned, &after, &[0], &recipes, true, Some(&manager)));
+        assert!(!accept_paid_result(
+            &mut returned,
+            &after,
+            &[0],
+            &recipes,
+            true,
+            Some(&manager)
+        ));
         assert!(returned.take_cooking().is_none());
 
         let mut failed = transaction();
-        assert!(accept_paid_result(&mut failed, &after, &[0], &recipes, true, Some(&manager)));
-        assert!(!accept_paid_result(&mut failed, &after, &[0], &recipes, true, Some(&manager)));
+        assert!(accept_paid_result(
+            &mut failed,
+            &after,
+            &[0],
+            &recipes,
+            true,
+            Some(&manager)
+        ));
+        assert!(!accept_paid_result(
+            &mut failed,
+            &after,
+            &[0],
+            &recipes,
+            true,
+            Some(&manager)
+        ));
         assert!(failed.take_cooking().is_none());
         // Even a later internal flag change cannot resurrect a discarded award.
         failed.committed = true;
         assert!(failed.take_cooking().is_none());
 
         let mut committed = transaction();
-        assert!(accept_paid_result(&mut committed, &after, &[0, 0], &recipes, true, Some(&manager)));
+        assert!(accept_paid_result(
+            &mut committed,
+            &after,
+            &[0, 0],
+            &recipes,
+            true,
+            Some(&manager)
+        ));
         // Exercise the existing committed flag boundary, not actual persistence.
         committed.committed = true;
-        assert!(!accept_paid_result(&mut committed, &after, &[0], &recipes, true, Some(&manager)));
-        assert!(!accept_paid_result(&mut committed, &after, &[0], &legacy_recipe, false, None));
+        assert!(!accept_paid_result(
+            &mut committed,
+            &after,
+            &[0],
+            &recipes,
+            true,
+            Some(&manager)
+        ));
+        assert!(!accept_paid_result(
+            &mut committed,
+            &after,
+            &[0],
+            &legacy_recipe,
+            false,
+            None
+        ));
         let award = committed.take_cooking().ok_or("prepared award")?;
         assert_eq!(award.items, vec![(i32::from(Item::GOLD_INGOT.id), 2)]);
         assert_eq!(award.recipes.len(), 2);
@@ -354,7 +452,14 @@ mod tests {
 
         let mut invalid_live = transaction();
         manager.set_recipes(vec![custom_recipe(CUSTOM, f32::NAN)]);
-        assert!(!accept_paid_result(&mut invalid_live, &after, &[0], &recipes, true, Some(&manager)));
+        assert!(!accept_paid_result(
+            &mut invalid_live,
+            &after,
+            &[0],
+            &recipes,
+            true,
+            Some(&manager)
+        ));
         assert!(invalid_live.take_cooking().is_none());
         Ok(())
     }
@@ -366,12 +471,18 @@ mod tests {
         let recipes = BTreeSet::from([VANILLA.to_owned(), CUSTOM.to_owned(), RETIRED.to_owned()]);
         let before = manager.recipe_origin_snapshot();
         let live = BTreeSet::from([VANILLA.to_owned(), CUSTOM.to_owned()]);
-        assert_eq!(current_recipe_claims(&manager, &before, &recipes), Some(live));
+        assert_eq!(
+            current_recipe_claims(&manager, &before, &recipes),
+            Some(live)
+        );
 
         // The prior immutable snapshot retains its original dynamic recipe.
         // It cannot be used to retire or publish claims after the manager mutates.
         manager.set_datapack_recipes(Vec::new(), HashSet::from([VANILLA]));
-        assert_ne!(before.revision(), manager.recipe_origin_snapshot().revision());
+        assert_ne!(
+            before.revision(),
+            manager.recipe_origin_snapshot().revision()
+        );
         assert!(current_recipe_claims(&manager, &before, &recipes).is_none());
         let retired = manager.recipe_origin_snapshot();
         assert_eq!(
