@@ -176,6 +176,56 @@ def _effective_cache_uid() -> int | None:
     return os.geteuid() if os.name == "posix" and hasattr(os, "geteuid") else None
 
 
+_MAX_FIXTURE_SCAN_ENTRIES = 65_536
+_MAX_FIXTURE_SCAN_DEPTH = 64
+
+
+def _fixture_class_outputs(root: Path) -> list[Path] | None:
+    """Inventory visible class outputs without glob's suppressed scan errors."""
+    def is_alias(info: os.stat_result) -> bool:
+        return bool(
+            stat.S_ISLNK(info.st_mode)
+            or getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+        )
+
+    try:
+        info = root.lstat()
+        if not stat.S_ISDIR(info.st_mode) or is_alias(info) or not info.st_ino:
+            return None
+        device = info.st_dev
+        seen = {(device, info.st_ino)}
+        pending = [(root, 0)]
+        outputs = []
+        examined = 0
+        while pending:
+            directory, depth = pending.pop()
+            with os.scandir(directory) as children:
+                for child in children:
+                    examined += 1
+                    if examined > _MAX_FIXTURE_SCAN_ENTRIES:
+                        return None
+                    path = directory / child.name
+                    metadata = path.lstat()
+                    if is_alias(metadata) or metadata.st_dev != device or not metadata.st_ino:
+                        return None
+                    if stat.S_ISDIR(metadata.st_mode):
+                        key = (metadata.st_dev, metadata.st_ino)
+                        if key in seen or depth >= _MAX_FIXTURE_SCAN_DEPTH:
+                            return None
+                        seen.add(key)
+                        pending.append((path, depth + 1))
+                    elif stat.S_ISREG(metadata.st_mode):
+                        if metadata.st_nlink != 1:
+                            return None
+                        if path.name.lower().endswith(".class"):
+                            outputs.append(path)
+                    else:
+                        return None
+        return sorted(outputs)
+    except OSError:
+        return None
+
+
 class _WarmJavacPool:
     """Keep one persistent JDK 25 JavaCompiler JVM per test process to eliminate cold javac startup."""
 
@@ -317,14 +367,21 @@ class _WarmJavacPool:
             key_hash.update(b"\0")
         cache_key = key_hash.hexdigest()
 
-        with self._lock:
-            cached = self._class_cache.get(cache_key)
-        if cached is not None:
-            for rel, raw in cached:
-                dst = root / rel
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                dst.write_bytes(raw)
-            return
+        # A source-only key describes a fresh output root, not the existing
+        # compiled classes of a fixture that is compiling another release.
+        # Preserve ordinary compilation on reused roots, including their
+        # pre-existing outputs, without admitting them to the shared cache.
+        initial_outputs = _fixture_class_outputs(root)
+        cacheable = initial_outputs == []
+        if cacheable:
+            with self._lock:
+                cached = self._class_cache.get(cache_key)
+            if cached is not None:
+                for rel, raw in cached:
+                    dst = root / rel
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    dst.write_bytes(raw)
+                return
 
         with self._lock:
             try:
@@ -352,11 +409,17 @@ class _WarmJavacPool:
         if rc != 0:
             raise subprocess.CalledProcessError(rc, ["javac", "--release", "25", "-proc:none", "-d", str(root)], output=err_msg)
 
-        # Snapshot compiled .class outputs for instant reuse across sibling tests.
-        produced = [
-            (p.relative_to(root).as_posix(), p.read_bytes())
-            for p in sorted(root.rglob("*.class"))
-        ]
+        if not cacheable:
+            return
+
+        # Snapshot only complete outputs from a root that had no prior class state.
+        outputs = _fixture_class_outputs(root)
+        if outputs is None:
+            return
+        try:
+            produced = [(p.relative_to(root).as_posix(), p.read_bytes()) for p in outputs]
+        except OSError:
+            return
         if produced and len(self._class_cache) < 256:
             with self._lock:
                 self._class_cache[cache_key] = produced
