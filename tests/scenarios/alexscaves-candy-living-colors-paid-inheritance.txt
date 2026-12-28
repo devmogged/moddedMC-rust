@@ -234,6 +234,8 @@ bot hotbar 6
 await 20 ^\[bot\] did: hotbar 6$
 bot look-at 1032.5 150.7 1032.5
 await 20 ^\[bot\] did: look-at 1032\.5 150\.7 1032\.5$
+bot expect entity-within 25 minecraft:polar_bear near 1032.5 150 1032.5 within 0.25 count 1
+await 30 ^\[bot\] expect entity ok minecraft:polar_bear near 1032\.5 150 1032\.5 within 0\.25 count 1 \(1 visible\)$
 bot use-entity minecraft:polar_bear 1032.5 150 1032.5 main
 await 20 ^\[bot\] did: use-entity minecraft:polar_bear 1032\.5 150 1032\.5 main$
 cmd tick sprint 1t
@@ -269,6 +271,8 @@ bot hotbar 0
 await 20 ^\[bot\] did: hotbar 0$
 bot look-at 1032.5 150.7 1032.5
 await 20 ^\[bot\] did: look-at 1032\.5 150\.7 1032\.5$
+bot expect entity-within 25 minecraft:polar_bear near 1032.5 150 1032.5 within 0.25 count 1
+await 30 ^\[bot\] expect entity ok minecraft:polar_bear near 1032\.5 150 1032\.5 within 0\.25 count 1 \(1 visible\)$
 bot use-entity minecraft:polar_bear 1032.5 150 1032.5 main
 await 20 ^\[bot\] did: use-entity minecraft:polar_bear 1032\.5 150 1032\.5 main$
 cmd tick sprint 1t
@@ -298,6 +302,8 @@ bot hotbar 1
 await 20 ^\[bot\] did: hotbar 1$
 bot look-at 1034.5 150.7 1032.5
 await 20 ^\[bot\] did: look-at 1034\.5 150\.7 1032\.5$
+bot expect entity-within 25 minecraft:polar_bear near 1034.5 150 1032.5 within 0.25 count 1
+await 30 ^\[bot\] expect entity ok minecraft:polar_bear near 1034\.5 150 1032\.5 within 0\.25 count 1 \(1 visible\)$
 bot use-entity minecraft:polar_bear 1034.5 150 1032.5 main
 await 20 ^\[bot\] did: use-entity minecraft:polar_bear 1034\.5 150 1032\.5 main$
 cmd tick sprint 1t
@@ -393,6 +399,8 @@ bot hotbar 2
 await 20 ^\[bot\] did: hotbar 2$
 bot look-at 1080.5 151.1 1032.5
 await 20 ^\[bot\] did: look-at 1080\.5 151\.1 1032\.5$
+bot expect entity-within 25 minecraft:horse near 1080.5 150 1032.5 within 0.25 count 1
+await 30 ^\[bot\] expect entity ok minecraft:horse near 1080\.5 150 1032\.5 within 0\.25 count 1 \(1 visible\)$
 bot use-entity minecraft:horse 1080.5 150 1032.5 main
 await 20 ^\[bot\] did: use-entity minecraft:horse 1080\.5 150 1032\.5 main$
 cmd tick sprint 1t
@@ -412,6 +420,8 @@ bot hotbar 3
 await 20 ^\[bot\] did: hotbar 3$
 bot look-at 1082.5 151.1 1032.5
 await 20 ^\[bot\] did: look-at 1082\.5 151\.1 1032\.5$
+bot expect entity-within 25 minecraft:horse near 1082.5 150 1032.5 within 0.25 count 1
+await 30 ^\[bot\] expect entity ok minecraft:horse near 1082\.5 150 1032\.5 within 0\.25 count 1 \(1 visible\)$
 bot use-entity minecraft:horse 1082.5 150 1032.5 main
 await 20 ^\[bot\] did: use-entity minecraft:horse 1082\.5 150 1032\.5 main$
 cmd tick sprint 1t
