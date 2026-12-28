@@ -258,6 +258,108 @@ function Test-PortableConfigDestinations([string]$Folder) {
     }
 }
 
+# Read the real source resolver without running staging or reading through a link.
+function Test-ConfigFixtureSources([string]$Folder) {
+    $tokens = $null
+    $errors = $null
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'scenario.ps1'), [ref]$tokens, [ref]$errors)
+    $functions = @($ast.FindAll({
+        param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Resolve-ScenarioFixture'
+    }, $true))
+    if ($errors.Count -or $functions.Count -ne 1) { throw 'Expected one config source resolver' }
+    . ([scriptblock]::Create($functions[0].Extent.Text))
+
+    $priorRoot = Get-Variable -Name testsRoot -Scope Script -ErrorAction SilentlyContinue
+    $priorDirectory = Get-Variable -Name scenarioDirectory -Scope Script -ErrorAction SilentlyContinue
+    $hadRoot = $null -ne $priorRoot
+    $hadDirectory = $null -ne $priorDirectory
+    $rootValue = if ($hadRoot) { $priorRoot.Value } else { $null }
+    $directoryValue = if ($hadDirectory) { $priorDirectory.Value } else { $null }
+    $separator = [IO.Path]::DirectorySeparatorChar
+    $pathCmp = if ($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop') { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+
+    $owned = Join-Path $Folder 'source-path-check'
+    $tests = Join-Path $owned 'tests'
+    $scenario = Join-Path $tests 'scenarios'
+    $fixtures = Join-Path $tests 'fixtures'
+    $outside = Join-Path $owned 'inert-target'
+    [void][IO.Directory]::CreateDirectory($scenario)
+    [void][IO.Directory]::CreateDirectory($fixtures)
+    [void][IO.Directory]::CreateDirectory($outside)
+    $regular = Join-Path $fixtures 'fixture.toml'
+    $outsideFile = Join-Path $outside 'marker.toml'
+    [IO.File]::WriteAllText($regular, 'source-owned')
+    [IO.File]::WriteAllText($outsideFile, 'outside-owned')
+    $normalRoot = $tests.TrimEnd($separator) + $separator
+    $link = Join-Path $fixtures 'redirected'
+    $fileLink = Join-Path $fixtures 'linked.toml'
+    $kind = if ($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop') { 'Junction' } else { 'SymbolicLink' }
+    $dirCreated = $false
+    $fileCreated = $false
+
+    try {
+        $script:testsRoot = $normalRoot
+        $script:scenarioDirectory = $scenario
+        if ((Resolve-ScenarioFixture '../fixtures/fixture.toml') -cne $regular) {
+            throw 'Normal relative fixture source changed'
+        }
+        $reject = @(
+            @{ Source = '../fixtures/absent.toml'; Error = 'config-file fixture not found: ../fixtures/absent.toml' }
+            @{ Source = '../fixtures'; Error = 'config-file fixture not found: ../fixtures' }
+            @{ Source = '../../inert-target/marker.toml'; Error = 'config-file source must resolve under tests/: ../../inert-target/marker.toml' }
+            @{ Source = $outsideFile; Error = "config-file source must be relative to the scenario: $outsideFile" }
+        )
+        foreach ($case in $reject) {
+            $rejected = $false
+            try { Resolve-ScenarioFixture $case.Source | Out-Null } catch {
+                if ($_.Exception.Message -cne $case.Error) { throw }
+                $rejected = $true
+            }
+            if (-not $rejected) { throw 'Invalid fixture source was admitted' }
+        }
+
+        # This target is outside the lexical tests subtree but entirely inside
+        # the owned synthetic scratch. Never read or stage its bytes via link.
+        New-Item -ItemType $kind -Path $link -Target $outside -ErrorAction Stop | Out-Null
+        $dirCreated = $true
+        if (-not ([IO.File]::GetAttributes($link) -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Owned source link did not expose reparse metadata'
+        }
+        $linkedCases = @(
+            @{ Root = $normalRoot; Directory = $scenario; Source = '../fixtures/redirected/marker.toml' }
+            @{ Root = ($link.TrimEnd($separator) + $separator); Directory = $link; Source = 'marker.toml' }
+        )
+        # A file symlink is also a leaf even when its target is within tests.
+        # POSIX supports this inert link without Windows symlink privileges.
+        if ($kind -eq 'SymbolicLink') {
+            New-Item -ItemType SymbolicLink -Path $fileLink -Target $regular -ErrorAction Stop | Out-Null
+            $fileCreated = $true
+            $linkedCases += @{ Root = $normalRoot; Directory = $scenario; Source = '../fixtures/linked.toml' }
+        }
+        foreach ($case in $linkedCases) {
+            $script:testsRoot = $case.Root
+            $script:scenarioDirectory = $case.Directory
+            $rejected = $false
+            try { Resolve-ScenarioFixture $case.Source | Out-Null } catch {
+                if ($_.Exception.Message -cne "config-file cannot follow a redirected source: $($case.Source)") { throw }
+                $rejected = $true
+            }
+            if (-not $rejected) { throw "Source resolver admitted an owned redirected fixture: $($case.Source)" }
+        }
+    } finally {
+        if ($fileCreated) { [IO.File]::Delete($fileLink) }
+        if ($dirCreated) { [IO.Directory]::Delete($link, $false) }
+        if ($hadRoot) { Set-Variable -Name testsRoot -Scope Script -Value $rootValue }
+        else { Remove-Variable -Name testsRoot -Scope Script -ErrorAction SilentlyContinue }
+        if ($hadDirectory) { Set-Variable -Name scenarioDirectory -Scope Script -Value $directoryValue }
+        else { Remove-Variable -Name scenarioDirectory -Scope Script -ErrorAction SilentlyContinue }
+    }
+    if ([IO.File]::ReadAllText($regular) -cne 'source-owned' -or [IO.File]::ReadAllText($outsideFile) -cne 'outside-owned') {
+        throw 'Owned direct source contents changed'
+    }
+}
+
 function Test-FrozenConfig([string]$Folder) {
     $tokens = $null
     $errors = $null
@@ -486,6 +588,7 @@ try {
     Test-ConfigDestinations $scratch
     Test-InitialConfigRedirects $scratch
     Test-PortableConfigDestinations $scratch
+    Test-ConfigFixtureSources $scratch
     Test-FrozenConfig $scratch
     [IO.File]::WriteAllText((Join-Path $explicit 'sample.mmc'), 'explicit archive')
     [IO.File]::WriteAllText((Join-Path $defaults 'sample.mmc'), 'scenario archive')
