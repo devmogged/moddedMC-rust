@@ -25,6 +25,7 @@ FORBIDDEN = re.compile(
     r"moddedmc: (?:using local |cannot read local asset JAR)|"
     r"panicked|failed to register|failed to commit|\[bot\] error", re.IGNORECASE
 )
+STOP_FAILURE = re.compile(r"Failed to save|Failed to flush|Failed to write chunk|Failed to write region")
 CONFIG = {
     "repairItemChanges": [
         "diamond_pickaxe=emerald,minecraft:amethyst_shard=invalid",
@@ -112,6 +113,8 @@ def unique_order(values: list[int]) -> tuple[int, ...]:
 def verify(log: str) -> str:
     lines = [line.strip() for line in log.lstrip("\ufeff").splitlines()]
     require(not any(FORBIDDEN.search(line) for line in lines), "server or bot failure")
+    require(not any(STOP_FAILURE.search(line) for line in lines),
+            "native save/flush/write failure")
     packages: list[tuple[int, str]] = []
     boots: list[tuple[int, str]] = []
     ready: list[int] = []

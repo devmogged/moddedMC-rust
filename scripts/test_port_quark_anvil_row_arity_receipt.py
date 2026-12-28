@@ -111,6 +111,17 @@ class QuarkAnvilRowArityReceiptTests(unittest.TestCase):
             with self.subTest(log=changed[:140]), self.assertRaises(ValueError):
                 verify(changed)
 
+    def test_reject_native_stop_failure_in_either_boot(self):
+        good = synthetic_log()
+        for failure in ("Failed to save", "Failed to flush",
+                        "Failed to write chunk", "Failed to write region"):
+            for stop_index in (0, 1):
+                parts = good.split("[scenario] normal-stop exit-code=0")
+                parts[stop_index] += f"12:00:59 ERROR {failure} fixture\n"
+                changed = "[scenario] normal-stop exit-code=0".join(parts)
+                with self.subTest(failure=failure, boot=stop_index + 1), self.assertRaises(ValueError):
+                    verify(changed)
+
     def test_exact_staged_configuration(self):
         data = (FIXTURE / "diamond-repair.json").read_bytes()
         self.assertEqual(json.loads(data), {
