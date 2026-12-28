@@ -424,6 +424,17 @@ def _stock_slot_cap(cap):
     return max(1, min(16, requested, by_ram))
 
 
+def _configured_build_cpu_cap(backend_mode):
+    """Read the explicit single-writer local worker cap once at startup."""
+    if backend_mode != "local" or os.environ.get("MMC_PORT_BUILD_SLOTS", "").strip() != "1":
+        return None
+    raw = os.environ.get("MMC_PORT_BUILD_CPU_CAP", "").strip()
+    if not raw.isascii() or not raw.isdecimal() or len(raw) > 9:
+        return None
+    value = int(raw)
+    return value if value >= 2 else None
+
+
 def job_demand(kind, cap, build_slots):
     cpus = max(1, cap["cpus"])
     if kind == "light":
@@ -1689,7 +1700,7 @@ def _pick_slot(free_slots, slot_affinity, checkout_root, crates):
     return best_slot
 
 
-def _reservation(row, cap, build_slots, available_cpu, available_stock):
+def _reservation(row, cap, build_slots, available_cpu, available_stock, *, build_cpu_cap=None):
     demand = job_demand(row["kind"], cap, build_slots)
     demand["ports"] = set(json.loads(row["ports"] or "[]"))
     if row["build"]:
@@ -1705,7 +1716,22 @@ def _reservation(row, cap, build_slots, available_cpu, available_stock):
         demand["native_width"] = width
         demand["cpu"] = max(demand["cpu"], min(cap["cpus"], 2 * width))
         demand["ram_mib"] = max(demand["ram_mib"], 1024 * width)
+    # Only a pure build on the explicitly single-writer worker can release
+    # CPU headroom; mixed cohorts and the ordinary default stay unchanged.
+    if (row["kind"] == "build" and not row["native_jobs"] and not row["stock_tasks"]
+            and build_slots == 1 and build_cpu_cap is not None
+            and 2 <= build_cpu_cap < demand["cpu"]
+            and cap.get("ram_mib") is not None
+            and cap.get("tight_disk") is False and cap.get("low_disk") is False):
+        demand["cpu"] = build_cpu_cap
+        demand["shared_build_headroom"] = True
     return demand
+
+
+def _headroom_overlap_blocked(cap, active_headroom, demand):
+    """Avoid new build/game overlap if the current resource facts are unavailable."""
+    return bool((active_headroom or demand.get("shared_build_headroom"))
+                and (cap.get("ram_mib") is None or cap.get("tight_disk") is not False))
 
 
 def _unlock_if_fenced(conn, fd):
@@ -1770,6 +1796,7 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
                  (my_pid, str(context.ROOT), _tool_version(context.ROOT) or "unknown"))
     linker = _detect_fast_linker()
     router = port_backends.BackendRouter(local_runner=_execute_local_job, qdir=qd)
+    build_cpu_cap = _configured_build_cpu_cap(router.mode)
     remote_cap = router.remote_capacity()
     pool = ThreadPoolExecutor(max_workers=max(4, (os.cpu_count() or 4) + min(16, remote_cap)))
     active = {}
@@ -1829,6 +1856,7 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
 
             active_light = sum(1 for info in active.values() if info[1] == "light")
             active_heavy = any(info[1] != "light" for info in active.values())
+            active_headroom = any(info[2].get("shared_build_headroom") for info in active.values())
             used_cpu = sum(info[2]["cpu"] for info in active.values() if info[1] != "light")
             used_ram = sum(info[2]["ram_mib"] for info in active.values() if info[1] != "light")
             used_slots = {info[3] for info in active.values() if info[3] is not None}
@@ -1848,7 +1876,8 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
                 if stop_event.is_set():
                     break
                 kind = row["kind"]
-                demand = _reservation(row, cap, build_slots, cap["cpus"] - used_cpu, stock_slots - used_stock)
+                demand = _reservation(row, cap, build_slots, cap["cpus"] - used_cpu, stock_slots - used_stock,
+                                      build_cpu_cap=build_cpu_cap)
                 crates = json.loads(row["crates_json"] or "[]")
                 is_heavy = kind != "light"
                 wait_s = max(0.0, now_w - row["created_at"])
@@ -1861,6 +1890,8 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
                     local_pressure = True
                 if is_heavy and active_heavy:
                     if cap["load1"] > cap["cpus"] * 1.25 or (cap["ram_mib"] is not None and cap["ram_mib"] < demand["ram_mib"] + 1024):
+                        local_pressure = True
+                    if _headroom_overlap_blocked(cap, active_headroom, demand):
                         local_pressure = True
 
                 if not is_heavy:
@@ -1932,6 +1963,7 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
                     active_light += 1
                 else:
                     active_heavy = True
+                    active_headroom = active_headroom or bool(exec_demand.get("shared_build_headroom"))
                     used_cpu += exec_demand["cpu"]
                     used_ram += exec_demand["ram_mib"]
                 if exec_slot is not None:
