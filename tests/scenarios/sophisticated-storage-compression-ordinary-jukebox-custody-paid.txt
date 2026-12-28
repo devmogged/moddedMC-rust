@@ -1,0 +1,673 @@
+# -Seed 2102
+# Ordinary placed nonlimited Iron Barrels: both Compression/Jukebox installation orders, real distinct Basic/Advanced disc-item custody without playback, actual iron projection, original paid wrapper returns and three cold boots. No linked, packed, paired, sound or visual claim.
+mods target/mods/sophisticated-storage.mmc
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+await-cmd 45 ^Completed overworld game time 6501001: [0-9]+ tick\(s\)$ && tick query completed 6501001
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6501002: [0-9]+ tick\(s\)$ && tick query completed 6501002
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 90 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 9 150 4
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 1
+await-cmd 30 \bCJAUX_ARENA_LOADED$ && execute if loaded 4 150 4 if loaded 9 150 4 if block 4 149 4 minecraft:smooth_stone if block 9 149 4 minecraft:smooth_stone if block 4 150 4 minecraft:air if block 9 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_ARENA_LOADED
+botstart AuxKeeper
+await 30 \[bot\] joined as AuxKeeper
+bot physics manual
+cmd gamemode survival AuxKeeper
+cmd tp AuxKeeper 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity AuxKeeper Pos
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity AuxKeeper UUID
+await-cmd 30 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity AuxKeeper Pos
+await-cmd 30 Replaced a slot on AuxKeeper with \[Compression Upgrade\]$ && item replace entity AuxKeeper hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={AuxCustody:6501}] 1
+await-cmd 30 Replaced a slot on AuxKeeper with \[Compression Upgrade\]$ && item replace entity AuxKeeper hotbar.1 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={AuxCustody:6502}] 1
+await-cmd 30 Replaced a slot on AuxKeeper with \[Jukebox Upgrade\]$ && item replace entity AuxKeeper hotbar.2 with sophisticatedstorage:jukebox_upgrade[minecraft:custom_data={AuxCustody:6503}] 1
+await-cmd 30 Replaced a slot on AuxKeeper with \[Advanced Jukebox Upgrade\]$ && item replace entity AuxKeeper hotbar.3 with sophisticatedstorage:advanced_jukebox_upgrade[minecraft:custom_data={AuxCustody:6504}] 1
+await-cmd 30 Replaced a slot on AuxKeeper with \[Iron Barrel\]$ && item replace entity AuxKeeper hotbar.4 with sophisticatedstorage:iron_barrel 1
+await-cmd 30 Replaced a slot on AuxKeeper with \[Iron Barrel\]$ && item replace entity AuxKeeper hotbar.5 with sophisticatedstorage:iron_barrel 1
+await-cmd 30 Replaced a slot on AuxKeeper with \[Iron Ingot\]$ && item replace entity AuxKeeper hotbar.6 with minecraft:iron_ingot 1
+await-cmd 30 Replaced a slot on AuxKeeper with \[Iron Ingot\]$ && item replace entity AuxKeeper hotbar.7 with minecraft:iron_ingot 1
+await-cmd 30 Replaced a slot on AuxKeeper with \[Iron Ingot\]$ && item replace entity AuxKeeper inventory.0 with minecraft:iron_ingot 18
+await-cmd 30 Replaced a slot on AuxKeeper with \[Iron Ingot\]$ && item replace entity AuxKeeper inventory.1 with minecraft:iron_ingot 18
+await-cmd 30 Replaced a slot on AuxKeeper with \[Music Disc\]$ && item replace entity AuxKeeper inventory.2 with minecraft:music_disc_13[minecraft:custom_data={AuxCustody:6513}] 1
+await-cmd 30 Replaced a slot on AuxKeeper with \[Music Disc\]$ && item replace entity AuxKeeper inventory.3 with minecraft:music_disc_cat[minecraft:custom_data={AuxCustody:6514}] 1
+await-cmd 30 \bCJAUX_REAL_FUNDING$ && execute if entity @a[name=AuxKeeper,gamemode=survival,limit=1] if data entity AuxKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6501}}}] if data entity AuxKeeper Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6502}}}] if data entity AuxKeeper Inventory[{Slot:2b,id:"sophisticatedstorage:jukebox_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6503}}}] if data entity AuxKeeper Inventory[{Slot:3b,id:"sophisticatedstorage:advanced_jukebox_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6504}}}] if data entity AuxKeeper Inventory[{Slot:4b,id:"sophisticatedstorage:iron_barrel",count:1}] if data entity AuxKeeper Inventory[{Slot:5b,id:"sophisticatedstorage:iron_barrel",count:1}] if data entity AuxKeeper Inventory[{Slot:6b,id:"minecraft:iron_ingot",count:1}] if data entity AuxKeeper Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:1}] if data entity AuxKeeper Inventory[{Slot:9b,id:"minecraft:iron_ingot",count:18}] if data entity AuxKeeper Inventory[{Slot:10b,id:"minecraft:iron_ingot",count:18}] if data entity AuxKeeper Inventory[{Slot:11b,id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{AuxCustody:6513}}}] if data entity AuxKeeper Inventory[{Slot:12b,id:"minecraft:music_disc_cat",count:1,components:{"minecraft:custom_data":{AuxCustody:6514}}}] unless data entity AuxKeeper Inventory[12] unless data entity AuxKeeper Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_REAL_FUNDING
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity AuxKeeper Inventory
+bot hotbar 4
+await 15 ^\[bot\] did: hotbar 4$
+bot look-at 4.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 4\.5 149\.99 4\.5$
+bot place 4 149 4 up
+await 15 ^\[bot\] did: place 4 149 4 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bCJAUX_A_BARREL_PAID$ && execute if entity @a[name=AuxKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity AuxKeeper Inventory[{Slot:4b}] unless data block 4 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_A_BARREL_PAID
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 87 minecraft:iron_ingot 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:iron_ingot 1$
+bot inventory-click 87 left
+await 15 ^\[bot\] did: inventory-click 87 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:iron_ingot 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:iron_ingot 1$
+bot expect inventory-within 12 slot 87 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:air 0$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:iron_ingot 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:iron_ingot 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bCJAUX_A_ANCHOR_PAID$ && execute if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1}] unless data block 4 150 4 Items[1] unless data entity AuxKeeper Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_A_ANCHOR_PAID
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bCJAUX_A_COMPRESSION_FIRST$ && execute if entity @a[name=AuxKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6501}}}] if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} unless data entity AuxKeeper Inventory[{Slot:0b}] unless data block 4 150 4 UpgradeItems[1] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_A_COMPRESSION_FIRST
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+bot hotbar 2
+await 15 ^\[bot\] did: hotbar 2$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bCJAUX_A_JUKEBOX_SECOND$ && execute if entity @a[name=AuxKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6501}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:jukebox_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6503}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} unless data entity AuxKeeper Inventory[{Slot:0b}] unless data entity AuxKeeper Inventory[{Slot:2b}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_A_JUKEBOX_SECOND
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 52 minecraft:book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:book 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 15 ^\[bot\] did: inventory-click 52 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 54
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 54$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:jukebox 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:jukebox 1$
+bot expect inventory-within 12 slot 9 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:air 0$
+bot expect inventory-within 12 slot 20 minecraft:music_disc_13 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:music_disc_13 1$
+bot inventory-click 20 left
+await 15 ^\[bot\] did: inventory-click 20 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:music_disc_13 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:music_disc_13 1$
+bot expect inventory-within 12 slot 20 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:air 0$
+bot inventory-click 9 left
+await 15 ^\[bot\] did: inventory-click 9 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 9 minecraft:music_disc_13 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:music_disc_13 1$
+bot expect inventory-within 12 slot 1 minecraft:jukebox 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:jukebox 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bCJAUX_A_REAL_DISC_STORED$ && execute if entity @a[name=AuxKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6501}}}] if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:jukebox_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6503,"sophisticatedstorage:jukebox":{shuffle:0b,repeat:"no",Items:[{Slot:0b,id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{AuxCustody:6513}}}]}}}}] unless data block 4 150 4 UpgradeItems[{Slot:1b}].components."minecraft:custom_data"."sophisticatedstorage:jukebox".Items[1] unless data entity AuxKeeper Inventory[{Slot:11b}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_A_REAL_DISC_STORED
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity AuxKeeper Inventory
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:iron_ingot 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:iron_ingot 1$
+bot expect inventory-within 12 slot 54 minecraft:iron_ingot 18
+await 15 ^\[bot\] did: expect inventory-within 12 slot 54 minecraft:iron_ingot 18$
+bot inventory-click 54 left
+await 15 ^\[bot\] did: inventory-click 54 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:iron_ingot 18
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:iron_ingot 18$
+bot expect inventory-within 12 slot 54 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 54 minecraft:air 0$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:iron_ingot 19
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:iron_ingot 19$
+bot expect inventory-within 12 slot 0 minecraft:iron_block 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:iron_block 2$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bCJAUX_A_REAL_IRON_PAID$ && execute if entity @a[name=AuxKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6501}}}] if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:jukebox_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6503,"sophisticatedstorage:jukebox":{shuffle:0b,repeat:"no",Items:[{Slot:0b,id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{AuxCustody:6513}}}]}}}}] unless data block 4 150 4 UpgradeItems[{Slot:1b}].components."minecraft:custom_data"."sophisticatedstorage:jukebox".Items[1] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:2}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1}] unless data block 4 150 4 Items[2] unless data entity AuxKeeper Inventory[{Slot:9b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_A_REAL_IRON_PAID
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity AuxKeeper Inventory
+cmd tp AuxKeeper 9.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 9.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity AuxKeeper Pos
+bot hotbar 5
+await 15 ^\[bot\] did: hotbar 5$
+bot look-at 9.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 9\.5 149\.99 4\.5$
+bot place 9 149 4 up
+await 15 ^\[bot\] did: place 9 149 4 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bCJAUX_B_BARREL_PAID$ && execute if entity @a[name=AuxKeeper,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" unless data entity AuxKeeper Inventory[{Slot:5b}] unless data block 9 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_B_BARREL_PAID
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 9.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 9\.5 150\.5 4\.02$
+bot use 9 150 4 north
+await 15 ^\[bot\] did: use 9 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 88 minecraft:iron_ingot 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:iron_ingot 1$
+bot inventory-click 88 left
+await 15 ^\[bot\] did: inventory-click 88 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:iron_ingot 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:iron_ingot 1$
+bot expect inventory-within 12 slot 88 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:air 0$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:iron_ingot 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:iron_ingot 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bCJAUX_B_ANCHOR_PAID$ && execute if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1}] unless data block 9 150 4 Items[1] unless data entity AuxKeeper Inventory[{Slot:7b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_B_ANCHOR_PAID
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+bot look-at 9.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 9\.5 150\.5 4\.02$
+bot use 9 150 4 north
+await 15 ^\[bot\] did: use 9 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bCJAUX_B_JUKEBOX_FIRST$ && execute if entity @a[name=AuxKeeper,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_jukebox_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6504}}}] unless data block 9 150 4 UpgradeItems[1] unless data block 9 150 4 "sophisticatedstorage:compression_bank_size" unless data block 9 150 4 "sophisticatedstorage:compression_physical_v1" unless data entity AuxKeeper Inventory[{Slot:3b}] if data block 9 150 4 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_B_JUKEBOX_FIRST
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 9.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 9\.5 150\.5 4\.02$
+bot use 9 150 4 north
+await 15 ^\[bot\] did: use 9 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 50 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 50 minecraft:redstone 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 50 left
+await 15 ^\[bot\] did: inventory-click 50 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:jukebox 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:jukebox 1$
+bot expect inventory-within 12 slot 9 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:air 0$
+bot expect inventory-within 12 slot 39 minecraft:music_disc_cat 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 39 minecraft:music_disc_cat 1$
+bot inventory-click 39 left
+await 15 ^\[bot\] did: inventory-click 39 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:music_disc_cat 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:music_disc_cat 1$
+bot expect inventory-within 12 slot 39 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 39 minecraft:air 0$
+bot inventory-click 9 left
+await 15 ^\[bot\] did: inventory-click 9 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 9 minecraft:music_disc_cat 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:music_disc_cat 1$
+bot expect inventory-within 12 slot 1 minecraft:jukebox 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:jukebox 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bCJAUX_B_REAL_DISC_BEFORE_COMPRESSION$ && execute if entity @a[name=AuxKeeper,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_jukebox_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6504,"sophisticatedstorage:jukebox":{shuffle:0b,repeat:"no",Items:[{Slot:0b,id:"minecraft:music_disc_cat",count:1,components:{"minecraft:custom_data":{AuxCustody:6514}}}]}}}}] unless data block 9 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:jukebox".Items[1] unless data entity AuxKeeper Inventory[{Slot:12b}] unless data block 9 150 4 "sophisticatedstorage:compression_bank_size" unless data block 9 150 4 "sophisticatedstorage:compression_physical_v1" if data block 9 150 4 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_B_REAL_DISC_BEFORE_COMPRESSION
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity AuxKeeper Inventory
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+bot look-at 9.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 9\.5 150\.5 4\.02$
+bot use 9 150 4 north
+await 15 ^\[bot\] did: use 9 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bCJAUX_B_COMPRESSION_SECOND$ && execute if entity @a[name=AuxKeeper,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6502}}}] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_jukebox_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6504,"sophisticatedstorage:jukebox":{shuffle:0b,repeat:"no",Items:[{Slot:0b,id:"minecraft:music_disc_cat",count:1,components:{"minecraft:custom_data":{AuxCustody:6514}}}]}}}}] unless data block 9 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:jukebox".Items[1] unless data entity AuxKeeper Inventory[{Slot:1b}] if data block 9 150 4 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_B_COMPRESSION_SECOND
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 9.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 9\.5 150\.5 4\.02$
+bot use 9 150 4 north
+await 15 ^\[bot\] did: use 9 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:iron_ingot 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:iron_ingot 1$
+bot expect inventory-within 12 slot 55 minecraft:iron_ingot 18
+await 15 ^\[bot\] did: expect inventory-within 12 slot 55 minecraft:iron_ingot 18$
+bot inventory-click 55 left
+await 15 ^\[bot\] did: inventory-click 55 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:iron_ingot 18
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:iron_ingot 18$
+bot expect inventory-within 12 slot 55 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 55 minecraft:air 0$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:iron_ingot 19
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:iron_ingot 19$
+bot expect inventory-within 12 slot 0 minecraft:iron_block 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:iron_block 2$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bCJAUX_B_REAL_IRON_PAID$ && execute if entity @a[name=AuxKeeper,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6502}}}] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_jukebox_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6504,"sophisticatedstorage:jukebox":{shuffle:0b,repeat:"no",Items:[{Slot:0b,id:"minecraft:music_disc_cat",count:1,components:{"minecraft:custom_data":{AuxCustody:6514}}}]}}}}] unless data block 9 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:jukebox".Items[1] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:2}] if data block 9 150 4 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1}] unless data block 9 150 4 Items[2] unless data entity AuxKeeper Inventory[{Slot:10b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_B_REAL_IRON_PAID
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity AuxKeeper Inventory
+await-cmd 30 \bCJAUX_WARM_BOTH_ORDERS_CUSTODY$ && execute if entity @a[name=AuxKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6501}}}] if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} unless data block 4 150 4 UpgradeItems[2] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6502}}}] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} unless data block 9 150 4 UpgradeItems[2] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:jukebox_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6503,"sophisticatedstorage:jukebox":{shuffle:0b,repeat:"no",Items:[{Slot:0b,id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{AuxCustody:6513}}}]}}}}] unless data block 4 150 4 UpgradeItems[{Slot:1b}].components."minecraft:custom_data"."sophisticatedstorage:jukebox".Items[1] if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_jukebox_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6504,"sophisticatedstorage:jukebox":{shuffle:0b,repeat:"no",Items:[{Slot:0b,id:"minecraft:music_disc_cat",count:1,components:{"minecraft:custom_data":{AuxCustody:6514}}}]}}}}] unless data block 9 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:jukebox".Items[1] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:2}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1}] unless data block 4 150 4 Items[2] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:2}] if data block 9 150 4 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1}] unless data block 9 150 4 Items[2] unless data entity AuxKeeper Inventory[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_WARM_BOTH_ORDERS_CUSTODY
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity AuxKeeper Inventory
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity AuxKeeper UUID
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+botstart AuxKeeper
+await 30 \[bot\] joined as AuxKeeper
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity AuxKeeper UUID
+cmd tp AuxKeeper 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity AuxKeeper Pos
+await-cmd 45 ^Completed overworld game time 6501003: [0-9]+ tick\(s\)$ && tick query completed 6501003
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6501004: [0-9]+ tick\(s\)$ && tick query completed 6501004
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 90 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 9 150 4
+await-cmd 30 \bCJAUX_COLD_BOTH_ORDERS_CUSTODY$ && execute if entity @a[name=AuxKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6501}}}] if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} unless data block 4 150 4 UpgradeItems[2] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6502}}}] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} unless data block 9 150 4 UpgradeItems[2] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:jukebox_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6503,"sophisticatedstorage:jukebox":{shuffle:0b,repeat:"no",Items:[{Slot:0b,id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{AuxCustody:6513}}}]}}}}] unless data block 4 150 4 UpgradeItems[{Slot:1b}].components."minecraft:custom_data"."sophisticatedstorage:jukebox".Items[1] if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_jukebox_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6504,"sophisticatedstorage:jukebox":{shuffle:0b,repeat:"no",Items:[{Slot:0b,id:"minecraft:music_disc_cat",count:1,components:{"minecraft:custom_data":{AuxCustody:6514}}}]}}}}] unless data block 9 150 4 UpgradeItems[{Slot:0b}].components."minecraft:custom_data"."sophisticatedstorage:jukebox".Items[1] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:2}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1}] unless data block 4 150 4 Items[2] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:2}] if data block 9 150 4 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1}] unless data block 9 150 4 Items[2] unless data entity AuxKeeper Inventory[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_COLD_BOTH_ORDERS_CUSTODY
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity AuxKeeper Inventory
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 52 minecraft:book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:book 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 15 ^\[bot\] did: inventory-click 52 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 54
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 54$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:jukebox 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:jukebox 1$
+bot expect inventory-within 12 slot 9 minecraft:music_disc_13 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:music_disc_13 1$
+bot expect inventory-within 12 slot 20 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:air 0$
+bot inventory-click 9 left
+await 15 ^\[bot\] did: inventory-click 9 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:music_disc_13 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:music_disc_13 1$
+bot inventory-click 20 left
+await 15 ^\[bot\] did: inventory-click 20 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 20 minecraft:music_disc_13 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:music_disc_13 1$
+bot expect inventory-within 12 slot 9 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:jukebox 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:jukebox 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bCJAUX_A_REAL_DISC_COLD_RETURN$ && execute if entity @a[name=AuxKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6501}}}] if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:jukebox_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6503,"sophisticatedstorage:jukebox":{shuffle:0b,repeat:"no",Items:[]}}}}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:2}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1}] unless data block 4 150 4 Items[2] if data entity AuxKeeper Inventory[{Slot:11b,id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{AuxCustody:6513}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_A_REAL_DISC_COLD_RETURN
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity AuxKeeper Inventory
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:iron_block 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:iron_block 2$
+bot expect inventory-within 12 slot 1 minecraft:iron_ingot 19
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:iron_ingot 19$
+bot expect inventory-within 12 slot 87 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:air 0$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:iron_ingot 19
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:iron_ingot 19$
+bot inventory-click 87 left
+await 15 ^\[bot\] did: inventory-click 87 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 87 minecraft:iron_ingot 19
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:iron_ingot 19$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bCJAUX_A_REAL_IRON_COLD_RETURN$ && execute if entity @a[name=AuxKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6501}}}] if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:jukebox_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6503,"sophisticatedstorage:jukebox":{shuffle:0b,repeat:"no",Items:[]}}}}] unless data block 4 150 4 Items[0] if data entity AuxKeeper Inventory[{Slot:6b,id:"minecraft:iron_ingot",count:19}] if data entity AuxKeeper Inventory[{Slot:11b,id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{AuxCustody:6513}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_A_REAL_IRON_COLD_RETURN
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+bot expect inventory-within 12 slot 83 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 minecraft:air 0$
+bot inventory-click 46 swap-2
+await 15 ^\[bot\] did: inventory-click 46 swap-2$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bCJAUX_A_JUKEBOX_WRAPPER_RETURN$ && execute if entity @a[name=AuxKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6501}}}] if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} unless data block 4 150 4 UpgradeItems[2] unless data block 4 150 4 UpgradeItems[{Slot:1b}] if data entity AuxKeeper Inventory[{Slot:2b,id:"sophisticatedstorage:jukebox_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6503,"sophisticatedstorage:jukebox":{shuffle:0b,repeat:"no",Items:[]}}}}] unless data block 4 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_A_JUKEBOX_WRAPPER_RETURN
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity AuxKeeper Inventory
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot expect inventory-within 12 slot 81 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 81 minecraft:air 0$
+bot inventory-click 45 swap-0
+await 15 ^\[bot\] did: inventory-click 45 swap-0$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bCJAUX_A_COMPRESSION_WRAPPER_RETURN$ && execute if entity @a[name=AuxKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 "sophisticatedstorage:compression_bank_size" unless data block 4 150 4 "sophisticatedstorage:compression_physical_v1" unless data block 4 150 4 UpgradeItems[0] if data entity AuxKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6501}}}] if data entity AuxKeeper Inventory[{Slot:2b,id:"sophisticatedstorage:jukebox_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6503,"sophisticatedstorage:jukebox":{shuffle:0b,repeat:"no",Items:[]}}}}] unless data block 4 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_A_COMPRESSION_WRAPPER_RETURN
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity AuxKeeper Inventory
+cmd tp AuxKeeper 9.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 9.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity AuxKeeper Pos
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 9.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 9\.5 150\.5 4\.02$
+bot use 9 150 4 north
+await 15 ^\[bot\] did: use 9 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 52 minecraft:book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:book 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 15 ^\[bot\] did: inventory-click 52 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:jukebox 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:jukebox 1$
+bot expect inventory-within 12 slot 9 minecraft:music_disc_cat 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:music_disc_cat 1$
+bot expect inventory-within 12 slot 39 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 39 minecraft:air 0$
+bot inventory-click 9 left
+await 15 ^\[bot\] did: inventory-click 9 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:music_disc_cat 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:music_disc_cat 1$
+bot inventory-click 39 left
+await 15 ^\[bot\] did: inventory-click 39 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 39 minecraft:music_disc_cat 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 39 minecraft:music_disc_cat 1$
+bot expect inventory-within 12 slot 9 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:jukebox 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:jukebox 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bCJAUX_B_REAL_DISC_COLD_RETURN$ && execute if entity @a[name=AuxKeeper,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6502}}}] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_jukebox_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6504,"sophisticatedstorage:jukebox":{shuffle:0b,repeat:"no",Items:[]}}}}] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:2}] if data block 9 150 4 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1}] unless data block 9 150 4 Items[2] if data entity AuxKeeper Inventory[{Slot:12b,id:"minecraft:music_disc_cat",count:1,components:{"minecraft:custom_data":{AuxCustody:6514}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_B_REAL_DISC_COLD_RETURN
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity AuxKeeper Inventory
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 9.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 9\.5 150\.5 4\.02$
+bot use 9 150 4 north
+await 15 ^\[bot\] did: use 9 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:iron_block 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:iron_block 2$
+bot expect inventory-within 12 slot 1 minecraft:iron_ingot 19
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:iron_ingot 19$
+bot expect inventory-within 12 slot 88 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:air 0$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:iron_ingot 19
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:iron_ingot 19$
+bot inventory-click 88 left
+await 15 ^\[bot\] did: inventory-click 88 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 88 minecraft:iron_ingot 19
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:iron_ingot 19$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bCJAUX_B_REAL_IRON_COLD_RETURN$ && execute if entity @a[name=AuxKeeper,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6502}}}] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_jukebox_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6504,"sophisticatedstorage:jukebox":{shuffle:0b,repeat:"no",Items:[]}}}}] unless data block 9 150 4 Items[0] if data entity AuxKeeper Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:19}] if data entity AuxKeeper Inventory[{Slot:12b,id:"minecraft:music_disc_cat",count:1,components:{"minecraft:custom_data":{AuxCustody:6514}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_B_REAL_IRON_COLD_RETURN
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+bot expect inventory-within 12 slot 84 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:air 0$
+bot inventory-click 45 swap-3
+await 15 ^\[bot\] did: inventory-click 45 swap-3$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 30 \bCJAUX_B_JUKEBOX_WRAPPER_RETURN$ && execute if entity @a[name=AuxKeeper,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6502}}}] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} unless data block 9 150 4 UpgradeItems[2] unless data block 9 150 4 UpgradeItems[{Slot:0b}] if data entity AuxKeeper Inventory[{Slot:3b,id:"sophisticatedstorage:advanced_jukebox_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6504,"sophisticatedstorage:jukebox":{shuffle:0b,repeat:"no",Items:[]}}}}] unless data block 9 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_B_JUKEBOX_WRAPPER_RETURN
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity AuxKeeper Inventory
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot expect inventory-within 12 slot 82 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:air 0$
+bot inventory-click 46 swap-1
+await 15 ^\[bot\] did: inventory-click 46 swap-1$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bCJAUX_B_COMPRESSION_WRAPPER_AND_ALL_RETURNS$ && execute if entity @a[name=AuxKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 "sophisticatedstorage:compression_bank_size" unless data block 4 150 4 "sophisticatedstorage:compression_physical_v1" unless data block 9 150 4 "sophisticatedstorage:compression_bank_size" unless data block 9 150 4 "sophisticatedstorage:compression_physical_v1" unless data block 4 150 4 UpgradeItems[0] unless data block 9 150 4 UpgradeItems[0] unless data block 4 150 4 Items[0] unless data block 9 150 4 Items[0] if data entity AuxKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6501}}}] if data entity AuxKeeper Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6502}}}] if data entity AuxKeeper Inventory[{Slot:2b,id:"sophisticatedstorage:jukebox_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6503,"sophisticatedstorage:jukebox":{shuffle:0b,repeat:"no",Items:[]}}}}] if data entity AuxKeeper Inventory[{Slot:3b,id:"sophisticatedstorage:advanced_jukebox_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6504,"sophisticatedstorage:jukebox":{shuffle:0b,repeat:"no",Items:[]}}}}] if data entity AuxKeeper Inventory[{Slot:6b,id:"minecraft:iron_ingot",count:19}] if data entity AuxKeeper Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:19}] if data entity AuxKeeper Inventory[{Slot:11b,id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{AuxCustody:6513}}}] if data entity AuxKeeper Inventory[{Slot:12b,id:"minecraft:music_disc_cat",count:1,components:{"minecraft:custom_data":{AuxCustody:6514}}}] unless data entity AuxKeeper Inventory[8] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_B_COMPRESSION_WRAPPER_AND_ALL_RETURNS
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity AuxKeeper Inventory
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity AuxKeeper UUID
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+botstart AuxKeeper
+await 30 \[bot\] joined as AuxKeeper
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity AuxKeeper UUID
+cmd tp AuxKeeper 9.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 9.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity AuxKeeper Pos
+await-cmd 45 ^Completed overworld game time 6501005: [0-9]+ tick\(s\)$ && tick query completed 6501005
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6501006: [0-9]+ tick\(s\)$ && tick query completed 6501006
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 90 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 9 150 4
+await-cmd 30 \bCJAUX_FINAL_COLD_NO_COPY$ && execute if entity @a[name=AuxKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 "sophisticatedstorage:compression_bank_size" unless data block 4 150 4 "sophisticatedstorage:compression_physical_v1" unless data block 9 150 4 "sophisticatedstorage:compression_bank_size" unless data block 9 150 4 "sophisticatedstorage:compression_physical_v1" unless data block 4 150 4 UpgradeItems[0] unless data block 9 150 4 UpgradeItems[0] unless data block 4 150 4 Items[0] unless data block 9 150 4 Items[0] if data entity AuxKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6501}}}] if data entity AuxKeeper Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6502}}}] if data entity AuxKeeper Inventory[{Slot:2b,id:"sophisticatedstorage:jukebox_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6503,"sophisticatedstorage:jukebox":{shuffle:0b,repeat:"no",Items:[]}}}}] if data entity AuxKeeper Inventory[{Slot:3b,id:"sophisticatedstorage:advanced_jukebox_upgrade",count:1,components:{"minecraft:custom_data":{AuxCustody:6504,"sophisticatedstorage:jukebox":{shuffle:0b,repeat:"no",Items:[]}}}}] if data entity AuxKeeper Inventory[{Slot:6b,id:"minecraft:iron_ingot",count:19}] if data entity AuxKeeper Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:19}] if data entity AuxKeeper Inventory[{Slot:11b,id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{AuxCustody:6513}}}] if data entity AuxKeeper Inventory[{Slot:12b,id:"minecraft:music_disc_cat",count:1,components:{"minecraft:custom_data":{AuxCustody:6514}}}] unless data entity AuxKeeper Inventory[8] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CJAUX_FINAL_COLD_NO_COPY
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity AuxKeeper Inventory
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity AuxKeeper UUID
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
+bot quit
+stop

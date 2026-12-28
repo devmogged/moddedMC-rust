@@ -2,9 +2,9 @@
 use moddedmc_api::{content::World, entities::Entity, interaction};
 
 use crate::{
-    API,
+    API, compression,
     double_chests::Container,
-    inventory::{Inventory, stack_limit},
+    inventory::{Inventory, decode_stack, stack_limit},
     pages, shulkers, stack_upgrades,
 };
 
@@ -29,8 +29,23 @@ pub(crate) fn settle(
     if !container.is_tick_owner() {
         return None;
     }
+    let compressed = compression::has_mode(inventory.entity_data());
+    if compressed
+        && (!matches!(policy, Remainder::FoodPlayerFallback)
+            || !compression::admits_ordinary_feeding(container, inventory))
+    {
+        return None;
+    }
     let mut updated = inventory.clone();
-    updated.take_one(slot, Some(stack))?;
+    if compressed && compression::protected(inventory, slot) {
+        let base = stack_upgrades::base_limit(container.storage, inventory.entity_data());
+        let paid = compression::quote_take(world, &mut updated, base, slot, stack)?;
+        if decode_stack(&paid)? != decode_stack(stack)? {
+            return None;
+        }
+    } else {
+        updated.take_one(slot, Some(stack))?;
+    }
     let mut return_container = false;
     if !use_info.remainder.is_empty() {
         let info = API.get()?.stacks.info(&use_info.remainder)?;
@@ -41,9 +56,24 @@ pub(crate) fn settle(
         );
         // Failed insertion can change a draft prefix; never commit that draft.
         let mut stored = updated.clone();
-        if shulkers::accepts(container.storage, &use_info.remainder)
-            && stored.insert(&use_info.remainder, limit).is_some()
-        {
+        let inserted = shulkers::accepts(container.storage, &use_info.remainder)
+            && if compressed {
+                // The protected ranges are never ordinary physical gaps.
+                // Keep any partial quote private if the entire native
+                // remainder cannot be returned to this Storage holder.
+                compression::quote_stash_offer(
+                    world,
+                    container.storage,
+                    &mut stored,
+                    stack_upgrades::base_limit(container.storage, updated.entity_data()),
+                    limit,
+                    &use_info.remainder,
+                )
+                .is_some_and(|rest| rest.is_empty())
+            } else {
+                stored.insert(&use_info.remainder, limit).is_some()
+            };
+        if inserted {
             updated = stored;
         } else if matches!(policy, Remainder::FoodPlayerFallback) {
             return_container = true;
