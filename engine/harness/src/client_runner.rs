@@ -333,6 +333,7 @@ impl Run<'_> {
                 // Keep executing through the authored normal disconnect/stop.
                 return Ok((Status::NotRun, None, Some(PENDING_LOG_REJECTION.into())));
             }
+            Action::SaveCheckpoint => Some(self.save_checkpoint()?),
             Action::CompletedClock => Some(self.completed_clock()?),
             Action::Tick(count) => {
                 let server = self.server.as_mut().ok_or("server is not running")?;
@@ -439,6 +440,12 @@ impl Run<'_> {
             "attempts": receipt.attempts,
             "response": receipt.response,
         }))
+    }
+
+    fn save_checkpoint(&mut self) -> Result<Value, String> {
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        server.flush()?;
+        Ok(json!({"saved": true}))
     }
 
     fn completed_clock(&mut self) -> Result<Value, String> {

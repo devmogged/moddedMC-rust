@@ -293,6 +293,7 @@ impl Pair {
             | Action::QueuedGoals { .. }
             | Action::AwaitConsole(_)
             | Action::AwaitState { .. }
+            | Action::SaveCheckpoint
             | Action::CompletedClock
             | Action::Live(_)
             | Action::Freeze

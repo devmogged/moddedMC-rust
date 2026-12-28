@@ -56,6 +56,7 @@ pub enum Action {
         timeout_ms: u64,
     },
     AwaitConsole(Regex),
+    SaveCheckpoint,
     AwaitState {
         timeout_ms: u64,
         predicate: Option<StatePredicate>,
@@ -580,6 +581,7 @@ fn requires_frozen(verb: &str) -> bool {
             | "config-update"
             | "stop"
             | "completed-clock"
+            | "save-checkpoint"
             | "await-console"
             | "await-state"
     )
@@ -637,6 +639,7 @@ impl Parser {
             "reject-log" if self.client_mode && !rest.is_empty() => {
                 Action::RejectLog(LogRejection::parse(rest)?)
             }
+            "save-checkpoint" if self.client_mode && rest.is_empty() => Action::SaveCheckpoint,
             "await-console" if self.client_mode => self.await_console(rest)?,
             "await-state" if self.client_mode => await_state(rest)?,
             "completed-clock" if self.client_mode && rest.is_empty() => Action::CompletedClock,
@@ -1498,6 +1501,24 @@ mod one_tunnel_scenario_tests {
         ] {
             assert!(parse_client(&bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn stock_save_checkpoint_is_explicit_frozen_and_not_an_arbitrary_command() -> Result<(), String>
+    {
+        let source = "area 0 0 0 1 1 1\nstart\nexpect ordinary\nsave-checkpoint\nstop";
+        let parsed = parse_client(source)?;
+        assert!(matches!(parsed.steps[2].action, Action::SaveCheckpoint));
+        assert!(parse(source).is_err());
+        for invalid in [
+            "save-checkpoint flush",
+            "cmd save-all flush",
+            "live 1000\nsave-checkpoint\nfreeze",
+        ] {
+            assert!(parse_client(&source.replace("save-checkpoint", invalid)).is_err());
+        }
+        assert!(parse_client(&source.replace("expect ordinary\n", "")).is_err());
+        Ok(())
     }
 
     #[test]

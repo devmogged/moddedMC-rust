@@ -1124,19 +1124,14 @@ impl Server {
 
     pub fn flush(&mut self) -> Result<(), String> {
         self.process.send("save-all flush")?;
-        let vanilla = self.vanilla;
-        let legacy_console = self.legacy_console;
-        let mut saved = false;
-        let raw = self.process.until("save-all flush", BOOT_TIMEOUT, |line| {
-            let Some(text) = feedback(line, vanilla, legacy_console) else {
-                return false;
-            };
-            saved = text == "Saved the game";
-            saved || text == "Saving failed"
-        })?;
-        if !saved || raw.iter().any(|line| line.contains("Failed to save")) {
-            return Err(format!("save failed in {}", self.dir.display()));
-        }
+        let raw = wait_for_save_confirmation(
+            &self.process.events,
+            &self.process.log,
+            &self.dir,
+            BOOT_TIMEOUT,
+            self.vanilla,
+            self.legacy_console,
+        )?;
         self.history.extend(raw);
         Ok(())
     }
@@ -1283,6 +1278,28 @@ fn capture_console_line(
         raw,
         found.ok_or("queued console observation deadline exceeded")?,
     ))
+}
+
+fn wait_for_save_confirmation(
+    events: &Receiver<String>,
+    log: &Path,
+    directory: &Path,
+    timeout: Duration,
+    vanilla: bool,
+    legacy_console: bool,
+) -> Result<Vec<String>, String> {
+    let mut saved = false;
+    let raw = until_log(events, log, "save-all flush", timeout, |line| {
+        let Some(text) = feedback(line, vanilla, legacy_console) else {
+            return false;
+        };
+        saved = text == "Saved the game";
+        saved || text == "Saving failed"
+    })?;
+    if !saved || raw.iter().any(|line| line.contains("Failed to save")) {
+        return Err(format!("save failed in {}", directory.display()));
+    }
+    Ok(raw)
 }
 
 fn uses_legacy_console(version: &str) -> bool {
@@ -1463,7 +1480,7 @@ mod tests {
         consume_startup, feedback, hide_owned_slot_feedback, matches_goal_info,
         scoped_console_line, selected_hotbar_response, state_condition_reply,
         state_raw_clock_matches, state_remaining, stock_info_payload, until_log, until_log_before,
-        uses_legacy_console, wait_for_server_ready,
+        uses_legacy_console, wait_for_save_confirmation, wait_for_server_ready,
     };
     use std::{
         path::Path,
@@ -1700,6 +1717,48 @@ mod tests {
                 accepts
             )
             .is_err()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn owned_save_checkpoint_requires_exact_success_and_no_save_failure() -> Result<(), String> {
+        let receive = |lines: &[&str], vanilla, legacy| {
+            let (send, events) = mpsc::channel();
+            for line in lines {
+                send.send((*line).into())
+                    .map_err(|error| error.to_string())?;
+            }
+            drop(send);
+            wait_for_save_confirmation(
+                &events,
+                Path::new("console.log"),
+                Path::new("server"),
+                Duration::ZERO,
+                vanilla,
+                legacy,
+            )
+        };
+        assert_eq!(
+            receive(&["Saving the game", "Saved the game"], false, false)?,
+            vec!["Saving the game".to_owned()]
+        );
+        for invalid in [
+            vec!["Saving failed"],
+            vec!["Failed to save chunk", "Saved the game"],
+            vec!["20:26:25  INFO Saved the game"],
+            vec!["Saved the game with warnings"],
+            vec![],
+        ] {
+            assert!(receive(&invalid, false, false).is_err(), "{invalid:?}");
+        }
+        assert!(
+            receive(
+                &["[17:23:59] [Server thread/INFO]: Saved the game"],
+                true,
+                true
+            )
+            .is_ok()
         );
         Ok(())
     }

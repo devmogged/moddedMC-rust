@@ -504,6 +504,13 @@ accepts only unique literal registered-block INFO messages with the exact
 owned plaintext timestamp/INFO envelope; other severities, IDs, counts or
 extra text are still checked. It does not accept an arbitrary ignore regex.
 
+For a deliberate same-live-world save checkpoint, stock fixtures can use
+`save-checkpoint` while frozen. This invokes the existing owned server
+flush and only passes after its exact save success reply; arbitrary
+`cmd save-all` stays forbidden. Normal disconnect/restart/stop already
+saves, so this action is for a real pre-reconnect checkpoint, not routine
+duplicate cold-stop setup.
+
 For asynchronous read-only native goal logs, an exact `cmd moddedmc goals
 namespace:kind` immediately followed by `await-console 5000 REGEX` may
 wait for the current request's own INFO output (milliseconds, 1–30000).
