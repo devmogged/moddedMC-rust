@@ -2465,6 +2465,71 @@ class TestStructures(unittest.TestCase):
             for path in expected:
                 self.assertEqual(archive.read("data/" + path), files[path])
 
+    def test_structure_loot_reviews_implicit_named_entry_discriminators_only(self):
+        path = "demo/loot_table/chests/inn.json"
+        linked = "demo/loot_table/linked.json"
+        diagnostic = "review implicit named loot table entry discriminator"
+        # A condition discriminator is also a native named predicate lookup.
+        predicate = self.root / "minecraft/predicate/loot_table.json"
+        predicate.parent.mkdir(parents=True)
+        predicate.write_bytes(b'{"condition":"minecraft:random_chance","chance":1.0}')
+        builtin = self.root / "minecraft/loot_table/fixture.json"
+        builtin.parent.mkdir(parents=True)
+        builtin.write_bytes(b'{"pools":[]}')
+
+        def table(entry):
+            return {"pools": [{"entries": [entry]}]}
+
+        for entry in (
+                {"function": "minecraft:loot_table", "value": "demo:linked"},
+                {"type": "minecraft:group", "children": [
+                    {"function": "loot_table", "name": "demo:linked"}]},
+                {"condition": "minecraft:loot_table", "value": "demo:linked"},
+                {"condition": "loot_table", "function": "empty", "name": "demo:linked"},
+                {"function": "loot_table", "value": "fixture", "name": {"pools": []}},
+                {"type": "minecraft:loot_table", "value": table(
+                    {"function": "loot_table", "name": "demo:linked"})}):
+            with self.subTest(implicit=entry):
+                rows = data()
+                rows["loot_table/linked.json"] = {"pools": []}
+                rows["loot_tables/chests/inn.json"] = table(entry)
+                release = self.jar("implicit-loot-entry.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertEqual(row["review"][path], diagnostic)
+                output = self.root / "implicit-loot-entry-rejected.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
+
+        for ordinal, (entry, expected, engine) in enumerate((
+                ({"type": "minecraft:loot_table", "value": "demo:linked",
+                  "name": "demo:unselected", "function": "empty"}, True, False),
+                ({"type": "loot_table", "name": "fixture"}, False, True),
+                ({"type": "empty", "function": "loot_table", "value": "demo:unselected"},
+                 False, False),
+                ({"type": "empty", "opaque": {"function": "loot_table", "value": "demo:unselected"}},
+                 False, False),
+                ({"function": "loot_table", "value": table({"type": "empty"}),
+                  "name": "demo:unselected"}, False, False))):
+            with self.subTest(explicit_or_inline=entry):
+                rows = data()
+                rows["loot_table/linked.json"] = {"pools": []}
+                raw = json.dumps(table(entry), indent=2).encode() + b"\n"
+                rows["loot_tables/chests/inn.json"] = raw
+                release = self.jar("implicit-loot-entry.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                self.assertEqual(linked in row["resources"], expected)
+                self.assertEqual("minecraft/loot_table/fixture.json" in row["engine"], engine)
+                self.assertNotIn("demo/loot_table/unselected.json", row["resources"])
+                output = self.root / f"implicit-loot-entry-valid-{ordinal}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/" + path), raw)
+                    self.assertEqual("data/" + linked in archive.namelist(), expected)
+
     def test_structure_loot_requires_entries_array_in_each_present_pool(self):
         path = "demo/loot_table/chests/inn.json"
 
