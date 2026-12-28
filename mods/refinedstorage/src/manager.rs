@@ -667,7 +667,10 @@ mod search_tests {
                 amount: 1,
                 inputs: vec![named_item("minecraft:iron_ingot", "Crushed\u{a0}Ore")],
             }],
-            outputs: vec![(named_item("minecraft:iron_block", "Pressed\u{2003}Plate"), 1)],
+            outputs: vec![(
+                named_item("minecraft:iron_block", "Pressed\u{2003}Plate"),
+                1,
+            )],
             byproducts: Vec::new(),
             external: false,
         };
