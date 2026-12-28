@@ -265,6 +265,16 @@ def declared_dependencies(release, root):
     # independently establish ownership of shared placed/configured data.
     for reference in features if isinstance(features, list) else [features]:
         try:
+            if isinstance(reference, str) and ":" in reference:
+                owner = item(reference).split(":")[0]
+                if owner != namespace:
+                    # Native qualified holder IDs address a global placed
+                    # registry. Protect the direct declaration only; do
+                    # not read or traverse the foreign placed record.
+                    if (modifier.get("type") == "neoforge:add_features"
+                            and modifier.get("step") in ("underground_ores", *NON_ORE_STEPS)):
+                        paths.add(path_for(owner, "placed_feature", reference))
+                    continue
             placed = dependency_path(namespace, "placed_feature", reference)
             paths.add(placed)
             placement_data = read(release, placed)
@@ -272,7 +282,8 @@ def declared_dependencies(release, root):
                 paths.add(dependency_path(namespace, "feature", placement_data.get("feature")))
         except ValueError:
             # Preserve any proven edge and continue with other literal
-            # members. Do not infer damaged, custom, foreign or inline refs.
+            # members. Do not infer damaged, custom or inline refs, or
+            # traverse foreign placed/configured chains.
             continue
     return paths
 
