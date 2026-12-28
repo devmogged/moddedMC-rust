@@ -239,6 +239,18 @@ pub fn sort_requests(
     direction: Direction,
     text: moddedmc_api::text_localization::StackText,
 ) {
+    sort_requests_with_name(requests, sort, direction, |stack| {
+        text.resolve(&stack.raw, false)
+            .unwrap_or_else(|| stack.sort_name())
+    });
+}
+
+fn sort_requests_with_name(
+    requests: &mut [Request],
+    sort: Sort,
+    direction: Direction,
+    name: impl Fn(&Stack) -> String,
+) {
     let key = |request: &Request| {
         (
             match sort {
@@ -247,8 +259,8 @@ pub fn sort_requests(
                 Sort::Id => request.registry_id.map_or(0, |id| u64::from(id) + 1),
                 Sort::LastModified => request.last_modified,
             },
-            text.resolve(&request.sample.raw, false)
-                .unwrap_or_else(|| request.sample.sort_name()),
+            // Java String.compareTo compares UTF-16 code units, not UTF-8 bytes.
+            name(&request.sample).encode_utf16().collect::<Vec<_>>(),
             request.sample.raw.clone(),
         )
     };
@@ -283,4 +295,96 @@ pub fn aggregate_counts(stacks: impl IntoIterator<Item = (Stack, u64)>) -> Vec<R
             .then_with(|| left.sample.raw.cmp(&right.sample.raw))
     });
     result
+}
+
+#[cfg(test)]
+mod sort_tests {
+    use super::*;
+
+    fn named(id: &str, name: &str, priority: u32) -> Request {
+        let raw = fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": id,
+            "count": 1,
+            "components": {"minecraft:custom_name": {"text": name}},
+        }))
+        .unwrap();
+        Request {
+            sample: Stack::parse(&raw).unwrap(),
+            total: u64::from(priority),
+            last_modified: u64::from(priority),
+            registry_id: Some(priority),
+        }
+    }
+
+    fn names(requests: &[Request]) -> Vec<String> {
+        requests
+            .iter()
+            .map(|request| request.sample.sort_name())
+            .collect()
+    }
+
+    #[test]
+    fn item_grid_name_sort_uses_java_utf16_order_and_reverses_it() {
+        let mut requests = [
+            named("minecraft:stone", "A\u{e000}", 1),
+            named("minecraft:stone", "a", 1),
+            named("minecraft:stone", "A\u{1f642}", 1),
+            named("minecraft:stone", "A", 1),
+            named("minecraft:stone", "A\u{2003}", 1),
+        ];
+        sort_requests_with_name(
+            &mut requests,
+            Sort::Name,
+            Direction::Ascending,
+            Stack::sort_name,
+        );
+        assert_eq!(
+            names(&requests),
+            ["A", "A\u{2003}", "A\u{1f642}", "A\u{e000}", "a"]
+        );
+        sort_requests_with_name(
+            &mut requests,
+            Sort::Name,
+            Direction::Descending,
+            Stack::sort_name,
+        );
+        assert_eq!(
+            names(&requests),
+            ["a", "A\u{e000}", "A\u{1f642}", "A\u{2003}", "A"]
+        );
+    }
+
+    #[test]
+    fn numeric_sorts_keep_priority_then_java_name_and_the_native_raw_tie() {
+        for sort in [Sort::Quantity, Sort::Id, Sort::LastModified] {
+            let mut requests = [
+                named("minecraft:stone", "A\u{e000}", 1),
+                named("minecraft:sand", "A\u{1f642}", 1),
+                named("minecraft:dirt", "0", 2),
+                named("minecraft:stone", "A\u{1f642}", 1),
+            ];
+            sort_requests_with_name(
+                &mut requests,
+                sort,
+                Direction::Ascending,
+                Stack::sort_name,
+            );
+            assert_eq!(
+                names(&requests),
+                ["A\u{1f642}", "A\u{1f642}", "A\u{e000}", "0"]
+            );
+            assert!(requests[0].sample.raw < requests[1].sample.raw);
+            sort_requests_with_name(
+                &mut requests,
+                sort,
+                Direction::Descending,
+                Stack::sort_name,
+            );
+            assert_eq!(
+                names(&requests),
+                ["0", "A\u{e000}", "A\u{1f642}", "A\u{1f642}"]
+            );
+            assert!(requests[2].sample.raw > requests[3].sample.raw);
+        }
+    }
 }
