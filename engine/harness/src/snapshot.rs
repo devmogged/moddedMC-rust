@@ -12,9 +12,11 @@ use uuid::Uuid;
 
 use crate::scenario::{Area, Position};
 
+mod block_delta;
 mod canonical;
 mod light;
 mod portal;
+pub use block_delta::cli as block_delta_cli;
 pub use canonical::{USAGE as CANONICAL_TERRAIN_USAGE, cli as canonical_cli};
 pub use light::compare_lights;
 pub use portal::portal_materials;

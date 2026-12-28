@@ -25,7 +25,7 @@ use serde::Serialize;
 use crate::{diff::Report, process::ServerProgram, runner::Options};
 
 const USAGE: &str = "moddedmc-harness run <scenario> | run-all <directory> | self-test \
---reference <vanilla:jar|oracle:descriptor.json> [--subject <exe|vanilla:jar>] [--subject-mods <directory>] [--bot <exe>] [--run-root <dir>] [--jobs <n>] [--keep] [--json]\nmoddedmc-harness client <scenario> [--subject <exe>] [--subject-mods <directory>] [--client-launcher <path>] [--bot <exe>] [--run-root <dir>] [--port <n>] [--uncapped] [--json]\nmoddedmc-harness validate-client <scenario> [<scenario> ...]\nmoddedmc-harness compare-biomes <reference-run-dir> <subject-run-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-blocks <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-portal-materials <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-lights <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>";
+--reference <vanilla:jar|oracle:descriptor.json> [--subject <exe|vanilla:jar>] [--subject-mods <directory>] [--bot <exe>] [--run-root <dir>] [--jobs <n>] [--keep] [--json]\nmoddedmc-harness client <scenario> [--subject <exe>] [--subject-mods <directory>] [--client-launcher <path>] [--bot <exe>] [--run-root <dir>] [--port <n>] [--uncapped] [--json]\nmoddedmc-harness validate-client <scenario> [<scenario> ...]\nmoddedmc-harness compare-biomes <reference-run-dir> <subject-run-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-blocks <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-block-deltas <baseline-reference-region-dir> <baseline-subject-region-dir> <override-reference-region-dir> <override-subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-portal-materials <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-lights <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>";
 const WORLD_METRICS_USAGE: &str = "moddedmc-harness world-metrics <world-directory>";
 const PUMP_COPY_USAGE: &str =
     "moddedmc-harness inspect-pump-copy <copied-region-file> <sha256> <x> <y> <z> [x y z ...]";
@@ -62,6 +62,7 @@ fn cli(args: &[String]) -> Result<u8, String> {
         }
         "compare-biomes" => return compare_biomes(args),
         "compare-blocks" => return compare_blocks(args),
+        "compare-block-deltas" => return snapshot::block_delta_cli(args),
         "compare-lights" => return compare_lights(args),
         "canonical-terrain" => return snapshot::canonical_cli(args),
         "compare-portal-materials" => return compare_portal_materials(args),
