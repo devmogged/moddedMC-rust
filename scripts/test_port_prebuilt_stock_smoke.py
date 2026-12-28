@@ -179,6 +179,18 @@ class PrebuiltStockSmokeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 checker.verify_server(logs, metadata, digest)
 
+    def test_retained_native_boot_save_or_flush_failures_are_refused(self):
+        ordinary = checker.verify_server([server_log(), server_log()], MANIFEST, DIGEST)
+        self.assertEqual(ordinary["server_zip_sha1"], ZIP_SHA)
+        for boot in (0, 1):
+            for marker in ("Failed to save", "Failed to flush",
+                           "Failed to write chunk", "Failed to write region"):
+                with self.subTest(boot=boot, marker=marker):
+                    logs = [server_log(), server_log()]
+                    logs[boot] += f"12:30:11 ERROR {marker}: synthetic failure\n"
+                    with self.assertRaisesRegex(ValueError, "Native boot log reports save or flush failure"):
+                        checker.verify_server(logs, MANIFEST, DIGEST)
+
     def test_no_missing_rows_or_failed_actual_smoke_results(self):
         good = synthetic_report(self.scenario)
         for change in (
