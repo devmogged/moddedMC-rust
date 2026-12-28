@@ -572,7 +572,14 @@ mod range_outline_tests {
         );
         assert_eq!(
             maximum["range_outline"]["boxes"][0]["bounds"],
-            serde_json::json!([1. + inset, inset, inset, 66. - inset, 1. - inset, 1. - inset])
+            serde_json::json!([
+                1. + inset,
+                inset,
+                inset,
+                66. - inset,
+                1. - inset,
+                1. - inset
+            ])
         );
         assert_eq!(minimum["range_outline"]["incarnation"], "47");
         assert_eq!(maximum["range_outline"]["incarnation"], "48");
@@ -595,8 +602,7 @@ mod range_outline_tests {
             nbt(-1, 0),
             nbt(65, 0),
             nbt(40, 25),
-            fastnbt::to_bytes(&Compound::from([(EXTENDER_INGOTS.into(), Value::Byte(1))]))
-                .unwrap(),
+            fastnbt::to_bytes(&Compound::from([(EXTENDER_INGOTS.into(), Value::Byte(1))])).unwrap(),
             b"not NBT".to_vec(),
         ] {
             assert!(range_outline(0, 1, 1, &invalid).is_none());
