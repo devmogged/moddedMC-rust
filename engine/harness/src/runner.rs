@@ -290,6 +290,8 @@ impl Pair {
             Action::Client(_)
             | Action::ExpectStartup(_)
             | Action::RejectLog(_)
+            | Action::QueuedGoals { .. }
+            | Action::AwaitConsole(_)
             | Action::CompletedClock
             | Action::Live(_)
             | Action::Freeze
