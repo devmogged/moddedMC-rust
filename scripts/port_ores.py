@@ -279,7 +279,19 @@ def declared_dependencies(release, root):
             paths.add(placed)
             placement_data = read(release, placed)
             if isinstance(placement_data, dict):
-                paths.add(dependency_path(namespace, "feature", placement_data.get("feature")))
+                configured = placement_data.get("feature")
+                if isinstance(configured, str) and ":" in configured:
+                    owner = item(configured).split(":")[0]
+                    if owner != namespace:
+                        # This placed record is already within the modifier's
+                        # namespace. Its explicit qualified configured holder
+                        # names a global leaf; protect the path without
+                        # reading or traversing that foreign configured data.
+                        if (modifier.get("type") == "neoforge:add_features"
+                                and modifier.get("step") in ("underground_ores", *NON_ORE_STEPS)):
+                            paths.add(path_for(owner, "feature", configured))
+                        continue
+                paths.add(dependency_path(namespace, "feature", configured))
         except ValueError:
             # Preserve any proven edge and continue with other literal
             # members. Do not infer damaged, custom or inline refs, or
