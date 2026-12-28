@@ -134,24 +134,32 @@ mod tests {
     fn signal_admission_requires_the_effective_tag_and_existing_campfire_flags() {
         let properties = "lit=true,signal_fire=true,waterlogged=false]";
         assert_eq!(
-            signal_kind("minecraft:campfire", properties, |id| id == "minecraft:campfire"),
+            signal_kind("minecraft:campfire", properties, |id| id
+                == "minecraft:campfire"),
             Some(false)
         );
         assert_eq!(
             signal_kind("minecraft:soul_campfire", properties, |_| true),
             Some(true)
         );
-        assert_eq!(signal_kind("minecraft:campfire", properties, |_| false), None);
+        assert_eq!(
+            signal_kind("minecraft:campfire", properties, |_| false),
+            None
+        );
         assert_eq!(
             signal_kind("minecraft:soul_campfire", properties, |_| false),
             None
         );
         assert_eq!(
-            signal_kind("minecraft:campfire", "lit=false,signal_fire=true]", |_| true),
+            signal_kind("minecraft:campfire", "lit=false,signal_fire=true]", |_| {
+                true
+            }),
             None
         );
         assert_eq!(
-            signal_kind("minecraft:campfire", "lit=true,signal_fire=false]", |_| true),
+            signal_kind("minecraft:campfire", "lit=true,signal_fire=false]", |_| {
+                true
+            }),
             None
         );
         assert_eq!(
