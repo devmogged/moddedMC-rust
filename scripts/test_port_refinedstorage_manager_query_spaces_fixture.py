@@ -137,7 +137,7 @@ class ManagerQuerySpacesFixtureTests(unittest.TestCase):
             "client assert_no_render_errors",
             "client disconnect",
             r"reject-log (?i)panicked|trapped|failed to register|content is disabled|\[bot\] error",
-            "reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task during shutdown)",
+            "reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task during shutdown)",
             "stop",
         ])
 
