@@ -228,7 +228,7 @@ function Enter-CompanionArtifactLock([string]$CompanionDir, [int]$TimeoutMillise
     $lock = Join-Path $build '.moddedmc-client-jar.lock'
     $watch = [Diagnostics.Stopwatch]::StartNew()
     do {
-        Assert-CompanionPlainItem $lock $false -Optional
+        Assert-CompanionPlainItem $lock $false -Optional -ExclusiveArtifact
         try {
             return [IO.File]::Open($lock, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
         } catch [IO.IOException] {

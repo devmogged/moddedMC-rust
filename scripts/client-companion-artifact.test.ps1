@@ -48,6 +48,37 @@ foreach ($script in @('client.ps1', 'prepare-stock-companion.ps1')) {
         (Join-Path $PSScriptRoot $script), [ref]$tokens, [ref]$errors)
     Assert-That ($errors.Count -eq 0) "$script must parse"
 }
+# Check the real shared lock call and keep its existing open mode, without
+# executing the producer or opening any real checkout's lock.
+$lockTokens = $null; $lockParseErrors = $null
+$lockAst = [System.Management.Automation.Language.Parser]::ParseFile(
+    (Join-Path $PSScriptRoot 'client-companion-artifact.ps1'), [ref]$lockTokens, [ref]$lockParseErrors)
+Assert-That ($lockParseErrors.Count -eq 0) 'Companion artifact helper must parse'
+$lockFunctions = @($lockAst.FindAll({
+    param($node)
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+        $node.Name -ceq 'Enter-CompanionArtifactLock'
+}, $true))
+Assert-That ($lockFunctions.Count -eq 1) 'Expected exactly one Companion lock helper'
+$lockGuards = @($lockFunctions[0].Body.FindAll({
+    param($node)
+    $node -is [System.Management.Automation.Language.CommandAst] -and
+        $node.GetCommandName() -ceq 'Assert-CompanionPlainItem' -and
+        $node.CommandElements.Count -ge 2 -and $node.CommandElements[1].Extent.Text -ceq '$lock'
+}, $true))
+$lockOpens = @($lockFunctions[0].Body.FindAll({
+    param($node)
+    $node -is [System.Management.Automation.Language.InvokeMemberExpressionAst] -and
+        $node.Expression.Extent.Text -ceq '[IO.File]' -and $node.Member.Extent.Text -ceq 'Open' -and
+        $node.Arguments.Count -ge 1 -and $node.Arguments[0].Extent.Text -ceq '$lock'
+}, $true))
+Assert-That ($lockGuards.Count -eq 1 -and $lockOpens.Count -eq 1) 'Expected unique raw lock check and open'
+$guardArgs = @($lockGuards[0].CommandElements | ForEach-Object { $_.Extent.Text }) -join '|'
+Assert-That ($guardArgs -ceq 'Assert-CompanionPlainItem|$lock|$false|-Optional|-ExclusiveArtifact') 'Raw lock must have optional exclusive custody'
+$openArgs = @($lockOpens[0].Arguments | ForEach-Object { $_.Extent.Text }) -join '|'
+Assert-That ($openArgs -ceq '$lock|[IO.FileMode]::OpenOrCreate|[IO.FileAccess]::ReadWrite|[IO.FileShare]::None') 'Shared lock open semantics changed'
+Assert-That ($lockGuards[0].Extent.EndOffset -lt $lockOpens[0].Extent.StartOffset) 'Shared lock open precedes custody check'
+
 $wrapper = 'fixture path with spaces/gradle-wrapper.jar'
 $offlineGradleArgs = @('--gradle-user-home', 'another fixture path with spaces', '--offline', '-Dorg.gradle.java.installations.auto-download=false')
 $previousFlags = @{}
@@ -333,6 +364,51 @@ try {
     $lock = Enter-CompanionArtifactLock $project 100
     $lock.Dispose()
     $lock = $null
+    if ($PSVersionTable.PSEdition -ceq 'Core' -and -not $IsWindows) {
+        $lockPath = Join-Path $project 'build/.moddedmc-client-jar.lock'
+        $lockAlias = Join-Path $directory 'hard-shared.lock'
+        $lockHash = Get-CompanionFileHash $lockPath
+        $linkCommand = (Get-Command ln -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+        $expectedFailure = 'Companion Unix artifact must be a regular file with exactly one link.'
+        & $linkCommand $lockPath $lockAlias
+        Assert-That ($LASTEXITCODE -eq 0) 'Could not create owned shared lock hardlink fixture.'
+        try {
+            $stat = (Get-Item -LiteralPath $lockAlias -Force).UnixStat
+            Assert-That ([string]$stat.ItemType -ceq 'File' -and $stat.HardlinkCount -eq 2) 'Not an actual shared lock hardlink.'
+            $failure = $null
+            $unexpectedLock = $null
+            try { $unexpectedLock = Enter-CompanionArtifactLock $project 100 }
+            catch { $failure = $_.Exception.Message }
+            finally { if ($unexpectedLock) { $unexpectedLock.Dispose() } }
+            Assert-That ($failure -ceq $expectedFailure) 'Hardlinked shared lock reached open or contention.'
+            Assert-That ((Get-CompanionFileHash $lockPath) -ceq $lockHash -and
+                (Get-CompanionFileHash $lockAlias) -ceq $lockHash) 'Hardlinked shared lock refusal changed bytes.'
+        } finally { [IO.File]::Delete($lockAlias) }
+
+        # Metadata only: never invoke OpenOrCreate on a FIFO even if the helper regresses.
+        if ($IsLinux) {
+            $lockBackup = Join-Path $directory 'ordinary-shared.lock'
+            [IO.File]::Move($lockPath, $lockBackup)
+            try {
+                $fifoCommand = (Get-Command mkfifo -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+                & $fifoCommand $lockPath
+                Assert-That ($LASTEXITCODE -eq 0) 'Could not create owned shared lock FIFO fixture.'
+                $stat = (Get-Item -LiteralPath $lockPath -Force).UnixStat
+                Assert-That ([string]$stat.ItemType -ceq 'NamedPipe') 'Not an actual shared lock FIFO.'
+                $failure = $null
+                try { Assert-CompanionPlainItem $lockPath $false -Optional -ExclusiveArtifact }
+                catch { $failure = $_.Exception.Message }
+                Assert-That ($failure -ceq $expectedFailure) 'Special shared lock did not refuse before open.'
+            } finally {
+                [IO.File]::Delete($lockPath)
+                [IO.File]::Move($lockBackup, $lockPath)
+            }
+        }
+        $lock = Enter-CompanionArtifactLock $project 100
+        $lock.Dispose()
+        $lock = $null
+        Assert-That ((Get-CompanionFileHash $lockPath) -ceq $lockHash) 'Restored ordinary lock changed bytes.'
+    }
     if ($IsLinux) {
         $link = Join-Path $project 'src/linked.java'
         New-Item -ItemType SymbolicLink -Path $link -Target $source | Out-Null
