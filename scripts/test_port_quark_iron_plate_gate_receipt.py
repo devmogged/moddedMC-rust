@@ -1,7 +1,6 @@
 """Synthetic-only receipt checks for the Industrial Iron Plate gate."""
 import json
 from pathlib import Path
-import re
 import runpy
 import tempfile
 import unittest
@@ -57,23 +56,46 @@ def synthetic_log(mode, sha="A" * 64):
 
 
 class IronPlateGateReceipt(unittest.TestCase):
-    def test_exact_current_resource_scope(self):
-        source = (ROOT / "mods/quark/src/stone_palette.rs").read_text(encoding="utf-8")
-        declared = source.split("const INDUSTRIAL_PLATE_RECIPE_FILES", 1)[1].split("];", 1)[0]
-        resource_names = set(re.findall(r'"(quark:[^"]+\.json)"', declared))
-        expected = {f"quark:recipe/{recipe.removeprefix('quark:')}.json" for recipe in RECIPES}
-        expected.update(f"quark:advancement/{advance.removeprefix('quark:')}.json"
-                        for advance in ADVANCES)
-        self.assertEqual(len(RECIPES), 17)
-        self.assertEqual(len(ADVANCES), 4)
-        self.assertEqual(len(expected), 21)
-        self.assertEqual(resource_names, expected)
-        self.assertEqual(len(PRESERVED), 2)
-        for recipe in PRESERVED:
-            name = f"recipe/{recipe.removeprefix('quark:')}.json"
-            self.assertNotIn(f"quark:{name}", expected)
-            raw = json.loads((ROOT / "mods/quark/resources/data/quark" / name).read_text(encoding="utf-8"))
-            self.assertEqual(raw["neoforge:conditions"], [{"type": "zeta:flag", "flag": "vertical_slabs"}])
+    def test_exact_fixture_id_scope(self):
+        # Scripts intentionally uses a source-sparse checkout. The separate
+        # Root industrial_recipe_tests exercise the real Rust list and each
+        # corresponding JSON condition, including the omitted cutters.
+        # Independently pin this fixture's complete expected names here.
+        gated_recipes = (
+            "building/crafting/iron_pillar",
+            "building/crafting/iron_plate",
+            "building/crafting/rusty_iron_plate",
+            "building/crafting/rusty_iron_plate_from_iron_plate",
+            "building/crafting/slabs/iron_plate_slab",
+            "building/crafting/slabs/rusty_iron_plate_slab",
+            "building/crafting/stairs/iron_plate_stairs",
+            "building/crafting/stairs/rusty_iron_plate_stairs",
+            "building/crafting/vertslabs/iron_plate_vertical_slab",
+            "building/crafting/vertslabs/iron_plate_vertical_slab_revert",
+            "building/crafting/vertslabs/rusty_iron_plate_vertical_slab",
+            "building/crafting/vertslabs/rusty_iron_plate_vertical_slab_revert",
+            "building/stonecutting/iron_pillar_stonecutter",
+            "building/stonecutting/slabs/iron_plate_slab_stonecutter",
+            "building/stonecutting/slabs/rusty_iron_plate_slab_stonecutter",
+            "building/stonecutting/stairs/iron_plate_stairs_stonecutter",
+            "building/stonecutting/stairs/rusty_iron_plate_stairs_stonecutter",
+        )
+        gated_advances = (
+            "recipes/building_blocks/building/crafting/vertslabs/iron_plate_vertical_slab",
+            "recipes/building_blocks/building/crafting/vertslabs/iron_plate_vertical_slab_revert",
+            "recipes/building_blocks/building/crafting/vertslabs/rusty_iron_plate_vertical_slab",
+            "recipes/building_blocks/building/crafting/vertslabs/rusty_iron_plate_vertical_slab_revert",
+        )
+        vertical_only = (
+            "building/stonecutting/vertslabs/iron_plate_vertical_slab_stonecutter",
+            "building/stonecutting/vertslabs/rusty_iron_plate_vertical_slab_stonecutter",
+        )
+        self.assertEqual(RECIPES, tuple(f"quark:{key}" for key in gated_recipes))
+        self.assertEqual(ADVANCES, tuple(f"quark:{key}" for key in gated_advances))
+        self.assertEqual(PRESERVED, tuple(f"quark:{key}" for key in vertical_only))
+        self.assertEqual(len(set(RECIPES + ADVANCES)), 21)
+        self.assertEqual(len(set(PRESERVED)), 2)
+        self.assertFalse(set(PRESERVED) & set(RECIPES))
 
     def test_all_independent_cases(self):
         for mode in SCENES:
