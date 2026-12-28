@@ -117,6 +117,20 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_multipart_model()
 }
 
+fn post_advancement_resource(wood: &Wood, stripped: bool) -> String {
+    let prefix = if stripped { "stripped_" } else { "" };
+    let id = wood.id;
+    if wood.module.is_some() {
+        format!(
+            "quark:advancement/recipes/building_blocks/world/crafting/woodsets/{id}/{prefix}{id}_post.json"
+        )
+    } else {
+        format!(
+            "quark:advancement/recipes/building_blocks/building/crafting/posts/{prefix}{id}_post.json"
+        )
+    }
+}
+
 pub(crate) fn register(
     content: Content,
     physics: BlockPhysics,
@@ -130,6 +144,9 @@ pub(crate) fn register(
     {
         resources.disable_pack_item(reg, &format!("quark:{}_post", wood.id))?;
         resources.disable_pack_item(reg, &format!("quark:stripped_{}_post", wood.id))?;
+        for stripped in [false, true] {
+            resources.disable_pack_resource(reg, &post_advancement_resource(wood, stripped))?;
+        }
     }
     if !enabled {
         return Ok(());
@@ -320,6 +337,91 @@ pub(crate) fn neighbor_shape(args: &NeighborShape<'_>) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn disabled_post_advancements_match_all_released_woodset_recipe_flags() {
+        use serde_json::{Value, json};
+        use std::collections::BTreeSet;
+
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/data/quark");
+        let mut actual = BTreeSet::new();
+        for (folder, count) in [
+            ("building/crafting/posts", 22),
+            ("world/crafting/woodsets/ancient", 2),
+            ("world/crafting/woodsets/azalea", 2),
+            ("world/crafting/woodsets/blossom", 2),
+        ] {
+            let base = format!("advancement/recipes/building_blocks/{folder}");
+            let mut found = 0;
+            for entry in std::fs::read_dir(root.join(&base)).unwrap() {
+                let filename = entry.unwrap().file_name().into_string().unwrap();
+                if filename.ends_with("_post.json") {
+                    assert!(actual.insert(format!("quark:{base}/{filename}")));
+                    found += 1;
+                }
+            }
+            assert_eq!(found, count);
+        }
+
+        let mut generated = BTreeSet::new();
+        for wood in &WOODS {
+            let custom = match wood.id {
+                "ancient" => Some(("ancient-wood.json", "ancient_wood")),
+                "azalea" => Some(("azalea-wood.json", "azalea_wood")),
+                "blossom" => Some(("blossom-trees.json", "blossom_trees")),
+                _ => None,
+            };
+            assert_eq!(
+                wood.module.map(|(module, _)| module),
+                custom.map(|(module, _)| module)
+            );
+            let conditions = if let Some((_, flag)) = custom {
+                json!([{"type": "neoforge:and", "values": [
+                    {"type": "zeta:flag", "flag": "wooden_posts"},
+                    {"type": "zeta:flag", "flag": flag}
+                ]}])
+            } else {
+                json!([{"type": "zeta:flag", "flag": "wooden_posts"}])
+            };
+            for stripped in [false, true] {
+                let prefix = if stripped { "stripped_" } else { "" };
+                let id = wood.id;
+                let item = format!("quark:{prefix}{id}_post");
+                let recipe_path = if custom.is_some() {
+                    format!("world/crafting/woodsets/{id}/{prefix}{id}_post")
+                } else {
+                    format!("building/crafting/posts/{prefix}{id}_post")
+                };
+                let recipe = format!("quark:{recipe_path}");
+                let resource = post_advancement_resource(wood, stripped);
+                assert!(generated.insert(resource.clone()));
+                let path = root.join(resource.strip_prefix("quark:").unwrap());
+                let raw = std::fs::read_to_string(path).unwrap();
+                let data: Value = serde_json::from_str(&raw).unwrap();
+                assert_eq!(data["neoforge:conditions"], conditions);
+                assert_eq!(data["parent"], json!("minecraft:recipes/root"));
+                assert_eq!(
+                    data["criteria"]["has_the_recipe"]["conditions"]["recipe"],
+                    json!(recipe)
+                );
+                assert_eq!(
+                    data["criteria"]["has_the_recipe"]["trigger"],
+                    json!("minecraft:recipe_unlocked")
+                );
+                assert_eq!(data["criteria"]["test"]["trigger"], json!("minecraft:tick"));
+                assert_eq!(data["requirements"], json!([["has_the_recipe", "test"]]));
+                assert_eq!(data["rewards"]["recipes"], json!([recipe]));
+
+                let path = root.join(format!("recipe/{recipe_path}.json"));
+                let raw = std::fs::read_to_string(path).unwrap();
+                let recipe_data: Value = serde_json::from_str(&raw).unwrap();
+                assert_eq!(recipe_data["neoforge:conditions"], conditions);
+                assert_eq!(recipe_data["result"]["id"], json!(item));
+            }
+        }
+        assert_eq!(generated.len(), 28);
+        assert_eq!(generated, actual);
+    }
 
     #[test]
     fn wooden_post_collision_matches_release_union_for_every_axis_and_mask() {

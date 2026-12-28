@@ -24,6 +24,18 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     Ok(())
 }
 
+fn direct_recipe_advancement(id: &str) -> Option<&'static str> {
+    match id {
+        BLACKSTONE => Some(
+            "quark:advancement/recipes/misc/building/crafting/furnaces/blackstone_furnace.json",
+        ),
+        DEEPSLATE => Some(
+            "quark:advancement/recipes/misc/building/crafting/furnaces/deepslate_furnace.json",
+        ),
+        _ => None,
+    }
+}
+
 pub(crate) fn register(
     content: Content,
     physics: BlockPhysics,
@@ -43,6 +55,9 @@ pub(crate) fn register(
     ] {
         if !enabled {
             resources.disable_pack_item(reg, id)?;
+            let advancement =
+                direct_recipe_advancement(id).ok_or(RegistrationError::InvalidDefinition)?;
+            resources.disable_pack_resource(reg, advancement)?;
             continue;
         }
         let (_, path) = id
@@ -173,4 +188,56 @@ pub(crate) fn neighbor_shape(args: &NeighborShape<'_>) -> Option<u32> {
         "soul=true"
     };
     content.state(&state.replace(current, &next))
+}
+
+#[cfg(test)]
+mod resource_tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    #[test]
+    fn only_the_two_direct_furnace_advancements_follow_the_variant_module() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/data/quark");
+        for (id, path) in [
+            (BLACKSTONE, "blackstone_furnace"),
+            (DEEPSLATE, "deepslate_furnace"),
+        ] {
+            let advancement = direct_recipe_advancement(id).unwrap();
+            let path = format!("building/crafting/furnaces/{path}");
+            assert_eq!(
+                advancement,
+                format!("quark:advancement/recipes/misc/{path}.json")
+            );
+            let resource = root.join(advancement.strip_prefix("quark:").unwrap());
+            let raw = std::fs::read_to_string(resource).unwrap();
+            let data: Value = serde_json::from_str(&raw).unwrap();
+            let recipe = format!("quark:{path}");
+            let conditions = json!([{"type": "zeta:flag", "flag": "variant_furnaces"}]);
+            assert_eq!(data["neoforge:conditions"], conditions);
+            assert_eq!(data["parent"], json!("minecraft:recipes/root"));
+            assert_eq!(
+                data["criteria"]["has_the_recipe"]["conditions"]["recipe"],
+                json!(recipe)
+            );
+            assert_eq!(
+                data["criteria"]["has_the_recipe"]["trigger"],
+                json!("minecraft:recipe_unlocked")
+            );
+            assert_eq!(data["criteria"]["test"]["trigger"], json!("minecraft:tick"));
+            assert_eq!(data["requirements"], json!([["has_the_recipe", "test"]]));
+            assert_eq!(data["rewards"]["recipes"], json!([recipe]));
+
+            let raw = std::fs::read_to_string(root.join(format!("recipe/{path}.json"))).unwrap();
+            let recipe_data: Value = serde_json::from_str(&raw).unwrap();
+            assert_eq!(recipe_data["neoforge:conditions"], conditions);
+            assert_eq!(recipe_data["result"]["id"], json!(id));
+        }
+        for other in [
+            "minecraft:furnace",
+            "quark:blackstone_minecarft_tweaked",
+            "quark:deepslate_minecarft_tweaked",
+        ] {
+            assert_eq!(direct_recipe_advancement(other), None);
+        }
+    }
 }
