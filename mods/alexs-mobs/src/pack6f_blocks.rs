@@ -54,6 +54,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     physics.require_land()?;
     item_input::require()?.require_hopper_transfer()?;
     containers::require_ticking_mixed_item_transfer()?;
+    containers::require_archive_slot_transfer()?;
     moddedmc_api::resources::require()?;
     tags::require()?;
     Ok(())
