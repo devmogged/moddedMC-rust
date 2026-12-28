@@ -8,6 +8,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{ItemDisplay, LOADED, MOVED_STATE_CHANGED, STATE_CHANGED, ShapeBox, UNLOADED},
+    block_physics,
     content::{
         Block, Content, ContentEvent, EntitySnapshot, Placement, State, World, WorldExtension,
     },
@@ -137,6 +138,7 @@ impl Board {
 }
 
 pub(super) fn start(content: Content) -> Result<(), InterfaceUnavailable> {
+    block_physics::require()?;
     content.require_replaced()?;
     content.require_dynamic_comparator_output()?;
     content.require_sneak_use()?;
@@ -219,6 +221,10 @@ pub(super) fn register(
         },
         Some(crate::place_block),
     )?;
+    // The release overrides the oak copy with strength(2), including wet boards.
+    block_physics::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set(registry, ID, 2.0, 2.0, false, "minecraft:oak_planks")?;
     content.allow_sneak_use(registry, ID)?;
     if crate::config::get()
         .overrides
