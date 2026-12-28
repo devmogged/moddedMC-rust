@@ -41,6 +41,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         fluid_world::require_registration()?;
         multi_entity_cas::require_player_cells()?;
         projectile_world::require()?;
+        entities::require()?.require_extension(EntitiesExtension::Carriers)?;
         entities::require()?.require_extension(EntitiesExtension::MountedTeleport)?;
         entities::require()?.require_extension(EntitiesExtension::PlayerFlight)?;
         stacks::require()?.require_extension(StacksExtension::Match)?;
@@ -195,8 +196,10 @@ impl Pull {
         let (Some((from, dy)), Ok(entities)) = (self.moved, entities::require()) else {
             return;
         };
-        let low = [from.x, from.y + 1, from.z].map(f64::from);
-        for id in entities.entities_in(world, low, low.map(|n| n + 1.0), -1) {
+        let candidates = carry_candidates(from, |min, max, exclude| {
+            entities.entities_matching(world, min, max, -1, exclude)
+        });
+        for id in candidates {
             entities.with_entity(world, id, |actor| {
                 if actor.vehicle().is_none()
                     && let Some(view) = actor.view()
@@ -207,6 +210,16 @@ impl Pull {
             });
         }
     }
+}
+
+/// A committed rope move enumerates the entire source-above cell. Keep all
+/// candidate types here; the existing vehicle/passenger guard owns grouping.
+fn carry_candidates(
+    from: Pos,
+    query: impl FnOnce([f64; 3], [f64; 3], u32) -> Vec<i32>,
+) -> Vec<i32> {
+    let low = [from.x, from.y + 1, from.z].map(f64::from);
+    query(low, low.map(|n| n + 1.0), 0)
 }
 
 pub(crate) fn use_block(event: &mut UseBlock<'_>) -> BlockUseResult {
@@ -359,4 +372,17 @@ fn dispense(world: World<'_>, pos: Pos, face: u8) -> Option<bool> {
         effects.play_sound(world, target.center(), PLACE, SOUND_BLOCKS, 1.0, 0.8);
     }
     Some(placed)
+}
+
+#[test]
+fn rope_committed_carry_keeps_the_full_source_above_cell_and_late_actor() {
+    let from = Pos { x: -8, y: 60, z: 4 };
+    let candidates = carry_candidates(from, |min, max, exclude| {
+        assert_eq!(min, [-8., 61., 4.]);
+        assert_eq!(max, [-7., 62., 5.]);
+        assert_eq!(exclude, 0);
+        (0..300).collect()
+    });
+    assert_eq!(candidates.len(), 300);
+    assert_eq!(candidates[299], 299);
 }
