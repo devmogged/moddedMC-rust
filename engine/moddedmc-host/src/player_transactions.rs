@@ -18,7 +18,7 @@ use pumpkin_core::{
 };
 use pumpkin_data::{
     BlockStateId,
-    data_component_impl::{EquippableImpl, get_mut},
+    data_component_impl::EquippableImpl,
     item_stack::ItemStack,
 };
 use pumpkin_inventory::native_menu::MenuSave;
