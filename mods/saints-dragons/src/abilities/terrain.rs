@@ -398,3 +398,58 @@ fn crash_fire_positions(
         }
     }
 }
+
+#[cfg(test)]
+mod protected_crash_candidate_tests {
+    use super::{crash_protects, protected_crash_candidates};
+    use moddedmc_api::entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER};
+
+    #[test]
+    fn complete_protection_census_includes_late_live_actors_only() {
+        let ids: Vec<_> = (1000..1300).collect();
+        let protected = protected_crash_candidates(
+            [-19.0, 61.0, -19.0],
+            [19.0, 99.0, 19.0],
+            42,
+            |min, max, except, exclude| {
+                assert_eq!(min, [-19.0, 61.0, -19.0]);
+                assert_eq!(max, [19.0, 99.0, 19.0]);
+                assert_eq!(except, 42);
+                assert_eq!(exclude, moddedmc_api::abi::ENTITY_NON_LIVING);
+                assert_eq!(exclude & moddedmc_api::abi::ENTITY_IS_PLAYER, 0);
+                ids.clone()
+            },
+            |id| {
+                let (kind, flags) = match id {
+                    1298 => (ENTITY_LIVING, ENTITY_ALIVE),
+                    1299 => (ENTITY_LIVING | ENTITY_PLAYER, ENTITY_ALIVE),
+                    1297 => (ENTITY_LIVING, 0),
+                    _ => (0, ENTITY_ALIVE),
+                };
+                crash_protects(kind, flags)
+            },
+        );
+        assert_eq!(protected, Some(vec![1298, 1299]));
+    }
+
+    #[test]
+    fn invalid_protection_bounds_do_not_query_or_produce_an_empty_receipt() {
+        for (min, max) in [
+            ([0.0, f64::NAN, 0.0], [1.0; 3]),
+            ([0.0; 3], [1.0, f64::INFINITY, 1.0]),
+            ([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3]),
+            ([2.0, 0.0, 0.0], [1.0; 3]),
+        ] {
+            assert_eq!(
+                protected_crash_candidates(
+                    min,
+                    max,
+                    42,
+                    |_, _, _, _| panic!("invalid protection body"),
+                    |_| panic!("no candidates"),
+                ),
+                None
+            );
+        }
+    }
+}
