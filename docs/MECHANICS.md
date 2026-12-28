@@ -2309,6 +2309,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Conductor's Cap
 - [ ] Conductor entities
   - The [wireless conductor](../tests/scenarios/railways-seated-wireless-conductor.txt) drives and brakes in both directions, takes a junction after restart and yields to a player or an active schedule.
+- [ ] A grounded default Redstone Operator Conductor selects and remembers a reachable ordinary vanilla redstone control, operates its lever or button once when the single nearby Survival player starts looking at it with unobstructed eyes, and preserves that selected control across cold reload.
 - [ ] Paint and connected textures
 - [ ] Additional gauges
 - [ ] Rolling stock and schedules
