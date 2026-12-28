@@ -1,0 +1,82 @@
+# Future native-only controller stale-position regression; authored setup, not an observed run.
+# Fresh isolated packaged-only scene; no original asset archive, no run-all, verify actual raw receipt.
+mods target/mods/saints-dragons.mmc
+start
+botstart tester
+await 45 ^\[bot\] joined as tester at Vector3 \{
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd forceload add 1024 1024
+await-cmd 60 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1024 200 1024 if loaded 1039 200 1039
+cmd fill 1024 199 1024 1039 199 1039 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 200 1024 1039 211 1039 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd tp tester 1026.5 200 1025.5 0 0
+await 15 ^\[bot\] teleported to Vector3 \{ x: 1026\.5, y: 200\.0, z: 1025\.5 \}
+cmd tick freeze
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
+await-cmd 15 ^Completed overworld game time 201: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 201
+# Both placements are actual owner callbacks in the completed frozen interval.
+cmd item replace entity tester hotbar.0 with saintsdragons:draconian_nucleus
+bot hotbar 0
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] NG_ITEM_PLACEMENT$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"saintsdragons:draconian_nucleus",count:1}]} run say NG_ITEM_PLACEMENT
+bot use 1026 199 1027 up
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] NG_A_PLACED$ && execute if block 1026 200 1027 saintsdragons:draconian_nucleus[harvestable=true] if data block 1026 200 1027 {wave:0b,spawned:0b,complete:0b} if data block 1026 200 1027 owner unless data block 1026 200 1027 members[0] run say NG_A_PLACED
+bot use 1026 199 1024 up
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] NG_B_PLACED$ && execute if block 1026 200 1024 saintsdragons:draconian_nucleus[harvestable=true] if data block 1026 200 1024 {wave:0b,spawned:0b,complete:0b} if data block 1026 200 1024 owner unless data block 1026 200 1024 members[0] if block 1026 200 1027 saintsdragons:draconian_nucleus[harvestable=true] if data block 1026 200 1027 {wave:0b,spawned:0b,complete:0b} if data block 1026 200 1027 owner unless data block 1026 200 1027 members[0] run say NG_B_PLACED
+await-cmd 15 ^tester has the following entity data: \[I;\s*-?[0-9]+,\s*-?[0-9]+,\s*-?[0-9]+,\s*-?[0-9]+\]$ && data get entity tester UUID
+await-cmd 15 ^1026, 200, 1027 has the following block data: \[(?:-?[0-9]+b,\s*){15}-?[0-9]+b\]$ && data get block 1026 200 1027 owner
+await-cmd 15 ^1026, 200, 1024 has the following block data: \[(?:-?[0-9]+b,\s*){15}-?[0-9]+b\]$ && data get block 1026 200 1024 owner
+# Replace B at its already indexed position without running a tick; only native admin edits.
+cmd setblock 1026 200 1024 saintsdragons:draconic_crucible
+cmd data modify block 1026 200 1024 owner set from block 1026 200 1027 owner
+cmd data merge block 1026 200 1024 {wave:0b,spawned:0b,complete:0b,fixture_guard:"before_start"}
+cmd item replace entity tester hotbar.0 with saintsdragons:draconian_controller
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] NG_BEFORE_START$ && execute if block 1026 200 1027 saintsdragons:draconian_nucleus[harvestable=true] if data block 1026 200 1027 {wave:0b,spawned:0b,complete:0b} if data block 1026 200 1027 owner unless data block 1026 200 1027 members[0] if block 1026 200 1024 saintsdragons:draconic_crucible if data block 1026 200 1024 {wave:0b,spawned:0b,complete:0b,fixture_guard:"before_start"} if data block 1026 200 1024 owner unless data block 1026 200 1024 next_action unless data block 1026 200 1024 cooldown_until unless data block 1026 200 1024 effects_start if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"saintsdragons:draconian_controller",count:1}]} run say NG_BEFORE_START
+await-cmd 15 ^1026, 200, 1024 has the following block data: \[(?:-?[0-9]+b,\s*){15}-?[0-9]+b\]$ && data get block 1026 200 1024 owner
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
+await-cmd 15 ^Completed overworld game time 202: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 202
+bot use-item main
+bot cmd tellraw tester {"text":"NG_START_FENCE"}
+await 15 ^\[bot\] chat: [ -~]{0,96}NG_START_FENCE$
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] NG_AFTER_START$ && execute if block 1026 200 1027 saintsdragons:draconian_nucleus[harvestable=false] if data block 1026 200 1027 {wave:1b,spawned:0b,complete:0b} if data block 1026 200 1027 owner unless data block 1026 200 1027 members[0] if block 1026 200 1024 saintsdragons:draconic_crucible if data block 1026 200 1024 {wave:0b,spawned:0b,complete:0b,fixture_guard:"before_start"} if data block 1026 200 1024 owner unless data block 1026 200 1024 next_action unless data block 1026 200 1024 cooldown_until unless data block 1026 200 1024 effects_start run say NG_AFTER_START
+await-cmd 15 ^1026, 200, 1027 has the following block data: \[(?:-?[0-9]+b,\s*){15}-?[0-9]+b\]$ && data get block 1026 200 1027 owner
+await-cmd 15 ^1026, 200, 1024 has the following block data: \[(?:-?[0-9]+b,\s*){15}-?[0-9]+b\]$ && data get block 1026 200 1024 owner
+await-cmd 15 ^1026, 200, 1027 has the following block data: [0-9]+L$ && data get block 1026 200 1027 next_action
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
+await-cmd 15 ^Completed overworld game time 203: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 203
+# Advance exactly 50 ticks, past both controller cooldowns but before first spawn.
+cmd tick sprint 50t
+await 60 ^\[bot\] chat: [ -~]{0,120}(?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
+await-cmd 15 ^Completed overworld game time 204: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 204
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] NG_BEFORE_REPLACE$ && execute if block 1026 200 1027 saintsdragons:draconian_nucleus[harvestable=false] if data block 1026 200 1027 {wave:1b,spawned:0b,complete:0b} if data block 1026 200 1027 owner unless data block 1026 200 1027 members[0] if block 1026 200 1024 saintsdragons:draconic_crucible run say NG_BEFORE_REPLACE
+cmd setblock 1026 200 1024 minecraft:air
+cmd item replace entity tester hotbar.0 with saintsdragons:draconian_nucleus
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] NG_ITEM_REPLACE$ && execute if block 1026 200 1024 minecraft:air if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"saintsdragons:draconian_nucleus",count:1}]} run say NG_ITEM_REPLACE
+bot use 1026 199 1024 up
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] NG_B_REPLACED$ && execute if block 1026 200 1024 saintsdragons:draconian_nucleus[harvestable=true] if data block 1026 200 1024 {wave:0b,spawned:0b,complete:0b} if data block 1026 200 1024 owner unless data block 1026 200 1024 members[0] if block 1026 200 1027 saintsdragons:draconian_nucleus[harvestable=false] if data block 1026 200 1027 {wave:1b,spawned:0b,complete:0b} if data block 1026 200 1027 owner unless data block 1026 200 1027 members[0] run say NG_B_REPLACED
+await-cmd 15 ^1026, 200, 1024 has the following block data: \[(?:-?[0-9]+b,\s*){15}-?[0-9]+b\]$ && data get block 1026 200 1024 owner
+cmd setblock 1026 200 1024 saintsdragons:draconic_crucible
+cmd data modify block 1026 200 1024 owner set from block 1026 200 1027 owner
+cmd data merge block 1026 200 1024 {wave:1b,spawned:0b,complete:0b,fixture_guard:"before_cancel"}
+cmd item replace entity tester hotbar.0 with saintsdragons:draconian_controller
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] NG_BEFORE_CANCEL$ && execute if block 1026 200 1027 saintsdragons:draconian_nucleus[harvestable=false] if data block 1026 200 1027 {wave:1b,spawned:0b,complete:0b} if data block 1026 200 1027 owner unless data block 1026 200 1027 members[0] if block 1026 200 1024 saintsdragons:draconic_crucible if data block 1026 200 1024 {wave:1b,spawned:0b,complete:0b,fixture_guard:"before_cancel"} if data block 1026 200 1024 owner unless data block 1026 200 1024 next_action unless data block 1026 200 1024 cooldown_until unless data block 1026 200 1024 effects_start if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"saintsdragons:draconian_controller",count:1}]} run say NG_BEFORE_CANCEL
+await-cmd 15 ^1026, 200, 1024 has the following block data: \[(?:-?[0-9]+b,\s*){15}-?[0-9]+b\]$ && data get block 1026 200 1024 owner
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
+await-cmd 15 ^Completed overworld game time 205: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 205
+bot use-item main
+bot cmd tellraw tester {"text":"NG_CANCEL_FENCE"}
+await 15 ^\[bot\] chat: [ -~]{0,96}NG_CANCEL_FENCE$
+await-cmd 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] NG_AFTER_CANCEL$ && execute if block 1026 200 1027 saintsdragons:draconian_nucleus[harvestable=true] if data block 1026 200 1027 {wave:0b,spawned:0b,complete:0b} if data block 1026 200 1027 owner unless data block 1026 200 1027 members[0] if block 1026 200 1024 saintsdragons:draconic_crucible if data block 1026 200 1024 {wave:1b,spawned:0b,complete:0b,fixture_guard:"before_cancel"} if data block 1026 200 1024 owner unless data block 1026 200 1024 next_action unless data block 1026 200 1024 cooldown_until unless data block 1026 200 1024 effects_start run say NG_AFTER_CANCEL
+await-cmd 15 ^1026, 200, 1027 has the following block data: \[(?:-?[0-9]+b,\s*){15}-?[0-9]+b\]$ && data get block 1026 200 1027 owner
+await-cmd 15 ^1026, 200, 1024 has the following block data: \[(?:-?[0-9]+b,\s*){15}-?[0-9]+b\]$ && data get block 1026 200 1024 owner
+await-cmd 15 ^1026, 200, 1027 has the following block data: [0-9]+L$ && data get block 1026 200 1027 cooldown_until
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
+await-cmd 15 ^Completed overworld game time 206: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 206
+bot quit
+stop
+reject-log (?i)panicked|could not register|\[bot\] error
