@@ -461,6 +461,6 @@ mod lichen_spread_tests {
         );
         assert!(none.is_none());
         assert_eq!(visited, 3);
-        assert!(choose_lichen_spread(origin, |_| Some(1), |n| Some(n)).is_none());
+        assert!(choose_lichen_spread(origin, |_| Some(1), Some).is_none());
     }
 }
