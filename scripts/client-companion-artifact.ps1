@@ -89,7 +89,68 @@ function Test-CompanionStockDistributionContext([string]$CompanionDir, [string]$
     return $true
 }
 
+# The explicit code-only fallback is part of the build context. Validate the
+# exact pair before any cache hit, and again after an actual Gradle build.
+function Assert-CompanionLocalMavenPair([string]$Root, [object[]]$Pins) {
+    if (-not [IO.Path]::IsPathFullyQualified($Root) -or
+            [IO.Path]::GetFullPath($Root) -cne $Root) {
+        throw 'PF-EMI mirror must be a canonical local directory.'
+    }
+    for ($ancestor = [IO.DirectoryInfo]$Root; $null -ne $ancestor; $ancestor = $ancestor.Parent) {
+        Assert-CompanionPlainItem $ancestor.FullName $true
+    }
+    $cursor = $Root
+    foreach ($part in @('maven', 'modrinth', 'pf-emi', 'GMv7pih4')) {
+        $children = @(Get-ChildItem -LiteralPath $cursor -Force | Select-Object -First 2)
+        $cursor = Join-Path $cursor $part
+        if ($children.Count -ne 1 -or $children[0].Name -cne $part) {
+            throw 'Unexpected PF-EMI mirror directory.'
+        }
+        Assert-CompanionPlainItem $cursor $true
+    }
+    $children = @(Get-ChildItem -LiteralPath $cursor -Force | Select-Object -First 3)
+    if ($Pins.Count -ne 2 -or $children.Count -ne $Pins.Count) {
+        throw 'Incomplete or unexpected PF-EMI mirror files.'
+    }
+    foreach ($pin in $Pins) {
+        $file = Join-Path $cursor $pin.Name
+        Assert-CompanionPlainItem $file $false -ExclusiveArtifact
+        if ((Get-Item -LiteralPath $file -Force).Length -ne $pin.Size -or
+                (Get-CompanionFileHash $file) -cne $pin.Sha256 -or
+                (Get-Item -LiteralPath $file -Force).Length -ne $pin.Size) {
+            throw 'Changed PF-EMI mirror file.'
+        }
+    }
+}
+
+function Get-CompanionPfEmiMirrorContext([string]$CompanionDir, [bool]$Offline) {
+    $repo = [Environment]::GetEnvironmentVariable('MMC_CLIENT_PF_EMI_REPO')
+    $pin = [Environment]::GetEnvironmentVariable('MMC_CLIENT_PF_EMI_SHA256')
+    if ($null -eq $repo -and $null -eq $pin) { return $null }
+    $expected = '5988a0eda799d8eb1f20830c8e941572942ad5af7928ce976ec42c731fe8d0d3'
+    if (-not $Offline -or -not $IsLinux -or
+            ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture).ToString() -cne 'X64' -or
+            -not $repo -or $pin -cne $expected) {
+        throw 'Use the exact pinned PF-EMI compile mirror with offline stock.'
+    }
+    $propsPath = Join-Path $CompanionDir 'gradle.properties'
+    Assert-CompanionPlainItem $propsPath $false
+    $props = @(Get-Content -LiteralPath $propsPath)
+    if ((Get-CompanionProjectProperty $props 'minecraft_version') -cne '26.4.1') {
+        throw 'PF-EMI mirror requires Minecraft 26.4.1.'
+    }
+    $pins = @(
+        [pscustomobject]@{ Name = 'pf-emi-GMv7pih4.jar'; Size = 1185688; Sha256 = '9063d11443b11ac63a06640729b49090ee291973fd42f9499636827264ba99a2' },
+        [pscustomobject]@{ Name = 'pf-emi-GMv7pih4.pom'; Size = 482; Sha256 = 'b52499442e628b7912d607303a0646da1040509e1aee07cc02a61150b554606b' }
+    )
+    $rows = (($pins | ForEach-Object { "maven/modrinth/pf-emi/GMv7pih4/$($_.Name) $($_.Size) $($_.Sha256)" }) -join [char]10) + [char]10
+    if ((Get-CompanionTextHash $rows) -cne $expected) { throw 'Changed reviewed PF-EMI mirror manifest.' }
+    Assert-CompanionLocalMavenPair $repo $pins
+    return [ordered]@{ path = $repo; sha256 = $pin }
+}
+
 function Get-CompanionBuildContext([string]$CompanionDir, [string]$JavaHome, [string]$JavaVersion, [bool]$Offline) {
+    $pfEmiMirror = Get-CompanionPfEmiMirrorContext $CompanionDir $Offline
     $gradleHome = $env:GRADLE_USER_HOME
     if (-not $gradleHome) {
         $gradleHome = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.gradle'
@@ -123,6 +184,9 @@ function Get-CompanionBuildContext([string]$CompanionDir, [string]$JavaHome, [st
             }
         } catch { $cacheable = $false } # uncertainty is never a cache hit
     }
+    if ($null -ne $pfEmiMirror -and -not $cacheable) {
+        throw 'PF-EMI mirror requires the clean pinned Companion Gradle/JDK context.'
+    }
     # The elapsed prefix of these HotSpot container diagnostics varies across
     # otherwise identical java -version invocations. Keep both diagnostic
     # bodies, every path and all version/JVM text in the opaque context key.
@@ -131,15 +195,17 @@ function Get-CompanionBuildContext([string]$CompanionDir, [string]$JavaHome, [st
     ), '[elapsed]'
     # The context key is opaque; an overridden JVM's version output can include
     # its options, and neither those options nor home paths belong in a report.
-    $key = Get-CompanionTextHash (([ordered]@{
+    $identity = [ordered]@{
         schema = 1
         java_home = [IO.Path]::GetFullPath($JavaHome)
         java_version = $versionIdentity
         gradle_home = $gradleHome
         offline = $Offline
         cacheable = $cacheable
-    } | ConvertTo-Json -Compress))
-    return [pscustomobject]@{ Key = $key; Cacheable = $cacheable }
+    }
+    if ($null -ne $pfEmiMirror) { $identity["pf_emi_mirror"] = $pfEmiMirror }
+    $key = Get-CompanionTextHash ($identity | ConvertTo-Json -Compress)
+    return [pscustomobject]@{ Key = $key; Cacheable = $cacheable; PfEmiMirror = $pfEmiMirror }
 }
 
 function Get-CompanionInputFingerprint([string]$CompanionDir, [string]$ContextKey) {

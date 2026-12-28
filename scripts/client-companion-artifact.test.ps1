@@ -137,7 +137,8 @@ try {
     # neither printed nor used by these synthetic tests.
     foreach ($name in [Environment]::GetEnvironmentVariables().Keys) {
         if ($name.StartsWith('ORG_GRADLE_PROJECT_', [StringComparison]::OrdinalIgnoreCase) -or
-                $name -in @('JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS', 'JAVA_OPTS', 'GRADLE_OPTS', 'GRADLE_USER_HOME')) {
+                $name -in @('JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS', 'JAVA_OPTS', 'GRADLE_OPTS', 'GRADLE_USER_HOME',
+                            'MMC_CLIENT_PF_EMI_REPO', 'MMC_CLIENT_PF_EMI_SHA256')) {
             $environment[$name] = [Environment]::GetEnvironmentVariable($name)
             Remove-Item -LiteralPath "Env:$name"
         }
@@ -154,6 +155,74 @@ try {
     ) -join [char]10)
     $context = Get-CompanionBuildContext $project $directory 'synthetic-java-version' $true
     Assert-That $context.Cacheable 'known test context must be cacheable'
+    Assert-That ($null -eq $context.PfEmiMirror) 'ordinary context must not opt into PF-EMI repair'
+    if ($IsLinux -and ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture).ToString() -ceq 'X64') {
+        $mirror = Join-Path $directory 'pf-emi-mirror'
+        $leaf = Join-Path $mirror 'maven/modrinth/pf-emi/GMv7pih4'
+        $fixtureJar = Join-Path $leaf 'pf-emi-GMv7pih4.jar'
+        $fixturePom = Join-Path $leaf 'pf-emi-GMv7pih4.pom'
+        Write-TestText $fixtureJar 'synthetic jar bytes'
+        Write-TestText $fixturePom 'synthetic pom bytes'
+        $fixturePins = @(@($fixtureJar, $fixturePom) | ForEach-Object {
+            $item = Get-Item -LiteralPath $_
+            [pscustomobject]@{ Name = $item.Name; Size = $item.Length; Sha256 = (Get-CompanionFileHash $_) }
+        })
+        Assert-CompanionLocalMavenPair $mirror $fixturePins
+        $extra = Join-Path $leaf 'unreviewed.jar'
+        Write-TestText $extra 'not admitted'
+        Assert-Throws { Assert-CompanionLocalMavenPair $mirror $fixturePins } 'extra local artifact must fail'
+        Remove-Item -LiteralPath $extra
+        Write-TestText $fixtureJar 'synthetic BAD bytes'
+        Assert-Throws { Assert-CompanionLocalMavenPair $mirror $fixturePins } 'changed pinned bytes must fail'
+        Write-TestText $fixtureJar 'synthetic jar bytes'
+        Assert-CompanionLocalMavenPair $mirror $fixturePins
+        $other = Join-Path $directory 'linked-fixture.jar'
+        Write-TestText $other 'synthetic jar bytes'
+        Remove-Item -LiteralPath $fixtureJar
+        New-Item -ItemType SymbolicLink -Path $fixtureJar -Target $other | Out-Null
+        Assert-Throws { Assert-CompanionLocalMavenPair $mirror $fixturePins } 'linked local artifact must fail'
+        Remove-Item -LiteralPath $fixtureJar
+        Write-TestText $fixtureJar 'synthetic jar bytes'
+        $mirrorProject = Join-Path $directory 'mirror-project'
+        Write-TestText (Join-Path $mirrorProject 'gradle.properties') 'minecraft_version=26.4.1'
+        $env:MMC_CLIENT_PF_EMI_REPO = $mirror
+        Assert-Throws { Get-CompanionPfEmiMirrorContext $mirrorProject $true } 'missing PF-EMI manifest pin must fail'
+        $env:MMC_CLIENT_PF_EMI_SHA256 = '5988a0eda799d8eb1f20830c8e941572942ad5af7928ce976ec42c731fe8d0d3'
+        Assert-Throws { Get-CompanionPfEmiMirrorContext $mirrorProject $false } 'online launcher cannot select the mirror'
+        Assert-Throws { Get-CompanionPfEmiMirrorContext $mirrorProject $true } 'synthetic files cannot satisfy actual released pins'
+        # Mock only the fixed release-file verifier to exercise the clean
+        # context gate, without shipping actual release JAR bytes in tests.
+        $originalPair = ${function:Assert-CompanionLocalMavenPair}
+        $mirrorWrapper = Join-Path $mirrorProject 'gradle/wrapper/gradle-wrapper.properties'
+        Write-TestText $mirrorWrapper ([IO.File]::ReadAllText($wrapperProperties))
+        $ambientProps = Join-Path $gradle 'gradle.properties'
+        try {
+            Set-Item -Path Function:Assert-CompanionLocalMavenPair -Value {
+                param([string]$Root, [object[]]$Pins)
+                Assert-That ($Root -ceq $mirror -and $Pins.Count -eq 2) 'fixture must exercise the actual fixed mirror context'
+            }
+            $mirrored = Get-CompanionBuildContext $mirrorProject $directory 'synthetic-java-version' $true
+            Assert-That ($mirrored.Cacheable -and $mirrored.PfEmiMirror.sha256 -ceq '5988a0eda799d8eb1f20830c8e941572942ad5af7928ce976ec42c731fe8d0d3') 'clean explicit context must be cacheable'
+            Write-TestText $ambientProps 'synthetic override'
+            $failure = $null
+            try { $null = Get-CompanionBuildContext $mirrorProject $directory 'synthetic-java-version' $true }
+            catch { $failure = $_.Exception.Message }
+            Assert-That ($failure -ceq 'PF-EMI mirror requires the clean pinned Companion Gradle/JDK context.') 'noncacheable explicit mirror must refuse before any build'
+            Remove-Item -LiteralPath $ambientProps
+            $env:ORG_GRADLE_PROJECT_version = 'synthetic-override'
+            $failure = $null
+            try { $null = Get-CompanionBuildContext $mirrorProject $directory 'synthetic-java-version' $true }
+            catch { $failure = $_.Exception.Message }
+            Assert-That ($failure -ceq 'PF-EMI mirror requires the clean pinned Companion Gradle/JDK context.') 'ambient project override must refuse explicit mirror'
+            Remove-Item Env:ORG_GRADLE_PROJECT_version
+        } finally {
+            Set-Item -Path Function:Assert-CompanionLocalMavenPair -Value $originalPair
+            if (Test-Path -LiteralPath $ambientProps) { Remove-Item -LiteralPath $ambientProps }
+            Remove-Item Env:ORG_GRADLE_PROJECT_version -ErrorAction SilentlyContinue
+        }
+        Remove-Item Env:MMC_CLIENT_PF_EMI_REPO,Env:MMC_CLIENT_PF_EMI_SHA256
+        Assert-That ((Get-CompanionBuildContext $mirrorProject $directory 'synthetic-java-version' $true).Key -cne $mirrored.Key) 'ordinary and mirror contexts must have distinct keys'
+    }
     $warningMemory = "[0.001s][warning][os,container] Cgroup memory controller path at '/sys/fs/cgroup' seems to have moved to '/synthetic-test', detected limits won't be accurate"
     $warningCpu = $warningMemory.Replace('memory controller', 'cpu controller')
     $versionText = @($warningMemory, $warningCpu, 'openjdk version "25.0.5" LTS',
@@ -519,7 +588,7 @@ try {
     Write-Host 'Companion artifact freshness synthetic checks passed.'
 } finally {
     if ($lock) { $lock.Dispose() }
-    Remove-Item Env:GRADLE_USER_HOME,Env:ORG_GRADLE_PROJECT_version -ErrorAction SilentlyContinue
+    Remove-Item Env:GRADLE_USER_HOME,Env:ORG_GRADLE_PROJECT_version,Env:MMC_CLIENT_PF_EMI_REPO,Env:MMC_CLIENT_PF_EMI_SHA256 -ErrorAction SilentlyContinue
     foreach ($name in $environment.Keys) {
         [Environment]::SetEnvironmentVariable($name, $environment[$name])
     }
