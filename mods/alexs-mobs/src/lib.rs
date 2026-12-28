@@ -1805,6 +1805,22 @@ fn mob_state_shard(
     &shards[(entity_id as usize) & (MOB_STATE_SHARDS - 1)]
 }
 
+pub(crate) fn resource_generation() -> u64 {
+    moddedmc_api::resources::require()
+        .ok()
+        .map_or(0, moddedmc_api::resources::Resources::generation)
+}
+
+pub(crate) fn has_cached_mob_state<T: 'static>(mob: Entity<'_>) -> bool {
+    let id = mob.id();
+    let tid = std::any::TypeId::of::<T>();
+    id != 0
+        && mob_state_shard(id)
+            .lock()
+            .ok()
+            .is_some_and(|shard| shard.get(&id).is_some_and(|entry| entry.type_id == tid))
+}
+
 pub(crate) fn load_mob_state_cached<
     T: serde::de::DeserializeOwned + Default + Clone + Send + 'static,
 >(
