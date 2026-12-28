@@ -1199,3 +1199,84 @@ mod pack_capacity_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod pack_threat_tests {
+    use super::{first_pack_threat, pack_threat_candidates};
+
+    #[test]
+    fn pack_threat_fallback_keeps_the_complete_body_and_candidate_order() {
+        let ids: Vec<_> = (1000..1298).chain([1299, 1298]).collect();
+        let x = |id| if id >= 1298 { 49.0 } else { 0.0 };
+        let mut seen = Vec::new();
+        let target = first_pack_threat(
+            42,
+            Some(99),
+            || {
+                pack_threat_candidates(
+                    Some(([-1.0, 70.0, -1.0], [2.0, 73.0, 1.0])),
+                    42,
+                    |min, max, except, exclude| {
+                        assert_eq!(min, [-49.0, 22.0, -49.0]);
+                        assert_eq!(max, [50.0, 121.0, 49.0]);
+                        assert_eq!(except, 42);
+                        assert_eq!(
+                            exclude,
+                            moddedmc_api::abi::ENTITY_NON_LIVING
+                                | moddedmc_api::abi::ENTITY_IS_PLAYER
+                        );
+                        ids.into_iter()
+                            .filter(|&id| x(id) >= min[0] && x(id) <= max[0])
+                            .collect()
+                    },
+                )
+            },
+            |id| {
+                seen.push(id);
+                match id {
+                    1299 => Some(88),
+                    1298 => Some(89),
+                    _ => None,
+                }
+            },
+        );
+        assert_eq!(target, Some(88));
+        let expected: Vec<_> = std::iter::once(99).chain(1000..1298).chain([1299]).collect();
+        assert_eq!(seen, expected);
+    }
+
+    #[test]
+    fn stored_leader_short_circuits_fallback_and_self_is_not_a_leader() {
+        assert_eq!(
+            first_pack_threat(
+                42,
+                Some(99),
+                || panic!("stored leader already has a usable threat"),
+                |id| {
+                    assert_eq!(id, 99);
+                    Some(88)
+                },
+            ),
+            Some(88)
+        );
+        assert_eq!(
+            first_pack_threat(42, Some(42), || vec![99], |id| {
+                assert_eq!(id, 99);
+                Some(88)
+            }),
+            Some(88)
+        );
+    }
+
+    #[test]
+    fn missing_or_malformed_pack_threat_body_does_not_query() {
+        for bounds in [
+            None,
+            Some(([f64::NAN, 0.0, 0.0], [1.0; 3])),
+            Some(([0.0, 2.0, 0.0], [1.0; 3])),
+        ] {
+            let candidates =
+                pack_threat_candidates(bounds, 42, |_, _, _, _| panic!("invalid body"));
+            assert!(candidates.is_empty());
+        }
+    }
