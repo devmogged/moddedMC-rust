@@ -295,6 +295,25 @@ pub(crate) fn protecting(id: i32) -> bool {
         .is_some_and(|last| tick_count().saturating_sub(*last) <= 20)
 }
 
+// The generic juvenile-protection census uses the mother's complete 16-block
+// inflated body box. Reject malformed bounds before the typed query.
+fn protected_baby_candidates(
+    min: [f64; 3],
+    max: [f64; 3],
+    mother: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    if (0..3).any(|i| !min[i].is_finite() || !max[i].is_finite() || min[i] > max[i]) {
+        return Vec::new();
+    }
+    let min = min.map(|v| v - 16.0);
+    let max = max.map(|v| v + 16.0);
+    if min.iter().chain(&max).any(|v| !v.is_finite()) {
+        return Vec::new();
+    }
+    query(min, max, mother, moddedmc_api::abi::ENTITY_NON_LIVING)
+}
+
 fn baby_threat(world: World<'_>, mob: Entity<'_>) -> Option<Option<i32>> {
     if eggs::is_juvenile(mob) || !crate::appearance::Appearance::is_female(mob) {
         return None;
@@ -304,12 +323,11 @@ fn baby_threat(world: World<'_>, mob: Entity<'_>) -> Option<Option<i32>> {
     let uuid = mobs.uuid(mob)?;
     let mut protecting = false;
     let mut newest = None;
-    for id in entities.entities_in(
-        world,
-        body.min.map(|v| v - 16.0),
-        body.max.map(|v| v + 16.0),
-        mob.id(),
-    ) {
+    for id in
+        protected_baby_candidates(body.min, body.max, mob.id(), |min, max, except, exclude| {
+            entities.entities_matching(world, min, max, except, exclude)
+        })
+    {
         let Some(threat) = entities
             .with_entity(world, id, |baby| {
                 if mobs.kind(baby) != Some(kind)
@@ -589,6 +607,46 @@ mod mother_query_tests {
         ] {
             assert!(
                 mother_candidates(min, max, 701, |_, _, _, _| {
+                    panic!("invalid bounds must not query")
+                })
+                .is_empty()
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod protective_baby_query_tests {
+    use super::protected_baby_candidates;
+
+    #[test]
+    fn protective_query_preserves_body_bounds_and_complete_candidate_order() {
+        let ids = protected_baby_candidates(
+            [12.0, 3.0, -8.0],
+            [15.0, 6.0, -3.0],
+            701,
+            |min, max, except, exclude| {
+                assert_eq!(min, [-4.0, -13.0, -24.0]);
+                assert_eq!(max, [31.0, 22.0, 13.0]);
+                assert_eq!(except, 701);
+                assert_eq!(exclude, moddedmc_api::abi::ENTITY_NON_LIVING);
+                (1..=300).collect()
+            },
+        );
+        assert_eq!(ids, (1..=300).collect::<Vec<_>>());
+        assert_eq!(ids.last(), Some(&300));
+    }
+
+    #[test]
+    fn malformed_protective_body_bounds_never_query() {
+        for (min, max) in [
+            ([f64::NAN, 0.0, 0.0], [1.0; 3]),
+            ([0.0; 3], [1.0, f64::INFINITY, 1.0]),
+            ([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3]),
+            ([0.0, 2.0, 0.0], [1.0; 3]),
+        ] {
+            assert!(
+                protected_baby_candidates(min, max, 701, |_, _, _, _| {
                     panic!("invalid bounds must not query")
                 })
                 .is_empty()
