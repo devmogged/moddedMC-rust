@@ -1,5 +1,7 @@
 //! Native container item plan, snapshot and capacity callbacks.
 
+use std::ffi::c_void;
+
 use super::{
     Block, BlockDirection, CONTENT_AUTOMATION, Cell, ContentHandler, ItemStack, NO_FACE, Nbt,
     PlannedEntity, PlannedExtraction, Pos, Sink, Str, WorldRef, abi, block_pos, collect_extract_plan,
