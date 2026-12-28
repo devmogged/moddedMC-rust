@@ -1,0 +1,230 @@
+name: Storage empty-memory native receipt
+
+# Separate review and explicit manual authorization are required. No ref/path inputs.
+on:
+  workflow_dispatch:
+    inputs:
+      authorize_exact_receipt:
+        description: 'Authorize only reviewed #5779 Count-sort/cold-restart receipt'
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  storage-empty-memory:
+    if: github.repository == 'devmogged/moddedMC-rust' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.authorize_exact_receipt == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      RUSTUP_TOOLCHAIN: '1.100.0'
+      CARGO_INCREMENTAL: '0'
+      MMC_SCENARIO_CACHE: 'off'
+      NO_COLOR: '1'
+    steps:
+      - name: Read reviewed receipt checker from trusted main
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          path: control
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/storage_empty_memory_receipt.py
+
+      - name: Read fixed app base (source and selected package resources)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: 8323610d9d23c09785c9158e1fc0b8a26805f46f
+          path: candidate
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /Cargo.toml
+            /Cargo.lock
+            /rust-toolchain.toml
+            /.cargo/
+            /.gitignore
+            /.gitmodules
+            /api/
+            /shared/
+            /host/Cargo.toml
+            /host/src/main.rs
+            /host/src/lib.rs
+            /agent/Cargo.toml
+            /agent/src/main.rs
+            /agent/src/lib.rs
+            /packer/Cargo.toml
+            /packer/src/main.rs
+            /packer/src/lib.rs
+            /recompiler/fabric-host/Cargo.toml
+            /recompiler/fabric-host/src/lib.rs
+            /mods/*/Cargo.toml
+            /mods/*/src/lib.rs
+            /mods/sophisticated-storage/
+            /engine/
+            /.github/scripts/prep-pumpkin-datapack.py
+            /scripts/fast_scenario.py
+            /scripts/scenario.ps1
+            /scripts/pack-mod.ps1
+            /scripts/mod-dependencies.json
+
+      - name: Read only three reviewed Storage paths
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: b349c3d749e5ae50ad2e0c9d34c8924e71cb443b
+          path: reviewed-5779
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /mods/sophisticated-storage/src/inventory.rs
+            /scripts/test_port_sophisticated_storage_empty_memory_sort.py
+            /tests/scenarios/sophisticated-storage-empty-memory-sort.txt
+
+      - name: Verify fixed base, gitlink and reviewed source projection
+        shell: bash
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 8323610d9d23c09785c9158e1fc0b8a26805f46f
+          test "$(git rev-parse 'HEAD^{tree}')" = bd461617b09e6e165038c7aadd3e55d7ed6c0568
+          test "$(git rev-parse HEAD:engine/pumpkin)" = d06740ebd2739f98afb125ea2f076abf1cb89037
+          test "$(git hash-object --no-filters .gitmodules)" = ec6cac81f4404c2636847e74aa3dc6a1d2e574af
+          test "$(git rev-parse HEAD:mods/sophisticated-storage/resources/assets)" = bc63b9403e5d50093cd36684257f1a13d3992a9c
+          test "$(git rev-parse HEAD:mods/sophisticated-storage/resources/data)" = 9219c797f96051b44efff0ef782f146dc8109aa7
+          test "$(git hash-object --no-filters mods/sophisticated-storage/src/inventory.rs)" = bfb1362bbdae1465f17ee1748dbcde1f5a37157f
+          test "$(git hash-object --no-filters scripts/scenario.ps1)" = 0d5811f39a87a7830f9563abcf33e2b5e8a8ac5e
+          test "$(git hash-object --no-filters scripts/pack-mod.ps1)" = bf725865e6867631b8ac414e23e4ef4ec2ed03fd
+          test "$(git -C ../reviewed-5779 rev-parse HEAD)" = b349c3d749e5ae50ad2e0c9d34c8924e71cb443b
+          test "$(git -C ../reviewed-5779 rev-parse 'HEAD^{tree}')" = b905224e9930f99f967866801edeac2617422e57
+          # Overlay only these exact reviewed regular files; never change #5779.
+          for spec in \
+            'd2815cd9519bb913723b6b83b376bd6d50861c7f mods/sophisticated-storage/src/inventory.rs' \
+            '27b8111f80cb44bdef8ad405c385ea058473db50 scripts/test_port_sophisticated_storage_empty_memory_sort.py' \
+            'ca42e8a7433dca0306f1a096e0ad2618f12fac6d tests/scenarios/sophisticated-storage-empty-memory-sort.txt'; do
+            read -r blob path <<< "$spec"
+            source="../reviewed-5779/$path"
+            test -f "$source" && test ! -L "$source"
+            test "$(git hash-object --no-filters "$source")" = "$blob"
+            install -D -m 0644 "$source" "$path"
+            test "$(git hash-object --no-filters "$path")" = "$blob"
+          done
+          test "$(git diff --name-only)" = mods/sophisticated-storage/src/inventory.rs
+          python3 -B scripts/test_port_sophisticated_storage_empty_memory_sort.py
+          python3 -B scripts/fast_scenario.py --validate-only tests/scenarios/sophisticated-storage-empty-memory-sort.txt
+
+      - name: Read exact declared engine checkout, without recursive submodules
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: devmogged/mmc-engine
+          ref: d06740ebd2739f98afb125ea2f076abf1cb89037
+          path: candidate/engine/pumpkin
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /Cargo.toml
+            /Cargo.lock
+            /rust-toolchain.toml
+            /.gitignore
+            /.gitmodules
+            /LICENSE
+            /crates/
+            /assets/*.json
+            /assets/*.lang
+            /assets/NOTICE.md
+            /assets/default_icon.png
+            /assets/conventional_tags/
+            /assets/translations/
+            /assets/bedrock/
+
+      - name: Build exact Linux host, bot and owned Storage package
+        id: prepare
+        shell: bash
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$(git rev-parse HEAD:engine/pumpkin)"
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = d06740ebd2739f98afb125ea2f076abf1cb89037
+          command -v pwsh >/dev/null
+          rustup toolchain install 1.100.0 --profile minimal
+          rustc --version | grep -E '^rustc 1\.100\.0 '
+          toolchain_bin="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin"
+          export PATH="$toolchain_bin/gcc-ld:$PATH"
+          export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C link-arg=-fuse-ld=lld"
+          work="$RUNNER_TEMP/storage-empty-memory-receipt"
+          mkdir -m 0700 "$work"
+          mkdir -m 0700 "$work/mods" "$work/report"
+          # Normal Engine CI's official server datapack build dependency only;
+          # no client JAR, original mod archive, asset pack, book or media dependency.
+          curl_args=(--proto '=https' --fail --silent --show-error --max-time 90 --retry 2)
+          curl "${curl_args[@]}" https://piston-meta.mojang.com/mc/game/version_manifest_v2.json -o "$work/versions.json"
+          version_url=$(jq -er '.versions[] | select(.id == "26.4.1") | .url' "$work/versions.json")
+          version_sha=$(jq -er '.versions[] | select(.id == "26.4.1") | .sha1' "$work/versions.json")
+          [[ "$version_url" =~ ^https://piston-meta\.mojang\.com/v1/packages/[a-f0-9]{40}/[^/?#]+\.json$ ]]
+          [[ "$version_sha" =~ ^[a-f0-9]{40}$ ]]
+          curl "${curl_args[@]}" "$version_url" -o "$work/version.json"
+          printf '%s  %s\n' "$version_sha" "$work/version.json" | sha1sum --check --status
+          test "$(jq -er .id "$work/version.json")" = 26.4.1
+          server_sha=$(jq -er .downloads.server.sha1 "$work/version.json")
+          server_url=$(jq -er .downloads.server.url "$work/version.json")
+          server_size=$(jq -er .downloads.server.size "$work/version.json")
+          [[ "$server_sha" =~ ^[a-f0-9]{40}$ ]]
+          test "$server_url" = "https://piston-data.mojang.com/v1/objects/$server_sha/server.jar"
+          [[ "$server_size" =~ ^[0-9]{1,9}$ ]]
+          (( server_size > 0 && server_size <= 134217728 ))
+          jar="$work/server.jar"
+          curl "${curl_args[@]}" --max-filesize "$server_size" "$server_url" -o "$jar"
+          test "$(stat -c %s "$jar")" = "$server_size"
+          printf '%s  %s\n' "$server_sha" "$jar" | sha1sum --check --status
+          export PUMPKIN_MINECRAFT_SERVER_JAR="$jar"
+          python3 .github/scripts/prep-pumpkin-datapack.py --pumpkin engine/pumpkin --server-jar "$jar" --mc-version 26.4.1
+          sha256sum Cargo.lock engine/Cargo.lock > "$work/locks.sha256"
+          # Match the exercised Linux debug host/bot path in Engine CI.
+          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
+          cargo build --locked --profile pack -p sophisticated-storage
+          # The existing packer reruns Cargo; reuse the already locked build offline.
+          CARGO_NET_OFFLINE=true pwsh -NoProfile -NonInteractive -File scripts/pack-mod.ps1 -Crate sophisticated-storage -OutDir "$work/mods"
+          sha256sum --check --status "$work/locks.sha256"
+          test "$(git hash-object --no-filters mods/sophisticated-storage/src/inventory.rs)" = d2815cd9519bb913723b6b83b376bd6d50861c7f
+          test "$(git hash-object --no-filters tests/scenarios/sophisticated-storage-empty-memory-sort.txt)" = ca42e8a7433dca0306f1a096e0ad2618f12fac6d
+          unset PUMPKIN_MINECRAFT_SERVER_JAR
+          rm -- "$jar"
+          python3 -B ../control/scripts/storage_empty_memory_receipt.py prepare --source . --work "$work" --stock-sha "$server_sha"
+
+      - name: Observe one Count sort and one cold restart on loopback
+        shell: bash
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/storage-empty-memory-receipt"
+          test ! -e run/storage-empty-memory-receipt
+          test ! -L run/storage-empty-memory-receipt
+          unset PUMPKIN_MINECRAFT_SERVER_JAR MODDEDMC_ASSET_JARS
+          # Pinned runner config is loopback/offline, Bedrock- and telemetry-disabled.
+          # No raw transcript, binary, archive or world is printed or uploaded.
+          set +e
+          timeout --signal=TERM --kill-after=15s 12m \
+            pwsh -NoProfile -NonInteractive -File scripts/scenario.ps1 \
+            -Scenario tests/scenarios/sophisticated-storage-empty-memory-sort.txt \
+            -RunDir run/storage-empty-memory-receipt -Keep -NoCache -FailFast \
+            -Port 31079 -Seed 23410 -ViewDistance 4 -DefaultSimulationDistance 4 -MaxPlayers 1 \
+            -Compression -RequiredMmcCount 1 -PackagedAssetsOnly \
+            -Exe "$PWD/engine/target/debug/pack-dev" -BotExe "$PWD/engine/target/debug/moddedmc-bot" \
+            -ModsDirectory "$work/mods" > "$work/transcript.txt" 2>&1
+          code=$?
+          set -e
+          python3 -B ../control/scripts/storage_empty_memory_receipt.py finish --source . --work "$work" --runner-code "$code"
+
+      - name: Retain only the bounded sanitized evidence report
+        if: always() && steps.prepare.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: storage-empty-memory-5779-receipt
+          path: ${{ runner.temp }}/storage-empty-memory-receipt/report/receipt.json
+          if-no-files-found: error
+          retention-days: 3
