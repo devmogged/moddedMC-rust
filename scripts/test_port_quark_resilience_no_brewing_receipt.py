@@ -17,15 +17,16 @@ STOP_FAILURES = CHECK["STOP_FAILURES"]
 
 def synthetic_log():
     sha = "A" * 64
-    attr = "Value of attribute Knockback Resistance for entity tester is "
+    attr = "The value of attribute Knockback Resistance for entity tester is "
     effect = 'tester has the following entity data: "quark:resilience"'
     shell = "Unknown item 'quark:crab_shell'"
+    context = "... tester quark:crab_shell<--[HERE]"
     return "\n".join([
         f"[mods] SHA256 {sha} quark.mmc",
         "[scenario] packaged-assets-only=1 boot=1",
         "12:01:00 INFO Started server; took 2s",
         "[Server] QCR_BASE_BEGIN", attr + "0", "[Server] QCR_BASE_END",
-        "[Server] QCR_SHELL_BEGIN", shell, "[Server] QCR_SHELL_END",
+        "[Server] QCR_SHELL_BEGIN", shell, context, "[Server] QCR_SHELL_END",
         "[Server] QCR_ACTIVE_BEGIN", effect, "tester has the following entity data: 11980",
         attr + "0.5", "[Server] QCR_ACTIVE_END",
         "Saved the game", "[scenario] normal-stop exit-code=0",
@@ -34,7 +35,7 @@ def synthetic_log():
         "12:02:00 INFO Started server; took 2s",
         "[Server] QCR_COLD_BEGIN", effect, "tester has the following entity data: 11800",
         attr + "0.5", "[Server] QCR_COLD_END",
-        "[Server] QCR_COLD_SHELL_BEGIN", shell, "[Server] QCR_COLD_SHELL_END",
+        "[Server] QCR_COLD_SHELL_BEGIN", shell, context, "[Server] QCR_COLD_SHELL_END",
         "[Server] QCR_CLEAR_BEGIN", attr + "0", "[Server] QCR_CLEAR_END",
         "Saved the game", "[scenario] normal-stop exit-code=0",
     ])
@@ -51,7 +52,7 @@ class ResilienceNoBrewingReceipt(unittest.TestCase):
     def test_wrong_or_missing_identity_duration_attribute_and_shell_fail(self):
         log = synthetic_log()
         identity = 'tester has the following entity data: "quark:resilience"'
-        attr = "Value of attribute Knockback Resistance for entity tester is 0.5"
+        attr = "The value of attribute Knockback Resistance for entity tester is 0.5"
         for bad in (
             log.replace(identity, identity.replace("quark:resilience", "minecraft:resistance"), 1),
             log.replace(identity + "\n", "", 1),
@@ -61,9 +62,11 @@ class ResilienceNoBrewingReceipt(unittest.TestCase):
             log.replace("11800", "0", 1),
             log.replace("11800", "11981", 1),
             log.replace(attr, attr[:-1] + "0", 1),
+            log.replace(attr, attr.replace("Knockback Resistance", "Movement Speed"), 1),
             log.replace("[Server] QCR_CLEAR_BEGIN\n", "[Server] QCR_COLD_BEGIN\n", 1),
             log.replace("Unknown item 'quark:crab_shell'\n", "", 1),
             log.replace("Unknown item 'quark:crab_shell'", "Unknown item 'quark:crab_leg'", 1),
+            log.replace("Unknown item 'quark:crab_shell'", "Unknown item 'quark:crab_shell_extra'", 1),
             log.replace("Saved the game\n", "", 1),
             log.replace("boot=2", "boot=1", 1),
             log.replace("exit-code=0", "exit-code=1", 1),
@@ -105,7 +108,7 @@ class ResilienceNoBrewingReceipt(unittest.TestCase):
         self.assertEqual(lines.count("cmd effect give tester quark:resilience 600 0 true"), 1)
         self.assertEqual(lines.count("cmd effect clear tester quark:resilience"), 1)
         self.assertEqual(lines.count("cmd give tester quark:crab_shell"), 2)
-        self.assertEqual(lines.count("await 10 Unknown item.*quark:crab_shell"), 2)
+        self.assertEqual(lines.count("await 10 ^Unknown item 'quark:crab_shell'$"), 2)
         self.assertEqual(lines.count("cmd attribute tester minecraft:knockback_resistance get"), 4)
         self.assertFalse(any("inventory-click" in line or "cmd item replace" in line
                              or "cmd data merge" in line or "bot use-item" in line for line in lines))
@@ -122,8 +125,8 @@ class ResilienceNoBrewingReceipt(unittest.TestCase):
             self.assertIn(f"unless data entity tester {target}.amplifier", begin)
         self.assertEqual(lines.count('await 15 ^tester has the following entity data: "quark:resilience"$'), 2)
         self.assertEqual(lines.count("await 15 ^tester has the following entity data: [1-9][0-9]*$"), 2)
-        self.assertEqual(lines.count(r"await 15 is 0\.5$"), 2)
-        self.assertEqual(lines.count("await 15 is 0$"), 2)
+        self.assertEqual(lines.count(r"await 15 ^The value of attribute Knockback Resistance for entity tester is 0\.5$"), 2)
+        self.assertEqual(lines.count("await 15 ^The value of attribute Knockback Resistance for entity tester is 0$"), 2)
         cold_start = [i for i, line in enumerate(lines) if line == "start"][1]
         self.assertFalse(any(line.startswith("cmd effect give ") for line in lines[cold_start:]))
         self.assertIn("cmd save-all flush", lines[:cold_start])

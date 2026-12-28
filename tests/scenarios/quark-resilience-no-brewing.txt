@@ -19,7 +19,7 @@ wait 0.5
 # The fresh actor has no Resilience and no knockback-resistance bonus.
 await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QCR_BASE_BEGIN$ && execute unless data entity tester active_effects[{id:"quark:resilience"}] run say QCR_BASE_BEGIN
 cmd attribute tester minecraft:knockback_resistance get
-await 15 is 0$
+await 15 ^The value of attribute Knockback Resistance for entity tester is 0$
 cmd say QCR_BASE_END
 await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QCR_BASE_END$
 
@@ -27,7 +27,7 @@ await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Serv
 cmd say QCR_SHELL_BEGIN
 await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QCR_SHELL_BEGIN$
 cmd give tester quark:crab_shell
-await 10 Unknown item.*quark:crab_shell
+await 10 ^Unknown item 'quark:crab_shell'$
 cmd say QCR_SHELL_END
 await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QCR_SHELL_END$
 
@@ -39,7 +39,7 @@ await 15 ^tester has the following entity data: "quark:resilience"$
 cmd data get entity tester active_effects[{id:"quark:resilience"}].duration
 await 15 ^tester has the following entity data: [1-9][0-9]*$
 cmd attribute tester minecraft:knockback_resistance get
-await 15 is 0\.5$
+await 15 ^The value of attribute Knockback Resistance for entity tester is 0\.5$
 cmd say QCR_ACTIVE_END
 await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QCR_ACTIVE_END$
 
@@ -57,21 +57,21 @@ await 15 ^tester has the following entity data: "quark:resilience"$
 cmd data get entity tester active_effects[{id:"quark:resilience"}].duration
 await 15 ^tester has the following entity data: [1-9][0-9]*$
 cmd attribute tester minecraft:knockback_resistance get
-await 15 is 0\.5$
+await 15 ^The value of attribute Knockback Resistance for entity tester is 0\.5$
 cmd say QCR_COLD_END
 await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QCR_COLD_END$
 
 cmd say QCR_COLD_SHELL_BEGIN
 await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QCR_COLD_SHELL_BEGIN$
 cmd give tester quark:crab_shell
-await 10 Unknown item.*quark:crab_shell
+await 10 ^Unknown item 'quark:crab_shell'$
 cmd say QCR_COLD_SHELL_END
 await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QCR_COLD_SHELL_END$
 
 cmd effect clear tester quark:resilience
 await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QCR_CLEAR_BEGIN$ && execute unless data entity tester active_effects[{id:"quark:resilience"}] run say QCR_CLEAR_BEGIN
 cmd attribute tester minecraft:knockback_resistance get
-await 15 is 0$
+await 15 ^The value of attribute Knockback Resistance for entity tester is 0$
 cmd say QCR_CLEAR_END
 await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QCR_CLEAR_END$
 

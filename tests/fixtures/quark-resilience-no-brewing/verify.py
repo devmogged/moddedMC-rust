@@ -15,8 +15,8 @@ PACKAGE = re.compile(r"\[mods\] SHA256 ([0-9A-Fa-f]{64}) quark\.mmc$")
 BOOT = re.compile(r"\[scenario\] packaged-assets-only=1 boot=([12])$")
 STOP = re.compile(r"\[scenario\] normal-stop exit-code=(-?[0-9]+)$")
 DATA = re.compile(PREFIX + r"tester has the following entity data: (.+)$")
-ATTRIBUTE = re.compile(PREFIX + r".*\btester\b.*\bis (.+)$")
-SHELL_UNKNOWN = re.compile(r"Unknown item.*quark:crab_shell")
+ATTRIBUTE = re.compile(PREFIX + r"The value of attribute Knockback Resistance for entity tester is (.+)$")
+UNKNOWN_ITEM = re.compile(PREFIX + r"Unknown item '([^']+)'$")
 STAGES = ("BASE", "SHELL", "ACTIVE", "COLD", "COLD_SHELL", "CLEAR")
 MARKERS = tuple(f"QCR_{stage}_{edge}" for stage in STAGES for edge in ("BEGIN", "END"))
 FORBIDDEN = re.compile(
@@ -73,8 +73,11 @@ def verify(log: str) -> dict[str, object]:
         return lines[positions[f"QCR_{stage}_BEGIN"] + 1:positions[f"QCR_{stage}_END"]]
 
     for stage in ("SHELL", "COLD_SHELL"):
-        require(any(SHELL_UNKNOWN.search(line) for line in window(stage)),
-                f"{stage}: missing actual unknown shell refusal")
+        # The command dispatcher prints optional parser context separately.
+        # Match only its one exact quoted resource refusal, not an ID prefix.
+        unknown = [match.group(1) for line in window(stage)
+                   if (match := UNKNOWN_ITEM.fullmatch(line))]
+        require(unknown == [SHELL], f"{stage}: missing or wrong actual unknown shell refusal")
 
     def raw(stage: str) -> list[tuple[str, str]]:
         results = []
