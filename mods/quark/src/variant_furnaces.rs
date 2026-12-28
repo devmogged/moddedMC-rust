@@ -29,9 +29,9 @@ fn direct_recipe_advancement(id: &str) -> Option<&'static str> {
         BLACKSTONE => Some(
             "quark:advancement/recipes/misc/building/crafting/furnaces/blackstone_furnace.json",
         ),
-        DEEPSLATE => Some(
-            "quark:advancement/recipes/misc/building/crafting/furnaces/deepslate_furnace.json",
-        ),
+        DEEPSLATE => {
+            Some("quark:advancement/recipes/misc/building/crafting/furnaces/deepslate_furnace.json")
+        }
         _ => None,
     }
 }
