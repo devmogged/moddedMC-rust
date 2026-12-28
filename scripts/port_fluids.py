@@ -8,7 +8,7 @@ import zipfile
 from pathlib import Path
 
 import port_basin
-from port_classfile import builder_call, straight_line as straight
+from port_classfile import builder_call, class_members, straight_line as straight
 from port_crafting import item, opening
 from port_items import FORGE, PROPS, Registrations, method_groups, property_chain, property_updates, registries
 from port_jar import Release, canonical, changed_files, decode, safe_path, sibling_release_path, write_files
@@ -154,10 +154,14 @@ def select_family(release, reg, candidates, policy):
     if not factory or "review" in factory:
         raise ValueError("missing or unsupported fluid factory")
     evidence = {}
+    shadows = class_members(release.hashes).numeric_shadows
     for owner in [policy["factory"].split("#")[0], *policy["helpers"]]:
         digest = release.hashes.get(("class", owner + ".class"))
         if not digest or owner in evidence:
             raise ValueError(f"missing or duplicate fluid helper {owner}")
+        # The selected factory/helper receipt describes only the base class.
+        if owner in shadows:
+            raise ValueError(f"review version-specific fluid factory/helper {owner}")
         evidence[owner] = digest
     if "mixing" in policy:
         rules = policy["mixing"]

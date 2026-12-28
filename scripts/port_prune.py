@@ -103,6 +103,83 @@ def _remove(target, *, dry_run):
     return size, 1
 
 
+def _retained_stock_game_files(game):
+    """Recognize only the harness's current copied, report-listed game evidence."""
+    client = game.parent
+    run = client.parent
+    if (client.name != "client"
+            or not re.fullmatch(r"run-[0-9a-f]{16}-[0-9a-f]{32}", run.name)
+            or not re.fullmatch(r"[0-9a-f]{32}", run.parent.name)):
+        return set()
+    try:
+        if not all(_plain(path) and path.resolve() == path.absolute()
+                   for path in (run.parent, run, client, game)):
+            return set()
+        report = run / "report.json"
+        if not _plain(report, stat.S_ISREG):
+            return set()
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        flags |= getattr(os, "O_BINARY", 0)
+        with os.fdopen(os.open(report, flags), "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if (not stat.S_ISREG(info.st_mode) or info.st_size > 16 << 20
+                    or (os.name != "nt" and info.st_nlink != 1)):
+                return set()
+            raw = stream.read((16 << 20) + 1)
+        if len(raw) != info.st_size:
+            return set()
+        from port_jar import unique
+        data = json.loads(raw, object_pairs_hook=unique)
+        if (not isinstance(data, dict)
+                or set(data) != {"scenario", "directory", "status", "error", "steps", "artifacts", "metrics"}
+                or not isinstance(data["scenario"], str) or not data["scenario"]
+                or not isinstance(data["directory"], str) or Path(data["directory"]) != run.absolute()
+                or data["status"] not in ("PASS", "FAIL", "BLOCKED", "NOT_RUN", "MANUAL_REVIEW")
+                or not isinstance(data["steps"], list) or not isinstance(data["metrics"], dict)
+                or not isinstance(data["artifacts"], list)
+                or (data["error"] is not None and not isinstance(data["error"], str))):
+            return set()
+        retained = set()
+        for value in data["artifacts"]:
+            if not isinstance(value, str):
+                return set()
+            raw_parts = (value.replace("\\", "/") if os.name == "nt" else value).split("/")
+            path = Path(value)
+            if (path.is_absolute() or path.drive or any(part in ("", ".", "..") for part in raw_parts)
+                    or tuple(raw_parts) != path.parts or path.parts[:2] != ("client", "game")):
+                continue
+            tail = path.parts[2:]
+            if tail not in (("logs", "latest.log"), ("logs", "debug.log")) and not (
+                    len(tail) >= 2 and tail[0] == "crash-reports"
+                    and not any(part in BULKY_DIR_NAMES for part in tail[1:-1])
+                    and not tail[-1].lower().endswith(".jar")):
+                continue
+            file = game.joinpath(*tail)
+            ancestors = [game.joinpath(*tail[:i]) for i in range(1, len(tail))]
+            if (all(_plain(parent) for parent in ancestors) and _plain(file, stat.S_ISREG)
+                    and (os.name == "nt" or file.lstat().st_nlink == 1)
+                    and file.resolve() == file.absolute()):
+                retained.add(file)
+        return retained
+    except (OSError, ValueError, TypeError, RecursionError, RuntimeError):
+        return set()
+
+
+def _prune_stock_game(game, retained, *, dry_run):
+    """Prune everything except the validated copied evidence and its parents."""
+    parents = {parent for file in retained for parent in file.parents if parent.is_relative_to(game)}
+    reclaimed = removed = 0
+    for cur, dirs, files in _walk(game):
+        targets = [name for name in dirs if cur / name not in parents]
+        dirs[:] = [name for name in dirs if cur / name in parents]
+        targets.extend(name for name in files if cur / name not in retained)
+        for name in targets:
+            size, count = _remove(cur / name, dry_run=dry_run)
+            reclaimed += size
+            removed += count
+    return reclaimed, removed
+
+
 def prune_payloads(directory, *, dry_run=False, staged_only=False):
     """Remove only runtime payloads. Retain case reports, logs and screenshots."""
     reclaimed = removed = 0
@@ -119,7 +196,12 @@ def prune_payloads(directory, *, dry_run=False, staged_only=False):
             dirs[:] = [name for name in dirs if name not in BULKY_DIR_NAMES]
             targets.extend(name for name in files if name.lower().endswith(".jar"))
             for name in targets:
-                size, count = _remove(cur / name, dry_run=dry_run)
+                target = cur / name
+                retained = _retained_stock_game_files(target) if name == "game" else set()
+                if retained:
+                    size, count = _prune_stock_game(target, retained, dry_run=dry_run)
+                else:
+                    size, count = _remove(target, dry_run=dry_run)
                 reclaimed += size
                 removed += count
     except (OSError, RuntimeError):
