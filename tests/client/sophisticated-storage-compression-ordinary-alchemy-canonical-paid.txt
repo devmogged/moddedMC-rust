@@ -155,19 +155,22 @@ client assert_result {"pointer":"/slots/1/count","equals":9}
 client read_screen
 client assert_result {"pointer":"/slots/47/item","equals":"minecraft:air"}
 client assert_result {"pointer":"/slots/47/count","equals":0}
-client read_screen
-client assert_result {"pointer":"/slots/56/item","equals":"sophisticatedstorage:stack_upgrade_tier_1"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/56/properties/model","equals":"sophisticatedstorage:stack_upgrade_tier_1"}
 client assert_result {"pointer":"/slots/56/count","equals":1}
 client-step 20 slot_click {"slot":56,"button":0,"mode":"pickup"}
-client read_screen
-client assert_result {"pointer":"/cursor/item","equals":"sophisticatedstorage:stack_upgrade_tier_1"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"sophisticatedstorage:stack_upgrade_tier_1"}
 client assert_result {"pointer":"/cursor/count","equals":1}
 client read_screen
 client assert_result {"pointer":"/slots/56/item","equals":"minecraft:air"}
 client assert_result {"pointer":"/slots/56/count","equals":0}
 client-step 20 slot_click {"slot":47,"button":0,"mode":"pickup"}
-client read_screen
-client assert_result {"pointer":"/cursor/item","equals":"sophisticatedstorage:stack_upgrade_tier_1"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"sophisticatedstorage:stack_upgrade_tier_1"}
 client assert_result {"pointer":"/cursor/count","equals":1}
 client read_screen
 client assert_result {"pointer":"/slots/47/item","equals":"minecraft:air"}
@@ -176,8 +179,9 @@ client-step 20 slot_click {"slot":56,"button":0,"mode":"pickup"}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
 client assert_result {"pointer":"/cursor/count","equals":0}
-client read_screen
-client assert_result {"pointer":"/slots/56/item","equals":"sophisticatedstorage:stack_upgrade_tier_1"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/56/properties/model","equals":"sophisticatedstorage:stack_upgrade_tier_1"}
 client assert_result {"pointer":"/slots/56/count","equals":1}
 client close_screen
 cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6701}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6703}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] unless data block 4 150 4 Items[1] if data entity TestClient Inventory[{Slot:11b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{AlchemyRung:6709}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_A_THIRD_FACTOR_REFUSED
