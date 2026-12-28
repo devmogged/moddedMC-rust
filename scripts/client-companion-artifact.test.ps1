@@ -429,6 +429,35 @@ try {
     } else {
         Write-Host 'Stored central-size mismatch control requires .NET 8+; bounded stream and BOM controls still ran.'
     }
+    # The existing PowerShell -cne comparisons on collection-left values can
+    # yield an empty (false) result; our pinned source uses exact scalar strings.
+    $typedJar = Join-Path $directory 'typed-companion.jar'
+    New-TestSizedCompanionJar $typedJar $boundedMetadata
+    Assert-That ((Get-CompanionArtifactRecord $typedJar $sha $expected).jar_sha256 -ceq
+        (Get-CompanionFileHash $typedJar)) 'Exact scalar Fabric metadata must qualify'
+    foreach ($field in @('id', 'version', 'minecraft', 'fabricloader', 'java')) {
+        foreach ($shape in @('matching-array', 'empty-array')) {
+            $wrong = $boundedMetadata | ConvertFrom-Json
+            $target = if ($field -cin @('id','version')) { $wrong } else { $wrong.depends }
+            $value = $target.$field
+            Assert-That ($value -is [string]) "Expected original scalar metadata for $field"
+            if ($shape -ceq 'matching-array') { $target.$field = @($value) }
+            else { $target.$field = @() }
+            $json = $wrong | ConvertTo-Json -Depth 5 -Compress
+            # Witness the actual JSON reader retains the nested array and the
+            # old comparator returns false, not a mismatching scalar.
+            $roundtrip = $json | ConvertFrom-Json
+            $parsed = if ($field -cin @('id','version')) { $roundtrip } else { $roundtrip.depends }
+            $expectedCount = if ($shape -ceq 'matching-array') { 1 } else { 0 }
+            Assert-That ($parsed.$field -is [array] -and $parsed.$field.Count -eq $expectedCount -and
+                -not [bool]($parsed.$field -cne $value)) "Expected formerly admitted collection field $field $shape"
+            New-TestSizedCompanionJar $typedJar $json
+            $failure = $null
+            try { $null = Get-CompanionArtifactRecord $typedJar $sha $expected }
+            catch { $failure = $_.Exception.Message }
+            Assert-That ($failure -ceq 'Companion JAR generated metadata does not match its source/version.') "Non-string metadata accepted: $field $shape"
+        }
+    }
     Write-TestText $paths.Jar 'not a ZIP'
     Assert-That ($null -eq (Get-VerifiedCompanionReceipt $paths $sha $expected $true)) 'unreadable archive must miss'
 

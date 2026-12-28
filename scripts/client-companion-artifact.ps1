@@ -284,7 +284,10 @@ function Get-CompanionArtifactRecord([string]$JarPath, [string]$InputSha, $Expec
         $stream = $entries[0].Open()
         try { $metadata = Read-CompanionZipMetadata $stream | ConvertFrom-Json }
         finally { $stream.Dispose() }
-        if ($metadata.id -cne $Expected.id -or $metadata.version -cne $Expected.version -or
+        if ($metadata.id -isnot [string] -or $metadata.version -isnot [string] -or
+                $metadata.depends.minecraft -isnot [string] -or $metadata.depends.fabricloader -isnot [string] -or
+                $metadata.depends.java -isnot [string] -or
+                $metadata.id -cne $Expected.id -or $metadata.version -cne $Expected.version -or
                 $metadata.depends.minecraft -cne $Expected.minecraft -or
                 $metadata.depends.fabricloader -cne $Expected.loader -or
                 $metadata.depends.java -cne $Expected.java -or
