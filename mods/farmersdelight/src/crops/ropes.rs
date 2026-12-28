@@ -6,7 +6,8 @@ use moddedmc_api::{
     InterfaceUnavailable,
     abi::CollisionBox,
     block_output::CellEdit,
-    content::{Block, NeighborShape, Placement, State},
+    block_physics,
+    content::{Block, NeighborShape, Placement, State, placement},
     interaction::PlayerDestroyed,
     multi_entity_cas,
     player_transactions::{self, InventorySnapshot, SlotEdit},
@@ -47,6 +48,8 @@ pub(super) fn waterlogged(state: u32, ids: &States) -> bool {
 }
 
 pub(super) fn start() -> Result<(), InterfaceUnavailable> {
+    placement::require()?;
+    block_physics::require()?;
     multi_entity_cas::require_player_removal()?;
     player_transactions::require_archive_transfers()?;
     moddedmc_api::effects::require()?.require_block_break_sound()?;
@@ -92,6 +95,19 @@ pub(super) fn register(
         Some(crate::place_block),
     )?;
     content.allow_sneak_use(registry, ID)?;
+    let invalid = RegistrationError::InvalidDefinition;
+    block_physics::require().map_err(|_| invalid)?.set(
+        registry,
+        ID,
+        0.2,
+        0.2,
+        false,
+        "minecraft:brown_carpet",
+    )?;
+    let placement = placement::require().map_err(|_| invalid)?;
+    // RopeBlock's support box is (7,0,7)-(9,1,9). Only the bottom center
+    // supports an attachment, independently of the empty collision shape.
+    const DOWN_CENTER: u8 = 1 << 6;
     for bits in 0..64 {
         let bounds = |min: [f64; 3], max: [f64; 3]| CollisionBox {
             min: min.map(|n| n / 16.),
@@ -110,7 +126,9 @@ pub(super) fn register(
                 .enumerate()
                 .filter_map(|(i, side)| (bits & (1 << i) != 0).then_some(side)),
         );
-        content.set_state_shapes(registry, &selector(bits), &[], &outline, None)?;
+        let state = selector(bits);
+        content.set_state_shapes(registry, &state, &[], &outline, None)?;
+        placement.set_face_support(registry, &state, DOWN_CENTER)?;
     }
     Ok(())
 }
