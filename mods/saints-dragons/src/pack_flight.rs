@@ -257,9 +257,8 @@ fn separation(world: World<'_>, mob: Entity<'_>, at: [f64; 3], body: EntityBody)
             if dist >= clearance {
                 return None;
             }
-            let direction = separation_direction(delta, dist, || {
-                Some((mobs.uuid(mob)?, mobs.uuid(other)?))
-            })?;
+            let direction =
+                separation_direction(delta, dist, || Some((mobs.uuid(mob)?, mobs.uuid(other)?)))?;
             Some(scale(direction, (1.0 - dist / clearance).powi(2)))
         }) else {
             continue;
