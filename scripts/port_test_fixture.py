@@ -430,6 +430,28 @@ atexit.register(_WARM_JAVAC.close)
 
 
 class JavaFixture(unittest.TestCase):
+    REUSE_READER_PROCESS = True
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._reader_ctx = None
+        if cls.REUSE_READER_PROCESS and os.environ.get("MMC_TEST_COLD_READER") != "1":
+            import port_classfile
+            ctx = port_classfile.reuse_registration_process()
+            ctx.__enter__()
+            cls._reader_ctx = ctx
+
+    @classmethod
+    def tearDownClass(cls):
+        ctx = getattr(cls, "_reader_ctx", None)
+        cls._reader_ctx = None
+        try:
+            if ctx is not None:
+                ctx.__exit__(None, None, None)
+        finally:
+            super().tearDownClass()
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

@@ -126,6 +126,81 @@ class PortPruneTests(unittest.TestCase):
             for kept in receipts:
                 self.assertTrue(kept.is_file(), f"{kept} must be preserved")
 
+    @staticmethod
+    def _stock_report(run, artifacts, *, directory=None):
+        report = dict(scenario="tests/client/paid.txt", directory=str(run if directory is None else directory),
+                      status="FAIL", error=None, steps=[], artifacts=[str(Path(path)) for path in artifacts], metrics={})
+        (run / "report.json").write_text(json.dumps(report), encoding="utf-8")
+
+    def test_prune_stock_trial_keeps_only_validated_reported_client_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve()
+            trial = ws / "cache/importer-cohorts/diagnostic"
+            run = trial / "case" / ("a" * 32) / ("run-" + "1" * 16 + "-" + "2" * 32)
+            def put(relative, data):
+                path = run / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+                return path
+            kept = [put("client/game/logs/latest.log", b"latest"),
+                    put("client/game/logs/debug.log", b"debug"),
+                    put("client/game/crash-reports/nested/crash.txt", b"crash")]
+            gone = [put("client/game/logs/other.log", b"L" * 23),
+                    put("client/game/crash-reports/unlisted.txt", b"C" * 29),
+                    put("client/game/crash-reports/mods/payload.jar", b"J" * 31),
+                    put("client/game/world/region", b"W" * 37),
+                    put("client/game/mods/demo.jar", b"M" * 41),
+                    put("server/world/region", b"S" * 43)]
+            self._stock_report(run, [p.relative_to(run) for p in kept]
+                               + ["client/game/crash-reports/mods/payload.jar"])
+            (trial / "result.json").write_text("{}", encoding="utf-8")
+            before = {p: p.read_bytes() for p in kept}
+            expected = sum(p.stat().st_size for p in gone)
+            self.assertEqual(port_prune.prune_payloads(trial, dry_run=True)[0], expected)
+            self.assertTrue(all(p.is_file() for p in kept + gone))
+            self.assertEqual(importer_cohort.prune_stock_trial(trial), expected)
+            self.assertTrue(all(not p.exists() for p in gone))
+            self.assertEqual({p: p.read_bytes() for p in kept}, before)
+            self.assertEqual(port_prune.prune_workspace(ws, min_age_minutes=0)["reclaimed_bytes"], 0)
+            self.assertEqual({p: p.read_bytes() for p in kept}, before)
+            self.assertTrue((run / "report.json").is_file())
+
+    def test_prune_stock_trial_rejects_forged_report_and_linked_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve()
+            trial = ws / "trial"
+            outside = ws / "unrelated.log"
+            outside.write_bytes(b"outside")
+            for i, kind in enumerate(("wrong-directory", "unlisted", "escape", "linked", "hardlinked")):
+                with self.subTest(kind=kind):
+                    run = trial / ("a" * 32) / ("run-" + f"{i:016x}" + "-" + "b" * 32)
+                    log = run / "client/game/logs/latest.log"
+                    log.parent.mkdir(parents=True)
+                    if kind in ("linked", "hardlinked"):
+                        try:
+                            if kind == "linked":
+                                log.symlink_to(outside)
+                            else:
+                                if os.name == "nt":
+                                    continue
+                                os.link(outside, log)
+                        except OSError:
+                            if os.name != "nt":
+                                raise
+                            continue
+                    else:
+                        log.write_bytes(b"not trusted")
+                    artifacts = ["client/game/logs/latest.log"]
+                    if kind == "unlisted":
+                        artifacts = []
+                    elif kind == "escape":
+                        artifacts = ["client/game/crash-reports/../../logs/latest.log", str(outside)]
+                    self._stock_report(run, artifacts, directory=outside.parent if kind == "wrong-directory" else None)
+                    port_prune.prune_payloads(run)
+                    self.assertFalse((run / "client/game").exists())
+                    self.assertEqual(outside.read_bytes(), b"outside")
+                    self.assertTrue((run / "report.json").is_file())
+
     def test_fast_scenario_failure_prunes_world_and_mods_but_keeps_log(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

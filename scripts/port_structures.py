@@ -36,6 +36,10 @@ MAX_CAPPED_CHAIN = 16
 # Leave headroom under serde_json's normal nesting limit; this conservative
 # importer review bound is not an exact codec or whole-document depth check.
 MAX_JIGSAW_LIST_DEPTH = 32
+# Native get_shuffled_elements expands each weight into repeated Arc entries
+# before shuffling. Bound each raw pool's expanded count for review; this is
+# not a codec limit or a bound on combined target/fallback and recursive work.
+MAX_JIGSAW_EXPANDED_WEIGHT = 65536
 # Structure-set selection draws a signed i32 bound in the engine's weighted
 # order. Jigsaw pool elements have a separate narrower per-entry limit.
 MAX_SET_WEIGHT = MAX_NATIVE_I32
@@ -1171,7 +1175,8 @@ def obj(value):
     return value
 
 
-def weighted(rows, field, *, maximum=150, default=1, total_limit=None, total_label="structure-set"):
+def weighted(rows, field, *, maximum=150, default=1, total_limit=None, total_label="structure-set",
+             total_diagnostic=None):
     total = 0
     for row in entries(rows):
         weight = obj(row).get("weight", default)
@@ -1180,7 +1185,7 @@ def weighted(rows, field, *, maximum=150, default=1, total_limit=None, total_lab
         if total_limit is not None:
             total += weight
             if total > total_limit:
-                raise ValueError(f"{total_label} total weight exceeds signed 32-bit range")
+                raise ValueError(total_diagnostic or f"{total_label} total weight exceeds signed 32-bit range")
         yield row.get(field)
 
 
@@ -2014,11 +2019,12 @@ def children(kind, value, *, known_optional, aliases=None, predicate_receipt=Non
         raise ValueError(f"review {kind} definition")
     elif kind == POOL:
         yield POOL, value.get("fallback")
-        # The raw runtime JSON deserializer requires an explicit weight.
-        # Keep the existing Jigsaw per-entry range, but no implicit default
-        # for staged pool definitions and a positive signed aggregate.
+        # Keep the explicit Jigsaw per-entry range and no implicit default.
+        # The conservative expanded-count review limit also fits within the
+        # native positive signed draw bound for any nonempty admitted pool.
         for entry in weighted(value.get("elements"), "element", default=None,
-                              total_limit=MAX_NATIVE_I32, total_label="template-pool"):
+                              total_limit=MAX_JIGSAW_EXPANDED_WEIGHT,
+                              total_diagnostic="review template-pool expanded weight above bounded admission"):
             yield from elements(entry)
     elif kind == TEMPLATE:
         for name in value.get("pool", ()):

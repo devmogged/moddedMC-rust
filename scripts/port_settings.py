@@ -13,7 +13,7 @@ from pathlib import Path
 import port_config_static
 import port_settings_probe
 import port_settings_provider as provider
-from port_classfile import dense_array_rows, owner_method_items
+from port_classfile import dense_array_rows, owner_method_items, reuse_registration_process
 from port_items import Registrations, method_groups, nested_methods_many
 from port_jar import Release, changed_files, decode, safe_path, write_files
 
@@ -848,6 +848,11 @@ def scan(jar, expected=None, *, source_facades=False):
 
 
 def analyze(release, sources):
+    with reuse_registration_process():
+        return _analyze_inner(release, sources)
+
+
+def _analyze_inner(release, sources):
     import port_config_fields
     jar = release.source_path
     reg, sections, annotated = sources.reg, sources.sections, sources.annotated

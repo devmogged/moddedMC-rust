@@ -1,4 +1,4 @@
-"""The original 0.9.88 visuals and audio travel with the release's own notices."""
+"""The original 1.0.0c visuals and audio travel with the release's own notices."""
 
 import hashlib
 import os
@@ -12,7 +12,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
 MOD = ROOT / "mods" / "saints-dragons"
-# Byte-exact files from the mod's pinned source 13aeb2eb2c.
+# Byte-exact files from the mod's pinned 1.0.0c source 88e4539d52cf046d386e043022860328afe6f12a.
 NOTICES = {
     "LICENSE": "e3d2e85bef942433f415b7e4fbc39092557fd6873ef27c84d8eaae22cdb3e2a6",
     "CREDIT": "91069f79e3e3ba122f349097a90b039c030f58db66f5c68c1932b27da687b84f",
@@ -20,7 +20,7 @@ NOTICES = {
 
 
 class SaintsAssetNoticesTest(unittest.TestCase):
-    def test_v0988_notice_bytes_match_the_pinned_source(self):
+    def test_v100c_notice_bytes_match_the_pinned_source(self):
         for name, expected in NOTICES.items():
             with self.subTest(name=name):
                 self.assertEqual(hashlib.sha256((MOD / f"{name}.md").read_bytes()).hexdigest(), expected)

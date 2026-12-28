@@ -23,7 +23,8 @@ test('reviewed pure importer tools select the always-on Scripts checks, not nati
   // Exact existing tool and test paths. Keep the future/unknown cases below
   // outside this list; native jobs must never be skipped by a filename guess.
   const reviewed = [
-    'ReadRegistrations.java', 'colab_bootstrap.py', 'fast_scenario.py',
+    'CompareMethods.java', 'ReadPortHooks.java', 'ReadRegistrations.java', 'ReadStructureRefs.java',
+    'colab_bootstrap.py', 'fast_scenario.py',
     'importer_cohort.py', 'mmc_port.py', 'modal_proxy.py', 'modal_worker.py',
     'port_audit.py', 'port_backends.py', 'port_batch.py', 'port_blocks.py',
     'port_capacity.py', 'port_classfile.py', 'port_clients.py', 'port_context.py',
@@ -35,14 +36,16 @@ test('reviewed pure importer tools select the always-on Scripts checks, not nati
     'port_lanes.py', 'port_layouts.py', 'port_mob_sounds.py', 'port_modules.py',
     'port_native.py', 'port_plan.py', 'port_preflight.py', 'port_queue.py',
     'port_recipe_shapes.py', 'port_recipes.py', 'port_recovery.py',
-    'port_registrate.py', 'port_state_models.py', 'port_stock_inputs.py',
+    'port_registrate.py', 'port_settings.py', 'port_settings_provider.py',
+    'port_state_models.py', 'port_stock_inputs.py',
     'port_structures.py', 'port_sweep.py', 'port_tags.py', 'port_tempt.py',
     'port_test_fixture.py', 'port_unlocks.py', 'port_warm_pool.py',
     'run_port_tests.py', 'test_colab_bootstrap.py', 'test_port_clients.py',
     'test_port_entities.py', 'test_port_fast_scenario.py', 'test_port_hooks.py',
     'test_port_item_profiles.py', 'test_port_jar.py', 'test_port_layouts.py',
     'test_port_mob_sounds.py', 'test_port_modal_proxy.py', 'test_port_modules.py',
-    'test_port_preflight.py', 'test_port_queue.py', 'test_port_state_models.py',
+    'test_port_preflight.py', 'test_port_queue.py', 'test_port_settings.py',
+    'test_port_settings_provider.py', 'test_port_state_models.py',
     'test_port_stock_inputs.py', 'test_port_structures.py', 'test_port_warm_pool.py',
   ].map(name => 'scripts/' + name);
   for (const path of reviewed) assert.deepEqual(classify([path]), none, path);

@@ -1,4 +1,4 @@
-# The 0.9.88 archive omits its source distribution's third-party credits.
+# Include the 1.0.0c source distribution's license and third-party credits.
 # Both the preview overlay and the baked .mmc must carry these exact documents.
 function Add-SaintsAssetNotices([IO.Compression.ZipArchive]$Pack, [string]$ModRoot) {
     foreach ($name in 'LICENSE', 'CREDIT') {
