@@ -2,8 +2,8 @@
 
 use super::{
     Edit, Entity, EntityBase, EntityRef, Image, InteractionEntity, ItemStack, MenuSave, NbtTag,
-    PayloadKind, Player, Str, TransferEdit, World, WorldRef, abi, durable_actor_compare, give_split,
-    managed_mob, parse_stack, payload_tag, publication, saved_data, sync_give,
+    PayloadKind, Player, Str, TransferEdit, World, WorldRef, abi, durable_actor_compare,
+    give_split, managed_mob, parse_stack, payload_tag, publication, saved_data, sync_give,
 };
 
 pub(super) unsafe extern "C" fn settle_actor_item(
