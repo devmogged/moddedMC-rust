@@ -12,13 +12,16 @@ from __future__ import annotations
 import base64
 import gzip
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import re
 import stat
 import subprocess
+import tarfile
 import tempfile
+import tomllib
 from typing import Any
 
 import port_queue
@@ -79,6 +82,145 @@ def _git(root: Path, *args: str, input_bytes: bytes | None = None, timeout: floa
         check=False,
         timeout=timeout,
     )
+
+
+def _public_rows_sha(rows: list[dict[str, Any]]) -> str:
+    return hashlib.sha256(json.dumps(rows, separators=(",", ":"), ensure_ascii=True).encode()).hexdigest()
+
+
+def pack_public_check(checkout_root: Path, plan: dict[str, Any], *,
+                      compile_data_sha: str | None = None) -> dict[str, Any]:
+    """Build a bounded exact Git-blob archive, never a dirty worktree delta."""
+    if (plan.get("repo") != "devmogged/moddedMC-rust" or plan.get("public") is not True
+            or plan.get("toolchain") != "1.100.0"):
+        raise ValueError("public check requires the reviewed public project and pinned toolchain")
+    head, tree = plan.get("head"), plan.get("rootTree")
+    if not all(isinstance(v, str) and re.fullmatch(r"[0-9a-f]{40}", v) for v in (head, tree)):
+        raise ValueError("public check needs exact commit and tree hashes")
+    match = re.fullmatch(r"cargo check --locked --tests -p ([a-z][a-z0-9_-]{0,79}) --message-format=json",
+                         str(plan.get("command", "")))
+    if match is None:
+        raise ValueError("public check only accepts the fixed locked scoped Cargo test check")
+    package = match[1]
+    raw_rows = plan.get("rows")
+    if not isinstance(raw_rows, list) or not 1 <= len(raw_rows) <= 1024:
+        raise ValueError("public check needs 1..1024 reviewed source rows")
+    rows, data = [], []
+    total, previous = 0, ""
+    allowed_roots = ("api/", "mods/", "shared/", "host/", "agent/", "packer/", "recompiler/fabric-host/")
+    root_files = {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/config.toml", "LICENSE"}
+    for item in raw_rows:
+        if not isinstance(item, dict) or set(item) != {"path", "mode", "git_blob", "bytes"}:
+            raise ValueError("invalid public source row")
+        path, mode, blob, size = (item[k] for k in ("path", "mode", "git_blob", "bytes"))
+        if (not isinstance(path, str) or path <= previous or mode != "100644"
+                or not re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*", path)
+                or any(v in {".", ".."} for v in path.split("/"))
+                or any(v.startswith(".") for v in path.split("/")) and path != ".cargo/config.toml"
+                or not isinstance(blob, str) or not re.fullmatch(r"[0-9a-f]{40}", blob)
+                or type(size) is not int or not 0 <= size <= DEFAULT_MAX_FILE_BYTES):
+            raise ValueError("unsafe, unsorted, duplicated or oversized public source row")
+        previous = path
+        row = {"path": path, "mode": mode, "git_blob": blob, "bytes": size}
+        name = path.rsplit("/", 1)[-1]
+        ordinary_source = path.startswith(allowed_roots) and (
+            name.endswith(".rs") or name in {"Cargo.toml", "LICENSE", "LICENSE.md", "NOTICE.md"})
+        if path not in root_files and not ordinary_source:
+            # No arbitrary media, archives, game assets or additional binary types. These
+            # two compile data types need an independently reviewed exact row digest.
+            json_input = path.endswith(".json") and path.startswith((
+                f"mods/{package}/src/", f"mods/{package}/resources/data/",
+                f"mods/{package}/resources/assets/", "tests/fixtures/"))
+            nbt_input = path.endswith(".nbt") and path.startswith(f"mods/{package}/src/")
+            if not (json_input or nbt_input):
+                raise ValueError(f"not a public Rust source or reviewed compile data path: {path}")
+            data.append(row)
+        total += size
+        if total > DEFAULT_MAX_DELTA_BYTES:
+            raise ValueError("public source archive exceeds bounded source size")
+        rows.append(row)
+    if not root_files.issubset({r["path"] for r in rows}):
+        raise ValueError("public check is missing exact workspace root inputs")
+    if _public_rows_sha(rows) != plan.get("rowsSHA"):
+        raise ValueError("public check source row digest mismatch")
+    if (data and _public_rows_sha(data) != compile_data_sha) or (not data and compile_data_sha is not None):
+        raise ValueError("public compile data requires its own exact approved row digest")
+    root = Path(checkout_root).resolve(strict=True)
+    actual_commit = _git(root, "rev-parse", "--verify", f"{head}^{{commit}}")
+    actual_tree = _git(root, "rev-parse", "--verify", f"{head}^{{tree}}")
+    if (actual_commit.returncode or actual_commit.stdout.strip().decode("ascii") != head
+            or actual_tree.returncode or actual_tree.stdout.strip().decode("ascii") != tree):
+        raise ValueError("public Git commit/tree not available exactly")
+    # Read only the chosen paths in the pinned commit, not working files or submodule contents.
+    for first in range(0, len(rows), 32):
+        chunk = rows[first:first + 32]
+        found = _git(root, "--literal-pathspecs", "ls-tree", "-z", "-l", head,
+                     "--", *(r["path"] for r in chunk))
+        if found.returncode:
+            raise ValueError("cannot inspect exact public Git source paths")
+        reported = {}
+        for line in found.stdout.split(b"\0"):
+            if not line:
+                continue
+            meta, path = line.split(b"\t", 1)
+            found_mode, kind, oid, size = meta.decode("ascii").split()
+            if kind != "blob":
+                raise ValueError("public check cannot include a non-blob Git entry")
+            reported[path.decode("ascii")] = (found_mode, oid, int(size))
+        if reported != {r["path"]: (r["mode"], r["git_blob"], r["bytes"]) for r in chunk}:
+            raise ValueError("public source rows disagree with the pinned Git tree")
+    source = _git(root, "cat-file", "--batch", input_bytes="".join(
+        r["git_blob"] + "\n" for r in rows).encode("ascii"))
+    if source.returncode:
+        raise ValueError("cannot read exact public Git blobs")
+    archive, checksums, root_data, package_manifests = io.BytesIO(), [], {}, []
+    offset = 0
+    with tarfile.open(fileobj=archive, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+        for r in rows:
+            header_end = source.stdout.find(b"\n", offset)
+            header = f'{r["git_blob"]} blob {r["bytes"]}'.encode("ascii")
+            if header_end < 0 or source.stdout[offset:header_end] != header:
+                raise ValueError("public Git blob header mismatch")
+            start = header_end + 1
+            body = source.stdout[start:start + r["bytes"]]
+            offset = start + r["bytes"] + 1
+            if (len(body) != r["bytes"] or source.stdout[offset - 1:offset] != b"\n"
+                    or hashlib.sha1(f'blob {len(body)}\0'.encode() + body).hexdigest() != r["git_blob"]):
+                raise ValueError("public Git blob bytes mismatch")
+            if r["path"].endswith(".json"):
+                json.loads(body.decode("utf-8"))
+            if r["path"] in root_files:
+                root_data[r["path"]] = body
+            if r["path"].endswith("Cargo.toml"):
+                manifest = tomllib.loads(body.decode("utf-8"))
+                if manifest.get("package", {}).get("name") == package:
+                    package_manifests.append(r["path"])
+            member = tarfile.TarInfo(r["path"])
+            member.size, member.mode = len(body), 0o644
+            tar.addfile(member, io.BytesIO(body))
+            checksums.append(f'{hashlib.sha256(body).hexdigest()}  {r["path"]}\n')
+    if offset != len(source.stdout):
+        raise ValueError("unexpected public Git blob output")
+    if len(package_manifests) != 1:
+        raise ValueError("public check needs one exact selected Cargo workspace manifest")
+    lock = tomllib.loads(root_data["Cargo.lock"].decode("utf-8"))
+    for entry in lock.get("package", []):
+        if "source" in entry and (entry["source"] != "registry+https://github.com/rust-lang/crates.io-index"
+                                  or not re.fullmatch(r"[0-9a-f]{64}", str(entry.get("checksum", "")))):
+            raise ValueError("public check requires only checksum-locked crates.io dependencies")
+    if not lock.get("package"):
+        raise ValueError("public check requires a real Cargo lockfile")
+    if (tomllib.loads(root_data["rust-toolchain.toml"].decode())["toolchain"]["channel"] != "1.100.0"
+            or tomllib.loads(root_data[".cargo/config.toml"].decode()) != {"build": {"target-dir": "target"}}):
+        raise ValueError("unsupported public toolchain or Cargo configuration")
+    payload, checksums_bytes = archive.getvalue(), "".join(checksums).encode("ascii")
+    return {"archive": payload, "checksums": checksums_bytes,
+            "archive_sha256": hashlib.sha256(payload).hexdigest(),
+            "checksums_sha256": hashlib.sha256(checksums_bytes).hexdigest(),
+            "rows_sha256": plan["rowsSHA"], "compile_data_sha256": compile_data_sha,
+            "blob_bytes": total, "file_count": len(rows), "commit": head, "tree": tree,
+            "package": package, "package_manifest": package_manifests[0],
+            "lock_sha256": hashlib.sha256(root_data["Cargo.lock"]).hexdigest()}
 
 
 def _is_safe_staged_plan(rel_posix: str) -> bool:
