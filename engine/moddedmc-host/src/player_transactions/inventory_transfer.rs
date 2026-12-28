@@ -2,7 +2,7 @@
 
 use super::{
     Edit, EntityBase, Image, ItemStack, Player, PlayerInventory, Prepared, PublicationStorage,
-    ReplayError, Storage, Target, Transfer, TransferEdit, TransferOutcome, World, abi,
+    Storage, Target, Transfer, TransferEdit, TransferOutcome, World, abi,
     apply_archive_slot_edits, commit_with_publications, give_batch, menu_checkpoint, parse_edits,
     plan_give, plan_ordinary_hand_exchange, player_block_transfer, player_drop, prepare, same,
     saved_data, sync_give,
@@ -480,46 +480,6 @@ fn settle_inventory<const REMOTE: bool>(
 
 pub(super) type WorldFence<'a, 'g> = (&'a World, Option<&'a tokio::sync::MutexGuard<'g, ()>>);
 
-struct SplitCatalogueStorage<'a> {
-    local_dimension: &'a str,
-    remote_dimension: &'a str,
-    local: &'a mut dyn Storage,
-    remote: &'a mut dyn Storage,
-}
-
-impl SplitCatalogueStorage<'_> {
-    fn for_target(&mut self, target: &Target) -> Result<&mut dyn Storage, ReplayError> {
-        if matches!(target, Target::Player(_)) {
-            return Ok(&mut *self.local);
-        }
-        let Target::Cell { dimension, .. } = target else {
-            return Err(ReplayError::Unavailable);
-        };
-        if dimension == self.local_dimension {
-            Ok(&mut *self.local)
-        } else if dimension == self.remote_dimension {
-            Ok(&mut *self.remote)
-        } else {
-            Err(ReplayError::Unavailable)
-        }
-    }
-}
-
-impl Storage for SplitCatalogueStorage<'_> {
-    fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
-        self.for_target(target)?.read(target)
-    }
-
-    fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
-        self.for_target(&edit.target)?.apply(edit)
-    }
-
-    fn finish(&mut self) -> Result<(), ReplayError> {
-        let local = self.local.finish();
-        local.and(self.remote.finish())
-    }
-}
-
 fn catalogue_split_cells(
     cells: &[menu_checkpoint::transfer::block::ContentEntitySettlement],
 ) -> menu_checkpoint::transfer::block::MixedDestination<'_> {
@@ -567,7 +527,7 @@ fn commit_split_catalogue(
                         &transfer,
                         remote,
                         server,
-                        &mut SplitCatalogueStorage {
+                        &mut menu_checkpoint::transfer::SplitContentStorage {
                             local_dimension,
                             remote_dimension,
                             local: local_storage,

@@ -308,6 +308,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::LINKED_ITEM_TRANSFER, 1) => {
             ptr::from_ref(&crate::containers::mixed::LINKED_ITEM_TRANSFER).cast()
         }
+        (abi::LINKED_ITEM_TRANSFER, 2) => {
+            ptr::from_ref(&crate::containers::mixed::LINKED_ITEM_TRANSFER_V2).cast()
+        }
 
         (abi::LINKED_MANAGED_SLOT_EDIT, 1) => {
             ptr::from_ref(&crate::player_transactions::linked_managed_slots::TABLE).cast()
