@@ -324,7 +324,10 @@ impl Run<'_> {
                 timeout_ms,
             } => Some(self.queued_goals_receipt(command, kind, *timeout_ms)?),
             Action::AwaitConsole(regex) => Some(self.await_console_receipt(regex)?),
-            Action::AwaitState { timeout_ms, predicate } => Some(self.await_state_receipt(predicate.as_ref(), *timeout_ms)?),
+            Action::AwaitState {
+                timeout_ms,
+                predicate,
+            } => Some(self.await_state_receipt(predicate.as_ref(), *timeout_ms)?),
             Action::RejectLog(_) => {
                 // Do not claim success from a live partial console or history.
                 // Keep executing through the authored normal disconnect/stop.
@@ -1230,7 +1233,10 @@ fn paid_tap_observed(steps: &[StepReport]) -> bool {
     };
     let tap = if last.step.starts_with("client read_screen ") {
         if last.status != Status::Pass
-            || !last.result.as_ref().is_some_and(|value| value.get("class").is_some_and(Value::is_null))
+            || !last
+                .result
+                .as_ref()
+                .is_some_and(|value| value.get("class").is_some_and(Value::is_null))
         {
             return false;
         }
@@ -1239,9 +1245,10 @@ fn paid_tap_observed(steps: &[StepReport]) -> bool {
         Some(last)
     };
     tap.is_some_and(|step| {
-        step.status == Status::Pass && step.result.as_ref().is_some_and(|value| {
-            value["mapping"] == "key.use" && value["phase"] == "tap" && value["ticks"] == 1
-        })
+        step.status == Status::Pass
+            && step.result.as_ref().is_some_and(|value| {
+                value["mapping"] == "key.use" && value["phase"] == "tap" && value["ticks"] == 1
+            })
     })
 }
 
@@ -1256,8 +1263,14 @@ fn run_steps(
         let start = Instant::now();
         let (status, result, detail) = if skip {
             (Status::NotRun, None, None)
-        } else if matches!(step.action, Action::AwaitState { .. }) && !paid_tap_observed(&report.steps) {
-            (Status::Fail, None, Some("await-state needs an actual successful current use tap receipt".into()))
+        } else if matches!(step.action, Action::AwaitState { .. })
+            && !paid_tap_observed(&report.steps)
+        {
+            (
+                Status::Fail,
+                None,
+                Some("await-state needs an actual successful current use tap receipt".into()),
+            )
         } else {
             match state.step(&step.action, &mut report.metrics) {
                 Ok(result) => result,
@@ -1332,24 +1345,54 @@ fn exclusive_console_file(metadata: &fs::Metadata) -> bool {
 #[test]
 fn paid_state_requires_real_current_use_tap_and_optional_exact_closed_screen_receipt() {
     let report_step = |step: &str, status, result| StepReport {
-        line: 1, step: step.into(), status, detail: None, elapsed_ms: 0,
-        result, artifacts: Vec::new(),
+        line: 1,
+        step: step.into(),
+        status,
+        detail: None,
+        elapsed_ms: 0,
+        result,
+        artifacts: Vec::new(),
     };
-    let use_tap = || report_step(r#"client use {"phase":"tap"}"#, Status::Pass,
-        Some(json!({"mapping":"key.use","phase":"tap","ticks":1})));
-    let read = || report_step(r#"client read_screen {"expected_class":null}"#, Status::Pass,
-        Some(json!({"class":null})));
+    let use_tap = || {
+        report_step(
+            r#"client use {"phase":"tap"}"#,
+            Status::Pass,
+            Some(json!({"mapping":"key.use","phase":"tap","ticks":1})),
+        )
+    };
+    let read = || {
+        report_step(
+            r#"client read_screen {"expected_class":null}"#,
+            Status::Pass,
+            Some(json!({"class":null})),
+        )
+    };
     assert!(paid_tap_observed(&[use_tap()]));
     assert!(paid_tap_observed(&[use_tap(), read()]));
     assert!(!paid_tap_observed(&[]));
     assert!(!paid_tap_observed(&[read()]));
-    assert!(!paid_tap_observed(&[use_tap(), report_step("tick 1", Status::Pass, None)]));
-    assert!(!paid_tap_observed(&[report_step("client use", Status::ManualReview,
-        Some(json!({"mapping":"key.use","phase":"tap","ticks":1})))]));
-    assert!(!paid_tap_observed(&[report_step("client use", Status::Pass,
-        Some(json!({"mapping":"key.attack","phase":"tap","ticks":1})))]));
-    assert!(!paid_tap_observed(&[use_tap(), report_step(r#"client read_screen {"expected_class":null}"#,
-        Status::Pass, Some(json!({"class":"Screen"})))]));
+    assert!(!paid_tap_observed(&[
+        use_tap(),
+        report_step("tick 1", Status::Pass, None)
+    ]));
+    assert!(!paid_tap_observed(&[report_step(
+        "client use",
+        Status::ManualReview,
+        Some(json!({"mapping":"key.use","phase":"tap","ticks":1}))
+    )]));
+    assert!(!paid_tap_observed(&[report_step(
+        "client use",
+        Status::Pass,
+        Some(json!({"mapping":"key.attack","phase":"tap","ticks":1}))
+    )]));
+    assert!(!paid_tap_observed(&[
+        use_tap(),
+        report_step(
+            r#"client read_screen {"expected_class":null}"#,
+            Status::Pass,
+            Some(json!({"class":"Screen"}))
+        )
+    ]));
 }
 
 fn reject_complete_console(
