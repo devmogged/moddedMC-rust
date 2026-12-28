@@ -55,8 +55,9 @@ pub use pair_slots::{CROSS_WORLD_PAIR_SLOTS, PAIR_SLOTS};
 pub use pickup::register_transfer_hooks;
 pub use player_cells::{
     compare_player_admitted_placement, compare_player_archived_removal, compare_player_cells,
-    compare_player_output, compare_player_placement, compare_player_plain_cell, compare_player_removal,
-    compare_player_replacement, place_plain_player_block, settle_face_pattern,
+    compare_player_output, compare_player_placement, compare_player_plain_cell,
+    compare_player_removal, compare_player_replacement, place_plain_player_block,
+    settle_face_pattern,
 };
 pub use travel::{TravelArrival, TravelHandChange, read_arrival_slots};
 
