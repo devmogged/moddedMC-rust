@@ -1,11 +1,11 @@
 use super::{
-    BATTERY_OPEN, Context, DISPLAY_COLOR, DISPLAY_DEPTH_DOWN, DISPLAY_DEPTH_RESET, DISPLAY_DEPTH_UP,
-    DISPLAY_PAGE, DISPLAY_ROTATE_LEFT, DISPLAY_ROTATE_RIGHT, DISPLAY_SLOT, Destination, FILTER_PAGE,
-    FILTER_TARGET, GHOST, Host, MAX_UPGRADES, MEMORY_COMPONENTS, MEMORY_PAGE, MEMORY_TOGGLE,
-    NOSORT_PAGE, NOSORT_TOGGLE, OPEN_CHILD, PAGE_SIZE, RETURN_PARENT, SELECTOR, SETTINGS_CLEAR_ALL,
-    SETTINGS_SELECT_ALL, SORT_MODE, Store, TANK_OPEN, UPGRADES, World, XP_OPEN, alchemy,
-    authorized_context, battery, guest_write_allowed, jukebox_slot, nerfs, placed_page_supported,
-    processing, recipe_output, stack_bag, tank, xp,
+    BATTERY_OPEN, Context, DISPLAY_COLOR, DISPLAY_DEPTH_DOWN, DISPLAY_DEPTH_RESET,
+    DISPLAY_DEPTH_UP, DISPLAY_PAGE, DISPLAY_ROTATE_LEFT, DISPLAY_ROTATE_RIGHT, DISPLAY_SLOT,
+    Destination, FILTER_PAGE, FILTER_TARGET, GHOST, Host, MAX_UPGRADES, MEMORY_COMPONENTS,
+    MEMORY_PAGE, MEMORY_TOGGLE, NOSORT_PAGE, NOSORT_TOGGLE, OPEN_CHILD, PAGE_SIZE, RETURN_PARENT,
+    SELECTOR, SETTINGS_CLEAR_ALL, SETTINGS_SELECT_ALL, SORT_MODE, Store, TANK_OPEN, UPGRADES,
+    World, XP_OPEN, alchemy, authorized_context, battery, guest_write_allowed, jukebox_slot, nerfs,
+    placed_page_supported, processing, recipe_output, stack_bag, tank, xp,
 };
 
 pub(super) fn guest_can_select_child(ctx: Context) -> bool {
@@ -22,7 +22,11 @@ pub(super) fn workstation_page(page: u8) -> bool {
 
 /// Shared tools operate on a single physical wrapper, but the active player
 /// owns the cursor and the cost or award. Other specialized pages stay private.
-pub(super) fn workstation_navigation(ctx: Context, tag: u64, quick_move: bool) -> Option<Destination> {
+pub(super) fn workstation_navigation(
+    ctx: Context,
+    tag: u64,
+    quick_move: bool,
+) -> Option<Destination> {
     Some(if ctx.page == UPGRADES {
         if let Ok(page) = u8::try_from(tag)
             && processing::cooking_page_kind(page).is_some()
