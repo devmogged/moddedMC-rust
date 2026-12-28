@@ -598,15 +598,56 @@ impl ReturnSlot {
     }
 }
 
+/// Whether the host exposes the existing fixed managed cooking awards v1 table.
+/// This is the legacy post-commit capability, not an admission or current
+/// recipe resolution receipt for a new claim debit.
+pub fn managed_cooking_awards_available() -> bool {
+    crate::managed_cooking_awards_v1().is_some()
+}
+
+/// Whether the host offers pre-commit cooking preparation with valid
+/// vanilla and custom resource IDs. The older v1 is not a fallback.
+pub fn managed_cooking_awards_prepare_available() -> bool {
+    crate::managed_cooking_awards_v2().is_some()
+}
+
 impl ManagedChange<'_> {
+    /// Prepare the advancement/stat award from this actual proposed manual
+    /// cooking take before committing the backing record. A false return must
+    /// not clear the recipe claims. Success only stages the award; the same
+    /// transaction must commit for publication. No post-commit retry is needed.
+    /// Pass all original paid recipe IDs, including potentially retired ones;
+    /// do not pre-filter with fallible per-ID lookups or include automated results.
+    /// The host resolves the whole set against one stable live recipe revision.
+    /// Stable absent recipes retire without an award; unavailable, invalid or
+    /// unsupported live definitions and moved revisions refuse preparation.
+    /// An unblocked vanilla ID outside the known cooking catalog also refuses.
+    /// In every refusal preserve the backing claims.
+    pub fn prepare_cooking_result(&mut self, slots: &[u8], recipes: &[&str]) -> bool {
+        let Some(table) = crate::managed_cooking_awards_v2() else {
+            return false;
+        };
+        if slots.is_empty() || slots.len() > 8 || recipes.len() > 4096 {
+            return false;
+        }
+        let recipes: Vec<_> = recipes.iter().map(|id| abi::Str::from(*id)).collect();
+        // SAFETY: the active managed change and both slices remain borrowed during prepare.
+        unsafe {
+            (table.prepare)(
+                self.raw,
+                slots.as_ptr(),
+                slots.len(),
+                recipes.as_ptr(),
+                recipes.len(),
+            )
+        }
+    }
+
     /// Credit a committed manual cooking result. The host derives actual
     /// removed counts from this change. Recipe IDs must still resolve in the
     /// machine's live recipe book; do not include automated or retired awards.
     pub fn record_cooking_result(&mut self, slots: &[u8], recipes: &[&str]) -> bool {
-        // SAFETY: the interface is optional and contains this one synchronous call.
-        let Ok(table) = (unsafe {
-            require_interface::<abi::ManagedCookingAwardsV1>(abi::MANAGED_COOKING_AWARDS, 1)
-        }) else {
+        let Some(table) = crate::managed_cooking_awards_v1() else {
             return false;
         };
         if slots.is_empty() || slots.len() > 8 || recipes.len() > 4096 {
