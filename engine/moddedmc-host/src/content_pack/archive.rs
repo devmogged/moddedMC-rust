@@ -189,7 +189,8 @@ fn long_windows_archive_persists_and_reuses() -> io::Result<()> {
 
     let make_pack = || {
         let mut pack = Pack::default();
-        pack.files.insert("assets/demo/lang/en_us.json".into(), b"{}".to_vec());
+        pack.files
+            .insert("assets/demo/lang/en_us.json".into(), b"{}".to_vec());
         pack
     };
     let (first, reused, _) = Archive::prepare_and_hash(make_pack(), &cache)?;
@@ -208,7 +209,9 @@ fn long_windows_archive_persists_and_reuses() -> io::Result<()> {
     assert_eq!(second.sha256, first.sha256);
     assert_eq!(second.size, first.size);
     assert_eq!(
-        std::fs::read_dir(&cache)?.collect::<io::Result<Vec<_>>>()?.len(),
+        std::fs::read_dir(&cache)?
+            .collect::<io::Result<Vec<_>>>()?
+            .len(),
         2
     );
     Ok(())
