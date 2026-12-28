@@ -333,6 +333,85 @@ class FilterTest(unittest.TestCase):
             release = port_jar.Release(jar, normalize=False)
             self.assertEqual(port_filters.prerequisite_paths(release, self.root, set()), expected)
 
+    def test_stripped_shapeless_prerequisite_requires_same_ingredient_slot_count(self):
+        path = "data/demo/recipe/inputs.json"
+        local = self.root / "resources" / path
+        local.parent.mkdir(parents=True)
+        rust = self.root / port_filters.OUTPUT
+        expected = {path.removeprefix("data/"): ("mod", "addon")}
+        missing = object()
+
+        def value(serializer, inputs, retained=False):
+            raw = dict(PAPER, type=serializer)
+            if inputs is missing:
+                raw.pop("ingredients")
+            else:
+                raw["ingredients"] = inputs
+            if retained:
+                raw["neoforge:conditions"] = [ADDON]
+            return raw
+
+        cases = [(["stick"], [{"item": "feather"}], None),
+                 (["stick"] * 9, ["#demo:items"] * 9, None),
+                 (["stick", "feather"], ["feather", "stick"], None),
+                 (["stick"], ["stick", "feather"], "slot count differs from release"),
+                 (["stick", "feather"], ["stick"], "slot count differs from release")]
+        for invalid in (missing, None, {}, "stick", True, 1, [], ["stick"] * 10):
+            cases.extend([(invalid, ["stick"], "invalid migrated shapeless ingredient slots"),
+                          (["stick"], invalid, "invalid migrated shapeless ingredient slots"),
+                          (invalid, invalid, "invalid migrated shapeless ingredient slots")])
+        for serializer in ("minecraft:crafting_shapeless", "crafting_shapeless"):
+            for original, current, error in cases:
+                with self.subTest(serializer=serializer, original=original, current=current):
+                    jar = self.archive(self.root / "inputs.jar", {path: value(serializer, original, True)})
+                    local.write_text(json.dumps(value(serializer, current)))
+                    release = port_jar.Release(jar, normalize=False)
+                    if error:
+                        with self.assertRaisesRegex(ValueError, error):
+                            port_filters.prerequisite_paths(release, self.root, set())
+                    else:
+                        self.assertEqual(port_filters.prerequisite_paths(release, self.root, set()), expected)
+
+            jar = self.archive(self.root / "inputs.jar", {path: value(serializer, ["stick"], True)})
+            args = [str(jar), "--port", str(self.root), "--package-prerequisites", "--write"]
+            local.write_text(json.dumps(value(serializer, ["feather"])))
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(port_filters.main(args), 0)
+            prior = rust.read_bytes()
+            for changed, error in ((["stick", "feather"], "slot count differs from release"),
+                                   (missing, "invalid migrated shapeless ingredient slots")):
+                local.write_text(json.dumps(value(serializer, changed)))
+                local_prior = local.read_bytes()
+                jar_prior = jar.read_bytes()
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as errors:
+                    self.assertEqual(port_filters.main(args), 2)
+                self.assertIn(error, errors.getvalue())
+                self.assertEqual(rust.read_bytes(), prior)
+                self.assertEqual(local.read_bytes(), local_prior)
+                self.assertEqual(jar.read_bytes(), jar_prior)
+
+    def test_shapeless_slot_guard_does_not_change_other_prerequisite_routes(self):
+        path = "data/demo/recipe/inputs.json"
+        local = self.root / "resources" / path
+        local.parent.mkdir(parents=True)
+        expected = {path.removeprefix("data/"): ("mod", "addon")}
+        for serializer, retained in (("minecraft:crafting_shapeless", True),
+                                     ("minecraft:crafting_shaped", False),
+                                     ("demo:custom_crafting", False)):
+            raw = dict(recipe(ADDON), type=serializer, ingredients=["stick"])
+            if serializer == "minecraft:crafting_shaped":
+                raw.pop("ingredients")
+                raw.update(pattern=["S"], key={"S": "stick"})
+                native = dict(raw, pattern=["SS"])
+            else:
+                native = dict(raw, ingredients=["stick", "feather"])
+            jar = self.archive(self.root / "inputs.jar", {path: raw})
+            if not retained:
+                native.pop("neoforge:conditions")
+            local.write_text(json.dumps(native))
+            release = port_jar.Release(jar, normalize=False)
+            self.assertEqual(port_filters.prerequisite_paths(release, self.root, set()), expected)
+
     def test_alias_change_requires_matching_previous_native_manifests(self):
         def port(root, slug, *java):
             folder = root / slug
