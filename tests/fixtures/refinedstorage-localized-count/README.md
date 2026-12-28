@@ -21,7 +21,13 @@ moddedmc-harness client tests/fixtures/refinedstorage-localized-count/query.txt 
 The current Testkit.java (172f8522, lines 2297–2310) parses the supplied string,
 calls the actual active screen's charTyped for each Unicode code point and
 rejects a declined character. The expected event count is explicitly checked
-after every entry. CatalogueSearch.java (fdb78c4a) permits ordinary text by
+after every entry. The actual focused edit value from Testkit readScreen
+(lines 506–510) must exactly equal the authored Unicode query after its
+render wait. Each focus/clear is independently followed by an empty focused
+edit and the complete distinct unfiltered item (3 entries) or fluid (2
+entries) view before another query, so unchanged results or an accepted but
+dropped character cannot qualify. These are client text and view observations,
+not a server query acknowledgement. CatalogueSearch.java (fdb78c4a) permits ordinary text by
 default, debounces actual changes and submits the full text; NativeScreens.java
 (9aed5c3a) sends the actual UTF-8 search payload within bounded UTF-16 length.
 JSON Unicode escapes here author the same text, not a conversion into an

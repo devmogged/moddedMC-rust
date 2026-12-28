@@ -32,78 +32,188 @@ client use {"ticks":1}
 client wait_ticks {"ticks":12}
 client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
 client screen_click {"dx":-50,"dy":-102}
+client wait_ticks {"ticks":10}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":12}
+client assert_result {"pointer":"/slots/3/count","equals":0}
 client type_text {"text":"=3"}
 client assert_result {"pointer":"/characters","equals":2}
 client wait_ticks {"ticks":10}
-client read_screen
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"=3"}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
 client assert_result {"pointer":"/slots/0/count","equals":3}
 client assert_result {"pointer":"/slots/1/count","equals":0}
 client screen_click {"dx":-50,"dy":-102,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":12}
+client assert_result {"pointer":"/slots/3/count","equals":0}
 client type_text {"text":"=\u0663"}
 client assert_result {"pointer":"/characters","equals":2}
 client wait_ticks {"ticks":10}
-client read_screen
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"=\u0663"}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
 client assert_result {"pointer":"/slots/0/count","equals":3}
 client assert_result {"pointer":"/slots/1/count","equals":0}
 client screen_click {"dx":-50,"dy":-102,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":12}
+client assert_result {"pointer":"/slots/3/count","equals":0}
 client type_text {"text":">=\u0967\u0968"}
 client assert_result {"pointer":"/characters","equals":4}
 client wait_ticks {"ticks":10}
-client read_screen
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":">=\u0967\u0968"}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
 client assert_result {"pointer":"/slots/0/count","equals":12}
 client assert_result {"pointer":"/slots/1/count","equals":0}
 client screen_click {"dx":-50,"dy":-102,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":12}
+client assert_result {"pointer":"/slots/3/count","equals":0}
 client type_text {"text":"=\u0661\u0968"}
 client assert_result {"pointer":"/characters","equals":3}
 client wait_ticks {"ticks":10}
-client read_screen
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"=\u0661\u0968"}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
 client assert_result {"pointer":"/slots/0/count","equals":12}
 client assert_result {"pointer":"/slots/1/count","equals":0}
 client screen_click {"dx":-50,"dy":-102,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":12}
+client assert_result {"pointer":"/slots/3/count","equals":0}
 client type_text {"text":"=\uff11\uff12"}
 client assert_result {"pointer":"/characters","equals":3}
 client wait_ticks {"ticks":10}
-client read_screen
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"=\uff11\uff12"}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
 client assert_result {"pointer":"/slots/0/count","equals":12}
 client assert_result {"pointer":"/slots/1/count","equals":0}
 client screen_click {"dx":-50,"dy":-102,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":12}
+client assert_result {"pointer":"/slots/3/count","equals":0}
 client type_text {"text":"=\u0967\u0968.\u0966"}
 client assert_result {"pointer":"/characters","equals":5}
 client wait_ticks {"ticks":10}
-client read_screen
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"=\u0967\u0968.\u0966"}
 client assert_result {"pointer":"/slots/0/count","equals":0}
 client assert_result {"pointer":"/slots/1/count","equals":0}
 client screen_click {"dx":-50,"dy":-102,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":12}
+client assert_result {"pointer":"/slots/3/count","equals":0}
 client type_text {"text":"=\u0663x"}
 client assert_result {"pointer":"/characters","equals":3}
 client wait_ticks {"ticks":10}
-client read_screen
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"=\u0663x"}
 client assert_result {"pointer":"/slots/0/count","equals":0}
 client assert_result {"pointer":"/slots/1/count","equals":0}
 client screen_click {"dx":-50,"dy":-102,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":12}
+client assert_result {"pointer":"/slots/3/count","equals":0}
 client type_text {"text":"=\u0669\u0662\u0662\u0663\u0663\u0667\u0662\u0660\u0663\u0666\u0668\u0665\u0664\u0667\u0667\u0665\u0668\u0660\u0668"}
 client assert_result {"pointer":"/characters","equals":20}
 client wait_ticks {"ticks":10}
-client read_screen
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"=\u0669\u0662\u0662\u0663\u0663\u0667\u0662\u0660\u0663\u0666\u0668\u0665\u0664\u0667\u0667\u0665\u0668\u0660\u0668"}
 client assert_result {"pointer":"/slots/0/count","equals":0}
 client assert_result {"pointer":"/slots/1/count","equals":0}
 client screen_click {"dx":-50,"dy":-102,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":12}
+client assert_result {"pointer":"/slots/3/count","equals":0}
 client type_text {"text":"=\ud835\udfdb"}
 client assert_result {"pointer":"/characters","equals":2}
 client wait_ticks {"ticks":10}
-client read_screen
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"=\ud835\udfdb"}
 client assert_result {"pointer":"/slots/0/count","equals":0}
 client assert_result {"pointer":"/slots/1/count","equals":0}
 client screen_click {"dx":-50,"dy":-102,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":12}
+client assert_result {"pointer":"/slots/3/count","equals":0}
 client type_text {"text":"=3"}
 client assert_result {"pointer":"/characters","equals":2}
 client wait_ticks {"ticks":10}
-client read_screen
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"=3"}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
 client assert_result {"pointer":"/slots/0/count","equals":3}
 client assert_result {"pointer":"/slots/1/count","equals":0}
@@ -112,45 +222,87 @@ client slot_click {"slot":48,"button":0}
 client wait_ticks {"ticks":10}
 client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
 client screen_click {"dx":-50,"dy":-102,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
 client type_text {"text":"#water @minecraft $water =162000"}
 client assert_result {"pointer":"/characters","equals":32}
 client wait_ticks {"ticks":10}
-client read_screen
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"#water @minecraft $water =162000"}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
 client assert_result {"pointer":"/slots/1/count","equals":0}
 client screen_click {"dx":-50,"dy":-102,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
 client type_text {"text":"#water @minecraft $water =\u0967\u096c\u0968\u0966\u0966\u0966"}
 client assert_result {"pointer":"/characters","equals":32}
 client wait_ticks {"ticks":10}
-client read_screen
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"#water @minecraft $water =\u0967\u096c\u0968\u0966\u0966\u0966"}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
 client assert_result {"pointer":"/slots/1/count","equals":0}
 client screen_click {"dx":-50,"dy":-102,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
 client type_text {"text":"#water @minecraft $water >\uff11\uff16\uff12\uff10\uff10\uff10"}
 client assert_result {"pointer":"/characters","equals":32}
 client wait_ticks {"ticks":10}
-client read_screen
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"#water @minecraft $water >\uff11\uff16\uff12\uff10\uff10\uff10"}
 client assert_result {"pointer":"/slots/0/count","equals":0}
 client assert_result {"pointer":"/slots/1/count","equals":0}
 client screen_click {"dx":-50,"dy":-102,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
 client type_text {"text":"#water @minecraft $water =\u0967\u096c\u0968\u0966\u0966\u0966x"}
 client assert_result {"pointer":"/characters","equals":33}
 client wait_ticks {"ticks":10}
-client read_screen
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"#water @minecraft $water =\u0967\u096c\u0968\u0966\u0966\u0966x"}
 client assert_result {"pointer":"/slots/0/count","equals":0}
 client assert_result {"pointer":"/slots/1/count","equals":0}
 client screen_click {"dx":-50,"dy":-102,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
 client type_text {"text":"#water @minecraft $water =\ud835\udfd962000"}
 client assert_result {"pointer":"/characters","equals":32}
 client wait_ticks {"ticks":10}
-client read_screen
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"#water @minecraft $water =\ud835\udfd962000"}
 client assert_result {"pointer":"/slots/0/count","equals":0}
 client assert_result {"pointer":"/slots/1/count","equals":0}
 client screen_click {"dx":-50,"dy":-102,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
 client type_text {"text":"#water @minecraft $water =\uff11\uff16\uff12\uff10\uff10\uff10"}
 client assert_result {"pointer":"/characters","equals":32}
 client wait_ticks {"ticks":10}
-client read_screen
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"#water @minecraft $water =\uff11\uff16\uff12\uff10\uff10\uff10"}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
 client assert_result {"pointer":"/slots/1/count","equals":0}
 client close_screen

@@ -45,17 +45,42 @@ class LocalizedCountFixtureTests(unittest.TestCase):
                 focus = {"dx": -50, "dy": -102}
                 if n:
                     focus["button"] = 1
+                clicks = [
+                    i for i in range(index)
+                    if self.lines[i].startswith("client screen_click ")
+                ]
+                click = clicks[-1]
                 self.assertEqual(
-                    json.loads(self.lines[index - 1].removeprefix("client screen_click ")), focus
+                    json.loads(self.lines[click].removeprefix("client screen_click ")), focus
+                )
+                self.assertEqual(self.lines[click + 1:click + 3], [
+                    'client wait_ticks {"ticks":10}', 'client read_screen {"include_focused_edit":true}'
+                ])
+                cleared = [{"pointer": "/focused_edit", "equals": ""}]
+                rows = (
+                    [("minecraft:water_bucket", 1), ("minecraft:diamond", 3), ("minecraft:iron_ingot", 12)]
+                    if n < 10 else [("minecraft:lava_bucket", None), ("minecraft:water_bucket", None)]
+                )
+                for slot, (item_id, amount) in enumerate(rows):
+                    cleared.append({"pointer": f"/slots/{slot}/item", "equals": item_id})
+                    if amount is not None:
+                        cleared.append({"pointer": f"/slots/{slot}/count", "equals": amount})
+                cleared.append({"pointer": f"/slots/{len(rows)}/count", "equals": 0})
+                self.assertEqual(
+                    [
+                        json.loads(line.removeprefix("client assert_result "))
+                        for line in self.lines[click + 3:index]
+                    ],
+                    cleared,
                 )
                 self.assertEqual(
                     json.loads(self.lines[index + 1].removeprefix("client assert_result ")),
                     {"pointer": "/characters", "equals": len(query)},
                 )
                 self.assertEqual(self.lines[index + 2:index + 4], [
-                    'client wait_ticks {"ticks":10}', "client read_screen"
+                    'client wait_ticks {"ticks":10}', 'client read_screen {"include_focused_edit":true}'
                 ])
-                expected = []
+                expected = [{"pointer": "/focused_edit", "equals": query}]
                 if item:
                     expected.append({"pointer": "/slots/0/item", "equals": item})
                 if count is not None or item is None:
