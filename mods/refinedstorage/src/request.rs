@@ -130,7 +130,7 @@ impl Quantity {
 
     // The pinned ResourceType casts display * bucketAmount to a positive Java long.
     pub(super) fn parse(text: &str, fluid: bool) -> Option<Self> {
-        let display = text.trim().parse::<f64>().ok()?;
+        let display = text.trim_matches(|ch| ch <= '\u{20}').parse::<f64>().ok()?;
         let scaled = display * Self::display_unit(fluid) as f64;
         (1.0..9_223_372_036_854_775_808.0)
             .contains(&scaled)
@@ -1033,6 +1033,32 @@ mod quantity_tests {
         assert!(!tree.admit_max(now + Duration::from_millis(4999)));
         assert!(tree.admit_max(now + Duration::from_secs(5)));
         Ok(())
+    }
+
+    #[test]
+    fn quantities_do_not_trim_non_ascii_spaces() {
+        for (fluid, text, expected) in [
+            (false, "4.75", Quantity(4)),
+            (true, "1.00001235", Quantity(81001)),
+        ] {
+            assert_eq!(Quantity::parse(text, fluid), Some(expected));
+            assert_eq!(
+                Quantity::parse(&format!(" \t{text}\r\n "), fluid),
+                Some(expected)
+            );
+            for space in ['\u{a0}', '\u{2003}', '\u{202f}', '\u{3000}'] {
+                for input in [
+                    format!("{space}{text}"),
+                    format!("{text}{space}"),
+                    format!(" {space}{text}{space} "),
+                ] {
+                    assert_eq!(Quantity::parse(&input, fluid), None);
+                }
+            }
+            for invalid in ["", " ", "0", "-1", "NaN", "inf", "1e99"] {
+                assert_eq!(Quantity::parse(invalid, fluid), None);
+            }
+        }
     }
 
     #[test]
