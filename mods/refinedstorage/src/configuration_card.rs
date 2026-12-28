@@ -567,7 +567,10 @@ fn old_color_cards_match_only_registered_variants_of_the_same_type() {
             kind: format!("refinedstorage:blue_{left}"),
             config: Compound::new(),
         };
-        assert!(!matches_target(&card, &format!("refinedstorage:red_{right}")));
+        assert!(!matches_target(
+            &card,
+            &format!("refinedstorage:red_{right}")
+        ));
     }
 }
 
