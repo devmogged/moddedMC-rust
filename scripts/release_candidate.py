@@ -15,6 +15,8 @@ from urllib.parse import quote
 TAG_PATTERN = re.compile(r"v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 CHUNK = 1024 * 1024
+# Match app/src-tauri/src/runtime.rs::MAX_MANIFEST and agent::body_within.
+MAX_RUNTIME_MANIFEST = 64 * 1024
 ROLES = ("server", "agent")
 RELEASE_BODY = "Run the moddedMC setup .exe below. The app downloads the server files on first launch and keeps everything up to date."
 
@@ -51,6 +53,33 @@ def file_digest(path):
 
 def load_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def runtime_manifest(path):
+    """Reject bytes the installed app cannot decode as its runtime manifest."""
+    def unique(fields):
+        result = {}
+        for key, value in fields:
+            require(key not in result, f"Duplicate runtime manifest field: {key}")
+            result[key] = value
+        return result
+
+    def invalid_constant(token):
+        raise ValueError(f"Invalid runtime manifest number: {token}")
+
+    # The app caps the actual received body at 64 KiB, inclusive. Read one
+    # byte past that bound instead of allocating an oversized document.
+    with path.open("rb") as stream:
+        raw = stream.read(MAX_RUNTIME_MANIFEST + 1)
+    require(len(raw) <= MAX_RUNTIME_MANIFEST, "Runtime manifest exceeds app body limit")
+    return json.loads(raw.decode("utf-8"), object_pairs_hook=unique,
+                      parse_constant=invalid_constant)
+
+
+def runtime_size_matches(value, actual):
+    # Manifest, RuntimeFile and Patch in the app use u64 fields. Python's
+    # numeric equality alone would also accept a float or boolean.
+    return type(value) is int and 0 <= value <= 2**64 - 1 and value == actual
 
 
 def api(endpoint, *arguments, pages=False):
@@ -144,7 +173,7 @@ def verify_delta(patch, old_path, old_hash, expected):
 
 def runtime_files(out, repo, tag, expected_companion, previous_runtime):
     base = f"https://github.com/{repo}/releases/download/{tag}"
-    manifest = load_json(out / "runtime.json")
+    manifest = runtime_manifest(out / "runtime.json")
     require(manifest["version"] == tag, "runtime.json version does not match tag")
     entries = manifest["files"]
     require(len(entries) == 2 and {entry["role"] for entry in entries} == set(ROLES),
@@ -161,8 +190,10 @@ def runtime_files(out, repo, tag, expected_companion, previous_runtime):
         path = out / name
         gz_path = out / gz_name
         size, digest = file_digest(path)
-        require(entry["size"] == size and entry["sha256"] == digest, f"Runtime mismatch: {name}")
-        require(entry["gz_size"] == file_digest(gz_path)[0], f"Compressed size mismatch: {gz_name}")
+        require(runtime_size_matches(entry["size"], size) and entry["sha256"] == digest,
+                f"Runtime mismatch: {name}")
+        require(runtime_size_matches(entry["gz_size"], file_digest(gz_path)[0]),
+                f"Compressed size mismatch: {gz_name}")
         with gzip.open(gz_path, "rb") as stream:
             require(stream_digest(stream, limit=size) == (size, digest),
                     f"Compressed runtime does not reproduce {name}")
@@ -175,7 +206,8 @@ def runtime_files(out, repo, tag, expected_companion, previous_runtime):
             patch_name = f"{name}.{old_hash[:12]}.zst"
             patch_path = out / patch_name
             require(patch["url"] == f"{base}/{patch_name}", f"Wrong patch URL for {role}")
-            require(patch["size"] == file_digest(patch_path)[0], f"Wrong patch size for {role}")
+            require(runtime_size_matches(patch["size"], file_digest(patch_path)[0]),
+                    f"Wrong patch size for {role}")
             verify_delta(patch_path, previous_runtime / name, old_hash, (size, digest))
             paths[patch_name] = patch_path
 

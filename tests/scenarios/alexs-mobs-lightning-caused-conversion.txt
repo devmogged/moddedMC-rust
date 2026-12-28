@@ -1,0 +1,39 @@
+mods target/mods/alexs-mobs.mmc
+# Real Survival channeling trident under open sky; no console grant ever qualifies.
+datapack tests/fixtures/alexs-mobs-bolt-attribution bolt_attribution
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_weather false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1037 251 1028
+cmd fill 1024 249 1024 1054 249 1039 minecraft:stone
+cmd fill 1024 250 1024 1054 256 1039 minecraft:air
+cmd weather thunder 600
+botstart striker
+await 30 \[bot\] joined as striker
+botstart witness
+await 30 \[bot\] joined as witness
+cmd tp witness 1045.5 250 1028.5
+botselect striker
+bot physics on
+cmd gamemode survival striker
+cmd tp striker 1028.5 250 1028.5 -90 0
+await 15 \[bot\] teleported to .*1028
+cmd item replace entity striker hotbar.0 with minecraft:trident[minecraft:enchantments={"minecraft:channeling":1}]
+bot hotbar 0
+cmd summon minecraft:cow 1035.5 250 1028.5 {NoAI:1b,PersistenceRequired:1b,Tags:["BoltTarget"],Health:100f,attributes:[{id:"minecraft:max_health",base:100.0d}]}
+cmd summon minecraft:squid 1035.5 250 1030.0 {NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,Tags:["CreditedSquid"]}
+cmd summon minecraft:glow_squid 1036.5 250 1029.5 {NoAI:1b,PersistenceRequired:1b,Tags:["CreditedGlow"]}
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @a[name=striker,advancements={bolt_probe:squid=false,bolt_probe:glow_squid=false,bolt_probe:cow=false,bolt_probe:warden=false}] if entity @e[tag=BoltTarget] if entity @e[tag=CreditedSquid] if entity @e[tag=CreditedGlow]
+bot look -90 3
+bot use-item main
+wait 1.25
+bot release-item
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @a[name=striker,advancements={bolt_probe:squid=true,bolt_probe:glow_squid=true,bolt_probe:cow=true,bolt_probe:warden=false}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:glow_squid,tag=CreditedGlow] if entity @e[type=minecraft:cow,tag=BoltTarget]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @a[name=witness,advancements={bolt_probe:squid=false,bolt_probe:glow_squid=false,bolt_probe:cow=false,bolt_probe:warden=false}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute unless entity @e[type=minecraft:squid,tag=CreditedSquid] if entity @e[type=alexsmobs:giant_squid,distance=..8,x=1035,y=250,z=1030,nbt={PersistenceRequired:1b,data:{"alexsmobs:giant_squid":{Blue:1b}}},limit=1]
+bot quit
+reject-log (?i)panicked|trapped|failed to register
+stop

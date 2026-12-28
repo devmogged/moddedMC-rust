@@ -384,6 +384,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             _ => "",
         };
         p.set(world, mob, pose, variant);
+        let scale = if leader(mob, &s) { 1.15 } else { 1.0 };
+        super::primate_rigs::root(world, mob, scale, [0.0; 3]);
     }
     s.save(mob);
 }

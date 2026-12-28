@@ -1,0 +1,30 @@
+# Dry platform isolates unconditional walking from the separate in-water pose.
+# Validate post-draw transforms with scripts/check_alex_mantis_motion.py.
+seed 3778
+area -12 144 -12 12 164 12
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -9 149 -4 9 149 10 minecraft:stone
+cmd fill -9 150 -4 9 158 10 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[-1.5,150,0.5],"yaw":0,"pitch":24}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:mantis_shrimp -1.5 150 3.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17168]}
+client-step 14 entity_presentation {"entity":"00000000-0000-0000-0000-000000004310","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:mantis_shrimp"},"ranges":{"shadow_radius":[0.599,0.601],"stride_amount":[0,0.01]}}
+client-step 9 entity_presentation {"entity":"00000000-0000-0000-0000-000000004310","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:mantis_shrimp"},"ranges":{"shadow_radius":[0.599,0.601],"stride_amount":[0,0.01]}}
+client-step 9 entity_presentation {"entity":"00000000-0000-0000-0000-000000004310","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:mantis_shrimp"},"ranges":{"shadow_radius":[0.599,0.601],"stride_amount":[0,0.01]}}
+client screenshot {"name":"mantis-shrimp-idle","hide_hud":true}
+cmd data get entity 00000000-0000-0000-0000-000000004310 Pos
+cmd tp 00000000-0000-0000-0000-000000004310 -1.2 150 3.5
+cmd data get entity 00000000-0000-0000-0000-000000004310 Pos
+client-step 3 entity_presentation {"entity":"00000000-0000-0000-0000-000000004310","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:mantis_shrimp"},"ranges":{"shadow_radius":[0.599,0.601],"stride_amount":[0.05,2]}}
+client-step 3 entity_presentation {"entity":"00000000-0000-0000-0000-000000004310","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:mantis_shrimp"},"ranges":{"shadow_radius":[0.599,0.601]}}
+client-step 5 entity_presentation {"entity":"00000000-0000-0000-0000-000000004310","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:mantis_shrimp"},"ranges":{"shadow_radius":[0.599,0.601]}}
+client screenshot {"name":"mantis-shrimp-walk","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

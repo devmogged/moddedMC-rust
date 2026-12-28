@@ -158,6 +158,13 @@ fn day(world: World<'_>) -> bool {
 fn pos(at: [f64; 3]) -> Pos {
     Pos::from_coords(at)
 }
+fn wander_radial_start(sampled: [f64; 3]) -> Pos {
+    Pos {
+        x: sampled[0] as i32,
+        y: sampled[1] as i32,
+        z: sampled[2] as i32,
+    }
+}
 fn center(p: Pos) -> [f64; 3] {
     p.center()
 }
@@ -264,7 +271,7 @@ fn idle_destination(world: World<'_>, e: Entity<'_>, s: &State) -> Option<[f64; 
     let angle = f64::from(v.body_yaw).to_radians() + 3.15 + random(2001) as f64 / 1000. - 1.;
     let g = ground(
         world,
-        pos([
+        wander_radial_start([
             v.position[0] - radius * angle.sin(),
             v.position[1],
             v.position[2] + radius * angle.cos(),
@@ -527,11 +534,12 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             } else if s.flying {
                 "fly"
             } else {
-                ""
+                "ground"
             },
             if s.mouth > 0 { "mouth_open" } else { "" },
         );
     }
+    super::aerial::potoo(world, mob, s.sleeping, s.mouth_progress, delayed);
     s.save(mob);
 }
 pub fn owns(key: u64) -> bool {
@@ -838,4 +846,23 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod wander_radial_start_tests {
+    use super::wander_radial_start;
+
+    #[test]
+    fn sampled_wander_coordinates_cast_toward_zero() {
+        for (sampled, expected) in [
+            ([-4.75, -2.5, 3.75], [-4, -2, 3]),
+            ([4.75, 2.5, -3.75], [4, 2, -3]),
+            ([-0.75, 0.75, -0.5], [0, 0, 0]),
+            ([-4., 2., -3.], [-4, 2, -3]),
+            ([2.25, -0.75, 4.], [2, 0, 4]),
+        ] {
+            let p = wander_radial_start(sampled);
+            assert_eq!([p.x, p.y, p.z], expected);
+        }
+    }
 }

@@ -1,0 +1,23 @@
+# Source-backed 1.22.9 rig. Inspect both completed framebuffer captures.
+seed 3778
+area -12 144 -12 12 164 12
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd weather clear
+cmd fill -9 149 -8 9 149 9 minecraft:stone
+cmd fill -9 150 -8 9 159 9 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":12}
+client wait_chunks {"timeout_ms":60000}
+cmd summon minecraft:bee 0.5 150 2.5 {PersistenceRequired:1b,NoAI:0b,Age:0,UUID:[I;0,0,0,48023],data:{moddedmc:{mob:"alexsmobs:tarantula_hawk"},"alexsmobs:hawk_nether":{Bytes:[B;2b,0b,0b,0b]}}}
+client-step 6 entity_presentation {"entity":"00000000-0000-0000-0000-00000000bb97","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:tarantula_hawk","texture":"alexsmobs:textures/entity/tarantula_hawk_nether.png"},"ranges":{"shadow_radius":[0.499,0.501]},"timeout_ms":15000}
+client screenshot {"name":"alexs-mobs-invertebrate-tarantula-hawk-normal-a","hide_hud":true}
+client-step 7 entity_presentation {"entity":"00000000-0000-0000-0000-00000000bb97","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:tarantula_hawk","texture":"alexsmobs:textures/entity/tarantula_hawk_nether.png"},"ranges":{"shadow_radius":[0.499,0.501]},"timeout_ms":15000}
+client screenshot {"name":"alexs-mobs-invertebrate-tarantula-hawk-normal-b","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

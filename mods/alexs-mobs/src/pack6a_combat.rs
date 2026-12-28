@@ -831,6 +831,7 @@ fn orca_idle_jump(phase: u32, world: World<'_>, orca: Entity<'_>, state: &mut St
 pub(super) fn orca_tick(world: World<'_>, orca: Entity<'_>) {
     let Ok(mobs) = mobs::require() else { return };
     let mut state = State::read(mobs, orca);
+    super::marine_rigs::orca(world, orca, state.limit);
     if state.jump_cooldown > 0 {
         state.tick_jump_cooldown();
         if let Some(view) = orca.view() {

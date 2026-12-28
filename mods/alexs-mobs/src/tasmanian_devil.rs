@@ -328,7 +328,14 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             (_, Rest::Basking) => "basking",
             _ => "",
         };
-        p.set(world, mob, pose, "");
+        let angry = matches!(s.animation, Some((Animation::Howl, 0..=33)));
+        let variant = if angry { "angry" } else { "base" };
+        let pose = if pose == "howl" && !angry {
+            "howl_recover"
+        } else {
+            pose
+        };
+        super::mammal_rigs::publish(p, world, mob, pose, variant, false);
     }
     s.save(mob);
 }

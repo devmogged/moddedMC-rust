@@ -42,8 +42,8 @@ impl State {
         self.hold = 0;
     }
 }
-// ServerEvents.onStruckByLightning. The first-strike hook runs before the
-// host queries victims. Reuse its exact asymmetric AABB for real bolts only.
+// ServerEvents.onStruckByLightning. Prefer each actual victim. Older hosts only
+// expose the first strike before the host takes its asymmetric AABB snapshot.
 #[derive(Serialize, Deserialize)]
 struct BlueSquid {
     #[serde(rename = "Blue")]
@@ -63,8 +63,7 @@ impl BlueSquid {
 }
 
 fn lightning_strike(world: World<'_>, [x, y, z]: [f64; 3], _: Option<u64>) {
-    let (Ok(es), Ok(mobs), Some(now)) = (entities::require(), mobs::require(), world.game_time())
-    else {
+    let Ok(es) = entities::require() else {
         return;
     };
     let ids = es.entities_in(
@@ -75,60 +74,85 @@ fn lightning_strike(world: World<'_>, [x, y, z]: [f64; 3], _: Option<u64>) {
     );
     for id in ids {
         es.with_entity(world, id, |source| {
-            // Check the logical type too: giant squid use the very same carrier.
-            if source.registry_id() != "minecraft:squid"
-                || mobs.kind(source).is_some()
-                || source.flags() & entities::ENTITY_ALIVE == 0
-            {
-                return;
-            }
-            let Some(view) = source.view() else {
-                return;
-            };
-            let (new_id, legacy_name) = if let Ok(named) = mobs::require_named_conversions() {
-                // An explicit refusal must not be retried through the older, less exact path.
-                let Some(id) = named.spawn_with_source_name(world, KIND, source) else {
-                    return;
-                };
-                (id, None)
-            } else {
-                // Older hosts offered only plain display text. Preserve the former behavior,
-                // including not naming an ordinary squid after its vanilla carrier.
-                let name = source.display_name().filter(|name| {
-                    !matches!(name.as_str(), "" | "Squid" | "entity.minecraft.squid")
-                });
-                let Some(id) = mobs.spawn_conversion(world, KIND, view.position) else {
-                    return;
-                };
-                (id, name)
-            };
-            es.with_entity(world, new_id, |giant| {
-                let blue = BlueSquid {
-                    blue: true,
-                    conversion_tick: Some(now),
-                };
-                let rotation = EntityChange {
-                    mask: entities::SET_YAW | entities::SET_HEAD_YAW | entities::SET_BODY_YAW,
-                    yaw: view.yaw,
-                    head_yaw: view.yaw,
-                    body_yaw: view.yaw,
-                    ..Default::default()
-                };
-                if !blue.write(giant)
-                    || !mobs.make_persistent(giant)
-                    || !giant.change(&rotation)
-                    || !giant.set_pitch(view.pitch)
-                    || legacy_name.as_ref().is_some_and(|name| {
-                        giant.set_custom_name(&serde_json::json!({"text":name}).to_string())
-                            != Some(true)
-                    })
-                    || !source.discard()
-                {
-                    giant.discard();
-                }
-            });
+            convert_squid(world, source, true);
         });
     }
+}
+
+fn hit_vanilla_squid(world: World<'_>, source: Entity<'_>, _: Entity<'_>) -> bool {
+    convert_squid(world, source, false)
+}
+
+fn convert_squid(world: World<'_>, source: Entity<'_>, legacy_first_scan: bool) -> bool {
+    let (Ok(es), Ok(mobs)) = (entities::require(), mobs::require()) else {
+        return false;
+    };
+    // The legacy position callback runs before the engine scans for victims, so
+    // the newly published Giant needs its one-tick guard. The actual-victim
+    // callback runs after that snapshot and must not suppress an unrelated bolt.
+    let conversion_tick = if legacy_first_scan {
+        let Some(now) = world.game_time() else {
+            return false;
+        };
+        Some(now)
+    } else {
+        None
+    };
+    // Check the logical type too: giant squid use the very same carrier.
+    if source.registry_id() != "minecraft:squid"
+        || mobs.kind(source).is_some()
+        || source.flags() & entities::ENTITY_ALIVE == 0
+    {
+        return false;
+    }
+    let Some(view) = source.view() else {
+        return false;
+    };
+    let (new_id, legacy_name) = if let Ok(named) = mobs::require_named_conversions() {
+        // An explicit refusal must not be retried through the older, less exact path.
+        let Some(id) = named.spawn_with_source_name(world, KIND, source) else {
+            return false;
+        };
+        (id, None)
+    } else {
+        // Older hosts offered only plain display text. Preserve the former behavior,
+        // including not naming an ordinary squid after its vanilla carrier.
+        let name = source
+            .display_name()
+            .filter(|name| !matches!(name.as_str(), "" | "Squid" | "entity.minecraft.squid"));
+        let Some(id) = mobs.spawn_conversion(world, KIND, view.position) else {
+            return false;
+        };
+        (id, name)
+    };
+    es.with_entity(world, new_id, |giant| {
+        let blue = BlueSquid {
+            blue: true,
+            conversion_tick,
+        };
+        let rotation = EntityChange {
+            mask: entities::SET_YAW | entities::SET_HEAD_YAW | entities::SET_BODY_YAW,
+            yaw: view.yaw,
+            head_yaw: view.yaw,
+            body_yaw: view.yaw,
+            ..Default::default()
+        };
+        if !blue.write(giant)
+            || !mobs.make_persistent(giant)
+            || !giant.change(&rotation)
+            || !giant.set_pitch(view.pitch)
+            || legacy_name.as_ref().is_some_and(|name| {
+                giant.set_custom_name(&serde_json::json!({"text":name}).to_string()) != Some(true)
+            })
+            || !source.discard()
+        {
+            giant.discard();
+            false
+        } else {
+            true
+        }
+    })
+    .unwrap_or(false)
 }
 
 pub(super) fn hurt_allowed(world: World<'_>, mob: Entity<'_>, damage: &str) -> bool {
@@ -257,9 +281,13 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     )?;
     m.on_spawned(reg, KIND, spawned)?;
     m.on_death(reg, KIND, death)?;
-    lightning::require()
-        .map_err(missing)?
-        .on_first_strike(reg, lightning_strike)?;
+    if let Ok(victims) = lightning::require_vanilla_victims() {
+        victims.on_hit(reg, "minecraft:squid", hit_vanilla_squid)?;
+    } else {
+        lightning::require()
+            .map_err(missing)?
+            .on_first_strike(reg, lightning_strike)?;
+    }
     let ai = mob_ai::require().map_err(missing)?;
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
     for (key, priority, controls) in [
@@ -386,6 +414,22 @@ fn strike(hold: u16) -> bool {
 fn grab_offset(progress: f64) -> f64 {
     2. + (1. - progress * 0.2) * 7.
 }
+fn gravity_water(
+    no_ai: Option<bool>,
+    contact: impl FnOnce() -> Option<(bool, bool, bool)>,
+    fallback: impl FnOnce() -> bool,
+) -> Option<bool> {
+    match no_ai {
+        Some(true) => None,
+        Some(false) => Some(contact().map_or_else(fallback, |(body, _, _)| body)),
+        None => Some(fallback()),
+    }
+}
+
+fn land_pose(contact: Option<(bool, bool, bool)>, fallback: impl FnOnce() -> bool) -> bool {
+    !contact.map_or_else(fallback, |(body, _, _)| body)
+}
+
 fn pressure(depth: u32) -> f64 {
     1. - f64::from(depth.min(10)) / 10.
 }
@@ -416,7 +460,10 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let p = pos(v.position);
     let wet = water(world, p);
     if let Ok(m) = mobs::require() {
-        m.set_no_gravity(mob, wet);
+        let no_ai = mobs::require_lifecycle().ok().and_then(|l| l.no_ai(mob));
+        if let Some(no_gravity) = gravity_water(no_ai, || mob.water_contact(), || wet) {
+            m.set_no_gravity(mob, no_gravity);
+        }
         if mob.age().is_some_and(|a| a % 100 == 0) {
             m.heal(mob, 2.);
         }
@@ -488,13 +535,22 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         .count() as u32;
     let desired = pressure(depth);
     s.pressure += (desired - s.pressure).clamp(-0.1, 0.1);
+    super::marine_rigs::overlay(
+        world,
+        mob,
+        if s.pressure > 0.5 {
+            "depressurized"
+        } else {
+            ""
+        },
+    );
     if let Ok(presentation) = mobs::require_presentation() {
         presentation.set(
             world,
             mob,
             if s.grab {
                 "grab"
-            } else if !wet {
+            } else if land_pose(mob.water_contact(), || wet) {
                 "land"
             } else {
                 ""
@@ -717,5 +773,113 @@ mod tests {
         assert_eq!(variant(restored.blue, true), "blue_depressurized");
         assert_eq!(variant(false, true), "depressurized");
         assert_eq!(variant(false, false), "");
+    }
+}
+
+#[cfg(test)]
+mod land_pose_tests {
+    use super::land_pose;
+    use std::cell::Cell;
+
+    #[test]
+    fn known_body_contact_selects_land_without_using_point_fluid() {
+        assert!(!land_pose(Some((true, false, false)), || {
+            panic!("known body water must not use the fallback")
+        }));
+        assert!(land_pose(Some((false, true, true)), || {
+            panic!("eyes and lava must not replace the body water flag")
+        }));
+        assert!(land_pose(Some((false, false, false)), || {
+            panic!("known dry body must not use the fallback")
+        }));
+    }
+
+    #[test]
+    fn unavailable_body_contact_preserves_the_existing_land_predicate() {
+        for wet in [false, true] {
+            let reads = Cell::new(0);
+            assert_eq!(
+                land_pose(None, || {
+                    reads.set(reads.get() + 1);
+                    wet
+                }),
+                !wet
+            );
+            assert_eq!(reads.get(), 1);
+        }
+    }
+}
+
+#[cfg(test)]
+mod gravity_water_tests {
+    use super::gravity_water;
+    use std::cell::Cell;
+
+    #[test]
+    fn known_no_ai_skips_gravity_write_and_contact_queries() {
+        assert_eq!(
+            gravity_water(
+                Some(true),
+                || panic!("NoAI must not query body contact"),
+                || panic!("NoAI must not use the fallback"),
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn enabled_ai_uses_known_body_water_only() {
+        for (contact, expected) in [
+            ((true, false, false), true),
+            ((false, true, true), false),
+            ((false, false, false), false),
+        ] {
+            assert_eq!(
+                gravity_water(
+                    Some(false),
+                    || Some(contact),
+                    || panic!("known body contact must not use the fallback"),
+                ),
+                Some(expected)
+            );
+        }
+    }
+
+    #[test]
+    fn enabled_ai_unknown_contact_retains_point_water() {
+        for wet in [false, true] {
+            let reads = Cell::new(0);
+            assert_eq!(
+                gravity_water(
+                    Some(false),
+                    || None,
+                    || {
+                        reads.set(reads.get() + 1);
+                        wet
+                    },
+                ),
+                Some(wet)
+            );
+            assert_eq!(reads.get(), 1);
+        }
+    }
+
+    #[test]
+    fn unknown_no_ai_preserves_the_previous_point_based_write() {
+        for wet in [false, true] {
+            let reads = Cell::new(0);
+            assert_eq!(
+                gravity_water(
+                    None,
+                    || panic!("unknown NoAI must not assume enabled AI"),
+                    || {
+                        reads.set(reads.get() + 1);
+                        wet
+                    },
+                ),
+                Some(wet)
+            );
+            assert_eq!(reads.get(), 1);
+        }
     }
 }

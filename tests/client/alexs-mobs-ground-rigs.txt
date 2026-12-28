@@ -1,0 +1,54 @@
+# Requires the staged original 1.22.9 assets and matching companion.
+seed 3778
+area -24 144 -12 24 164 12
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -21 149 -6 21 149 8 minecraft:stone
+cmd fill -21 150 -6 21 158 8 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[-17.5,150,-3.5],"yaw":0,"pitch":6}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:straddler -17.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,18000]}
+client-step 16 entity_presentation {"entity":"00000000-0000-0000-0000-000000004650","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:straddler","texture":"alexsmobs:textures/entity/straddler.png"},"ranges":{"shadow_radius":[0.599,0.601]}}
+client screenshot {"name":"straddler-source-rig","hide_hud":true}
+client camera {"pos":[-12.5,150,-3.5],"yaw":0,"pitch":6}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:stradpole -12.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,18001]}
+client-step 16 entity_presentation {"entity":"00000000-0000-0000-0000-000000004651","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:stradpole","texture":"alexsmobs:textures/entity/stradpole.png"},"ranges":{"shadow_radius":[0.249,0.251]}}
+client screenshot {"name":"stradpole-source-rig","hide_hud":true}
+client camera {"pos":[-7.5,150,-3.5],"yaw":0,"pitch":6}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:cockroach -7.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,18002]}
+client-step 16 entity_presentation {"entity":"00000000-0000-0000-0000-000000004652","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:cockroach","texture":"alexsmobs:textures/entity/cockroach.png"},"ranges":{"shadow_radius":[0.299,0.301]}}
+client screenshot {"name":"cockroach-source-rig","hide_hud":true}
+client camera {"pos":[-2.5,150,-3.5],"yaw":0,"pitch":6}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:crow -2.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,18003]}
+client-step 16 entity_presentation {"entity":"00000000-0000-0000-0000-000000004653","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:crow","texture":"alexsmobs:textures/entity/crow.png"},"ranges":{"shadow_radius":[0.199,0.201]}}
+client screenshot {"name":"crow-source-rig","hide_hud":true}
+client camera {"pos":[2.5,150,-3.5],"yaw":0,"pitch":6}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:toucan 2.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,18004]}
+client-step 16 entity_presentation {"entity":"00000000-0000-0000-0000-000000004654","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:toucan"},"ranges":{"shadow_radius":[0.199,0.201]}}
+client screenshot {"name":"toucan-source-rig","hide_hud":true}
+client camera {"pos":[7.5,150,-3.5],"yaw":0,"pitch":6}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:rocky_roller 7.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,18005]}
+client-step 16 entity_presentation {"entity":"00000000-0000-0000-0000-000000004655","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:rocky_roller","texture":"alexsmobs:textures/entity/rocky_roller.png"},"ranges":{"shadow_radius":[0.699,0.701]}}
+client screenshot {"name":"rocky-roller-source-rig","hide_hud":true}
+client camera {"pos":[12.5,150,-3.5],"yaw":0,"pitch":6}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:maned_wolf 12.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,18006]}
+client-step 16 entity_presentation {"entity":"00000000-0000-0000-0000-000000004656","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:maned_wolf","texture":"alexsmobs:textures/entity/maned_wolf.png"},"ranges":{"shadow_radius":[0.449,0.451]}}
+client screenshot {"name":"maned-wolf-source-rig","hide_hud":true}
+client camera {"pos":[17.5,150,-3.5],"yaw":0,"pitch":6}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:skunk 17.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,18007]}
+client-step 16 entity_presentation {"entity":"00000000-0000-0000-0000-000000004657","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:skunk","texture":"alexsmobs:textures/entity/skunk.png"},"ranges":{"shadow_radius":[0.449,0.451]}}
+client screenshot {"name":"skunk-source-rig","hide_hud":true}
+client assert_no_render_errors
+stop

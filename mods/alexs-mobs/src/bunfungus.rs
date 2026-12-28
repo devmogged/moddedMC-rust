@@ -701,6 +701,22 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     } else {
         s.ambient_time = s.ambient_time.saturating_add(1);
     }
+    if let Ok(presentation) = mobs::require_presentation() {
+        let pose = match s.animation {
+            Animation::Eat => "eat",
+            Animation::Belly => "belly",
+            Animation::Slam => "slam",
+            Animation::None if s.sleeping => "sleeping",
+            Animation::None if s.begging => "begging",
+            Animation::None if !v.on_ground && v.motion[1] > 0.0 => "jumping",
+            Animation::None if !v.on_ground => "falling",
+            Animation::None => "",
+        };
+        let variant = if s.sleeping { "sleeping" } else { "" };
+        presentation.set(world, mob, pose, variant);
+        let progress = f32::from(s.transforms_in.min(TRANSFORM_TICKS)) / f32::from(TRANSFORM_TICKS);
+        super::primate_rigs::root(world, mob, 1.0 - 0.7 * progress, [0.0; 3]);
+    }
     s.advance();
     s.save(mob);
 }

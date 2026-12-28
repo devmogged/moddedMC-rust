@@ -565,3 +565,78 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         _ => false,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{blobfish, dispenser, pack2, trade_spawns::Weights};
+
+    #[test]
+    fn enabled_species_register_the_three_exact_startup_offers() {
+        let weights = Weights::default();
+        let offers: Vec<_> = wandering_offers(&weights).collect();
+        assert_eq!(offers.len(), 11);
+        for (id, cost, uses) in [
+            (dispenser::OOTHECA, 2, 2),
+            (blobfish::BUCKET, 4, 3),
+            (pack2::EGG, 6, 2),
+        ] {
+            let offer = offers.iter().find(|offer| offer.result == id).unwrap();
+            assert!(matches!(offer.pool, Pool::Common));
+            assert_eq!(offer.cost, "minecraft:emerald");
+            assert_eq!(
+                (
+                    offer.cost_count,
+                    offer.result_count,
+                    offer.max_uses,
+                    offer.xp
+                ),
+                (cost, 1, uses, 1)
+            );
+            assert_eq!(offer.price_multiplier.to_bits(), 0.05_f32.to_bits());
+        }
+    }
+
+    fn results(input: &str) -> Vec<&'static str> {
+        let weights: Weights = serde_json::from_str(input).unwrap();
+        wandering_offers(&weights)
+            .map(|offer| offer.result)
+            .collect()
+    }
+
+    #[test]
+    fn zero_species_weights_remove_only_their_offers_and_valid_row_restores_one() {
+        let disabled = results(
+            r#"{"alexsmobs:cockroach":{"weight":0},"alexsmobs:blobfish":{"weight":0},"alexsmobs:crocodile":{"weight":0}}"#,
+        );
+        assert_eq!(
+            disabled,
+            [
+                "alexsmobs:animal_dictionary",
+                "alexsmobs:acacia_blossom",
+                "alexsmobs:bear_fur",
+                "alexsmobs:crocodile_scute",
+                "alexsmobs:roadrunner_feather",
+                "alexsmobs:mosquito_larva",
+                "alexsmobs:sombrero",
+                "alexsmobs:blood_sac",
+            ]
+        );
+        let reenabled = results(
+            r#"{"alexsmobs:cockroach":{"weight":0},"alexsmobs:blobfish":{"weight":0},"alexsmobs:crocodile":{"weight":0},"alexsmobs:crocodile@1":{"weight":1}}"#,
+        );
+        assert_eq!(reenabled.len(), disabled.len() + 1);
+        assert!(reenabled.contains(&pack2::EGG));
+        assert!(!reenabled.contains(&dispenser::OOTHECA));
+        assert!(!reenabled.contains(&blobfish::BUCKET));
+
+        // Invalid row group falls back to the complete actual default row.
+        let invalid = results(
+            r#"{"alexsmobs:cockroach":{"weight":0,"min_count":6},"alexsmobs:blobfish":{"weight":0},"alexsmobs:crocodile":{"weight":0}}"#,
+        );
+        assert_eq!(invalid.len(), disabled.len() + 1);
+        assert!(invalid.contains(&dispenser::OOTHECA));
+        assert!(!invalid.contains(&blobfish::BUCKET));
+        assert!(!invalid.contains(&pack2::EGG));
+    }
+}

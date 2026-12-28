@@ -512,6 +512,33 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     if movement_locked(s.attack, s.tick) {
         ai.stop(mob);
     }
+    if let Ok(presentation) = mobs::require_presentation() {
+        let pose = match s.attack {
+            Attack::PunchLeft => "punch_l",
+            Attack::PunchRight => "punch_r",
+            Attack::Slam => "slam",
+            Attack::Suck => "suck",
+            Attack::Spit => "spit",
+            Attack::None if s.flying => "fly",
+            Attack::None => "",
+        };
+        presentation.set(world, mob, pose, "");
+        let mut wings = [
+            mobs::MobPart::new("wingbottom_left"),
+            mobs::MobPart::new("wingbottom_right"),
+            mobs::MobPart::new("wingtop_left"),
+            mobs::MobPart::new("wingtop_right"),
+        ];
+        if s.flying {
+            let phase = mob.age().unwrap_or_default() as f32 * 1.65;
+            let bottom = phase.cos() * 0.5 + 0.2;
+            let top = (phase + 1.).cos() * 0.65 + 0.5;
+            for (wing, angle) in wings.iter_mut().zip([-bottom, bottom, -top, top]) {
+                wing.rotation[1] = angle;
+            }
+        }
+        presentation.set_parts(world, mob, &wings);
+    }
     s.advance();
     s.save(mob);
 }
@@ -934,7 +961,9 @@ impl MosquitoFlight {
     }
 }
 
-fn mosquito_dimensions(mob: Entity<'_>, flying: bool) {
+fn mosquito_dimensions(world: World<'_>, mob: Entity<'_>, flying: bool) {
+    let state = mosquito_state(mob);
+    super::aerial::mosquito(world, mob, flying, sick_ticks(mob).is_some(), &state);
     let mode = u8::from(flying);
     if mob.age() == Some(1)
         || mob.opaque_data("alexsmobs:mosquito_geometry").as_deref() != Some(&[mode])
@@ -1424,7 +1453,7 @@ pub(super) fn mosquito_tick(world: World<'_>, mob: Entity<'_>) {
     let Some(ticks) = sick else {
         let mut flight = MosquitoFlight::load(mob);
         if mosquito_repellent(world, mob, &mut flight) {
-            mosquito_dimensions(mob, true);
+            mosquito_dimensions(world, mob, true);
             mosquito_ambient(world, mob, true, &mut flight);
             flight.save(mob);
             return;
@@ -1442,12 +1471,12 @@ pub(super) fn mosquito_tick(world: World<'_>, mob: Entity<'_>) {
         } else {
             mosquito_idle(world, mob, &mut flight);
         }
-        mosquito_dimensions(mob, flight.flying);
+        mosquito_dimensions(world, mob, flight.flying);
         mosquito_ambient(world, mob, flight.flying, &mut flight);
         flight.save(mob);
         return;
     };
-    mosquito_dimensions(mob, false);
+    mosquito_dimensions(world, mob, false);
     m.set_no_gravity(mob, false);
     if !save_counter(mob, SICK_STATE, ticks) {
         return;

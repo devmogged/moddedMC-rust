@@ -1,0 +1,22 @@
+# Local reviewed 1.22.9 rig and original textures required.
+# A completed custom render pass is required before framebuffer capture.
+seed 3778
+area -16 144 -16 16 166 16
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -15 149 -15 15 149 15 minecraft:stone
+cmd fill -15 150 -15 15 163 15 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-5],"yaw":0,"pitch":0}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:cosmaw 0.5 151 2.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,37806],Rotation:[180f,0f]}
+client-step 12 entity_presentation {"entity":"00000000-0000-0000-0000-0000000093ae","expected":{"custom":true,"renderer":"alexsmobs:cosmaw","visible":true,"texture":"alexsmobs:textures/entity/cosmaw.png","model_pass.base.part_count":16,"pose":"fly","model_pass.glow.part_count":16,"model_pass.glow.correct_type":true,"model_pass.glow.mode":"EMISSIVE"},"ranges":{"shadow_radius":[0.899,0.901]}}
+client camera {"pos":[0.5,150,-5],"yaw":0,"pitch":0}
+client screenshot {"name":"habitat-cosmaw","hide_hud":true}
+client-step 8 entity_presentation {"entity":"00000000-0000-0000-0000-0000000093ae","expected":{"custom":true,"renderer":"alexsmobs:cosmaw","visible":true,"texture":"alexsmobs:textures/entity/cosmaw.png","model_pass.base.part_count":16,"pose":"fly","model_pass.glow.part_count":16,"model_pass.glow.correct_type":true,"model_pass.glow.mode":"EMISSIVE"},"ranges":{"shadow_radius":[0.899,0.901]}}
+client assert_no_render_errors
+stop

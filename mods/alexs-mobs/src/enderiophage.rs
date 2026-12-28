@@ -590,6 +590,22 @@ fn ride(world: World<'_>, mob: Entity<'_>, s: &mut State, id: i32) {
         s.attach = 0;
     }
 }
+// The release damps a descent before applying horizontal wall lift.
+fn vertical_flight_motion(
+    mut vertical: f64,
+    on_ground: bool,
+    flying: bool,
+    horizontal: Option<bool>,
+) -> f64 {
+    if !on_ground && vertical < 0. {
+        vertical *= 0.6;
+    }
+    if flying && horizontal == Some(true) {
+        vertical += f64::from(0.2_f32);
+    }
+    vertical
+}
+
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let Some(v) = mob.view() else { return };
     if mob.age() == Some(1)
@@ -607,6 +623,32 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     mob.reset_fall_distance();
     if let Some(id) = mob.vehicle() {
         ride(world, mob, &mut s, id);
+        if let Ok(presentation) = mobs::require_presentation() {
+            let variant = match s.variant {
+                1 => "overworld",
+                2 => "nether",
+                _ => "end",
+            };
+            let attached = mob.vehicle().is_some();
+            let pose = if attached {
+                "attached"
+            } else if s.flying {
+                "fly"
+            } else {
+                ""
+            };
+            presentation.set(world, mob, pose, variant);
+            let mut eye = mobs::MobPart::new("eye");
+            eye.visible = !s.missing_eye;
+            let mut body = mobs::MobPart::new("body");
+            if attached {
+                body.rotation[0] = std::f32::consts::FRAC_PI_2;
+            }
+            presentation.set_parts(world, mob, &[eye, body]);
+            if let Ok(client) = moddedmc_api::client_presentation::require() {
+                client.set_mob_overlay(world, mob, variant);
+            }
+        }
         s.save(mob);
         return;
     }
@@ -639,19 +681,40 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     } else {
         s.time_flying = 0;
     }
-    if !v.on_ground && motion[1] < 0. {
-        motion[1] *= 0.6;
-    }
-    // EntityEnderiophage applies wall lift after damping a descent.
-    if s.flying && mob.horizontal_collision() == Some(true) {
-        motion[1] += f64::from(0.2_f32);
-    }
+    let horizontal = s.flying.then(|| mob.horizontal_collision()).flatten();
+    motion[1] = vertical_flight_motion(motion[1], v.on_ground, s.flying, horizontal);
     if motion != v.motion {
         mob.change(&EntityChange {
             mask: entities::SET_MOTION,
             motion,
             ..Default::default()
         });
+    }
+    if let Ok(presentation) = mobs::require_presentation() {
+        let variant = match s.variant {
+            1 => "overworld",
+            2 => "nether",
+            _ => "end",
+        };
+        let attached = mob.vehicle().is_some();
+        let pose = if attached {
+            "attached"
+        } else if s.flying {
+            "fly"
+        } else {
+            ""
+        };
+        presentation.set(world, mob, pose, variant);
+        let mut eye = mobs::MobPart::new("eye");
+        eye.visible = !s.missing_eye;
+        let mut body = mobs::MobPart::new("body");
+        if attached {
+            body.rotation[0] = std::f32::consts::FRAC_PI_2;
+        }
+        presentation.set_parts(world, mob, &[eye, body]);
+        if let Ok(client) = moddedmc_api::client_presentation::require() {
+            client.set_mob_overlay(world, mob, variant);
+        }
     }
     s.save(mob);
 }
@@ -773,4 +836,37 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "alexsmobs:enderiophage_walk",
     )?;
     fx.register_custom_effect(reg, FLU, EffectCategory::Harmful, 0x6836aa, &[], flu_tick)
+}
+
+#[cfg(test)]
+mod vertical_flight_tests {
+    use super::vertical_flight_motion;
+
+    #[test]
+    fn descent_is_damped_before_the_promoted_horizontal_lift() {
+        let lift = f64::from(0.2_f32);
+        assert_eq!(
+            vertical_flight_motion(-1.0, false, true, Some(true)),
+            -0.6 + lift
+        );
+        assert_eq!(vertical_flight_motion(-1.0, false, true, Some(false)), -0.6);
+        assert_eq!(vertical_flight_motion(-1.0, false, true, None), -0.6);
+        assert_eq!(
+            vertical_flight_motion(0.25, false, true, Some(true)),
+            0.25 + lift
+        );
+    }
+
+    #[test]
+    fn lift_requires_current_flight_but_not_an_airborne_flag() {
+        let lift = f64::from(0.2_f32);
+        assert_eq!(vertical_flight_motion(0., true, true, Some(true)), lift);
+        assert_eq!(
+            vertical_flight_motion(-1., true, true, Some(true)),
+            -1. + lift
+        );
+        assert_eq!(vertical_flight_motion(-1., false, false, Some(true)), -0.6);
+        assert_eq!(vertical_flight_motion(-1., true, false, Some(true)), -1.);
+        assert_eq!(vertical_flight_motion(0.25, false, true, None), 0.25);
+    }
 }

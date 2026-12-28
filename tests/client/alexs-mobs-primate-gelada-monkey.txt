@@ -1,0 +1,21 @@
+# Private Alex's Mobs 1.22.9 source rig. Inspect the framebuffer capture.
+seed 3778
+area -8 145 -8 8 160 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 157 7 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":12}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:gelada_monkey -0.7 150 1.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,61032],Age:0}
+cmd summon alexsmobs:gelada_monkey 1.7 150 1.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,61033],Age:-24000}
+client-step 8 entity_presentation {"entity":"00000000-0000-0000-0000-00000000ee68","expected":{"custom":true,"renderer":"alexsmobs:gelada_monkey","visible":true},"ranges":{"shadow_radius":[0.449,0.451]}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000ee69","expected":{"custom":true,"renderer":"alexsmobs:gelada_monkey","visible":true,"part_pose.root":[0,24,0,0,0,0,0.5,0.5,0.5],"texture":"alexsmobs:textures/entity/gelada_monkey.png"},"ranges":{"shadow_radius":[0.449,0.451]}}
+client screenshot {"name":"alexs-mobs-primate-gelada-monkey","hide_hud":true}
+client assert_no_render_errors
+stop

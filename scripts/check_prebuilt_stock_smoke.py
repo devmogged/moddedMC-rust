@@ -15,7 +15,7 @@ MAX_LOG = 64 * 1024 * 1024
 MAX_MANIFEST = 24 * 1024 * 1024
 HEX64 = re.compile(r"[0-9a-f]{64}")
 HEX40 = re.compile(r"[0-9a-f]{40}")
-RUNTIME = {"minecraft": "26.3", "loader": "0.20.1", "loom": "1.19.6", "fabric_api": "0.166.2+26.3"}
+RUNTIME = {"minecraft": "26.4.1", "loader": "0.20.1", "loom": "1.20.2", "fabric_api": "0.170.0+26.4.1"}
 ARTIFACTS = {
     "client/client-bundle.json", "client/companion-build.json", "client/game/logs/latest.log",
     "client/screenshots/diamond.png", "launcher.log", "server/console.log", "server/console-1.log",
@@ -45,7 +45,11 @@ def parse_json(data):
 
 
 def owned_file(root, relative, limit):
-    """Fixed path below a locally owned retained run; reject link/reparse entries."""
+    """Fixed path below a locally owned, stable run; reject link/reparse entries.
+
+    This is a custody check for a quiescent run, not protection against
+    concurrent path replacement between validation and opening.
+    """
     path = root
     require(root.is_absolute() and root.resolve(strict=True) == root, "Run must be canonical")
     parts = Path(relative).parts
@@ -56,6 +60,7 @@ def owned_file(root, relative, limit):
         require(not stat.S_ISLNK(meta.st_mode) and not (getattr(meta, "st_file_attributes", 0) & 0x400),
                 "Linked retained artifact")
     require(stat.S_ISREG(meta.st_mode) and 0 < meta.st_size <= limit, f"Missing or oversized {relative}")
+    require(meta.st_nlink == 1, "Hardlinked retained artifact")
     return path
 
 

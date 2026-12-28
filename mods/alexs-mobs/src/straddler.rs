@@ -126,6 +126,10 @@ fn death(_: World<'_>, mob: Entity<'_>) {
         loot.select_default(mob, "alexsmobs:entities/straddler");
     }
 }
+fn body_lava(contact: Option<(bool, bool, bool)>, fallback: impl FnOnce() -> bool) -> bool {
+    contact.map_or_else(fallback, |(_, _, lava)| lava)
+}
+
 fn travel_speed(speed: f32, launch: bool, in_lava: bool) -> f32 {
     speed * if launch { 0.5 } else { 1. } * if in_lava { 0.2 } else { 1. }
 }
@@ -192,7 +196,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         }
     }
     let mut s = State::load(mob);
-    if mob.water_contact().is_some_and(|(_, _, hot)| hot)
+    if body_lava(mob.water_contact(), || lava(world, pos(v.position)))
         && let Some([_, depth]) = mob.fluid_depths()
     {
         let covered = lava(world, pos(v.position).offset(0, 1, 0));
@@ -205,6 +209,10 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         });
     }
     let target = ai.target(mob);
+    if let Ok(presentation) = mobs::require_presentation() {
+        let pose = if s.launch.is_some() { "launch" } else { "" };
+        presentation.set(world, mob, pose, "");
+    }
     if let Some(tick) = s.advance() {
         if tick == 2 {
             sound(world, mob, "minecraft:item.crossbow.loading_middle");
@@ -347,6 +355,7 @@ pub(super) fn knockback(target: Entity<'_>, parent: [f64; 3], projectile: [f64; 
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    mobs::require_presentation()?;
     mobs::require_physics()?;
     mob_ai::require_steering()?;
     entities::require()?.require_extension(entities::EntitiesExtension::WaterContact)?;
@@ -449,5 +458,39 @@ mod tests {
         assert_eq!(travel_speed(1., false, true), 0.2);
         assert_eq!(travel_speed(1., true, true), 0.1);
         assert_eq!(travel_speed(1., false, false), 1.);
+    }
+}
+
+#[cfg(test)]
+mod body_lava_tests {
+    use super::body_lava;
+    use std::cell::Cell;
+
+    #[test]
+    fn known_body_lava_skips_the_block_fallback() {
+        assert!(body_lava(Some((false, false, true)), || {
+            panic!("known lava must not use the fallback")
+        }));
+        assert!(!body_lava(Some((true, true, false)), || {
+            panic!("water and eyes must not replace the lava flag")
+        }));
+        assert!(!body_lava(Some((false, false, false)), || {
+            panic!("known dry contact must not use the fallback")
+        }));
+    }
+
+    #[test]
+    fn unavailable_contact_uses_the_block_fallback() {
+        for in_lava in [false, true] {
+            let reads = Cell::new(0);
+            assert_eq!(
+                body_lava(None, || {
+                    reads.set(reads.get() + 1);
+                    in_lava
+                }),
+                in_lava
+            );
+            assert_eq!(reads.get(), 1);
+        }
     }
 }

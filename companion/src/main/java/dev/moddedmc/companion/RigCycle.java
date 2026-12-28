@@ -3,7 +3,7 @@ package dev.moddedmc.companion;
 /** Bounded additive local visual motion on a baked bone, using only sampled animation clocks. */
 record RigCycle(String part, Axis axis, Clock clock, float frequency, float amplitude,
                 float phase, float bias, boolean inverted) {
-    enum Axis { PITCH, YAW, ROLL, BOUNCE_Y }
+    enum Axis { PITCH, YAW, ROLL, BOUNCE_Y, SINE_Y }
     enum Clock { ENTITY, STRIDE }
     interface Cosine { float at(float phase); }
 
@@ -29,6 +29,9 @@ record RigCycle(String part, Axis axis, Clock clock, float frequency, float ampl
         float delta;
         if (axis == Axis.BOUNCE_Y) {
             delta = (float) -Math.abs(Math.sin(angle) * amount * amplitude);
+        } else if (axis == Axis.SINE_Y) {
+            float offset = (float) Math.sin(angle + phase) * amplitude * amount + bias * amount;
+            delta = inverted ? -offset : offset;
         } else {
             float rotation = cosine.at(angle + phase) * amplitude * amount + bias * amount;
             delta = inverted ? -rotation : rotation;

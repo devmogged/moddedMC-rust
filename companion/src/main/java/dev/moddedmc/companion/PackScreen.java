@@ -7,17 +7,20 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import dev.moddedmc.companion.rig.DisplayRigs;
 import dev.moddedmc.companion.rig.GuiRigState;
+import java.util.Optional;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -37,6 +40,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+import org.jspecify.annotations.Nullable;
 
 /** Repositions a vanilla chest menu; packet slot ids and normal inventory prediction remain intact. */
 public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
@@ -94,7 +98,7 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
                 y = playerSlot < 27 ? layout.inventory().y() + playerSlot / 9 * 18 : layout.inventory().hotbarY();
             }
             final boolean hidden = i < count && position == null;
-            var slot = new Slot(old.container, old.getContainerSlot(), x, y) {
+            var slot = new Slot(old.container, old.getContainerSlot(), x, y, old.getSection()) {
                 @Override public boolean isActive() {
                     return !hidden && (recipeBook == null || !recipeBook.hideMenu())
                             && (position == null || !flag(position.hideWhen()))
@@ -144,7 +148,10 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
         super.init();
         if (recipeBook == null && layout.recipeBook() != null)
             recipeBook = new ManagedRecipeBook.Panel(layout.recipeBook(), menu, font, this::rebuildWidgets);
-        if (recipeBook != null) leftPos = recipeBook.left(width, imageWidth);
+        if (recipeBook != null) {
+            leftPos = recipeBook.left(width, imageWidth);
+            updateScreenPositions();
+        }
         if (recipeBook == null || !recipeBook.hideMenu()) {
             for (var button : layout.buttons()) addRenderableWidget(new TextureButton(button));
             if (input != null) {
@@ -183,7 +190,9 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
         }
     }
 
-    @Override protected void extractTooltip(GuiGraphicsExtractor graphics, int mx, int my) {
+    @Override public void extractContents(GuiGraphicsExtractor graphics) {
+        super.extractContents(graphics);
+        int mx = graphics.mouseX(), my = graphics.mouseY();
         if (recipeBook != null && recipeBook.ghostAndTooltips(graphics, mx, my, state())) return;
         if (recipeBook != null && recipeBook.hideMenu()) return;
         for (var position : layout.slots()) {
@@ -196,7 +205,6 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
                 return;
             }
         }
-        super.extractTooltip(graphics, mx, my);
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
@@ -245,17 +253,23 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
         super.onClose();
     }
 
-    @Override protected boolean hasClickedOutside(double mx, double my, int left, int top) {
-        return (recipeBook == null || !recipeBook.contains(mx, my)) && super.hasClickedOutside(mx, my, left, top);
+    @Override protected boolean hasClickedOutside(double mx, double my) {
+        return (recipeBook == null || !recipeBook.contains(mx, my)) && super.hasClickedOutside(mx, my) && getChildAt(mx, my).isEmpty();
     }
 
-    @Override protected void slotClicked(Slot slot, int index, int button, ContainerInput action) {
+    @Override public Optional<GuiEventListener> getChildAt(double x, double y) {
+        return NativeInventoryScreen.childAt(this, x, y);
+    }
+
+    @Override protected void slotClicked(@Nullable SlotWidget slot, int index, int button, ContainerInput action) {
         super.slotClicked(slot, index, button, action);
         if (recipeBook != null) recipeBook.clearGhost(index);
     }
 
-    @Override public void extractBackground(GuiGraphicsExtractor graphics, int mx, int my, float partialTick) {
-        super.extractBackground(graphics, mx, my, partialTick);
+    @Override public void extractBackground(GuiGraphicsExtractor graphics) {
+        int mx = graphics.mouseX(), my = graphics.mouseY();
+        float partialTick = graphics.partialTicks();
+        super.extractBackground(graphics);
         if (recipeBook != null) {
             recipeBook.background(graphics, mx, my);
             if (recipeBook.hideMenu()) return;
@@ -278,7 +292,7 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
             if (position.frame() == null || !menu.slots.get(position.index()).isActive()) continue;
             var frame = layout.atlases().get(position.frame());
             var sprite = Identifier.fromNamespaceAndPath(texture.getNamespace(), frame.texture());
-            graphics.blit(RenderPipelines.GUI_TEXTURED, sprite, leftPos + position.x() - 1, topPos + position.y() - 1,
+            graphics.blit(GuiPipeline.TEXTURED, sprite, leftPos + position.x() - 1, topPos + position.y() - 1,
                     0, 0, 18, 18, frame.width(), frame.height(), 0xffffffff);
         }
         if (layout.colorBars() != null) for (var bar : layout.colorBars()) {
@@ -369,7 +383,7 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
         effects.sort(Comparator.comparing(effect -> effect.getEffect().value().getDescriptionId()));
         int x = leftPos - 18 - 24, y = topPos + 7;
         for (var effect : effects) {
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, Hud.getMobEffectSprite(effect.getEffect()), x, y, 18, 18);
+            graphics.blitSprite(GuiPipeline.TEXTURED, Hud.getMobEffectSprite(effect.getEffect()), x, y, 18, 18);
             if (mx >= x && mx < x + 18 && my >= y && my < y + 18) {
                 Component name = effect.getEffect().value().getDisplayName();
                 if (effect.getAmplifier() > 0) name = Component.translatable("potion.withAmplifier", name,
@@ -409,7 +423,7 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
         return (float)total[0];
     }
 
-    @Override protected void extractLabels(GuiGraphicsExtractor graphics, int mx, int my) {
+    @Override protected void extractLabels(GuiGraphicsExtractor graphics) {
         if (recipeBook != null && recipeBook.hideMenu()) return;
         if (namedTitle != null && (layout.titleStyle() == null || !layout.titleStyle().hidden())) {
             var style = layout.titleStyle();
@@ -433,7 +447,7 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     }
 
     private void blit(GuiGraphicsExtractor graphics, int x, int y, int u, int v, int w, int h, int color) {
-        graphics.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, u, v, w, h,
+        graphics.blit(GuiPipeline.TEXTURED, texture, x, y, u, v, w, h,
                 layout.textureWidth(), layout.textureHeight(), color);
     }
 
@@ -457,26 +471,26 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
             visible = definition.visibleWhen() == null || flag(definition.visibleWhen());
         }
 
-        @Override protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mx, int my, float partialTick) {
+        @Override protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
             active = enabled(definition);
             if (definition.vanilla()) {
                 String sprite = !active ? "widget/button_disabled" : isHovered() || isFocused()
                         ? "widget/button_highlighted" : "widget/button";
-                graphics.blitSprite(RenderPipelines.GUI_TEXTURED, Identifier.withDefaultNamespace(sprite),
+                graphics.blitSprite(GuiPipeline.TEXTURED, Identifier.withDefaultNamespace(sprite),
                         getX(), getY(), getWidth(), getHeight());
                 graphics.text(font, getMessage(), getX() + (getWidth() - font.width(getMessage())) / 2,
                         getY() + (getHeight() - 8) / 2, active ? 0xffffffff : 0xffa0a0a0, true);
                 return;
             }
-            boolean hover = active && !pressed && (definition.hoverU() == null ? isHovered() : isHoveredOrFocused());
+            boolean hover = active && !pressed && (definition.hoverU() == null ? isHovered() : isHighlighted());
             int u = hover && definition.hoverU() != null ? definition.hoverU() : definition.u();
             int v = !active ? definition.v() : pressed ? definition.pressedV() : hover ? definition.hoverV() : definition.v();
-            graphics.blit(RenderPipelines.GUI_TEXTURED, atlasTexture, getX(), getY(), u, v,
+            graphics.blit(GuiPipeline.TEXTURED, atlasTexture, getX(), getY(), u, v,
                     getWidth(), getHeight(), atlas.width(), atlas.height(), active ? 0xffffffff : 0xff737373);
             var icon = definition.icon();
             if (icon != null) {
                 boolean on = flag(icon.when());
-                graphics.blit(RenderPipelines.GUI_TEXTURED, atlasTexture, getX(), getY(),
+                graphics.blit(GuiPipeline.TEXTURED, atlasTexture, getX(), getY(),
                         on ? icon.activeU() : icon.u(), on ? icon.activeV() : icon.v(),
                         getWidth(), getHeight(), atlas.width(), atlas.height(), 0xffffffff);
             }

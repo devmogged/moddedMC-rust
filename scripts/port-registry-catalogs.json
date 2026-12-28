@@ -33,6 +33,52 @@
         "revision": "c0f71e72f2f88ed0d639b8e582bbba27729c2ad0",
         "catalog_blob": "9a372b0cc33715a14a3b340c450082348b108d82"
       }
+    },
+    "create_copper_and_zinc": {
+      "namespace": "create_copper_and_zinc",
+      "slug": "create-copper-zinc",
+      "release": "2.0.0",
+      "release_id": "1Z1LCW5Z",
+      "release_sha512": "c7aa3c1c35ff7aa232c0627fc9552b845f834c0319c24bf313539bac755c2f3e3a7454f34b7fd6114b7738598b3aaeb0018775914d3bcbc03f68b797060d3fa9",
+      "source": {
+        "kind": "project-owner-recipe-receipt",
+        "repository": "devmogged/moddedMC-rust",
+        "revision": "1d9f09a3dc7628166100eee9218e63f83ba91710",
+        "recipe_tree": "53fd583a848fb8ebcbd5f85e2f09f26f081d8227",
+        "recipe_path": "mods/create-copper-zinc/resources/data/create_copper_and_zinc/recipe",
+        "issue": 1209,
+        "pull_request": 1248,
+        "comments": [
+          7383008598,
+          7383299686
+        ]
+      },
+      "basis": "recipe-files",
+      "file": "scripts/registry-catalogs/create_copper_and_zinc-recipes-1Z1LCW5Z.json",
+      "sha256": "40f2b0205d059bebb86f980da3ec37b071161d8254eb7b06222e045881d755ce"
+    },
+    "create_ultimate_factory": {
+      "namespace": "create_ultimate_factory",
+      "slug": "create-ultimate-factory",
+      "release": "2.2.4",
+      "release_id": "pNPvDSxA",
+      "release_sha512": "393af438b47af480a4e586a06a2d1fb209946a9c95716c79a2f106ee36b44de2f81138f036ec5a6ec1256a63e84e919d5e27cc9e88d433585f736edb7ea80a5a",
+      "source": {
+        "kind": "project-owner-recipe-receipt",
+        "repository": "devmogged/moddedMC-rust",
+        "revision": "8a4fdf17f769893f4481d7eeae5d183516b3ff83",
+        "recipe_tree": "7c3f3fbc8e78b210cd1762982c24b9696ec0c944",
+        "recipe_path": "mods/create-ultimate-factory/resources/data/create_ultimate_factory/recipe",
+        "issue": 1210,
+        "pull_request": 1413,
+        "comments": [
+          7385609558,
+          7387408443
+        ]
+      },
+      "basis": "recipe-files",
+      "file": "scripts/registry-catalogs/create_ultimate_factory-recipes-pNPvDSxA.json",
+      "sha256": "05f1ed364b3caa7e54ee8d1b89fcc8a8c00807bc1b84978c5541a9a82863b044"
     }
   }
 }

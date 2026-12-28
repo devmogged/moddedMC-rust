@@ -347,7 +347,42 @@ fn equip_pick(mob: Entity<'_>) -> bool {
     // The death hook owns the pick's 50% drop roll.
     eq.set_living_equipment(mob, Slot::MainHand, Some(&bytes), true)
 }
+
+fn publish_underminer(world: World<'_>, mob: Entity<'_>, s: &State) {
+    let seasons = config::seasons();
+    let spooky = seasons.halloween
+        || seasons.april_fools
+        || mobs::require_lifecycle()
+            .ok()
+            .and_then(|l| l.name(mob))
+            .is_some_and(|n| n.to_lowercase().contains("herobrine"));
+    let Ok(p) = mobs::require_presentation() else {
+        return;
+    };
+    let pose = if s.fully_hidden() {
+        "hidden"
+    } else if s.hiding {
+        "hiding"
+    } else if s.mining {
+        "mining"
+    } else {
+        ""
+    };
+    let variant = s.variant(spooky);
+    p.set(world, mob, pose, variant);
+    let mut dwarf = mobs::MobPart::new("body");
+    dwarf.visible = variant == "dwarf" && !s.fully_hidden();
+    let mut normal = mobs::MobPart::new("miner_root");
+    normal.visible = variant != "dwarf" && !s.fully_hidden();
+    normal.scale = [0.5; 3];
+    p.set_parts(world, mob, &[dwarf, normal]);
+}
+
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
+    if mobs::require_lifecycle().is_ok_and(|l| l.no_ai(mob) == Some(true)) {
+        publish_underminer(world, mob, &State::load(mob));
+        return;
+    }
     let (Ok(m), Ok(ai), Ok(es), Some(v)) = (
         mobs::require(),
         mob_ai::require(),
@@ -462,25 +497,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         }
     }
     s.advance();
-    let seasons = config::seasons();
-    let spooky = seasons.halloween
-        || seasons.april_fools
-        || mobs::require_lifecycle()
-            .ok()
-            .and_then(|l| l.name(mob))
-            .is_some_and(|n| n.to_lowercase().contains("herobrine"));
-    if let Ok(p) = mobs::require_presentation() {
-        let pose = if s.fully_hidden() {
-            "hidden"
-        } else if s.hiding {
-            "hiding"
-        } else if s.mining {
-            "mining"
-        } else {
-            ""
-        };
-        p.set(world, mob, pose, s.variant(spooky));
-    }
+    publish_underminer(world, mob, &s);
     s.save(mob);
 }
 pub fn owns(key: u64) -> bool {
@@ -708,7 +725,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     m.require_extension(MobsExtension::CriterionTriggers)?;
     entities::require()?.require_extension(entities::EntitiesExtension::Carriers)?;
     mobs::require_lifecycle()?;
-    mobs::require_presentation()?;
+    mobs::require_presentation()?.require_parts()?;
     mobs::require_loot()?;
     mob_ai::require_goal_control()?;
     effects::require()?.require_mob_sounds()?;

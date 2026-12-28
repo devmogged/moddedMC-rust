@@ -320,6 +320,38 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
         UseResult::Pass
     }
 }
+fn publish_rig(world: World<'_>, mob: Entity<'_>, s: &State) {
+    if let Ok(presentation) = mobs::require_presentation() {
+        let pose = if s.stun > 0 {
+            "stunned"
+        } else if s.roll > 0 {
+            "deathroll"
+        } else if s.sitting {
+            "basking"
+        } else if s.lunge > 0 {
+            "lunge"
+        } else {
+            ""
+        };
+        presentation.set(world, mob, pose, if s.desert { "desert" } else { "" });
+    }
+    let crowned = mob.display_name().is_some_and(|name| {
+        let lower = name.to_lowercase();
+        ["crown", "king", "rool"]
+            .iter()
+            .any(|word| lower.contains(*word))
+    });
+    if let Ok(client) = moddedmc_api::client_presentation::require() {
+        client.set_mob_overlay(world, mob, if crowned { "crown" } else { "" });
+    }
+}
+
+pub(super) fn publish_no_ai_rig(world: World<'_>, mob: Entity<'_>) {
+    if let Ok(mobs) = mobs::require() {
+        publish_rig(world, mob, &State::read(mobs, mob));
+    }
+}
+
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(mobs), Ok(ai), Ok(api), Some(view)) = (
         mobs::require(),
@@ -651,20 +683,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             ai.walk_to(mob, destination, 1.);
         }
     }
-    if let Ok(presentation) = mobs::require_presentation() {
-        let pose = if s.stun > 0 {
-            "stunned"
-        } else if s.roll > 0 {
-            "deathroll"
-        } else if s.sitting {
-            "basking"
-        } else if s.lunge > 0 {
-            "lunge"
-        } else {
-            ""
-        };
-        presentation.set(world, mob, pose, if s.desert { "desert" } else { "" });
-    }
+    publish_rig(world, mob, &s);
     s.save(mobs, mob);
     if let Some(owner) = s.owner {
         mobs.update_native_pet(mob, owner, s.sitting);

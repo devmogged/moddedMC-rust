@@ -1,0 +1,22 @@
+# Local reviewed 1.22.9 rig and original textures required.
+# A completed custom render pass is required before framebuffer capture.
+seed 3778
+area -16 144 -16 16 166 16
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -15 149 -15 15 149 15 minecraft:stone
+cmd fill -15 150 -15 15 163 15 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3],"yaw":0,"pitch":10}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:warped_toad 0.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,37807],Rotation:[180f,0f],CustomName:{text:"Pepe"}}
+client-step 12 entity_presentation {"entity":"00000000-0000-0000-0000-0000000093af","expected":{"custom":true,"renderer":"alexsmobs:warped_toad","visible":true,"texture":"alexsmobs:textures/entity/warped_toad_pepe.png","model_pass.base.part_count":14,"model_pass.glow.correct_type":true,"model_pass.glow.part_count":0,"model_pass.glow_blink.part_count":0},"ranges":{"shadow_radius":[0.849,0.851]}}
+client camera {"pos":[0.5,150,-3],"yaw":0,"pitch":10}
+client screenshot {"name":"habitat-warped-toad-pepe","hide_hud":true}
+client-step 8 entity_presentation {"entity":"00000000-0000-0000-0000-0000000093af","expected":{"custom":true,"renderer":"alexsmobs:warped_toad","visible":true,"texture":"alexsmobs:textures/entity/warped_toad_pepe.png","model_pass.base.part_count":14,"model_pass.glow.correct_type":true,"model_pass.glow.part_count":0,"model_pass.glow_blink.part_count":0},"ranges":{"shadow_radius":[0.849,0.851]}}
+client assert_no_render_errors
+stop

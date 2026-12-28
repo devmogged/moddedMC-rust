@@ -9,10 +9,12 @@ cmd time set noon
 cmd weather clear
 cmd fill -7 149 -7 7 149 7 minecraft:stone
 cmd fill -7 150 -7 7 157 7 minecraft:air
+cmd fill -4 150 1 4 151 6 minecraft:glass
 cmd fill -3 150 2 3 151 5 minecraft:water
+cmd setblock 0 151 0 minecraft:stone
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-client camera {"pos":[0.5,150,-3],"yaw":0,"pitch":6}
+client camera {"pos":[0.5,152,0.5],"yaw":0,"pitch":52}
 client wait_chunks {"timeout_ms":60000}
 cmd summon alexsmobs:lobster -0.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17152],data:{"alexsmobs:lobster_variant":{variant:0b}}}
 cmd summon alexsmobs:lobster 0.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17153],data:{"alexsmobs:lobster_variant":{variant:1b}}}
@@ -29,12 +31,11 @@ client entity_presentation {"entity":"00000000-0000-0000-0000-000000004304","exp
 client entity_presentation {"entity":"00000000-0000-0000-0000-000000004305","expected":{"custom":true,"renderer":"alexsmobs:lobster","visible":true,"texture":"alexsmobs:textures/entity/lobster_white.png"},"ranges":{"shadow_radius":[0.249,0.251]}}
 client entity_presentation {"entity":"00000000-0000-0000-0000-000000004306","expected":{"visible":true,"custom":false}}
 client screenshot {"name":"lobster-six-source-coats","hide_hud":true}
-freeze
 client disconnect
 restart
 client reconnect
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-client camera {"pos":[0.5,150,-3],"yaw":0,"pitch":6}
+client camera {"pos":[0.5,152,0.5],"yaw":0,"pitch":52}
 client-step 20 entity_presentation {"entity":"00000000-0000-0000-0000-000000004305","expected":{"custom":true,"renderer":"alexsmobs:lobster","visible":true,"texture":"alexsmobs:textures/entity/lobster_white.png"},"ranges":{"shadow_radius":[0.249,0.251]}}
 client assert_no_render_errors
 stop

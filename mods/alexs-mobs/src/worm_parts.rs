@@ -1,4 +1,5 @@
 //! Persistent linked living parts for the Void Worm, Bone Serpent and Anaconda.
+pub(super) mod serpent_rigs;
 use std::{
     collections::HashSet,
     sync::{LazyLock, Mutex, PoisonError},
@@ -402,6 +403,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let kind = m.kind(mob).unwrap_or(BONE);
     let void = kind == VOID;
     let bone = kind == BONE;
+    serpent_rigs::publish_part(world, mob, kind, &part);
     m.set_no_gravity(mob, true);
     if part.emergence_ticks > 0 {
         part.emergence_ticks -= 1;

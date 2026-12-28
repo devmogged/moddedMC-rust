@@ -466,6 +466,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             if angry { "angry" } else { "" },
         );
     }
+    super::primate_rigs::rhino(world, mob, s.potion.is_some());
     s.save(mob);
 }
 fn breed_food(item: &str) -> bool {

@@ -16,7 +16,7 @@ from collections import defaultdict
 from itertools import chain
 from pathlib import Path
 
-from port_classfile import read_classes
+from port_classfile import read_classes, reuse_registration_process
 from port_registry import ASSETS
 from port_crafting import item
 from port_jar import CONDITIONS, Release, canonical, decode, local_data, safe_path, tag_member
@@ -32,9 +32,31 @@ MAX_NATIVE_I32 = (1 << 31) - 1
 # A small chain leaves headroom for the existing nested IntProvider budget and
 # serde_json's normal input nesting limit; this is an importer review bound.
 MAX_CAPPED_CHAIN = 16
+# Native raw Jigsaw list elements recurse through an object and a child array.
+# Leave headroom under serde_json's normal nesting limit; this conservative
+# importer review bound is not an exact codec or whole-document depth check.
+MAX_JIGSAW_LIST_DEPTH = 32
+# Native get_shuffled_elements expands each weight into repeated Arc entries
+# before shuffling. Bound each raw pool's expanded count for review; this is
+# not a codec limit or a bound on combined target/fallback and recursive work.
+MAX_JIGSAW_EXPANDED_WEIGHT = 65536
 # Structure-set selection draws a signed i32 bound in the engine's weighted
 # order. Jigsaw pool elements have a separate narrower per-entry limit.
 MAX_SET_WEIGHT = MAX_NATIVE_I32
+# Native exclusion checks use unchecked signed chunk +/- radius arithmetic
+# and visit an inclusive square per referenced set. Keep a conservative
+# importer review limit (not a claim about the current upstream codec).
+# Radius zero retains the previously admitted same-chunk native behavior.
+MAX_STRUCTURE_EXCLUSION_RADIUS = 16
+# The raw native loop visits every authored other_set selector independently,
+# even if the importer's dependency graph folds repeated canonical targets.
+# Bound one zone's selector count (not an upstream codec or total recursion
+# work guarantee) and require review for duplicate canonical selectors.
+MAX_STRUCTURE_EXCLUSION_SELECTORS = 16
+# The native gravity processor adds column height + offset + template block y
+# before its final height check. Use the existing conservative Jigsaw vertical
+# review reach for raw offsets, not a native codec limit or full geometry proof.
+MAX_STRUCTURE_GRAVITY_OFFSET = 4064
 VANILLA = ASSETS / "datapack/data"
 PROCESSORS = {"rule", "block_rot", "block_age", "block_ignore", "gravity", "protected_blocks", "blackstone_replace",
               "jigsaw_replacement", "lava_submerged_block", "capped", "nop"}
@@ -1114,27 +1136,28 @@ def template_entries(archive, names):
 def read_templates(release, archive, source, targets, members):
     names, frames = [], bytearray()
     result = {}
-    for path in sorted(targets):
-        if path not in source:
-            result[path] = {"review": ["missing template"]}
-            continue
-        info = members.get(source[path])
-        if info is None:
-            raise ValueError(f"template changed while reading {path}")
-        if not 0 < info.file_size <= MAX_TEMPLATE:
-            result[path] = {"review": ["empty template or above the 8 MiB host limit"]}
-            continue
-        if len(names) >= 512 or len(frames) + 4 + info.file_size > MAX_BATCH:
+    with reuse_registration_process():
+        for path in sorted(targets):
+            if path not in source:
+                result[path] = {"review": ["missing template"]}
+                continue
+            info = members.get(source[path])
+            if info is None:
+                raise ValueError(f"template changed while reading {path}")
+            if not 0 < info.file_size <= MAX_TEMPLATE:
+                result[path] = {"review": ["empty template or above the 8 MiB host limit"]}
+                continue
+            if len(names) >= 512 or len(frames) + 4 + info.file_size > MAX_BATCH:
+                result.update(read_batch(names, frames))
+                names, frames = [], bytearray()
+            raw = archive.read(info)
+            if hashlib.sha256(raw).hexdigest() != release.hashes["other", source[path]]:
+                raise ValueError(f"template changed while reading {path}")
+            names.append(path)
+            frames.extend(struct.pack(">I", len(raw)))
+            frames.extend(raw)
+        if names:
             result.update(read_batch(names, frames))
-            names, frames = [], bytearray()
-        raw = archive.read(info)
-        if hashlib.sha256(raw).hexdigest() != release.hashes["other", source[path]]:
-            raise ValueError(f"template changed while reading {path}")
-        names.append(path)
-        frames.extend(struct.pack(">I", len(raw)))
-        frames.extend(raw)
-    if names:
-        result.update(read_batch(names, frames))
     return result
 
 
@@ -1152,7 +1175,8 @@ def obj(value):
     return value
 
 
-def weighted(rows, field, *, maximum=150, default=1, total_limit=None, total_label="structure-set"):
+def weighted(rows, field, *, maximum=150, default=1, total_limit=None, total_label="structure-set",
+             total_diagnostic=None):
     total = 0
     for row in entries(rows):
         weight = obj(row).get("weight", default)
@@ -1161,7 +1185,7 @@ def weighted(rows, field, *, maximum=150, default=1, total_limit=None, total_lab
         if total_limit is not None:
             total += weight
             if total > total_limit:
-                raise ValueError(f"{total_label} total weight exceeds signed 32-bit range")
+                raise ValueError(total_diagnostic or f"{total_label} total weight exceeds signed 32-bit range")
         yield row.get(field)
 
 
@@ -1216,11 +1240,21 @@ def position_rule_test(value):
     predicate = obj(value)
     kind = key(predicate.get("predicate_type"))
     if kind == "minecraft:always_true":
-        return
-    if kind not in ("minecraft:linear_pos", "minecraft:axis_aligned_linear_pos"):
+        allowed = {"predicate_type"}
+    elif kind in ("minecraft:linear_pos", "minecraft:axis_aligned_linear_pos"):
+        allowed = {"predicate_type", "min_dist", "max_dist", "min_chance", "max_chance"}
+        if kind == "minecraft:axis_aligned_linear_pos":
+            allowed.add("axis")
+    else:
         # The native lenient deserializer treats invalid input as an absent
         # predicate (AlwaysTrue). Report the loss rather than certifying it.
         raise ValueError(f"unsupported position rule predicate {kind}")
+    # RawPosRuleTest also ignores unknown fields, including misspelled optional
+    # bounds/chances. Do not accept a silently defaulted predicate as reviewed.
+    if predicate.keys() - allowed:
+        raise ValueError("unsupported position rule fields")
+    if kind == "minecraft:always_true":
+        return
     lower, upper = (predicate.get(field, 0) for field in ("min_dist", "max_dist"))
     if any(type(distance) is not int or not -MAX_NATIVE_I32 - 1 <= distance <= MAX_NATIVE_I32
            for distance in (lower, upper)) or upper - lower > MAX_NATIVE_I32:
@@ -1348,7 +1382,9 @@ def processor_scalar_fields(kind, processor):
                              "MOTION_BLOCKING", "MOTION_BLOCKING_NO_LEAVES"):
             # The native converter silently substitutes WORLD_SURFACE_WG.
             raise ValueError("unsupported processor heightmap")
-        native_i32(processor.get("offset", 0), "processor gravity offset")
+        offset = native_i32(processor.get("offset", 0), "processor gravity offset")
+        if not -MAX_STRUCTURE_GRAVITY_OFFSET <= offset <= MAX_STRUCTURE_GRAVITY_OFFSET:
+            raise ValueError("review processor gravity offset outside bounded vertical reach")
     elif kind == "minecraft:protected_blocks":
         processor_tag(processor.get("value"))
     elif kind == "moddedmc:position_loot_seed":
@@ -1408,7 +1444,7 @@ def pool_processors(value):
         raise ValueError("invalid pool processor reference")
 
 
-def elements(row, *, nested=False):
+def elements(row, *, nested=False, list_depth=0):
     kind = key(obj(row).get("element_type"))
     if kind == "minecraft:empty_pool_element":
         return
@@ -1420,8 +1456,10 @@ def elements(row, *, nested=False):
             # An empty list has no resolvable template in native placement.
             # Preserve the explicit empty-pool-element form instead.
             raise ValueError("review empty Jigsaw list element")
+        if list_depth >= MAX_JIGSAW_LIST_DEPTH:
+            raise ValueError("review Jigsaw list nesting limit")
         for child in children:
-            yield from elements(child, nested=True)
+            yield from elements(child, nested=True, list_depth=list_depth + 1)
     elif kind in {"minecraft:single_pool_element", "minecraft:legacy_single_pool_element"}:
         yield TEMPLATE, row.get("location")
         yield from pool_processors(row.get("processors"))
@@ -1733,16 +1771,18 @@ def raw_placement_metadata(placement):
 
 def raw_vertical_anchor(value):
     if type(value) is int:
-        coordinate = value
+        kind, coordinate = "absolute", value
     else:
         anchor = obj(value)
         names = [name for name in ("absolute", "above_bottom", "below_top", "relative_to_sea_level")
                  if name in anchor]
         if len(names) != 1:
             raise ValueError("ambiguous or missing vertical anchor")
-        coordinate = anchor[names[0]]
+        kind = names[0]
+        coordinate = anchor[kind]
     if type(coordinate) is not int or not -(1 << 15) <= coordinate < (1 << 15):
         raise ValueError("invalid native i16 vertical anchor")
+    return kind, coordinate
 
 
 def raw_height_provider(value):
@@ -1760,8 +1800,14 @@ def raw_height_provider(value):
         return
     if kind not in ("minecraft:uniform", "minecraft:trapezoid", "minecraft:very_biased_to_bottom"):
         raise ValueError(f"unsupported structure height provider {kind}")
-    raw_vertical_anchor(provider.get("min_inclusive"))
-    raw_vertical_anchor(provider.get("max_inclusive"))
+    low_kind, low = raw_vertical_anchor(provider.get("min_inclusive"))
+    high_kind, high = raw_vertical_anchor(provider.get("max_inclusive"))
+    # Same-kind anchors share the dimension base, so their order is known.
+    # below_top resolves as top - offset; every other anchor increases with
+    # its offset. Native silently returns the minimum for an inverted range.
+    # Mixed anchor kinds still depend on the actual generating dimension.
+    if low_kind == high_kind and (low < high if low_kind == "below_top" else low > high):
+        raise ValueError("inverted structure height range")
     if kind == "minecraft:trapezoid":
         if (plateau := provider.get("plateau")) is not None:
             if native_i32(plateau, "structure height plateau") < 0:
@@ -1880,6 +1926,11 @@ def raw_jigsaw_metadata(structure):
         if type(padding) is not int or not 0 <= padding <= 4064:
             raise ValueError("review Jigsaw dimension padding outside safe admission")
     raw_structure_spawn_overrides(structure)
+    # Native StructureStruct does not deserialize either placement predicate
+    # field. Preserve the authored bytes but require review rather than certify
+    # a structure whose terrain condition would be silently discarded.
+    if any(structure.get(field) is not None for field in ("predicate", "predicates")):
+        raise ValueError("review unsupported Jigsaw placement predicates")
 
 
 def children(kind, value, *, known_optional, aliases=None, predicate_receipt=None):
@@ -1914,14 +1965,25 @@ def children(kind, value, *, known_optional, aliases=None, predicate_receipt=Non
             raise ValueError("invalid random-spread separation")
         if (zone := placement.get("exclusion_zone")) is not None:
             zone = obj(zone)
-            if native_i32(zone.get("chunk_count"), "structure exclusion radius") < 0:
+            radius = native_i32(zone.get("chunk_count"), "structure exclusion radius")
+            if radius < 0:
                 raise ValueError("negative structure exclusion radius")
+            if radius > MAX_STRUCTURE_EXCLUSION_RADIUS:
+                raise ValueError("review structure exclusion radius above bounded admission")
             other = zone.get("other_set")
             # The runtime HolderSet accepts one ID or a list of literal IDs.
             # It does not resolve structure-set exclusion tags yet.
-            for name in other if isinstance(other, list) else [other]:
+            selectors = other if isinstance(other, list) else [other]
+            if len(selectors) > MAX_STRUCTURE_EXCLUSION_SELECTORS:
+                raise ValueError("review structure exclusion selectors above bounded admission")
+            seen = set()
+            for name in selectors:
                 if isinstance(name, str) and name.startswith("#"):
                     raise ValueError("review structure-set exclusion tag " + name)
+                canonical_name = key(name)
+                if canonical_name in seen:
+                    raise ValueError("review duplicate structure exclusion selector " + canonical_name)
+                seen.add(canonical_name)
                 yield SET, name
     elif kind == STRUCTURE:
         generator = key(value.get("type"))
@@ -1957,11 +2019,12 @@ def children(kind, value, *, known_optional, aliases=None, predicate_receipt=Non
         raise ValueError(f"review {kind} definition")
     elif kind == POOL:
         yield POOL, value.get("fallback")
-        # The raw runtime JSON deserializer requires an explicit weight.
-        # Keep the existing Jigsaw per-entry range, but no implicit default
-        # for staged pool definitions and a positive signed aggregate.
+        # Keep the explicit Jigsaw per-entry range and no implicit default.
+        # The conservative expanded-count review limit also fits within the
+        # native positive signed draw bound for any nonempty admitted pool.
         for entry in weighted(value.get("elements"), "element", default=None,
-                              total_limit=MAX_NATIVE_I32, total_label="template-pool"):
+                              total_limit=MAX_JIGSAW_EXPANDED_WEIGHT,
+                              total_diagnostic="review template-pool expanded weight above bounded admission"):
             yield from elements(entry)
     elif kind == TEMPLATE:
         for name in value.get("pool", ()):

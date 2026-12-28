@@ -565,6 +565,14 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     if velocity != v.motion {
         motion(mob, velocity);
     }
+    let pose = match s.animation {
+        Animation::None => "",
+        Animation::Bite => "bite",
+        Animation::Left => "swipe_l",
+        Animation::Right => "swipe_r",
+        Animation::Jump => "jumpup",
+    };
+    super::primate_rigs::dropbear(world, mob, pose, s.upside_down);
     s.save(mob);
 }
 pub fn owns(key: u64) -> bool {

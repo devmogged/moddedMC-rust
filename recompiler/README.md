@@ -66,9 +66,16 @@ Found on the way:
 - Pumpkin sends the teleport before the chat line, as vanilla does; vanilla then resyncs the
   position once more. The oracle spec checks teleport-then-chat on both servers.
 
-Known shortcuts (each marked `shortcut:` in code): root literals only (no arguments reach
-Brigadier yet), plain-text components, absolute teleports, player handles valid for one
-command.
+Commands with Java-side child nodes or redirects register an executable root and one greedy
+tail on Pumpkin. Both routes forward the original command input to the mod's Brigadier
+dispatcher; root-only commands keep their original registration. This is argument forwarding,
+not a mirror of Java's typed command tree, completion or permission semantics. Additional
+Minecraft/Fabric command builder and source methods may still be missing. The unchanged
+sethome fixture has no arguments; greedy forwarding has not been exercised against a real
+converted command mod yet.
+
+Other known shortcuts (marked `shortcut:` in code) include plain-text components, absolute
+teleports, and player handles valid for one command.
 
 ## Corpus (frozen)
 

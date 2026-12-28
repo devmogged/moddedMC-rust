@@ -1,3 +1,4 @@
+# Verify every animated head channel with scripts/check_alex_moose_calf.py on the JSON report.
 # Offline stock client, private exact Moose rig; appearance only, not hitbox/world scale.
 seed 3778
 area -8 145 -8 8 160 8
@@ -12,10 +13,35 @@ client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":4}
 client wait_chunks {"timeout_ms":60000}
-cmd summon alexsmobs:moose -0.7 150 1.5 {NoAI:1b,Age:-24000,PersistenceRequired:1b,UUID:[I;0,0,0,3792]}
-cmd summon alexsmobs:moose 1.7 150 1.5 {NoAI:1b,Age:0,PersistenceRequired:1b,UUID:[I;0,0,0,3793]}
-client-step 8 entity_presentation {"entity":"00000000-0000-0000-0000-000000000ed0","expected":{"custom":true,"renderer":"alexsmobs:moose","visible":true,"texture":"alexsmobs:textures/entity/moose.png","part_pose.head":[0,0,-7,0,0,0,1.35,1.35,1.35],"part_pose.left_arm":[4.7,6,-13,0,0,0,1,1.45,1],"part_pose.right_arm":[-4.7,6,-13,0,0,0,1,1.45,1],"part_pose.left_leg":[3.7,6,14,0,0,0,1,1.45,1],"part_pose.right_leg":[-3.7,6,14,0,0,0,1,1.45,1]}}
-client-step 8 entity_presentation {"entity":"00000000-0000-0000-0000-000000000ed1","expected":{"custom":true,"renderer":"alexsmobs:moose","visible":true,"texture":"alexsmobs:textures/entity/moose_antlered.png","part_pose.head":[0,0,-7,0,0,0,1,1,1],"part_pose.left_arm":[4.7,6,-13,0,0,0,1,1,1],"part_pose.right_arm":[-4.7,6,-13,0,0,0,1,1,1],"part_pose.left_leg":[3.7,6,14,0,0,0,1,1,1],"part_pose.right_leg":[-3.7,6,14,0,0,0,1,1,1]}}
-client-step 8 entity_presentation {"entity":"00000000-0000-0000-0000-000000000ed0","expected":{"custom":true,"renderer":"alexsmobs:moose","visible":true,"texture":"alexsmobs:textures/entity/moose.png","part_pose.head":[0,0,-7,0,0,0,1.35,1.35,1.35],"part_pose.left_arm":[4.7,6,-13,0,0,0,1,1.45,1],"part_pose.right_arm":[-4.7,6,-13,0,0,0,1,1.45,1],"part_pose.left_leg":[3.7,6,14,0,0,0,1,1.45,1],"part_pose.right_leg":[-3.7,6,14,0,0,0,1,1.45,1]}}
+cmd summon alexsmobs:moose -0.7 150 1.5 {NoAI:1b,Rotation:[155f,0f],Age:-24000,PersistenceRequired:1b,UUID:[I;0,0,0,3792]}
+cmd summon alexsmobs:moose 1.7 150 1.5 {NoAI:1b,Rotation:[155f,0f],Age:0,PersistenceRequired:1b,UUID:[I;0,0,0,3793]}
+client-step 8 entity_presentation {"entity":"00000000-0000-0000-0000-000000000ed0","expected":{"custom":true,"renderer":"alexsmobs:moose","visible":true,"texture":"alexsmobs:textures/entity/moose.png","part_pose.left_arm":[4.7,6,-13,0,0,0,1,1.45,1],"part_pose.right_arm":[-4.7,6,-13,0,0,0,1,1.45,1],"part_pose.left_leg":[3.7,6,14,0,0,0,1,1.45,1],"part_pose.right_leg":[-3.7,6,14,0,0,0,1,1.45,1],"model_root_scale":[0.35,0.35,0.35],"model_root_x":0},"ranges":{"model_root_y":[12.59999,12.60001],"model_root_z":[0.69999,0.70001]}}
+client assert_result {"pointer":"/part_pose.head/0","equals":0.0}
+client assert_result {"pointer":"/part_pose.head/1","equals":0.0}
+client assert_result {"pointer":"/part_pose.head/2","equals":-7.0}
+client assert_result {"pointer":"/part_pose.head/4","equals":0.0}
+client assert_result {"pointer":"/part_pose.head/5","equals":0.0}
+client assert_result {"pointer":"/part_pose.head/6","equals":1.35}
+client assert_result {"pointer":"/part_pose.head/7","equals":1.35}
+client assert_result {"pointer":"/part_pose.head/8","equals":1.35}
+client-step 8 entity_presentation {"entity":"00000000-0000-0000-0000-000000000ed1","expected":{"custom":true,"renderer":"alexsmobs:moose","visible":true,"texture":"alexsmobs:textures/entity/moose_antlered.png","part_pose.left_arm":[4.7,6,-13,0,0,0,1,1,1],"part_pose.right_arm":[-4.7,6,-13,0,0,0,1,1,1],"part_pose.left_leg":[3.7,6,14,0,0,0,1,1,1],"part_pose.right_leg":[-3.7,6,14,0,0,0,1,1,1],"model_root_scale":[1,1,1],"model_root_x":0},"ranges":{"model_root_y":[0,0],"model_root_z":[0,0]}}
+client assert_result {"pointer":"/part_pose.head/0","equals":0.0}
+client assert_result {"pointer":"/part_pose.head/1","equals":0.0}
+client assert_result {"pointer":"/part_pose.head/2","equals":-7.0}
+client assert_result {"pointer":"/part_pose.head/4","equals":0.0}
+client assert_result {"pointer":"/part_pose.head/5","equals":0.0}
+client assert_result {"pointer":"/part_pose.head/6","equals":1.0}
+client assert_result {"pointer":"/part_pose.head/7","equals":1.0}
+client assert_result {"pointer":"/part_pose.head/8","equals":1.0}
+client-step 8 entity_presentation {"entity":"00000000-0000-0000-0000-000000000ed0","expected":{"custom":true,"renderer":"alexsmobs:moose","visible":true,"texture":"alexsmobs:textures/entity/moose.png","part_pose.left_arm":[4.7,6,-13,0,0,0,1,1.45,1],"part_pose.right_arm":[-4.7,6,-13,0,0,0,1,1.45,1],"part_pose.left_leg":[3.7,6,14,0,0,0,1,1.45,1],"part_pose.right_leg":[-3.7,6,14,0,0,0,1,1.45,1],"model_root_scale":[0.35,0.35,0.35],"model_root_x":0},"ranges":{"model_root_y":[12.59999,12.60001],"model_root_z":[0.69999,0.70001]}}
+client assert_result {"pointer":"/part_pose.head/0","equals":0.0}
+client assert_result {"pointer":"/part_pose.head/1","equals":0.0}
+client assert_result {"pointer":"/part_pose.head/2","equals":-7.0}
+client assert_result {"pointer":"/part_pose.head/4","equals":0.0}
+client assert_result {"pointer":"/part_pose.head/5","equals":0.0}
+client assert_result {"pointer":"/part_pose.head/6","equals":1.35}
+client assert_result {"pointer":"/part_pose.head/7","equals":1.35}
+client assert_result {"pointer":"/part_pose.head/8","equals":1.35}
+client screenshot {"name":"moose-calf-proportions","hide_hud":true}
 client assert_no_render_errors
 stop

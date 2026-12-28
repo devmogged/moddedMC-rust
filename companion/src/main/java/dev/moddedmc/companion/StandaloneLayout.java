@@ -16,7 +16,7 @@ record StandaloneLayout(int version, String title, int width, int height, String
                         List<RigPreview> previews, int backgroundY, int backgroundV,
                         int backgroundHeight, boolean bottomAligned, Dialogue dialogue,
                         int backgroundU, int backgroundWidth, Form form, boolean rangeBoard, String rangeSound,
-                        Plot plot) {
+                        Plot plot, com.google.gson.JsonObject book) {
     record Plot(String field, int x, int y, int width, int height, String terrainField, boolean explored) {
         Plot(String field, int x, int y, int width, int height, String terrainField) {
             this(field, x, y, width, height, terrainField, false);
@@ -84,7 +84,7 @@ record StandaloneLayout(int version, String title, int width, int height, String
 
     private boolean valid() {
         if (version != 2 || title == null || width < 1 || width > 512 || height < 1 || height > 512
-                || texture == null && (plot == null || backgroundHeight != 0 || backgroundY != 0 || backgroundV != 0
+                || texture == null && (backgroundHeight != 0 || backgroundY != 0 || backgroundV != 0
                     || backgroundU != 0 || backgroundWidth != 0)
                 || texture != null && (!texture(texture) || textureWidth < cropWidth() || textureHeight < height
                     || textureWidth > 4096 || textureHeight > 4096)
@@ -92,7 +92,7 @@ record StandaloneLayout(int version, String title, int width, int height, String
                 || lists == null || lists.size() > 16 || labels == null || labels.size() > 64
                 || layers == null || layers.size() > 64 || controls == null || controls.size() > 64) return false;
         if (backgroundHeight < 0 || backgroundY < 0 || backgroundV < 0 || backgroundU < 0
-                || backgroundWidth < 0 || backgroundWidth > width || backgroundU > textureWidth - cropWidth()
+                || backgroundWidth < 0 || backgroundWidth > width || texture != null && backgroundU > textureWidth - cropWidth()
                 || backgroundHeight > 0 && (backgroundHeight > height || backgroundY > height - backgroundHeight
                 || backgroundHeight > textureHeight || backgroundV > textureHeight - backgroundHeight)) return false;
         if (dialogue != null && (!bottomAligned || !key(dialogue.field)
@@ -115,6 +115,23 @@ record StandaloneLayout(int version, String title, int width, int height, String
                 || atlas.sourceWidth() < atlas.width || atlas.sourceWidth() > 4096
                 || atlas.sourceHeight() < atlas.height || atlas.sourceHeight() > 4096 || atlas.u < 0 || atlas.v < 0
                 || atlas.u > atlas.sourceWidth() - atlas.width || atlas.v > atlas.sourceHeight() - atlas.height) return false;
+        if (book != null) {
+            if (width != 390 || height != 194 || texture != null || rangeBoard
+                    || form != null || input != null || dialogue != null || pages != null
+                    || plot != null || refreshAction != null || bottomAligned
+                    || previews != null && !previews.isEmpty()
+                    || !tabs.isEmpty() || !lists.isEmpty() || !labels.isEmpty()
+                    || !layers.isEmpty() || !controls.isEmpty()
+                    || !atlases.keySet().containsAll(List.of("book_binding", "book_pages", "widgets"))
+                    || !IllustratedBook.validTemplate(book)) return false;
+            for (String name : List.of("book_binding", "book_pages", "widgets")) {
+                var atlas = atlases.get(name);
+                int size = name.equals("widgets") ? 256 : 512;
+                if (atlas.width() != size || atlas.height() != size
+                        || atlas.sourceWidth() != size || atlas.sourceHeight() != size
+                        || atlas.u() != 0 || atlas.v() != 0) return false;
+            }
+        }
         if (rangeSound != null && (!rangeBoard || Identifier.tryParse(rangeSound) == null)) return false;
         if (rangeBoard && (form != null || input != null || dialogue != null || pages != null
                 || !tabs.isEmpty() || !labels.isEmpty() || !layers.isEmpty() || !controls.isEmpty()
@@ -146,7 +163,7 @@ record StandaloneLayout(int version, String title, int width, int height, String
         }
         for (var control : controls) if (!tab(control.tab) || !atlasFits(control.atlas, control.x, control.y) || !key(control.action)
                 || control.label == null || control.input && input == null) return false;
-        if (input != null && (!tab(input.tab) || !optionalKey(input.visibleWhen) || input.maxLength < 1 || input.maxLength > (dialogue == null && plot == null ? 64 : 128) || !fits(input.x, input.y, input.width, input.height))) return false;
+        if (input != null && (!tab(input.tab) || !optionalKey(input.visibleWhen) || input.maxLength < 1 || input.maxLength > 128 || !fits(input.x, input.y, input.width, input.height))) return false;
         if (form != null) {
             if (dialogue != null || input != null || !tabs.isEmpty() || !key(form.action) || form.fields == null
                     || form.fields.isEmpty() || form.fields.size() > 4 || form.choices == null

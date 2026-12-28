@@ -11,6 +11,7 @@ import re
 import stat
 import sys
 import tempfile
+import threading
 import zipfile
 import zlib
 from collections import Counter, OrderedDict
@@ -118,6 +119,14 @@ def native_manifest(path):
 AMBIGUOUS = object()
 
 
+def language_bytes(raw, path):
+    """Restore two missing separators in the exact Alex's Mobs 1.22.9 Swedish resource."""
+    if (path == "assets/alexsmobs/lang/sv_se.json"
+            and hashlib.sha256(raw).hexdigest() == "706372b8f0c321d5eba1493b5065cdd709627b2adb807f298ee39221a9b2a932"):
+        return raw[:73889] + b"," + raw[73889:75727] + b"," + raw[75727:]
+    return raw
+
+
 def lang(raw, path):
     """Decode a language file whose comment keys often repeat.
 
@@ -135,7 +144,7 @@ def lang(raw, path):
             result[key] = value
         return result
 
-    value, _ = decode(raw, path, pairs)
+    value, _ = decode(language_bytes(raw, path), path, pairs)
     if not isinstance(value, dict):
         return {}
     return value | dict.fromkeys(repeated, AMBIGUOUS)
@@ -299,6 +308,27 @@ def category(name):
 # by path. This bound covers ordered raw data rows and retained decoded metadata;
 # class, asset, nested archive and mixin payloads are never retained.
 _RELEASE_REUSE = ContextVar("release_metadata_reuse", default=None)
+_MEMBER_RECEIPT_REUSE = ContextVar("member_receipt_reuse", default=None)
+MAX_MEMBER_RECEIPT_ENTRIES = 32
+_RELEASE_CACHE_LOCK = threading.Lock()
+
+
+class _MultiVisitor:
+    """Fan out one verified archive pass across multiple visitors without retaining bytes."""
+
+    __slots__ = ("visitors", "selectors")
+
+    def __init__(self, visitors):
+        self.visitors = tuple(visitors)
+        self.selectors = tuple(type(v).__dict__.get("wants_release_member") for v in self.visitors)
+
+    def wants_release_member(self, kind, name):
+        return any(sel is None or sel(v, kind, name) for v, sel in zip(self.visitors, self.selectors))
+
+    def __call__(self, kind, name, raw):
+        for v, sel in zip(self.visitors, self.selectors):
+            if sel is None or sel(v, kind, name):
+                v(kind, name, raw)
 MAX_REUSE_ESTIMATE = 128 << 20
 # A full plan spans multiple complete pack-wide passes. Retain more cheap
 # verified raw archives under the same aggregate byte budget, but keep the
@@ -314,9 +344,11 @@ def reuse_release_metadata():
         yield
         return
     token = _RELEASE_REUSE.set(OrderedDict())
+    member_token = _MEMBER_RECEIPT_REUSE.set(OrderedDict())
     try:
         yield
     finally:
+        _MEMBER_RECEIPT_REUSE.reset(member_token)
         _RELEASE_REUSE.reset(token)
 
 
@@ -330,6 +362,9 @@ _DISK_CACHE_MAX_BYTES = 64 << 20
 _DISK_CACHE_TRIM_BYTES = 48 << 20
 _DISK_CACHE_MAX_FILES = 128
 _DISK_CACHE_MAX_ENTRY_BYTES = 8 << 20
+# A cache is optional. Bound its decoded document independently of compression;
+# larger released metadata still uses the existing cold admission path.
+_DISK_CACHE_MAX_PAYLOAD_BYTES = 128 << 20
 _DISK_CACHE_MIN_JAR_BYTES = 64 << 10
 
 
@@ -382,15 +417,42 @@ def _prune_jar_disk_cache(root):
         pass
 
 
+def _disk_cache_entry(root, key):
+    """An optional cache may only use a regular leaf in a direct root."""
+    safe_path(root, directory=True)
+    if root.exists() and os.name == "nt" and (
+            root.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        raise ValueError("linked or indirect cache root")
+    path = _jar_disk_cache_path(root, key)
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return path, None
+    if not stat.S_ISREG(info.st_mode) or (os.name == "nt" and
+            info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        raise ValueError("not a regular disk cache entry")
+    return path, info
+
+
 def _load_jar_disk_cache(key, release, jar_size):
     root = _jar_disk_cache_root(jar_size)
     if root is None:
         return False
-    cache_path = _jar_disk_cache_path(root, key)
     try:
-        raw_blob = cache_path.read_bytes()
-        obj = json.loads(zlib.decompress(raw_blob).decode("utf-8"))
-    except (OSError, zlib.error, ValueError):
+        cache_path, info = _disk_cache_entry(root, key)
+        if info is None or not 0 < info.st_size <= _DISK_CACHE_MAX_ENTRY_BYTES:
+            return False
+        with cache_path.open("rb") as stream:
+            raw_blob = stream.read(_DISK_CACHE_MAX_ENTRY_BYTES + 1)
+        if not 0 < len(raw_blob) <= _DISK_CACHE_MAX_ENTRY_BYTES:
+            return False
+        inflater = zlib.decompressobj()
+        payload = inflater.decompress(raw_blob, _DISK_CACHE_MAX_PAYLOAD_BYTES + 1)
+        if (len(payload) > _DISK_CACHE_MAX_PAYLOAD_BYTES or not inflater.eof
+                or inflater.unused_data or inflater.unconsumed_tail):
+            return False
+        obj = json.loads(payload.decode("utf-8"))
+    except (OSError, zlib.error, ValueError, RuntimeError, MemoryError):
         return False
     if (not isinstance(obj, dict)
             or obj.get("schema") != _DISK_CACHE_SCHEMA
@@ -406,11 +468,38 @@ def _load_jar_disk_cache(key, release, jar_size):
         converted = dict(obj["converted"])
         hashes_raw = obj["hashes"]
         data_raw = obj["data"]
-        class_paths = obj["class_paths"]
-        manifests = obj["manifests"]
-        hashes = {(k0, k1): v for k0, k1, v in hashes_raw}
-        data = ResourceRows({k: (val, raw_text.encode("utf-8")) for k, val, raw_text in data_raw})
-    except (KeyError, TypeError, ValueError, UnicodeEncodeError):
+        if not isinstance(hashes_raw, list) or len(hashes_raw) > MAX_ENTRIES:
+            return False
+        hashes = {}
+        class_paths, manifests = [], []
+        # The original ZIP pass records these two ordered inventories from
+        # the same hash keys. A redundant cached index must not hide a class
+        # (including a versioned shadow) or advertise a different manifest.
+        for row in hashes_raw:
+            if (not isinstance(row, list) or len(row) != 3
+                    or not all(isinstance(value, str) for value in row)):
+                return False
+            kind, path, digest = row
+            if (kind, path) in hashes:
+                return False
+            hashes[kind, path] = digest
+            if kind == "class":
+                class_paths.append(path)
+            elif kind == "other" and path.upper() == port_classfile.MANIFEST_PATH:
+                manifests.append(path)
+        if obj["class_paths"] != class_paths or obj["manifests"] != manifests:
+            return False
+        if not isinstance(data_raw, list) or len(data_raw) > MAX_ENTRIES:
+            return False
+        data = ResourceRows()
+        for row in data_raw:
+            if not isinstance(row, list) or len(row) != 3:
+                return False
+            path, value, raw_text = row
+            if not isinstance(path, str) or not isinstance(raw_text, str) or path in data:
+                return False
+            data[path] = (value, raw_text.encode("utf-8"))
+    except (KeyError, TypeError, ValueError, UnicodeEncodeError, MemoryError):
         return False
     try:
         hashes = port_classfile.IndexedReleaseHashes(
@@ -434,6 +523,7 @@ def _save_jar_disk_cache(key, release, class_paths, manifests, jar_size):
     if root is None:
         return
     try:
+        cache_path, _ = _disk_cache_entry(root, key)
         data_rows = []
         for k, (val, raw) in release.data.items():
             text = raw.decode("utf-8")
@@ -455,11 +545,14 @@ def _save_jar_disk_cache(key, release, class_paths, manifests, jar_size):
             "class_paths": class_paths,
             "manifests": manifests,
         }
-        blob = zlib.compress(json.dumps(payload, separators=(",", ":"), allow_nan=False).encode("utf-8"), level=1)
+        encoded = json.dumps(payload, separators=(",", ":"), allow_nan=False).encode("utf-8")
+        if len(encoded) > _DISK_CACHE_MAX_PAYLOAD_BYTES:
+            return
+        blob = zlib.compress(encoded, level=1)
+        del encoded
         if len(blob) > _DISK_CACHE_MAX_ENTRY_BYTES:
             return
         root.mkdir(parents=True, exist_ok=True)
-        cache_path = _jar_disk_cache_path(root, key)
         fd, tmp_name = tempfile.mkstemp(prefix=".tmp-jar-", suffix=".json.z", dir=root)
         try:
             with os.fdopen(fd, "wb") as f:
@@ -473,7 +566,7 @@ def _save_jar_disk_cache(key, release, class_paths, manifests, jar_size):
                 except OSError:
                     pass
         _prune_jar_disk_cache(root)
-    except (OSError, ValueError, TypeError, RecursionError, MemoryError):
+    except (OSError, ValueError, TypeError, RuntimeError, MemoryError):
         pass
 
 
@@ -503,17 +596,17 @@ def _replay_release_visit(source, release, visit):
 
 def _retain_release_entry(cache, key, entry):
     """Prefer keeping whole-archive evidence over optional normalized clones."""
-    raw_tier = len(key) == 1
+    raw_tier = len(key) <= 2
     weight = entry[0]
     if weight > MAX_REUSE_ESTIMATE:
         return
     cache.pop(key, None)
-    tier = [old for old in cache if (len(old) == 1) == raw_tier]
+    tier = [old for old in cache if (len(old) <= 2) == raw_tier]
     count_limit = MAX_RAW_REUSE_ENTRIES if raw_tier else MAX_VARIANT_REUSE_ENTRIES
     if len(tier) >= count_limit:
         cache.pop(tier[0])
     while cache and sum(item[0] for item in cache.values()) + weight > MAX_REUSE_ESTIMATE:
-        if (variant := next((old for old in cache if len(old) != 1), None)) is not None:
+        if (variant := next((old for old in cache if len(old) > 2), None)) is not None:
             cache.pop(variant)
         elif raw_tier:
             cache.popitem(last=False)
@@ -522,6 +615,19 @@ def _retain_release_entry(cache, key, entry):
             # without inflating the archive again. Do not evict that evidence.
             return
     cache[key] = entry
+
+
+def _remember_member_receipt(cache, sha256, hashes):
+    weight = (sum(256 + 2 * len(path) for _, path in hashes)
+              + port_classfile.retained_class_index_bytes(hashes))
+    if weight > MAX_REUSE_ESTIMATE:
+        return
+    mcache = _MEMBER_RECEIPT_REUSE.get()
+    if mcache is not None:
+        mcache.pop(sha256, None)
+        mcache[sha256] = hashes.copy()
+        while len(mcache) > MAX_MEMBER_RECEIPT_ENTRIES:
+            mcache.popitem(last=False)
 
 
 def _remember_raw_release(cache, key, release, fabric, rows, row_weight):
@@ -774,11 +880,23 @@ class Release:
         release = cls(path, normalize=False, _members_only=True)
         return ReleaseMembers(release.source_path, release.sha256, release.hashes)
 
+    @classmethod
+    def visit_members(cls, path, visit):
+        """Visit verified class/asset/mixin bytes without cloning decoded data rows."""
+        release = cls(path, visit, normalize=False, _members_only=True)
+        return ReleaseMembers(release.source_path, release.sha256, release.hashes)
+
+    @classmethod
+    def visit_many(cls, path, visitors, *, basin_bucket=None, normalize=True, inventory_progression=False):
+        """Fan out one verified archive pass across multiple visitors."""
+        return cls(path, _MultiVisitor(visitors), basin_bucket=basin_bucket,
+                   normalize=normalize, inventory_progression=inventory_progression)
+
     def __init__(self, path, visit=None, *, basin_bucket=None, normalize=True, inventory_progression=False,
                  _members_only=False):
-        if _members_only and (visit is not None or basin_bucket is not None
+        if _members_only and (basin_bucket is not None
                               or normalize is not False or inventory_progression is not False):
-            raise ValueError("member receipt does not visit or normalize data")
+            raise ValueError("member receipt does not normalize data")
         self.source_path = Path(path)
         self.data = ResourceRows()
         self.issues = {}
@@ -799,32 +917,45 @@ class Release:
             if cache is not None and key is not None:
                 raw_key = (self.sha256,)
                 if _members_only:
-                    # Both cache tiers were stored only after complete source
-                    # admission. A member receipt has no mutable decoded data
-                    # and therefore never clones or replays that data.
-                    for receipt in (key, raw_key):
-                        if receipt in cache:
-                            self.hashes = cache[receipt][-1].copy()
-                            cache.move_to_end(receipt)
-                            if raw_key in cache:
-                                cache.move_to_end(raw_key)
-                            if _release_stamp(source) != stamp:
-                                raise ValueError("release changed during cached analysis")
-                            return
-                if _restore_release(cache, key, self):
-                    if raw_key in cache:
+                    found_hashes = None
+                    mcache = _MEMBER_RECEIPT_REUSE.get()
+                    with _RELEASE_CACHE_LOCK:
+                        for receipt in (key, raw_key):
+                            if receipt in cache:
+                                found_hashes = cache[receipt][-1].copy()
+                                cache.move_to_end(receipt)
+                                if raw_key in cache:
+                                    cache.move_to_end(raw_key)
+                                break
+                        if found_hashes is None and mcache is not None and self.sha256 in mcache:
+                            found_hashes = mcache[self.sha256].copy()
+                            mcache.move_to_end(self.sha256)
+                    if found_hashes is not None:
+                        self.hashes = found_hashes
+                        if visit:
+                            _replay_release_visit(source, self, visit)
+                        if _release_stamp(source) != stamp:
+                            raise ValueError("release changed during cached analysis")
+                        return
+                with _RELEASE_CACHE_LOCK:
+                    restored = _restore_release(cache, key, self)
+                    if restored and raw_key in cache:
                         cache.move_to_end(raw_key)
+                if restored:
                     if visit:
                         _replay_release_visit(source, self, visit)
                     if _release_stamp(source) != stamp:
                         raise ValueError("release changed during cached analysis")
                     return
-                if _restore_raw_release(cache, raw_key, self, normalize, inventory_progression):
+                with _RELEASE_CACHE_LOCK:
+                    restored_raw = _restore_raw_release(cache, raw_key, self, normalize, inventory_progression)
+                if restored_raw:
                     if visit:
                         _replay_release_visit(source, self, visit)
                     if _release_stamp(source) != stamp:
                         raise ValueError("release changed during cached analysis")
-                    _remember_release(cache, key, self)
+                    with _RELEASE_CACHE_LOCK:
+                        _remember_release(cache, key, self)
                     return
             if key is not None and _load_jar_disk_cache(key, self, stamp[2]):
                 if visit:
@@ -832,7 +963,10 @@ class Release:
                 if _release_stamp(source) != stamp:
                     raise ValueError("release changed during cached analysis")
                 if cache is not None:
-                    _remember_release(cache, key, self)
+                    with _RELEASE_CACHE_LOCK:
+                        _remember_member_receipt(cache, self.sha256, self.hashes)
+                        if not _members_only:
+                            _remember_release(cache, key, self)
                 return
             # Keep only bounded, ordered raw data rows while the full archive
             # is validated. Cold uncached readers retain no additional rows.
@@ -900,9 +1034,11 @@ class Release:
                         or _release_stamp(source) != stamp):
                     raise ValueError("release changed during cached analysis")
                 if cache is not None:
-                    if rows is not None:
-                        _remember_raw_release(cache, (self.sha256,), self, fabric, rows, row_weight)
-                    _remember_release(cache, key, self)
+                    with _RELEASE_CACHE_LOCK:
+                        if rows is not None:
+                            _remember_raw_release(cache, (self.sha256,), self, fabric, rows, row_weight)
+                        _remember_member_receipt(cache, self.sha256, self.hashes)
+                        _remember_release(cache, key, self)
                 _save_jar_disk_cache(key, self, class_paths, manifests, stamp[2])
 
     def _accept_data(self, name, raw, value, digest, issue, normalize, inventory_progression):

@@ -799,6 +799,49 @@ fn visual_state(kind: &str, state: State, now: i64) -> (&'static str, &'static s
     (pose, "")
 }
 
+// NoAI skips both presentation goals. Publish the visual state without
+// advancing panic, combat, feather timers or any other saved simulation.
+pub(super) fn present_no_ai(world: World<'_>, mob: Entity<'_>, mobs: mobs::Mobs, kind: &str) {
+    let Ok(lifecycle) = mobs::require_lifecycle() else {
+        return;
+    };
+    if lifecycle.no_ai(mob) != Some(true) {
+        return;
+    }
+    let (Ok(presentation), Some(now)) = (mobs::require_presentation(), world.game_time()) else {
+        return;
+    };
+    let meep = kind == ROADRUNNER
+        && (crate::config::seasons().april_fools
+            || lifecycle.name(mob).as_deref().is_some_and(meep_text));
+    let bytes = mobs.state(mob).unwrap_or_default();
+    if let Some((pose, variant)) = no_ai_visual(kind, &bytes, now, meep) {
+        presentation.set(world, mob, pose, variant);
+    }
+}
+
+fn no_ai_visual(
+    kind: &str,
+    bytes: &[u8],
+    now: i64,
+    meep: bool,
+) -> Option<(&'static str, &'static str)> {
+    match kind {
+        super::GAZELLE => {
+            let running = super::PanicState::decode(bytes).is_some_and(|state| now < state.until);
+            Some((if running { "running" } else { "" }, ""))
+        }
+        ROADRUNNER => {
+            let state = State {
+                meep,
+                ..State::decode(bytes)
+            };
+            Some(visual_state(ROADRUNNER, state, now))
+        }
+        _ => None,
+    }
+}
+
 fn feather_interval() -> u32 {
     24000 + random(24000) as u32
 }
@@ -1418,4 +1461,48 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         }
     }
     false
+}
+
+#[cfg(test)]
+mod no_ai_presentation_tests {
+    use super::{RATTLESNAKE, ROADRUNNER, State, meep_text, no_ai_visual};
+    use crate::{GAZELLE, PanicState};
+
+    #[test]
+    fn fresh_no_ai_animals_publish_default_frames() {
+        for kind in [GAZELLE, ROADRUNNER] {
+            assert_eq!(no_ai_visual(kind, &[], 100, false), Some(("", "")));
+        }
+        for kind in [RATTLESNAKE, "minecraft:sheep", "minecraft:chicken"] {
+            assert_eq!(no_ai_visual(kind, &[], 100, false), None);
+        }
+    }
+
+    #[test]
+    fn gazelle_running_expires_without_an_ai_step() {
+        let state = PanicState::refresh(100, 150, None, None).encode();
+        assert_eq!(
+            no_ai_visual(GAZELLE, &state, 149, false),
+            Some(("running", ""))
+        );
+        assert_eq!(no_ai_visual(GAZELLE, &state, 150, false), Some(("", "")));
+    }
+
+    #[test]
+    fn roadrunner_uses_current_meep_and_existing_bite_window() {
+        let state = State {
+            next_attack: 120,
+            meep: true,
+            ..State::default()
+        }
+        .encode();
+        assert!(meep_text("§bMeEp"));
+        assert!(!meep_text("Roadrunner"));
+        assert_eq!(
+            no_ai_visual(ROADRUNNER, &state, 109, true),
+            Some(("bite", "meep"))
+        );
+        assert_eq!(no_ai_visual(ROADRUNNER, &state, 110, false), Some(("", "")));
+        assert_eq!(no_ai_visual(ROADRUNNER, &[], 100, true), Some(("", "meep")));
+    }
 }

@@ -8,7 +8,7 @@ import struct
 import zipfile
 
 from port_classfile import read_classes
-from port_factory_named_sources import registrations, sealed_initializer
+from port_factory_named_sources import literal_registration_sites, registrations, sealed_initializer
 from port_factory_receivers import ClassIndex, MAX_DEPTH, OWNER
 from port_factory_variants import REFERENCE, STRING, SUPPLIER
 
@@ -157,14 +157,16 @@ def resolve(release, methods, rows, families):
         tables, sites = index.tables["--tables"], index.tables["--factory-services"]
         callers = {factory[0] for factory in builders}
         candidates = list(registrations(methods, sites, [r for r in rows if r["caller"][0] in callers], ROOT, FACTORY_DESC))
-        counts = Counter(name for _, _, name, _ in candidates)
+        anchors = set(literal_registration_sites(tables, sites, ROOT))
+        counts = Counter(name for _, _, name in anchors)
         for row, pc, name, field in candidates:
             if row["factory"] not in builders:
                 continue
             supply, invoke, uses = builders[row["factory"]]
             sam = ("SAM", str(pc), "()Ljava/lang/Object;", FACTORY_DESC)
             owner = invoke[0]
-            if (counts[name] != 1 or sam not in sites.get(row["caller"], ())
+            if (counts[name] != 1 or (row["caller"], pc, name) not in anchors
+                    or sam not in sites.get(row["caller"], ())
                     or sites.get((owner, "<factory-service>", "-"), ())[:1] != [("INTERFACE",)]
                     or ("PUBLIC",) not in sites.get(invoke, ()) or tables.get(invoke) != [("?",)]
                     or not (finder := loader(supply, owner, tables, sites))
@@ -349,7 +351,8 @@ def machine_owners(jar, policy, *, expected):
     from port_jar import Release
     from port_probe import java_ids
     required = {"namespace", "owner", "groups"}
-    if (not isinstance(policy, dict) or not required <= policy.keys() <= required | {"archive", "capabilities", "fabric", "registration", "native_block_suffix"}
+    if (not isinstance(policy, dict) or not required <= policy.keys() <= required | {"archive", "capabilities", "fabric", "registration", "native_block_suffix",
+                                                                  "native_registration_unions"}
             or not isinstance(policy["namespace"], str) or not re.fullmatch(r"[a-z0-9_]+", policy["namespace"])
             or not isinstance(policy["owner"], str) or not OWNER.fullmatch(policy["owner"])
             or not isinstance(policy["groups"], list) or not 1 <= len(policy["groups"]) <= 16
@@ -416,6 +419,8 @@ def machine_owners(jar, policy, *, expected):
                 results[field]["capabilities"] = registered_capabilities(index, active, caps[field], owner, field, target)
             elif bindings:
                 results[field]["capabilities"] = bindings
+    if "native_registration_unions" in policy:
+        native_registration_unions(results, policy)
     return results
 
 
@@ -431,7 +436,41 @@ def rust_string_array_lines(name, values):
     return [prefix + " [", *(f"    {json.dumps(ident)}," for ident in values), "];"]
 
 
-def machine_module(rows):
+def native_registration_unions(rows, policy):
+    """Expand only whole proven machine groups or existing capability aliases in native caller order."""
+    if "native_registration_unions" not in policy:
+        return {}
+    selection = policy["native_registration_unions"]
+    if not isinstance(selection, dict) or not 1 <= len(selection) <= 16:
+        raise ValueError("expected bounded native machine registration unions")
+    available = {}
+    for name, row in rows.items():
+        ids = row.get("native_blocks", row["blocks"])
+        for source in [name, *(f"{name}_{kind.upper()}_PORTS" for kind in row.get("capabilities", {}))]:
+            if source in available:
+                raise ValueError("ambiguous prior machine group or capability alias")
+            available[source] = ids
+    result = {}
+    for name, references in selection.items():
+        if (not isinstance(name, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,39}_NATIVE_IDS", name)
+                or name in available or not isinstance(references, list) or not 1 <= len(references) <= 16
+                or any(not isinstance(source, str) or source not in available for source in references)
+                or len(set(references)) != len(references)):
+            raise ValueError("expected named unions of distinct whole machine groups or aliases")
+        entries, occupied = [], set()
+        for source in references:
+            for index, ident in enumerate(available[source]):
+                if ident in occupied:
+                    raise ValueError("native machine union has a duplicate physical ID")
+                occupied.add(ident)
+                entries.append(f"{source}[{index}]")
+        if not 1 <= len(entries) <= 64:
+            raise ValueError("native machine union exceeds its physical ID bound")
+        result[name] = entries
+    return result
+
+
+def machine_module(rows, policy=None):
     lines = ["// Generated by scripts/port_factory_block_entities.py from released machine factories.", ""]
     for name, row in sorted(rows.items()):
         ids = row.get("native_blocks", row["blocks"])
@@ -439,7 +478,53 @@ def machine_module(rows):
         for kind in sorted(row.get("capabilities", {})):
             alias = f"pub(crate) const {name}_{kind.upper()}_PORTS: [&str; {len(ids)}] ="
             lines.extend([f"{alias} {name};"] if len(alias) + len(name) + 2 <= 100 else [alias, f"    {name};"])
+    for name, entries in sorted(native_registration_unions(rows, policy or {}).items()):
+        lines.extend(["", "#[rustfmt::skip]", f"pub(crate) const {name}: [&str; {len(entries)}] = [",
+                      *(f"    {entry}," for entry in entries), "];"])
     return ("\n".join(lines) + "\n").encode()
+
+
+def render_locked_native_machine_owner_unions(raw, prior, reviewed):
+    """Render named native unions from the exact prior compiled owner/alias arrays, not Java extraction."""
+    key = "native_registration_unions"
+    required = {"namespace", "owner", "groups"}
+    if (not isinstance(prior, dict) or not isinstance(reviewed, dict)
+            or not required <= prior.keys() <= required | {"registration", "capabilities"}
+            or reviewed.keys() != prior.keys() | {key}
+            or any(reviewed[name] != value for name, value in prior.items())
+            or not isinstance(prior["namespace"], str) or not re.fullmatch(r"[a-z0-9_]+", prior["namespace"])
+            or not isinstance(prior["owner"], str) or not OWNER.fullmatch(prior["owner"])
+            or prior.get("registration", "registrate") not in ("registrate", "deferred")
+            or not isinstance(prior["groups"], list) or not 1 <= len(prior["groups"]) <= 16
+            or any(not isinstance(name, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,39}", name)
+                   for name in prior["groups"])
+            or len(set(prior["groups"])) != len(prior["groups"])):
+        raise ValueError("retained native machine unions need the unchanged primary compiled owner policy")
+    caps = capability_policy(prior.get("capabilities", {}), prior["groups"])
+    rows = {}
+    # The locked compiled module has no Java factory bodies. Reconstruct only
+    # the exact physical arrays and capability alias spelling, then round-trip
+    # the complete old emitter. The caller independently verifies its Git digest.
+    text = raw.decode("ascii")
+    pattern = r"pub\(crate\) const ([A-Z][A-Z0-9_]{0,39}): \[&str; ([1-9][0-9]{0,2})\] =\s*(\[[^;]*\]);\n"
+    for name, width, value in re.findall(pattern, text):
+        ids = json.loads(re.sub(r",\s*\]$", "]", value))
+        if (name not in prior["groups"] or name in rows or not isinstance(ids, list)
+                or not 1 <= len(ids) <= 64 or len(ids) != int(width)
+                or any(not isinstance(ident, str)
+                       or not re.fullmatch(re.escape(prior["namespace"]) + r":[a-z0-9_]+", ident) for ident in ids)
+                or len(set(ids)) != len(ids)):
+            raise ValueError("invalid retained compiled machine owner array")
+        row = {"blocks": ids}
+        if name in caps:
+            row["capabilities"] = dict.fromkeys(caps[name]["kinds"], {})
+        rows[name] = row
+    if rows.keys() != set(prior["groups"]) or machine_module(rows) != raw:
+        raise ValueError("cannot reproduce the exact retained compiled machine owner module")
+    result = machine_module(rows, reviewed)
+    if not result.startswith(raw):
+        raise ValueError("retained machine registration unions changed prior generated arrays")
+    return result
 
 
 FORGE_DEFERRED = "net/minecraftforge/registries/DeferredRegister"

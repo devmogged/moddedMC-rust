@@ -391,6 +391,28 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     false
 }
 
+fn publish_rig(world: World<'_>, mob: Entity<'_>, s: &State) {
+    if let Ok(p) = mobs::require_presentation() {
+        p.set(
+            world,
+            mob,
+            s.pose(),
+            match s.variant {
+                1 => "1",
+                2 => "2",
+                _ => "0",
+            },
+        );
+    }
+}
+
+pub(super) fn publish_no_ai_rig(world: World<'_>, mob: Entity<'_>) {
+    // State::load rolls a spawn coat when missing. A presentation-only
+    // callback must not consume that roll repeatedly or write gameplay state.
+    let state: State = crate::load_mob_state(mob);
+    publish_rig(world, mob, &state);
+}
+
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let Some(v) = mob.view() else {
         return;
@@ -453,18 +475,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     } else {
         s.ambient = 0;
     }
-    if let Ok(p) = mobs::require_presentation() {
-        p.set(
-            world,
-            mob,
-            s.pose(),
-            match s.variant {
-                1 => "1",
-                2 => "2",
-                _ => "0",
-            },
-        );
-    }
+    publish_rig(world, mob, &s);
     s.advance();
     s.save(mob);
 }

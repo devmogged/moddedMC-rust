@@ -1003,9 +1003,19 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         } else if s.biped {
             "bipedal"
         } else {
-            ""
+            "quadruped"
         };
-        p.set(world, mob, pose, if s.spikes { "" } else { "nospikes" });
+        let baby = mobs::require()
+            .ok()
+            .and_then(|m| m.age(mob))
+            .is_some_and(|age| age < 0);
+        let variant = match (baby, s.spikes) {
+            (false, true) => "base",
+            (false, false) => "nospikes",
+            (true, true) => "calf",
+            (true, false) => "calf_nospikes",
+        };
+        p.set(world, mob, pose, variant);
     }
     s.save(mob);
 }

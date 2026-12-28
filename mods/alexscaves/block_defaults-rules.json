@@ -38,5 +38,10 @@
       "origin": "literal",
       "count": 3
     }
+  },
+  "native_boolean_variants": {
+    "abyssal_altar": "rows_and_selector",
+    "gobthumper": "rows_and_selector",
+    "nuclear_siren": "rows_and_selector"
   }
 }

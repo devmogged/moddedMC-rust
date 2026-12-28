@@ -957,9 +957,7 @@ unsafe extern "C" fn emit_game_event(
     world.emit_game_event_with_context(
         kind.name(),
         position,
-        &pumpkin_core::world::game_event::GameEventContext {
-            source_entity: source.as_deref(),
-        },
+        &pumpkin_core::world::game_event::GameEventContext::new(source.as_deref(), None),
     );
     true
 }
@@ -1067,7 +1065,9 @@ unsafe fn play_block_material_sound(
         None if hit => state.get_sound_type().hit_sound,
         None => state.get_sound_type().break_sound,
     };
-    world.play_sound_fine(sound, category, &position, volume, pitch);
+    if let Some(sound) = sound {
+        world.play_sound_fine(sound, category, &position, volume, pitch);
+    }
     true
 }
 
@@ -2638,11 +2638,7 @@ unsafe fn fluid_mob_explosion(
     .with_source(source)
     .with_fluid_transparent_rays(stops);
     let blast = if cue.is_some() {
-        blast.with_particles_and_sound(
-            Particle::Explosion,
-            Particle::ExplosionEmitter,
-            Sound::IntentionallyEmpty,
-        )
+        blast.without_sound()
     } else {
         blast
     };
@@ -2960,6 +2956,92 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     fluid_transparent_mob_explosion_sound,
     spawn_registered_cloud_group,
 };
+
+type RegisteredVictim = (&'static str, abi::VanillaLightningVictimFn);
+static VICTIM_CALLBACKS: crate::native::HookList<RegisteredVictim> = crate::native::HookList::new();
+static VICTIM_ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+pub fn victim_hook_available() -> bool {
+    // Eager mods may register before attach(). Install only when this named
+    // capability is actually queried, and do not displace another host's hook.
+    *VICTIM_ENABLED
+        .get_or_init(|| pumpkin_core::entity::lightning::install_victim_strike_hook(before_victim))
+}
+pub fn register_vanilla_lightning_victim(registered: RegisteredVictim) {
+    VICTIM_CALLBACKS.push(registered);
+}
+
+pub static VANILLA_LIGHTNING_VICTIM: abi::VanillaLightningVictimV1 =
+    abi::VanillaLightningVictimV1 {
+        size: size_of::<abi::VanillaLightningVictimV1>(),
+        register: on_vanilla_lightning_victim,
+    };
+
+unsafe extern "C" fn on_vanilla_lightning_victim(
+    reg: abi::Reg,
+    kind: abi::Str,
+    callback: abi::VanillaLightningVictimFn,
+) -> i32 {
+    if !victim_hook_available() || !(1..=128).contains(&kind.len) {
+        return abi::code::INVALID_DEFINITION;
+    }
+    // SAFETY: the SDK lends the identifier until this registration call returns.
+    let name = unsafe { kind.str() };
+    let Some(entity_type) = name
+        .strip_prefix("minecraft:")
+        .and_then(pumpkin_data::entity::EntityType::from_name)
+    else {
+        return abi::code::INVALID_DEFINITION;
+    };
+    // SAFETY: registration has exclusive access to the live staging registry.
+    let member = &mut unsafe { crate::native::staging(reg) }
+        .content_hooks
+        .vanilla_lightning_victim;
+    if member.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    *member = Some((entity_type.resource_name, callback));
+    abi::code::OK
+}
+
+fn before_victim(
+    world: &World,
+    victim: &dyn EntityBase,
+    bolt: &pumpkin_core::entity::lightning::LightningBoltEntity,
+) -> bool {
+    let Some(callbacks) = VICTIM_CALLBACKS.snapshot() else {
+        return false;
+    };
+    let kind = victim.get_entity().entity_type.resource_name;
+    let bolt: &dyn EntityBase = bolt;
+    for &(registered, callback) in callbacks.iter() {
+        if registered != kind {
+            continue;
+        }
+        // One mod may retire the actor then decline. The engine revalidates after
+        // this dispatcher, but no second mod should receive that obsolete borrow.
+        let entity = victim.get_entity();
+        if entity.is_removed()
+            || crate::mobs::registered_kind(victim).is_some()
+            || !world
+                .get_entity_by_id(entity.entity_id)
+                .is_some_and(|live| ptr::addr_eq(live.as_ref(), victim))
+        {
+            return false;
+        }
+        // SAFETY: this matching subscriber receives synchronous live borrows.
+        if unsafe {
+            callback(
+                ptr::from_ref(world).cast(),
+                ptr::from_ref(&victim).cast(),
+                ptr::from_ref(&bolt).cast(),
+            )
+        } {
+            return true;
+        }
+    }
+    false
+}
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {
     size: size_of::<abi::LightningV1>(),

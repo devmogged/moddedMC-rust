@@ -1,0 +1,25 @@
+# Requires the privately staged pinned original rig and textures.
+# Fixed NoAI portrait, a second rendered frame, and an ordinary AI control.
+seed 3778
+area -12 144 -12 12 166 12
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -10 149 -9 10 149 10 minecraft:stone
+cmd fill -10 150 -9 10 162 10 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-6],"yaw":0,"pitch":7}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:crocodile 0.5 150 1.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,27840],Rotation:[180f,0f]}
+client-step 12 entity_presentation {"entity":"00000000-0000-0000-0000-000000006cc0","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:crocodile","texture":"alexsmobs:textures/entity/crocodile_0.png"},"ranges":{"shadow_radius":[0.799,0.801]},"timeout_ms":20000}
+client screenshot {"name":"alex-reptile-crocodile-idle","hide_hud":true}
+client-step 9 entity_presentation {"entity":"00000000-0000-0000-0000-000000006cc0","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:crocodile","texture":"alexsmobs:textures/entity/crocodile_0.png"},"ranges":{"shadow_radius":[0.799,0.801]},"timeout_ms":20000}
+cmd kill 00000000-0000-0000-0000-000000006cc0
+cmd summon alexsmobs:crocodile 0.5 150 1.5 {NoAI:0b,PersistenceRequired:1b,UUID:[I;0,0,0,27841],Rotation:[180f,0f]}
+client-step 8 entity_presentation {"entity":"00000000-0000-0000-0000-000000006cc1","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:crocodile"},"ranges":{"shadow_radius":[0.799,0.801]},"timeout_ms":20000}
+client screenshot {"name":"alex-reptile-crocodile-ordinary","hide_hud":true}
+client assert_no_render_errors
+stop

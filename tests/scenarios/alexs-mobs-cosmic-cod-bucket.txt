@@ -48,6 +48,26 @@ await-cmd 5 ^Test passed && execute if block 1028 185 1028 minecraft:air
 await-cmd 5 Found 2 matching item && clear keeper minecraft:bucket 0
 await-cmd 5 No items were found && clear keeper alexsmobs:cosmic_cod_bucket 0
 await-cmd 5 ^Test passed && execute positioned 1028.5 185 1028.5 unless entity @e[type=minecraft:item,distance=..8]
+# ItemCosmicCodBucket targets the floor through water without placing a source.
+# Stay frozen so neither fluid ticks nor the cod's water damage can mask release.
+cmd setblock 1030 185 1028 minecraft:water[level=5]
+await-cmd 5 ^Test passed && execute if block 1030 185 1028 minecraft:water[level=5]
+bot expect block-within 20 1030 185 1028 minecraft:water[level=5]
+await 25 ^\[bot\] expect block ok 1030 185 1028
+cmd item replace entity keeper hotbar.2 with alexsmobs:cosmic_cod_bucket 1
+bot expect inventory-within 20 slot 38 alexsmobs:cosmic_cod_bucket 1
+await 25 ^\[bot\] expect inventory ok slot 38
+bot hotbar 2
+await-cmd 10 following entity data: 2$ && data get entity keeper SelectedItemSlot
+await-cmd 5 ^Test passed && execute positioned 1030.5 185 1028.5 unless entity @e[type=alexsmobs:cosmic_cod,distance=..0.5]
+bot use 1030 184 1028 up main
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1030.5 185 1028.5 if entity @e[type=alexsmobs:cosmic_cod,distance=..0.5]
+await-cmd 5 ^Test passed\. Count: 2$ && execute if entity @e[type=alexsmobs:cosmic_cod]
+await-cmd 5 ^Test passed && execute if block 1030 185 1028 minecraft:water[level=5]
+await-cmd 5 following entity data: "minecraft:bucket" && data get entity keeper Inventory[{Slot:2b}].id
+await-cmd 5 Found 3 matching item && clear keeper minecraft:bucket 0
+await-cmd 5 No items were found && clear keeper alexsmobs:cosmic_cod_bucket 0
+await-cmd 5 ^Test passed && execute positioned 1030.5 185 1028.5 unless entity @e[type=minecraft:item,distance=..8]
 reject-log (?i)panic|trapped|failed to register|\[bot\] error
 bot quit
 stop

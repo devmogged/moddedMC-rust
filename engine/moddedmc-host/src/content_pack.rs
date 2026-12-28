@@ -734,6 +734,48 @@ pub fn blockstate_orientation(x: i16, y: i16) -> [f32; 4] {
     [cy * sx, sy * cx, -sy * sx, cy * cx]
 }
 
+fn book_model_ids<'a>(namespace: &str, layout: &'a Value) -> Option<Vec<&'a str>> {
+    let Some(models) = layout.pointer("/book/models") else {
+        return Some(Vec::new());
+    };
+    let rows = models.as_array()?;
+    if rows.len() > 256 {
+        return None;
+    }
+    let mut seen = BTreeSet::new();
+    for row in rows {
+        let id = row.as_str()?;
+        if id.len() > 160
+            || !valid_model(id)
+            || id.split_once(':')?.0 != namespace
+            || !seen.insert(id)
+        {
+            return None;
+        }
+    }
+    Some(seen.into_iter().collect())
+}
+
+#[test]
+fn screen_models_are_bounded_and_scoped_to_the_catalog() {
+    let layout = json!({"book":{"models":["demo:head","demo:body"]}});
+    assert_eq!(
+        book_model_ids("demo", &layout),
+        Some(vec!["demo:body", "demo:head"])
+    );
+    for models in [
+        json!(["other:body"]),
+        json!(["demo:../body"]),
+        json!(["demo:body", "demo:body"]),
+        json!([1]),
+        json!(false),
+        json!(vec!["demo:body"; 257]),
+    ] {
+        assert!(book_model_ids("demo", &json!({"book":{"models":models}})).is_none());
+    }
+    assert_eq!(book_model_ids("demo", &json!({})), Some(Vec::new()));
+}
+
 pub fn valid_model(name: &str) -> bool {
     name.is_empty()
         || name.split_once(':').is_some_and(|(namespace, path)| {
@@ -1817,8 +1859,8 @@ fn build_pack(
         "pack.mcmeta",
         &json!({"pack": {
             "description": "moddedMC content",
-            "min_format": [97, 1],
-            "max_format": [97, 1],
+            "min_format": [104, 0],
+            "max_format": [104, 0],
         }}),
     )?;
     pack.fallback_models()?;
@@ -2292,11 +2334,11 @@ fn block_sound_profiles(
                 let profile = state.custom_sound_profile().map(|sound| {
                     json!({
                         "volume": sound.volume, "pitch": sound.pitch,
-                        "break": sound.break_sound.to_name(),
-                        "step": sound.step_sound.to_name(),
-                        "place": sound.place_sound.to_name(),
-                        "hit": sound.hit_sound.to_name(),
-                        "fall": sound.fall_sound.to_name(),
+                        "break": sound.break_sound.map(|sound| sound.to_name()),
+                        "step": sound.step_sound.map(|sound| sound.to_name()),
+                        "place": sound.place_sound.map(|sound| sound.to_name()),
+                        "hit": sound.hit_sound.map(|sound| sound.to_name()),
+                        "fall": sound.fall_sound.map(|sound| sound.to_name()),
                     })
                 });
                 groups
@@ -3236,40 +3278,71 @@ fn record_fixed_tripwire(
     }
 }
 
+// Tripwire breaks on the initial attack. A wool template needs the normal finish packet.
+fn wool_mining_template(physical: &Block, hardness: f32, tool_required: bool) -> bool {
+    use pumpkin_data::tag::Taggable;
+
+    hardness.to_bits() == Block::WHITE_WOOL.hardness.to_bits()
+        && tool_required == Block::WHITE_WOOL.default_state.tool_required()
+        && physical.has_tag(&pumpkin_data::tag::Block::MINECRAFT_WOOL)
+}
+
+#[test]
+fn wool_mining_requires_the_original_material_and_tool_rules() {
+    let wool = &Block::RED_WOOL;
+    let tool = wool.default_state.tool_required();
+    assert!(wool_mining_template(wool, wool.hardness, tool));
+    assert!(!wool_mining_template(wool, 0.0, tool));
+    assert!(!wool_mining_template(wool, wool.hardness, !tool));
+    assert!(!wool_mining_template(&Block::STONE, wool.hardness, tool));
+}
+
 fn registered_mining_material(block: &Block) -> HashSet<u16> {
     pumpkin_data::content::mining_materials()
         .filter_map(|(id, donor)| (donor == block.id.as_u16()).then_some(id))
         .collect()
 }
 
-/// Registers client mining only where both the declared material and the physical template agree.
-/// Existing logical state IDs, wire carriers, and all server-side interaction checks stay unchanged.
-struct ChestMining {
-    registered: HashSet<u16>,
-    logical_states: Vec<u32>,
+/// Export tool rules only for reserved carriers with matching physical templates.
+struct CarrierMining {
+    chest_materials: HashSet<u16>,
+    chest: Vec<u32>,
+    wool: Vec<u32>,
 }
 
-impl ChestMining {
+impl CarrierMining {
     fn new() -> Self {
         Self {
-            registered: registered_mining_material(&Block::CHEST),
-            logical_states: Vec::new(),
+            chest_materials: registered_mining_material(&Block::CHEST),
+            chest: Vec::new(),
+            wool: Vec::new(),
         }
     }
 
     fn record(&mut self, entry: &pumpkin_data::content::StateEntry<'_>) {
+        if entry.carrier.vanilla_view() == entry.carrier {
+            return;
+        }
         let carrier = entry.carrier.to_block();
+        let id = entry.state.id.as_u32();
         let chest = Block::CHEST.default_state;
-        if self.registered.contains(&entry.block.id.as_u16())
+        if self.chest_materials.contains(&entry.block.id.as_u16())
             && entry.physical_state.to_block() == &Block::CHEST
-            && entry.carrier.vanilla_view() != entry.carrier
             && (carrier == &Block::TRIPWIRE
                 || carrier == &Block::SCULK_SENSOR
                 || carrier == &Block::CALIBRATED_SCULK_SENSOR)
-            && entry.state.hardness.to_bits() == chest.hardness.to_bits()
+            && entry.block.hardness.to_bits() == Block::CHEST.hardness.to_bits()
             && entry.state.tool_required() == chest.tool_required()
         {
-            self.logical_states.push(entry.state.id.as_u32());
+            self.chest.push(id);
+        } else if carrier == &Block::TRIPWIRE
+            && wool_mining_template(
+                entry.physical_state.to_block(),
+                entry.block.hardness,
+                entry.state.tool_required(),
+            )
+        {
+            self.wool.push(id);
         }
     }
 }
@@ -3281,7 +3354,7 @@ fn dispenser_mining_wire(entry: &pumpkin_data::content::StateEntry<'_>) -> bool 
     entry.physical_state.to_block() == &Block::DISPENSER
         && entry.carrier.to_block() != &Block::DISPENSER
         && entry.carrier.vanilla_view() != entry.carrier
-        && entry.state.hardness.to_bits() == donor.hardness.to_bits()
+        && entry.block.hardness.to_bits() == Block::DISPENSER.hardness.to_bits()
         && entry.state.tool_required() == donor.tool_required()
 }
 
@@ -3291,7 +3364,7 @@ fn brewing_stand_mining_wire(entry: &pumpkin_data::content::StateEntry<'_>) -> b
         entry.physical_state.to_block(),
         entry.carrier.to_block(),
         entry.carrier.vanilla_view() != entry.carrier,
-        entry.state.hardness,
+        entry.block.hardness,
         entry.state.tool_required(),
     )
 }
@@ -3307,14 +3380,14 @@ fn brewing_stand_mining_matches(
     (template == &Block::CAULDRON || template == &Block::STONE_SLAB)
         && carrier == &Block::TRIPWIRE
         && reserved
-        && hardness.to_bits() == donor.hardness.to_bits()
+        && hardness.to_bits() == Block::BREWING_STAND.hardness.to_bits()
         && tool_required == donor.tool_required()
 }
 
 #[test]
 fn brewing_stand_mining_requires_matching_physical_state_and_reserved_wire() {
     let donor = Block::BREWING_STAND.default_state;
-    assert_eq!(donor.hardness.to_bits(), 0.5f32.to_bits());
+    assert_eq!(Block::BREWING_STAND.hardness.to_bits(), 0.5f32.to_bits());
     assert!(!donor.tool_required());
     let matches = brewing_stand_mining_matches;
     for template in [&Block::CAULDRON, &Block::STONE_SLAB] {
@@ -3322,35 +3395,35 @@ fn brewing_stand_mining_requires_matching_physical_state_and_reserved_wire() {
             template,
             &Block::TRIPWIRE,
             true,
-            donor.hardness,
+            Block::BREWING_STAND.hardness,
             donor.tool_required()
         ));
         assert!(!matches(
             template,
             &Block::TRIPWIRE,
             false,
-            donor.hardness,
+            Block::BREWING_STAND.hardness,
             donor.tool_required()
         ));
         assert!(!matches(
             template,
             &Block::SCULK_SENSOR,
             true,
-            donor.hardness,
+            Block::BREWING_STAND.hardness,
             donor.tool_required()
         ));
         assert!(!matches(
             template,
             &Block::TRIPWIRE,
             true,
-            donor.hardness + 1.5,
+            Block::BREWING_STAND.hardness + 1.5,
             donor.tool_required()
         ));
         assert!(!matches(
             template,
             &Block::TRIPWIRE,
             true,
-            donor.hardness,
+            Block::BREWING_STAND.hardness,
             !donor.tool_required()
         ));
     }
@@ -3358,7 +3431,7 @@ fn brewing_stand_mining_requires_matching_physical_state_and_reserved_wire() {
         &Block::STONE,
         &Block::TRIPWIRE,
         true,
-        donor.hardness,
+        Block::BREWING_STAND.hardness,
         donor.tool_required()
     ));
 }
@@ -3392,7 +3465,7 @@ fn dual_tool_wood_wire(entry: &pumpkin_data::content::StateEntry<'_>) -> bool {
     let donor = Block::STRIPPED_SPRUCE_WOOD.default_state;
     entry.physical_state.to_block() == &Block::OAK_PLANKS
         && entry.carrier.vanilla_view() != entry.carrier
-        && entry.state.hardness.to_bits() == donor.hardness.to_bits()
+        && entry.block.hardness.to_bits() == Block::STRIPPED_SPRUCE_WOOD.hardness.to_bits()
         && entry.state.tool_required() == donor.tool_required()
 }
 
@@ -4414,6 +4487,7 @@ impl Pack {
             .collect();
         let hidden = hidden_creative_ids(items);
         let mobs = crate::mobs::registered_kinds();
+        let mut screen_models = BTreeSet::new();
         let namespaces: BTreeSet<_> = registered
             .iter()
             .copied()
@@ -4441,7 +4515,7 @@ impl Pack {
             self.model_merges(namespace)?;
             self.display_parts(namespace)?;
             self.fluid_sprites(namespace);
-            self.screen_layouts(namespace)?;
+            self.screen_layouts(namespace, &mut screen_models)?;
             self.gliding_indicator(namespace);
             self.armor_assets(namespace)?;
             self.local_equipment_assets(namespace);
@@ -4482,6 +4556,12 @@ impl Pack {
             self.files.insert(CREATIVE_CATALOG.to_owned(), catalog);
         }
         // Mob models may reference texture aliases supplied by local_client_assets.
+        if !screen_models.is_empty() {
+            for kind in &mobs {
+                screen_models.remove(*kind);
+            }
+            self.mob_assets(screen_models.iter().map(String::as_str).collect());
+        }
         self.mob_assets(mobs);
         for namespace in namespaces {
             self.local_sound_assets(namespace)?;
@@ -4489,7 +4569,7 @@ impl Pack {
         Ok(())
     }
 
-    /// Deliver only models for registered mobs, with their complete texture sets.
+    /// Deliver models for registered mobs and declared screen views with complete textures.
     fn mob_assets(&mut self, kinds: Vec<&str>) {
         for kind in kinds {
             if !valid_model(kind) {
@@ -4640,7 +4720,11 @@ impl Pack {
     }
 
     /// Companion screen definitions are data, alongside the textures they reference.
-    fn screen_layouts(&mut self, namespace: &str) -> io::Result<()> {
+    fn screen_layouts(
+        &mut self,
+        namespace: &str,
+        screen_models: &mut BTreeSet<String>,
+    ) -> io::Result<()> {
         let path = format!("assets/{namespace}/moddedmc/screens.json");
         let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file)) else {
             return Ok(());
@@ -4650,11 +4734,15 @@ impl Pack {
             return Ok(());
         };
         layouts.retain(|_, layout| {
-            let mut textures = Vec::new();
-            if let Some(texture) = layout.get("texture").and_then(Value::as_str) {
-                textures.push(texture);
-            } else if !layout.get("plot").is_some_and(Value::is_object) {
+            let Some(models) = book_model_ids(namespace, layout) else {
                 return false;
+            };
+            let mut textures = Vec::new();
+            // The companion draws a plain panel for a screen without a texture.
+            match layout.get("texture") {
+                None | Some(Value::Null) => {}
+                Some(Value::String(texture)) => textures.push(texture.as_str()),
+                Some(_) => return false,
             }
             if let Some(atlases) = layout.get("atlases").and_then(Value::as_object) {
                 for atlas in atlases.values() {
@@ -4664,7 +4752,7 @@ impl Pack {
                     textures.push(texture);
                 }
             }
-            textures.into_iter().all(|texture| {
+            let complete = textures.into_iter().all(|texture| {
                 if !texture.starts_with("textures/")
                     || !std::path::Path::new(texture)
                         .extension()
@@ -4691,7 +4779,11 @@ impl Pack {
                     );
                     false
                 }
-            })
+            });
+            if complete {
+                screen_models.extend(models.into_iter().map(str::to_owned));
+            }
+            complete
         });
         self.files.insert(path, serde_json::to_vec(&layouts)?);
         Ok(())
@@ -6094,7 +6186,7 @@ impl Pack {
             .collect();
         let mut shapes = CarrierShapeCatalog::default();
         let mut logical_states = BTreeMap::new();
-        let mut chest_mining = ChestMining::new();
+        let mut carriers = CarrierMining::new();
         let mut mining = self.declared_mining_wires();
         let mut hidden_carriers = BTreeMap::new();
         let mut fixed_tripwire_states = BTreeSet::new();
@@ -6156,7 +6248,7 @@ impl Pack {
                     shape_key.catalog_index(&mut logical_shape_indices, &mut logical_shapes);
                 if let Some(index) = index {
                     record_fixed_tripwire(&mut fixed_tripwire_states, fixed_wire, &entry);
-                    chest_mining.record(&entry);
+                    carriers.record(&entry);
                     for (rule, selected) in mining.iter_mut().zip(material) {
                         rule.record(selected, &entry);
                     }
@@ -6176,7 +6268,8 @@ impl Pack {
                     "states": logical_states,
                     "hidden_carriers": hidden_carriers,
                     "fixed_tripwire": fixed_tripwire_states,
-                    "chest_mining": chest_mining.logical_states,
+                    "chest_mining": carriers.chest,
+                    "wool_mining": carriers.wool,
                     "dual_tool_wood_mining": wood_mining,
                     "dispenser_mining": dispenser_mining,
                     "brewing_stand_mining": brewing_mining,

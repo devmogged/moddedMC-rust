@@ -306,7 +306,34 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     false
 }
 
-pub fn tick(_: World<'_>, mob: Entity<'_>) {
+fn publish_segments(world: World<'_>, mob: Entity<'_>, segments: u8) {
+    let Ok(p) = mobs::require_presentation() else {
+        return;
+    };
+    let variant = match segments {
+        5 => "segments_5",
+        6 => "segments_6",
+        7 => "segments_7",
+        8 => "segments_8",
+        _ => return,
+    };
+    p.set(world, mob, "", variant);
+    let mut tail = mobs::MobPart::new("tail_root");
+    tail.translation[2] = f32::from(segments) * 14.4;
+    p.set_parts(world, mob, &[tail]);
+}
+
+pub fn tick(world: World<'_>, mob: Entity<'_>) {
+    if mobs::require_lifecycle().is_ok_and(|l| l.no_ai(mob) == Some(true)) {
+        let mut state = State::load(mob);
+        if !(5..=8).contains(&state.segments) {
+            state.segments = 5 + super::random(4) as u8;
+            state.save(mob);
+        }
+        publish_segments(world, mob, state.segments);
+        update_regions(mob, state.segments);
+        return;
+    }
     if mob.age() == Some(1)
         && let Ok(g) = mob_ai::require_goal_control()
     {
@@ -320,18 +347,23 @@ pub fn tick(_: World<'_>, mob: Entity<'_>) {
         }
     }
     mob.set_step_height(3.);
-    let (Ok(m), Some(v)) = (mobs::require(), mob.view()) else {
-        return;
-    };
     let mut state = State::load(mob);
     if !(5..=8).contains(&state.segments) {
         state.segments = 5 + super::random(4) as u8;
         state.save(mob);
     }
-    // shortcut: straight, level hit regions until the host can render and animate
-    // the released linked body and tail with terrain-following segment transforms.
+    publish_segments(world, mob, state.segments);
+    update_regions(mob, state.segments);
+}
+
+fn update_regions(mob: Entity<'_>, segments: u8) {
+    let (Ok(m), Some(v)) = (mobs::require(), mob.view()) else {
+        return;
+    };
+    // shortcut: straight, level regions and matching model until terrain-following
+    // segment transforms are available.
     let (sin, cos) = f64::from(v.yaw).to_radians().sin_cos();
-    let regions: Vec<_> = (0..=state.segments)
+    let regions: Vec<_> = (0..=segments)
         .map(|i| {
             let offset = f64::from(i) * 0.9;
             let x = sin * offset;
@@ -366,6 +398,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::MobWorldQueries)?;
     content::require()?.require_extension(WorldExtension::RawBrightness)?;
     mobs::require()?.require_extension(MobsExtension::MultipartRegions)?;
+    mobs::require_lifecycle()?;
+    mobs::require_presentation()?.require_parts()?;
     mob_ai::require_goal_control()?;
     mobs::require_loot()?.require_select_default()?;
     effects::require()?.require_mob_sounds()?;

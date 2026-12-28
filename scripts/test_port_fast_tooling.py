@@ -56,11 +56,362 @@ class PackModTests(unittest.TestCase):
                 self.assertEqual(zf.read(entry_lib_name), b"ELF-FAKE-BYTES")
                 self.assertEqual(zf.getinfo(entry_lib_name).compress_type, zipfile.ZIP_STORED)
 
+    def test_unproved_mmc_cache_never_bypasses_cargo_or_sdk_guard(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "api" / "src").mkdir(parents=True)
+            (root / "api" / "src" / "abi.rs").write_text("pub const ABI_VERSION: u32 = 42;\n")
+            (root / "Cargo.toml").write_text("[workspace]\n")
+            target, cache = root / "target", root / "old-cache"
+            (target / "pack").mkdir(parents=True)
+            cache.mkdir()
+            _, entry, pattern = pack_mod.host_lib_spec()
+            # Representative current local dependencies shared by three pack owners.
+            shared = {"block-components": b"old-block", "recipe-conditions": b"old-recipe",
+                      "sophisticated-template-data": b"old-template"}
+            inputs = {"create": ["block-components", "recipe-conditions"],
+                      "refinedstorage": ["block-components"],
+                      "sophisticated-backpacks": ["recipe-conditions", "sophisticated-template-data"]}
+            names = list(inputs)
+            for dependency, content in shared.items():
+                directory = root / "shared" / dependency
+                directory.mkdir(parents=True)
+                (directory / "Cargo.toml").write_text(f'[package]\nname="{dependency}"\nversion="1.0.0"\n')
+                (directory / "lib.rs").write_bytes(content)
+            for name, dependencies in inputs.items():
+                crate = root / "mods" / name
+                crate.mkdir(parents=True)
+                manifest = f'[package]\nname="{name}"\nversion="1.0.0"\n[dependencies]\n'
+                manifest += "".join(f'{dep}={{path="../../shared/{dep}"}}\n' for dep in dependencies)
+                (crate / "Cargo.toml").write_text(manifest)
+
+            def old_key(name):
+                return pack_mod.compute_mod_artifact_key(crate=name, root=root, profile="pack",
+                                                         dependencies=[], features=["test"], deflate=None)
+
+            def outputs_for(name):
+                return name.encode() + b":" + b";".join(
+                    (root / "shared" / dep / "lib.rs").read_bytes() for dep in inputs[name])
+
+            with (mock.patch.dict(os.environ, {"MMC_MOD_CACHE_DIR": str(cache),
+                                               "CARGO_TARGET_DIR": str(target)}, clear=True),
+                  mock.patch.object(pack_mod, "_rustc_version_key", return_value="rustc fixture")):
+                keys = {name: old_key(name) for name in names}
+                for name, key in keys.items():
+                    # These are genuine old-format candidates the former restore
+                    # accepted: mod.json exists, but the native library is stale.
+                    with zipfile.ZipFile(cache / f"{name}-{key}.mmc", "w") as archive:
+                        archive.writestr("mod.json", json.dumps({"id": name, "version": "1.0.0", "abi": 42}))
+                        archive.writestr(entry, outputs_for(name))
+                before = {p.name: p.read_bytes() for p in cache.iterdir()}
+                for dependency in shared:
+                    (root / "shared" / dependency / "lib.rs").write_bytes(b"changed-" + dependency.encode())
+                self.assertEqual({name: old_key(name) for name in names}, keys)
+
+                def build(command, **kwargs):
+                    # The ordinary Cargo invocation is the only operation allowed
+                    # to determine the selected libraries. Model its changed outputs.
+                    for index, arg in enumerate(command[:-1]):
+                        if arg == "-p":
+                            name = command[index + 1]
+                            (target / "pack" / pattern.format(stem=name.replace("-", "_"))).write_bytes(outputs_for(name))
+                    return mock.Mock(returncode=0)
+
+                with (mock.patch.object(pack_mod, "_try_restore_cached_mmc") as restore,
+                      mock.patch.object(pack_mod, "_store_cached_mmc") as store,
+                      mock.patch.object(pack_mod, "guard_shared_sdk_cache", return_value=None) as guard,
+                      mock.patch.object(pack_mod.subprocess, "run", side_effect=build) as cargo):
+                    outputs = pack_mod.pack_crates(crates=names, root=root, features=["test"], artifact_cache=cache)
+                    self.assertEqual(cargo.call_args.args[0], ["cargo", "build", "--profile", "pack",
+                                                               "-p", names[0], "-p", names[1], "-p", names[2],
+                                                               "--features", "test"])
+                    pack_mod.pack_crate(crate=names[0], root=root, features=["test"])
+                    self.assertEqual(cargo.call_args.args[0], ["cargo", "build", "--profile", "pack",
+                                                               "-p", names[0], "--features", "test"])
+                    self.assertEqual(cargo.call_count, 2)
+                    self.assertEqual(guard.call_count, 2)
+                    restore.assert_not_called()
+                    store.assert_not_called()
+                self.assertEqual({p.name: p.read_bytes() for p in cache.iterdir()}, before)
+                for name, path in zip(names, outputs):
+                    with zipfile.ZipFile(path) as archive:
+                        self.assertEqual(archive.read(entry), outputs_for(name))
+                    with zipfile.ZipFile(cache / f"{name}-{keys[name]}.mmc") as old:
+                        self.assertNotEqual(old.read(entry), outputs_for(name))
+
     def test_pack_crate_rejects_self_dependency(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             with self.assertRaises(ValueError):
                 pack_mod.resolve_dependencies("demo", ["demo"], root)
+
+    def test_tracked_test_fixture_include_preflight(self):
+        self._with_isolated_git_fixture(self._exercise_tracked_test_fixture_include_preflight)
+
+    def test_tracked_generated_module_lock_preflight(self):
+        self._with_isolated_git_fixture(self._exercise_tracked_generated_module_lock_preflight)
+
+    def _with_isolated_git_fixture(self, exercise):
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            caller, root = base / "caller", base / "fixture"
+            template, config = base / "empty-template", base / "empty-gitconfig"
+            for directory in (caller, root, template):
+                directory.mkdir()
+            config.write_bytes(b"")
+
+            def isolated_git_env():
+                # CWD is not sufficient when a caller has Git repository,
+                # index, object-store or config overrides in its environment.
+                env = {key: value for key, value in os.environ.items()
+                       if not key.upper().startswith("GIT_")}
+                env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=str(config),
+                           GIT_TEMPLATE_DIR=str(template), GIT_TERMINAL_PROMPT="0")
+                return env
+
+            def git(repo, *args):
+                return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True).stdout
+
+            # Both repositories are disposable. Ignore the real caller's Git
+            # environment/config/templates even while constructing the sentinel.
+            with mock.patch.dict(os.environ, isolated_git_env(), clear=True):
+                git(caller, "init")
+                git(caller, "config", "user.name", "Sentinel Test")
+                git(caller, "config", "user.email", "sentinel@example.invalid")
+                git(caller, "config", "core.autocrlf", "false")
+                sentinel = caller / "sentinel.txt"
+                sentinel.write_bytes(b"preserve caller\n")
+                git(caller, "add", "sentinel.txt")
+                git(caller, "commit", "-m", "owned caller sentinel")
+
+                def caller_state():
+                    return (
+                        git(caller, "rev-parse", "HEAD"),
+                        git(caller, "for-each-ref", "--format=%(refname) %(objectname)"),
+                        git(caller, "--no-optional-locks", "status", "--porcelain=v1"),
+                        (caller / ".git/config").read_bytes(),
+                        (caller / ".git/index").read_bytes(),
+                        sentinel.read_bytes(),
+                    )
+
+                before = caller_state()
+                try:
+                    with mock.patch.dict(os.environ, {
+                        "GIT_DIR": str(caller / ".git"),
+                        "GIT_WORK_TREE": str(caller),
+                        "GIT_INDEX_FILE": str(caller / ".git/index"),
+                        "GIT_OBJECT_DIRECTORY": str(caller / ".git/objects"),
+                        "GIT_CONFIG_COUNT": "1",
+                        "GIT_CONFIG_KEY_0": "user.name",
+                        "GIT_CONFIG_VALUE_0": "Inherited Caller",
+                    }):
+                        # Apply the same isolation to the real preflight's Git
+                        # subprocesses and to the fixture's mutating commands.
+                        with mock.patch.dict(os.environ, isolated_git_env(), clear=True):
+                            exercise(root)
+                finally:
+                    self.assertEqual(caller_state(), before)
+
+    def _exercise_tracked_test_fixture_include_preflight(self, root):
+        import subprocess
+        from contextlib import redirect_stderr, redirect_stdout
+        from io import StringIO
+
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True).stdout
+
+        def write(path, text):
+            dst = root / path
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(text.encode("utf-8"))
+            return dst
+
+        git("init")
+        git("config", "user.name", "Fixture Test")
+        git("config", "user.email", "fixture@example.invalid")
+        git("config", "core.autocrlf", "false")
+        for crate in ("alpha", "beta", "gamma"):
+            write(f"mods/{crate}/Cargo.toml", '[package]\nname="' + crate + '"\n')
+            write(f"mods/{crate}/src/lib.rs", (
+                '/* outer /* nested */ include_bytes!("../../../tests/fixtures/not-real.json") */\n'
+                '// include_str!("../../../tests/fixtures/not-real.json");\n'
+                'let raw = r#"include_bytes!("../../../tests/fixtures/not-real.json")"#;\n'
+                'let ordinary = "include_str!(\\"../../../tests/fixtures/not-real.json\\")";\n'
+                'let quote = \'"\';\n'
+                'include_bytes!(\n    "../../../tests/fixtures/real.json",\n);\n'
+                'include_str!("../../../tests/fixtures/real.json");\n'
+                'include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/other"));\n'
+                'include_str!("../ordinary_resource.json");\n'))
+        member = write("tests/fixtures/real.json", "{}\n")
+        git("add", ".")
+        git("commit", "-m", "tracked direct include test")
+        original = git("rev-parse", "HEAD").decode("ascii").strip()
+        receipt = pack_mod.check_test_fixture_includes(root, ["gamma,alpha", "beta"])
+        self.assertEqual(receipt["crates"], ["alpha", "beta", "gamma"])
+        self.assertEqual(receipt["source_files"], 3)
+        self.assertEqual([row["path"] for row in receipt["fixtures"]], ["tests/fixtures/real.json"])
+        self.assertEqual(len(receipt["fixtures"][0]["sites"]), 6)
+        self.assertEqual(receipt["fixtures"][0]["bytes"], 3)
+        self.assertEqual(len(receipt["unsupported_macros"]), 3)
+
+        with mock.patch.object(pack_mod, "ROOT", root):
+            with redirect_stdout(StringIO()) as log:
+                self.assertEqual(pack_mod.main(["-c", "alpha", "--check-test-fixture-includes"]), 0)
+            self.assertEqual(json.loads(log.getvalue())["source_files"], 1)
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as error:
+                pack_mod.main(["-c", "alpha", "--check-test-fixture-includes", "--no-build"])
+            self.assertEqual(error.exception.code, 2)
+
+        member.unlink()
+        with self.assertRaisesRegex(ValueError, "missing fixture preflight path.*real.json"):
+            pack_mod.check_test_fixture_includes(root, ["alpha"])
+        member.write_bytes(b"[]\n")
+        with self.assertRaisesRegex(ValueError, "bytes differ from selected HEAD.*real.json"):
+            pack_mod.check_test_fixture_includes(root, ["alpha"])
+        member.write_bytes(b"{}\n")
+        if os.name != "nt":
+            directory = member.parent
+            moved = directory.with_name("moved-fixtures")
+            directory.rename(moved)
+            directory.symlink_to(moved, target_is_directory=True)
+            try:
+                with self.assertRaisesRegex(ValueError, "linked or special.*directory"):
+                    pack_mod.check_test_fixture_includes(root, ["alpha"])
+            finally:
+                directory.unlink()
+                moved.rename(directory)
+        git("rm", "--cached", "tests/fixtures/real.json")
+        git("commit", "-m", "source graft omitted its test fixture")
+        self.assertTrue(member.is_file())  # Present but not a committed dependency.
+        with self.assertRaisesRegex(ValueError, "untracked or nonregular.*real.json"):
+            pack_mod.check_test_fixture_includes(root, ["alpha"])
+
+        # A Git replacement can disguise the selected commit tree. The
+        # preflight receipt must name the unreplaced exact HEAD object.
+        replacement = git("rev-parse", "HEAD").decode("ascii").strip()
+        member.unlink()
+        git("checkout", "--detach", original)
+        with mock.patch.dict(os.environ):
+            os.environ.pop("GIT_NO_REPLACE_OBJECTS", None)
+            git("replace", original, replacement)
+            self.assertEqual(git("ls-tree", original, "--", "tests/fixtures/real.json"), b"")
+            self.assertIn(b"tests/fixtures/real.json", git("--no-replace-objects", "ls-tree",
+                                                             original, "--", "tests/fixtures/real.json"))
+            receipt = pack_mod.check_test_fixture_includes(root, ["alpha"])
+            self.assertEqual(receipt["revision"], original)
+            self.assertEqual([row["path"] for row in receipt["fixtures"]], ["tests/fixtures/real.json"])
+
+    def _exercise_tracked_generated_module_lock_preflight(self, root):
+        import subprocess
+        from port_modules import LOCK, RUST, OUTPUTS, port_sync
+
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True).stdout
+
+        def write(path, data):
+            target = root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+            return target
+
+        def member(crate, family, rules):
+            prefix = f"mods/{crate}/"
+            relative = RUST[family]
+            source = write(prefix + relative, b"pub(crate) const RELEASED: u8 =\n    1;\n")
+            declared = {}
+            for name, value in rules.items():
+                write(prefix + name, value)
+                declared[name] = port_sync.digest(value)
+            return source, dict(path=relative, sha256=port_sync.digest(source.read_bytes()),
+                                rules=declared, resources={"resources/projected.json": "0" * 64})
+
+        def lock(crate, rows):
+            data = dict(format=1, package=crate, mods=[crate], sha256="1" * 64, modules=rows)
+            write(f"mods/{crate}/{LOCK}", json.dumps(data).encode())
+
+        git("init")
+        git("config", "user.name", "Fixture Test")
+        git("config", "user.email", "fixture@example.invalid")
+        git("config", "core.autocrlf", "false")
+        for crate in ("alpha", "beta", "gamma"):
+            write(f"mods/{crate}/Cargo.toml", ('[package]\nname="' + crate + '"\n').encode())
+            write(f"mods/{crate}/src/lib.rs", b"// selected source\n")
+        # Exact current machine, settings and provider record shape. A resource
+        # projection and a non-Rust family are intentionally not admitted here.
+        alpha_source, machine = member("alpha", "machine", {"machine-rules.json": b"{}\r\n"})
+        _, settings = member("gamma", "settings", {
+            "settings-rules.json": b"{}\n", "settings-provider.json": b"{}\n"})
+        alpha_rule = root / "mods/alpha/machine-rules.json"
+        lock("alpha", {"machine": machine,
+                       "colors": dict(path=OUTPUTS["colors"], sha256="2" * 64, rules={})})
+        lock("gamma", {"settings": settings})
+        git("add", ".")
+        git("commit", "-m", "exact selected Rust and declared raw policy locks")
+        original = git("rev-parse", "HEAD").decode("ascii").strip()
+        # An untracked optional lock is not a declaration in the selected commit.
+        write(f"mods/beta/{LOCK}", b"not a lock")
+        receipt = pack_mod.check_test_fixture_includes(root, ["gamma,alpha", "beta"])
+        rows = receipt["module_locks"]
+        self.assertEqual([(row["crate"], row["status"]) for row in rows],
+                         [("alpha", "checked"), ("beta", "not_tracked"), ("gamma", "checked")])
+        self.assertEqual((rows[0]["rust_modules"], rows[0]["raw_rules"]), (1, 1))
+        self.assertEqual(rows[0]["non_rust_excluded"], ["colors"])
+        self.assertEqual((rows[2]["rust_modules"], rows[2]["raw_rules"]), (1, 2))
+        self.assertIn("no resources", receipt["module_lock_scope"])
+
+        def change(path, data, message):
+            path.write_bytes(data)
+            git("add", str(path.relative_to(root)))
+            git("commit", "-m", message)
+
+        def restore():
+            git("checkout", "--detach", original)
+
+        # The actual failure class: a newly committed formatted generated file
+        # still has its previous digest in the selected tracked lock.
+        change(alpha_source, b"pub(crate) const RELEASED: u8 = 1;\n", "stale generated")
+        with self.assertRaisesRegex(ValueError, "generated module lock Rust digest mismatch.*release_"):
+            pack_mod.check_test_fixture_includes(root, ["alpha"])
+        restore()
+        change(alpha_rule, b"{\"changed\": true}\n", "stale rule")
+        with self.assertRaisesRegex(ValueError, "generated module lock raw rule digest mismatch.*machine-rules"):
+            pack_mod.check_test_fixture_includes(root, ["alpha"])
+        restore()
+        git("rm", "--cached", str(alpha_rule.relative_to(root)))
+        git("commit", "-m", "declared rule not tracked")
+        self.assertTrue(alpha_rule.is_file())
+        with self.assertRaisesRegex(ValueError, "untracked or nonregular.*machine-rules"):
+            pack_mod.check_test_fixture_includes(root, ["alpha"])
+        alpha_rule.unlink()
+        restore()
+        git("rm", str(alpha_source.relative_to(root)))
+        git("commit", "-m", "declared Rust output missing")
+        with self.assertRaisesRegex(ValueError, "missing tracked generated Rust declared"):
+            pack_mod.check_test_fixture_includes(root, ["alpha"])
+        restore()
+        # A tracked missing lock is not the optional beta case.
+        (root / f"mods/alpha/{LOCK}").unlink()
+        with self.assertRaisesRegex(ValueError, "missing fixture preflight path.*module-lock"):
+            pack_mod.check_test_fixture_includes(root, ["alpha"])
+
+    def test_released_machine_recipe_fixture_include_sites(self):
+        # Three existing independent mod consumers of the direct literal pattern.
+        pairs = (
+            ("mods/create/src/processing_recipes.rs",
+             "tests/fixtures/machine-recipe-reload/data/create/recipe/mixing/andesite_alloy.json"),
+            ("mods/createaddition/src/charging.rs",
+             "tests/fixtures/machine-recipe-reload/data/createaddition/recipe/charging/electrify_gold_nugget.json"),
+            ("mods/create-new-age/src/energising_recipes.rs",
+             "tests/fixtures/machine-recipe-reload/data/create_new_age/recipe/energising/overcharged_diamond.json"),
+        )
+        for source, fixture in pairs:
+            with self.subTest(source=source):
+                sites, _ = pack_mod.literal_fixture_sites(
+                    (pack_mod.ROOT / source).read_text(encoding="utf-8"), source)
+                self.assertIn(fixture, {site["path"] for site in sites})
+                self.assertTrue((pack_mod.ROOT / fixture).is_file())
 
     @staticmethod
     def sdk_worktree(root: Path):

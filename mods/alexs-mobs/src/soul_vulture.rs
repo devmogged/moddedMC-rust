@@ -633,6 +633,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             if s.has_heart() { "soul_heart" } else { "" },
         );
     }
+    super::aerial::vulture(world, mob, s.soul);
     if s.has_heart()
         && let Ok(fx) = effects::require()
     {

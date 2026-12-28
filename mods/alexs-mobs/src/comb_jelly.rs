@@ -593,9 +593,34 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         presentation.set(
             world,
             mob,
-            if wet { "" } else { "land" },
+            if wet { "swim" } else { "land" },
             VARIANTS[s.variant.min(2)],
         );
+        let mut root = mobs::MobPart::new("root");
+        let mut stripe_root = mobs::MobPart::new("stripe_root");
+        let scale = if s.scale.is_finite() && s.scale > 0. && s.scale <= 16. {
+            s.scale
+        } else {
+            1.
+        };
+        root.scale = [scale; 3];
+        stripe_root.scale = root.scale;
+        let land = f32::from(s.land_progress.min(5));
+        let mut body = mobs::MobPart::new("body");
+        body.rotation = [
+            s.pitch.to_radians() * (1. - land * 0.2),
+            0.,
+            land * 0.2 * std::f32::consts::FRAC_PI_2,
+        ];
+        body.translation = [land, land * 1.85 + (s.pitch * 0.07).abs(), 0.];
+        if !wet {
+            body.scale = [0.95 - 0.1 * land, 1.05, 0.95];
+        }
+        let mut stripe_body = mobs::MobPart::new("stripe_body");
+        stripe_body.rotation = body.rotation;
+        stripe_body.translation = body.translation;
+        stripe_body.scale = body.scale;
+        presentation.set_parts(world, mob, &[root, stripe_root, body, stripe_body]);
     }
     super::fish_bucket::save(mob, BUCKET_STATE, &s);
 }

@@ -62,6 +62,10 @@ fn dodge_cancel(elapsed: i64) -> bool {
     (0..7).contains(&elapsed)
 }
 
+fn sidestep_allowed(horizontal_collision: Option<bool>) -> bool {
+    horizontal_collision == Some(false)
+}
+
 fn scratch_bit(elapsed: i64) -> i8 {
     match elapsed {
         8 => 1,
@@ -185,7 +189,7 @@ fn projectile_impact(hit: ProjectileImpact<'_>) -> bool {
     mob.set_data(SCRATCH, &[]);
     mob.set_data(IDLE, &[]);
     let step = [vector[0] * 0.25, 0.1, vector[2] * 0.25];
-    if mob.horizontal_collision() == Some(false) {
+    if sidestep_allowed(mob.horizontal_collision()) {
         mob.move_by(step);
     }
     mob.change(&entities::EntityChange {
@@ -744,4 +748,16 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         ai.stop(mob);
     }
     true
+}
+
+#[cfg(test)]
+mod sidestep_tests {
+    use super::sidestep_allowed;
+
+    #[test]
+    fn sidestep_requires_known_clear_horizontal_collision() {
+        assert!(sidestep_allowed(Some(false)));
+        assert!(!sidestep_allowed(Some(true)));
+        assert!(!sidestep_allowed(None));
+    }
 }

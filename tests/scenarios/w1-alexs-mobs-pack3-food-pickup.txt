@@ -26,8 +26,11 @@ cmd item replace entity tester weapon.mainhand with alexsmobs:acacia_blossom 2
 await-cmd 5 Found 2 matching item && clear tester alexsmobs:acacia_blossom 0
 bot use-entity cow 1028.5 105 1028.5 main
 await-cmd 5 Found 1 matching item && clear tester alexsmobs:acacia_blossom 0
+# The handoff queues a meal. Only the completed bite should make the sound.
+await-cmd 5 following entity data: "alexsmobs:acacia_blossom" && data get entity @e[tag=feeding_elephant,limit=1] data."alexsmobs:pack3_meal".Food
+reject-log \[bot\] sound: (?:minecraft:)?entity\.strider\.eat$
 cmd data merge entity @e[tag=feeding_elephant,limit=1] {NoAI:0b}
-await 15 Modified entity data
+await-all 15 Modified entity data && \[bot\] sound: (?:minecraft:)?entity\.strider\.eat$
 await-cmd 10 following entity data: 60(?:\.0)?f$ && data get entity @e[tag=feeding_elephant,limit=1] Health
 cmd kill @e[tag=feeding_elephant]
 cmd alexsmobs gorilla 1034 105 1034

@@ -1,0 +1,26 @@
+# Alex's Mobs 1.22.9, original locally staged cave rigs.
+seed 3778
+area -14 145 -14 14 162 14
+properties gamemode=creative
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -12 150 -12 12 159 12 minecraft:air
+cmd fill -12 149 -12 12 149 12 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":12}
+cmd summon minecraft:husk -0.7 150 0.5 {PersistenceRequired:1b,Rotation:[180.0f,0.0f],UUID:[I;0,0,0,37782],NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"alexsmobs:skreecher"}}}
+cmd summon minecraft:husk 1.7 150 0.5 {PersistenceRequired:1b,Rotation:[180.0f,0.0f],UUID:[I;0,0,0,37783],NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"alexsmobs:skreecher",state:[B;123b,34b,99b,108b,97b,112b,112b,105b,110b,103b,34b,58b,116b,114b,117b,101b,44b,34b,99b,108b,105b,110b,103b,105b,110b,103b,34b,58b,116b,114b,117b,101b,44b,34b,103b,97b,112b,34b,58b,49b,46b,55b,125b]}}}
+client-step 12 wait_ticks {"ticks":12}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000009396","expected":{"renderer":"alexsmobs:skreecher","custom":true,"texture":"alexsmobs:textures/entity/skreecher.png","visible":true,"model_pass.glow.mode":"EMISSIVE","model_pass.glow.correct_type":true,"part_pose.root":[0,24,0,0,0,0,1,1,1]}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000009397","expected":{"renderer":"alexsmobs:skreecher","custom":true,"texture":"alexsmobs:textures/entity/skreecher.png","visible":true,"model_pass.glow.mode":"EMISSIVE","model_pass.glow.correct_type":true,"part_pose.root":[0,24,0,0,0,0,1,1,1],"pose":"clap","animation":"clap","duration_ticks":8}}
+client screenshot {"name":"cave-skreecher-ground-and-clap","hide_hud":true}
+client-step 4 wait_ticks {"ticks":4}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000009397","expected":{"renderer":"alexsmobs:skreecher","custom":true,"texture":"alexsmobs:textures/entity/skreecher.png","visible":true,"pose":"clap"}}
+client screenshot {"name":"cave-skreecher-clap-next","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

@@ -350,6 +350,18 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     } else {
         s.eating = 0;
     }
+    if let Ok(presentation) = mobs::require_presentation() {
+        let pose = if s.attack_tick > 0 {
+            "attack"
+        } else if s.eating > 0 {
+            "eat"
+        } else if s.airborne {
+            "jump"
+        } else {
+            ""
+        };
+        presentation.set(world, mob, pose, "");
+    }
     s.save(mob);
 }
 

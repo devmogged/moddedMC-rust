@@ -1,6 +1,9 @@
 """Release JARs are data. Exercise the local text boundary and module update guards."""
 
 import base64
+import contextlib
+import hashlib
+import io
 import json
 import tempfile
 import unittest
@@ -74,6 +77,19 @@ class Books(unittest.TestCase):
         self.pages["root"]["entity_buttons"].append(dict(page=0, hover_text="fish", linked_page="reef/fish.json"))
         book = port_books.select(self.jar(), self.policy)
         self.assertEqual(book["entries"]["root"]["links"], ["reef/fish"])
+
+    def test_unknown_invalid_translation_is_not_repaired(self):
+        raw = b'{"one":"two" "three":"four"}'
+        with self.assertRaises(ValueError):
+            port_books.lang(raw, "assets/alexsmobs/lang/sv_se.json")
+
+    def test_malformed_primary_guide_labels_still_reject_the_book(self):
+        jar = Path(self.jar())
+        with zipfile.ZipFile(jar.with_name("broken.jar"), "w") as broken, zipfile.ZipFile(jar) as source:
+            for name in source.namelist():
+                broken.writestr(name, "{" if name.endswith("en_us.json") else source.read(name))
+        with self.assertRaisesRegex(ValueError, "en_us.json"):
+            port_books.select(jar.with_name("broken.jar"), self.policy)
 
     def test_live_checks_gate_every_step_and_quote_dialog_text(self):
         self.text["root"] = "This is the start.\n{Fish|reef/fish.json}"

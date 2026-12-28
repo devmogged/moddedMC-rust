@@ -265,7 +265,14 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         } else {
             ""
         };
-        p.set(world, mob, pose, "");
+        p.set(world, mob, pose, if s.sleeping { "sleeping" } else { "" });
+        let offset = if super::primate_rigs::baby(mob) {
+            // 0.65 * (24 + 16 * 0.815) - 24, plus the original Z offset.
+            [0.0, -0.924, 1.3]
+        } else {
+            [0.0; 3]
+        };
+        super::primate_rigs::root(world, mob, 1.0, offset);
     }
     if s != old {
         s.save(mob);
@@ -615,17 +622,36 @@ fn death(_: World<'_>, mob: Entity<'_>) {
     }
 }
 
+fn spawn_environment(sky_visible: bool, brightness: impl FnOnce() -> Option<u8>) -> bool {
+    sky_visible && brightness().is_some_and(|light| light <= 4)
+}
+
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     let above = Pos {
         y: check.position.y + 1,
         ..check.position
     };
-    // EntityJerboa.canJerboaSpawn requires sky visibility and raw light <= 4;
-    // AMConfig.jerboaSpawnRolls defaults to 2.
-    world.can_see_sky(above)
-        && world
+    // EntityJerboa.canJerboaSpawn requires sky visibility and raw light <= 4.
+    // The common spawn rule applies the configurable chance once.
+    spawn_environment(world.can_see_sky(above), || {
+        world
             .sky_darken()
             .and_then(|dark| world.raw_brightness(check.position, dark))
-            .is_some_and(|light| light <= 4)
-        && super::random(2) == 0
+    })
+}
+
+#[cfg(test)]
+mod spawn_environment_tests {
+    use super::spawn_environment;
+
+    #[test]
+    fn jerboa_spawn_environment_retains_sky_and_light_limits() {
+        assert!(spawn_environment(true, || Some(0)));
+        assert!(spawn_environment(true, || Some(4)));
+        assert!(!spawn_environment(true, || Some(5)));
+        assert!(!spawn_environment(true, || None));
+        assert!(!spawn_environment(false, || panic!(
+            "unexpected light query"
+        )));
+    }
 }

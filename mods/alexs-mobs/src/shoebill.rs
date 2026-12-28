@@ -490,13 +490,14 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         p.set(
             world,
             mob,
-            if s.flying { "flying" } else { "" },
             match s.animation {
                 1 => "fish",
                 2 => "beakshake",
                 3 => "attack",
+                _ if s.flying => "flying",
                 _ => "",
             },
+            "",
         );
     }
     s.save(mob);

@@ -1108,21 +1108,33 @@ fn tick_capsid_lift(
     );
 }
 
-/// A Capsid below a vanilla furnace deliberately queries its UP face, not
-/// the physically adjoining DOWN face. That single input slot can accept an
-/// entire marked offer in one existing journal decision, or nothing.
-fn tick_capsid_furnace(
+fn is_furnace(selector: &str) -> bool {
+    matches!(
+        selector.split('[').next(),
+        Some("minecraft:furnace" | "minecraft:smoker" | "minecraft:blast_furnace")
+    )
+}
+
+/// Only a readable, nonempty simulation remainder proves a refusal.
+/// A rejected transaction must leave the upper offer eligible for retry.
+fn settle_furnace_offer(
+    remainder: Option<&[u8]>,
+    commit: impl FnOnce() -> bool,
+) -> Result<bool, ()> {
+    if !remainder.ok_or(())?.is_empty() {
+        return Ok(false);
+    }
+    commit().then_some(true).ok_or(())
+}
+
+/// The Capsid requests the furnace's UP input, even though it sits below it.
+/// Settle the entire marked stack and its source debit in one journal decision.
+fn offer_furnace(
     world: World<'_>,
-    rise: &mut CapsidRise,
     (pos, lower, source): (Pos, &EntitySnapshot, &Capsid),
     (above, state): (Pos, u32),
-) {
+) -> Result<bool, ()> {
     const UP: u8 = 1;
-    // The physical receiver is re-read and compared at commit. A lit or
-    // rotated furnace still has an upper container throughout the rise.
-    if !rise.advance(lower.incarnation, UpperReceiver::Furnace) {
-        return;
-    }
     let (Some(stack), Ok(containers), Ok(atomic)) = (
         source
             .stack
@@ -1131,43 +1143,35 @@ fn tick_capsid_furnace(
         containers::require(),
         containers::require_ticking_mixed_item_transfer(),
     ) else {
-        return;
+        return Err(());
     };
-    let Some(input) = containers.at(world, above, UP) else {
-        return;
-    };
+    let input = containers.at(world, above, UP).ok_or(())?;
     if input.slots() != Some(1) {
-        return;
+        return Err(());
     }
-    // A failed or partial offer never debits the Capsid, and a changed
-    // furnace preimage cannot be used to pay the source afterwards.
     let expected = input.stack(0).unwrap_or_default();
-    if !input
-        .insert(0, &stack, true)
-        .is_some_and(|rest| rest.is_empty())
-    {
-        return;
-    }
-    let cleared = Capsid {
-        scare: source.scare,
-        ..Capsid::default()
-    };
-    let Some(debit) = cleared.replacement(lower) else {
-        return;
-    };
-    atomic.compare(
-        &input,
-        0,
-        state,
-        &expected,
-        &stack,
-        true,
-        &[Participant {
-            position: pos,
-            expected: lower,
-            replacement: &debit,
-        }],
-    );
+    settle_furnace_offer(input.insert(0, &stack, true).as_deref(), || {
+        let cleared = Capsid {
+            scare: source.scare,
+            ..Capsid::default()
+        };
+        let Some(debit) = cleared.replacement(lower) else {
+            return false;
+        };
+        atomic.compare(
+            &input,
+            0,
+            state,
+            &expected,
+            &stack,
+            true,
+            &[Participant {
+                position: pos,
+                expected: lower,
+                replacement: &debit,
+            }],
+        )
+    })
 }
 
 pub fn tick(world: World<'_>, events: &[ContentEvent]) {
@@ -1259,21 +1263,16 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
                     world.compare_entity(pos, &snapshot, &after);
                 }
             } else if let Some(name) = c.describe_state(state[0]) {
-                match name.split('[').next() {
-                    Some("minecraft:furnace" | "minecraft:smoker" | "minecraft:blast_furnace") => {
-                        tick_capsid_furnace(
-                            world,
-                            rise,
-                            (pos, &snapshot, &data),
-                            (above, state[0]),
-                        );
-                        continue;
+                if is_furnace(&name) {
+                    if rise.advance(snapshot.incarnation, UpperReceiver::Furnace) {
+                        let _outcome =
+                            offer_furnace(world, (pos, &snapshot, &data), (above, state[0]));
                     }
-                    _ if passive_lift::single_inventory(&name) => {
-                        passive_lift::tick(world, rise, (pos, &snapshot, &data), (above, state[0]));
-                        continue;
-                    }
-                    _ => {}
+                    continue;
+                }
+                if passive_lift::single_inventory(&name) {
+                    passive_lift::tick(world, rise, (pos, &snapshot, &data), (above, state[0]));
+                    continue;
                 }
             }
             *rise = CapsidRise::default();
@@ -1461,6 +1460,26 @@ mod capsid_conservation_tests {
         assert!(plan_capsid_intake(&target, different, 3, |_| true).is_none());
         assert!(plan_capsid_intake(&target, input(2).stack.unwrap(), 4, |_| true).is_none());
         assert_eq!(target.stack, input(2).stack);
+    }
+
+    #[test]
+    fn furnace_refusal_is_distinct_from_unavailable_or_stale_payment() {
+        assert_eq!(settle_furnace_offer(None, || panic!("unreadable")), Err(()));
+        assert_eq!(
+            settle_furnace_offer(Some(&[1]), || panic!("partial fit")),
+            Ok(false)
+        );
+        assert_eq!(settle_furnace_offer(Some(&[]), || false), Err(()));
+        assert_eq!(settle_furnace_offer(Some(&[]), || true), Ok(true));
+    }
+
+    #[test]
+    fn only_native_furnace_family_states_use_the_single_up_input() {
+        assert!(is_furnace("minecraft:furnace[facing=north,lit=false]"));
+        assert!(is_furnace("minecraft:blast_furnace[facing=east,lit=true]"));
+        assert!(is_furnace("minecraft:smoker"));
+        assert!(!is_furnace("example:furnace"));
+        assert!(!is_furnace("minecraft:hopper"));
     }
 
     #[test]

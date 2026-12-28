@@ -231,7 +231,44 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     ai.set_target(world, mob, best.1);
     s.unseen = 0;
 }
+
+fn publish_skreecher(world: World<'_>, mob: Entity<'_>, s: &State) {
+    let Ok(p) = mobs::require_presentation() else {
+        return;
+    };
+    p.set(
+        world,
+        mob,
+        if s.clapping { "clap" } else { "" },
+        if s.clinging { "clinging" } else { "" },
+    );
+    if !s.clinging {
+        p.set_parts(world, mob, &[]);
+        return;
+    }
+    let mut body = mobs::MobPart::new("body");
+    body.rotation[0] = 30_f32.to_radians();
+    body.translation[1] = 8.5;
+    let mut head = mobs::MobPart::new("head");
+    head.rotation[0] = -30_f32.to_radians();
+    head.translation[1] = 3.;
+    let mut left = mobs::MobPart::new("leftArmPivot");
+    left.rotation[0] = -210_f32.to_radians();
+    left.translation[1] = -1.;
+    let mut right = left;
+    right.name = "rightArmPivot";
+    let mut left_arm = mobs::MobPart::new("leftArm");
+    left_arm.scale[1] = 0.3 + s.gap.clamp(0., MAX_GAP) as f32;
+    let mut right_arm = left_arm;
+    right_arm.name = "rightArm";
+    p.set_parts(world, mob, &[body, head, left, right, left_arm, right_arm]);
+}
+
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
+    if mobs::require_lifecycle().is_ok_and(|l| l.no_ai(mob) == Some(true)) {
+        publish_skreecher(world, mob, &State::load(mob));
+        return;
+    }
     let (Ok(m), Ok(ai), Ok(es), Ok(fx), Some(v), Some(body)) = (
         mobs::require(),
         mob_ai::require(),
@@ -376,14 +413,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             s.stop_clapping();
         }
     }
-    if let Ok(p) = mobs::require_presentation() {
-        p.set(
-            world,
-            mob,
-            if s.clapping { "clap" } else { "" },
-            if s.clinging { "clinging" } else { "" },
-        );
-    }
+    publish_skreecher(world, mob, &s);
     s.save(mob);
 }
 pub fn owns(key: u64) -> bool {
@@ -561,7 +591,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require()?.require_extension(MobsExtension::Taming)?;
     mobs::require_loot()?.require_select_default()?;
     mobs::require_lifecycle()?;
-    mobs::require_presentation()?;
+    mobs::require_presentation()?.require_parts()?;
     mob_ai::require_goal_control()?;
     let fx = effects::require()?;
     fx.require_effect_flags()?;

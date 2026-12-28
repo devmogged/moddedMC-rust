@@ -53,30 +53,42 @@ def key(hook):
     return hook["owner"] + "." + hook["method"]
 
 
-def mechanics():
+def mechanics(*, notes=False):
     """Index named checkboxes. A moved line remains valid, a renamed or ambiguous gap needs review."""
     result = defaultdict(list)
-    heading = None
+    heading = current = None
     path = safe_path(TESTS.parent / "docs/MECHANICS.md")
     for line, text in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
         if text.startswith("## "):
             heading = text[3:].strip()
+            current = None
         elif heading and (match := re.fullmatch(r"- \[([ xX])\] (.+)", text)):
-            result[heading, match[2].strip()].append(
-                dict(heading=heading, label=match[2].strip(), line=line, checked=match[1] != " "))
+            current = dict(heading=heading, label=match[2].strip(), line=line, checked=match[1] != " ")
+            result[heading, current["label"]].append(current)
+        elif notes and current and text.startswith("  "):
+            current.setdefault("notes", []).append(text.strip())
+        elif text.strip():
+            current = None
     return result
 
 
 def bind(row):
     """Bindings are local review notes. An archive cannot choose a path to run."""
-    port = Path(row["port"])
+    actions, stale = bindings(Path(row["port"]), {key(hook) for hook in row.get("hooks", ())})
+    if actions:
+        row["actions"] = actions
+    if stale:
+        row["stale"] = stale
+
+
+def bindings(port, sites=None):
+    """Read checked-in links. Only a hook scan can validate release sites."""
     path = port / "hook-checks.json"
     if not path.exists():
-        return
+        return {}, []
     rules, _ = decode(safe_path(path).read_bytes(), path)
     if not isinstance(rules, dict) or not rules:
         raise ValueError(f"{path}: expected a nonempty map of JVM handlers")
-    sites = {key(hook) for hook in row["hooks"]}
     stale = []
     checklist = None
     code = {}
@@ -95,7 +107,7 @@ def bind(row):
                 stale.append(f"{site}: missing or ambiguous mechanic {gap}")
             else:
                 action["mechanic"] = matches[0]
-        if site not in sites:
+        if sites is not None and site not in sites:
             stale.append(f"{site}: handler not found")
         paths = []
         if "rust" in action:
@@ -115,9 +127,7 @@ def bind(row):
                 stale.append(f"{site}: missing {source}")
         if "native_operation" in action and (reason := operation_evidence(action, port, code, site)):
             stale.append(reason)
-    row["actions"] = rules
-    if stale:
-        row["stale"] = stale
+    return rules, stale
 
 
 def summary(action):

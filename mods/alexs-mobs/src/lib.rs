@@ -1,5 +1,6 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
 mod advancements;
+mod aerial;
 mod alligator_snapping_turtle;
 mod anaconda_digestion;
 mod anaconda_water;
@@ -58,9 +59,11 @@ mod ice_shard;
 mod insects;
 mod jerboa;
 mod laviathan;
+mod mammal_rigs;
 mod maned_wolf;
 mod mantis_shrimp;
 mod manual_bucket;
+mod marine_rigs;
 mod mimic_octopus;
 mod mimicube;
 mod mob_type;
@@ -102,6 +105,7 @@ mod pack6n_items;
 mod pack6n_table;
 mod platypus;
 mod potoo;
+mod primate_rigs;
 mod pupfish_colony;
 mod raccoon;
 mod rain_frog;
@@ -1330,6 +1334,7 @@ impl Mod for AlexsMobs {
         bison::require()?;
         mimicube::require()?;
         moose::require()?;
+        mobs::require_presentation()?.require_parts()?;
         centipede::require()?;
         tusklin::require()?;
         laviathan::require()?;
@@ -1432,6 +1437,8 @@ impl Mod for AlexsMobs {
             false,
             "",
         )?;
+        let lifecycle = mobs::require_lifecycle().map_err(missing)?;
+        lifecycle.configure(reg, GAZELLE, 0, Some(pack5::lifecycle_tick), None)?;
         moddedmc_api::effects::require()
             .map_err(missing)?
             .mob_sounds(

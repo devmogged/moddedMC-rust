@@ -350,6 +350,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         super::config::mungus_biome_transformation_type(),
         1,
     );
+    super::marine_rigs::mungus(world, mob, s.target.is_some() && s.beam > 0);
     s.save(mob);
 }
 pub(super) fn mosco_ready(mob: Entity<'_>) -> bool {

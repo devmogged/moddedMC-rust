@@ -273,8 +273,7 @@ fn push(e: Entity<'_>, from: [f64; 3], strength: f64, vertical: f64) {
         });
     }
 }
-// MooseAIJostle: only the approach uses navigation. At close range the
-// movement controller works in local coordinates, relative to the opponent.
+// MooseAIJostle computes the horizontal squared-sum in float precision.
 #[derive(Debug, PartialEq)]
 enum JostleMotion {
     Approach,
@@ -282,14 +281,20 @@ enum JostleMotion {
     Strafe(f32),
 }
 
-fn jostle_motion(distance: f64, direction: bool) -> JostleMotion {
-    if distance < 4. {
+fn jostle_motion(dx: f64, dz: f64, direction: bool) -> Option<JostleMotion> {
+    let dx = dx as f32;
+    let dz = dz as f32;
+    let distance = f64::from(dx * dx + dz * dz).sqrt();
+    if distance.is_nan() {
+        return None;
+    }
+    Some(if distance < 4.0 {
         JostleMotion::BackOff
     } else if distance > 4.5 {
         JostleMotion::Approach
     } else {
         JostleMotion::Strafe(if direction { -0.2 } else { 0.2 })
-    }
+    })
 }
 
 fn eligible(mob: Entity<'_>, s: &State) -> bool {
@@ -478,16 +483,15 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     ai.look_at(mob, t.position);
                     let dx = v.position[0] - t.position[0];
                     let dz = v.position[2] - t.position[2];
-                    match jostle_motion(dx.hypot(dz), s.direction) {
-                        JostleMotion::Approach => {
+                    match jostle_motion(dx, dz, s.direction) {
+                        Some(JostleMotion::Approach) => {
                             ai.walk_to(mob, t.position, 1.);
                         }
-                        JostleMotion::BackOff => {
+                        Some(JostleMotion::BackOff) => {
                             ai.stop(mob);
                             ai.strafe(mob, -0.5, 0.);
                         }
-                        JostleMotion::Strafe(side) => {
-                            ai.stop(mob);
+                        Some(JostleMotion::Strafe(side)) => {
                             ai.strafe(mob, 0., side);
                             if random(55) == 0 && v.on_ground {
                                 push(mob, t.position, 0.2, 0.3);
@@ -523,6 +527,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                                 }
                             }
                         }
+                        None => {}
                     }
                 }
                 true
@@ -902,10 +907,32 @@ mod tests {
 
     #[test]
     fn jostling_strafes_inclusively_at_both_spacing_limits() {
-        assert_eq!(jostle_motion(0., false), BackOff);
-        assert_eq!(jostle_motion(3.99, true), BackOff);
-        assert_eq!(jostle_motion(4., false), Strafe(0.2));
-        assert_eq!(jostle_motion(4.5, true), Strafe(-0.2));
-        assert_eq!(jostle_motion(4.51, false), Approach);
+        assert_eq!(jostle_motion(0., 0., false), Some(BackOff));
+        assert_eq!(jostle_motion(3.99, 0., true), Some(BackOff));
+        assert_eq!(jostle_motion(4., 0., false), Some(Strafe(0.2)));
+        assert_eq!(jostle_motion(4.5, 0., true), Some(Strafe(-0.2)));
+        assert_eq!(jostle_motion(4.51, 0., false), Some(Approach));
+    }
+}
+
+#[cfg(test)]
+mod jostle_motion_tests {
+    use super::{JostleMotion, jostle_motion};
+
+    #[test]
+    fn jostle_uses_source_float_boundaries_and_local_sides() {
+        for (dx, dz, direction, expected) in [
+            (0.0, 0.0, false, JostleMotion::BackOff),
+            (-3.9, 0.0, true, JostleMotion::BackOff),
+            (4.0, 0.0, false, JostleMotion::Strafe(0.2)),
+            (0.0, -4.5, true, JostleMotion::Strafe(-0.2)),
+            (4.0 - 1e-8, 0.0, true, JostleMotion::Strafe(-0.2)),
+            (4.5 + 1e-8, 0.0, false, JostleMotion::Strafe(0.2)),
+            (4.500_1, 0.0, false, JostleMotion::Approach),
+            (3.0, 4.0, true, JostleMotion::Approach),
+        ] {
+            assert_eq!(jostle_motion(dx, dz, direction), Some(expected));
+        }
+        assert_eq!(jostle_motion(f64::NAN, 0.0, false), None);
     }
 }

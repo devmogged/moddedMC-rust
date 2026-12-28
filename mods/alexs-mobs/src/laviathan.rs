@@ -792,6 +792,19 @@ fn break_blocks(world: World<'_>, mob: Entity<'_>, s: &mut State, ridden: bool) 
     }
 }
 
+fn laviathan_surface(obsidian: bool, body: bool, head: bool) -> &'static str {
+    match (obsidian, body, head) {
+        (false, false, false) => "base",
+        (false, true, false) => "base_gear",
+        (false, false, true) => "base_helmet",
+        (false, true, true) => "base_both",
+        (true, false, false) => "obsidian",
+        (true, true, false) => "obsidian_gear",
+        (true, false, true) => "obsidian_helmet",
+        (true, true, true) => "obsidian_both",
+    }
+}
+
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(ai), Some(v)) = (mob_ai::require(), mob.view()) else {
         return;
@@ -869,8 +882,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         presentation.set(
             world,
             mob,
-            if swimming { "swim" } else { "" },
-            if s.obsidian { "obsidian" } else { "" },
+            if swimming { "swim" } else { "land" },
+            laviathan_surface(s.obsidian, s.body_gear, s.head_gear),
         );
     }
     break_blocks(world, mob, &mut s, ridden);
@@ -982,4 +995,20 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         Some(super::pack5::lifecycle_travel),
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod habitat_laviathan_tests {
+    use super::*;
+
+    #[test]
+    fn conversion_preserves_both_equipment_slots() {
+        for body in [false, true] {
+            for head in [false, true] {
+                let normal = laviathan_surface(false, body, head);
+                let cooled = laviathan_surface(true, body, head);
+                assert_eq!(normal.strip_prefix("base"), cooled.strip_prefix("obsidian"));
+            }
+        }
+    }
 }

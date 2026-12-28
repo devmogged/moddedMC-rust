@@ -1,0 +1,21 @@
+# Cosmic Cod is harmed by water. Exercise its airborne adult presentation.
+seed 3778
+area -8 145 -8 8 162 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 160 7 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":3}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:cosmic_cod 0.5 151.5 2.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17408]}
+client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-000000004400","expected":{"custom":true,"renderer":"alexsmobs:cosmic_cod","visible":true,"texture":"alexsmobs:textures/entity/cosmic_cod.png"},"ranges":{"shadow_radius":[0.249,0.251]}}
+client screenshot {"name":"cosmic-cod-adult","hide_hud":true}
+client-step 9 entity_presentation {"entity":"00000000-0000-0000-0000-000000004400","expected":{"custom":true,"renderer":"alexsmobs:cosmic_cod","visible":true}}
+client assert_no_render_errors
+client disconnect
+stop

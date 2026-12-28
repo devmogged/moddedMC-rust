@@ -286,7 +286,8 @@ pub(super) fn release<T: Serialize + DeserializeOwned + Default>(
         "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
     );
     let change = if medium == Medium::Air {
-        air.then_some(cell.state)
+        // ItemCosmicCodBucket ignores fluids when targeting and leaves the cell intact.
+        (air || liquid(&cell)).then_some(cell.state)
     } else if cell.has_waterlogged_property && !cell.waterlogged {
         content.state(&state.replace("waterlogged=false", "waterlogged=true"))
     } else if air || liquid(&cell) {

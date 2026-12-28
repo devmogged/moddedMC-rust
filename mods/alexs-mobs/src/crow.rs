@@ -851,21 +851,51 @@ fn drop_held(world: World<'_>, mob: Entity<'_>, state: &mut Held) -> bool {
 pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
     (Held::load(mob).rest == 2).then_some([0.; 3])
 }
+#[derive(Debug, Eq, PartialEq)]
+enum CrowUse {
+    Fed,
+    Release,
+    Command,
+    Pass,
+    Refuse,
+}
+
+fn crow_use(
+    state: &Held,
+    player: Option<[u8; 16]>,
+    id: Option<&str>,
+    tagged: impl Fn(&str, &str) -> bool,
+    feed: impl FnOnce() -> bool,
+) -> CrowUse {
+    // EntityCrow.mobInteract calls Animal first. Only commands require ownership.
+    let breed =
+        state.owner.is_some() && id.is_some_and(|item| tagged("alexsmobs:crow_breedables", item));
+    if breed && feed() {
+        return CrowUse::Fed;
+    }
+    if !state.stack.is_empty() {
+        return CrowUse::Release;
+    }
+    if breed {
+        return CrowUse::Refuse;
+    }
+    if state.owner.is_some() && state.owner == player && id != Some("minecraft:name_tag") {
+        return CrowUse::Command;
+    }
+    // A pass reaches the parrot carrier. Never let it tame or poison a crow.
+    if id.is_some_and(|item| {
+        tagged("minecraft:parrot_food", item) || tagged("minecraft:parrot_poisonous_food", item)
+    }) {
+        return CrowUse::Refuse;
+    }
+    CrowUse::Pass
+}
+
 pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Some(player), Ok(mobs)) = (click.mob, click.player, mobs::require()) else {
         return UseResult::Pass;
     };
     let mut s = Held::load(mob);
-    if !s.stack.is_empty() {
-        return if drop_held(click.world, mob, &mut s) {
-            UseResult::Success
-        } else {
-            UseResult::Fail
-        };
-    }
-    if s.owner.is_none() || s.owner != mobs.uuid(player) {
-        return UseResult::Pass;
-    }
     let raw_stack = click.stack.read();
     let stack = raw_stack
         .as_deref()
@@ -874,15 +904,21 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
         Some(Value::String(s)) => Some(s.as_str()),
         _ => None,
     });
-    if id == Some("minecraft:name_tag") {
-        return UseResult::Pass;
-    }
-    if id.is_some_and(|id| items::tagged("alexsmobs:crow_breedables", id)) {
-        return if mobs.feed_breeding(mob, player, &mut click.stack) {
-            UseResult::Success
-        } else {
-            UseResult::Fail
-        };
+    let action = crow_use(&s, mobs.uuid(player), id, items::tagged, || {
+        mobs.feed_breeding(mob, player, &mut click.stack)
+    });
+    match action {
+        CrowUse::Fed => return UseResult::Success,
+        CrowUse::Release => {
+            return if drop_held(click.world, mob, &mut s) {
+                UseResult::Success
+            } else {
+                UseResult::Fail
+            };
+        }
+        CrowUse::Pass => return UseResult::Pass,
+        CrowUse::Refuse => return UseResult::Fail,
+        CrowUse::Command => {}
     }
     s.rest = (s.rest + 1) % 4;
     if raw_stack.as_deref().is_some_and(food)
@@ -908,4 +944,145 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     containers::require_mob_insert().map_err(|_| RegistrationError::InvalidDefinition)?;
     containers::require_mob_planned_insert().map_err(|_| RegistrationError::InvalidDefinition)?;
     items::register_lifecycle(reg, CROW)
+}
+
+#[cfg(test)]
+mod crow_food_tests {
+    use super::{CrowUse, Held, crow_use};
+
+    const OWNER: Option<[u8; 16]> = Some([1; 16]);
+    const GUEST: Option<[u8; 16]> = Some([2; 16]);
+    const SEED: Option<&str> = Some("minecraft:pumpkin_seeds");
+
+    fn tagged(tag: &str, item: &str) -> bool {
+        match tag {
+            "alexsmobs:crow_breedables" => item == "minecraft:pumpkin_seeds",
+            "minecraft:parrot_food" => {
+                matches!(item, "minecraft:pumpkin_seeds" | "minecraft:wheat_seeds")
+            }
+            "minecraft:parrot_poisonous_food" => item == "minecraft:cookie",
+            _ => false,
+        }
+    }
+
+    fn unexpected_feed() -> bool {
+        panic!("unexpected native breeding attempt")
+    }
+
+    #[test]
+    fn guest_can_feed_a_tamed_crow_before_any_carried_item_is_released() {
+        let state = Held {
+            owner: OWNER,
+            stack: vec![4, 7, 9],
+            rest: 2,
+            ..Held::default()
+        };
+        let mut attempts = 0;
+        let action = crow_use(&state, GUEST, SEED, tagged, || {
+            attempts += 1;
+            true
+        });
+        assert_eq!(action, CrowUse::Fed);
+        assert_eq!(attempts, 1);
+        assert_eq!(state.stack, [4, 7, 9]);
+        assert_eq!(state.rest, 2);
+        assert_eq!(state.owner, OWNER);
+        assert_eq!(crow_use(&state, OWNER, SEED, tagged, || true), CrowUse::Fed);
+    }
+
+    #[test]
+    fn failed_breeding_preserves_the_original_release_priority() {
+        let mut state = Held {
+            owner: OWNER,
+            stack: vec![1],
+            ..Held::default()
+        };
+        assert_eq!(
+            crow_use(&state, GUEST, SEED, tagged, || false),
+            CrowUse::Release
+        );
+        state.clear();
+        for player in [OWNER, GUEST] {
+            assert_eq!(
+                crow_use(&state, player, SEED, tagged, || false),
+                CrowUse::Refuse
+            );
+        }
+        assert_eq!(crow_use(&state, GUEST, SEED, tagged, || true), CrowUse::Fed);
+    }
+
+    #[test]
+    fn wild_crows_never_use_parrot_taming_or_cookie_poisoning() {
+        let state = Held::default();
+        for item in [
+            "minecraft:pumpkin_seeds",
+            "minecraft:wheat_seeds",
+            "minecraft:cookie",
+        ] {
+            assert_eq!(
+                crow_use(&state, GUEST, Some(item), tagged, unexpected_feed),
+                CrowUse::Refuse
+            );
+        }
+        assert_eq!(
+            crow_use(&state, None, None, tagged, unexpected_feed),
+            CrowUse::Pass
+        );
+    }
+
+    #[test]
+    fn commands_and_direct_food_handoffs_remain_owner_only() {
+        let state = Held {
+            owner: OWNER,
+            ..Held::default()
+        };
+        for item in [None, Some("minecraft:bread"), Some("minecraft:stick")] {
+            assert_eq!(
+                crow_use(&state, OWNER, item, tagged, unexpected_feed),
+                CrowUse::Command
+            );
+            assert_eq!(
+                crow_use(&state, GUEST, item, tagged, unexpected_feed),
+                CrowUse::Pass
+            );
+        }
+        let cookie = Some("minecraft:cookie");
+        assert_eq!(
+            crow_use(&state, GUEST, cookie, tagged, unexpected_feed),
+            CrowUse::Refuse
+        );
+        assert_eq!(
+            crow_use(&state, OWNER, cookie, tagged, unexpected_feed),
+            CrowUse::Command
+        );
+        let name = Some("minecraft:name_tag");
+        assert_eq!(
+            crow_use(&state, OWNER, name, tagged, unexpected_feed),
+            CrowUse::Pass
+        );
+    }
+
+    #[test]
+    fn replacement_breeding_tag_controls_the_native_attempt() {
+        let state = Held {
+            owner: OWNER,
+            ..Held::default()
+        };
+        let replaced = |tag: &str, item: &str| {
+            if tag == "alexsmobs:crow_breedables" {
+                item == "minecraft:carrot"
+            } else {
+                tagged(tag, item)
+            }
+        };
+        assert_eq!(
+            crow_use(&state, GUEST, SEED, replaced, unexpected_feed),
+            CrowUse::Refuse
+        );
+        let carrot = Some("minecraft:carrot");
+        assert_eq!(
+            crow_use(&state, GUEST, carrot, replaced, || true),
+            CrowUse::Fed
+        );
+    }
 }

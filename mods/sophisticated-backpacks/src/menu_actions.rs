@@ -56,7 +56,7 @@ pub(super) fn action(event: Action<'_>) {
     }
     if let Some(holder) = ctx.guest_holder {
         if let Some(slot) = xp::index(ctx.page)
-            && guest_resources(ctx)
+            && guest_resource_page(ctx, ctx.page)
             && xp::manual_action(event.tag)
         {
             if host
@@ -743,6 +743,7 @@ fn edit_auto_cooking(event: &Action<'_>, ctx: Context, kind: crafting::CookingKi
     };
     if !active(ctx)
         || !store.valid_context(ctx)
+        || !guest_linked_child_consent(&store, ctx)
         || ctx.placed.is_some_and(|cell| {
             !placed_transfer::live_session(event.world, &store, ctx.root().0, ctx.root().1, cell)
         })
@@ -861,6 +862,7 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
         return;
     };
     if !store.valid_context(ctx)
+        || !guest_linked_child_consent(&store, ctx)
         || ctx.placed.is_some_and(|cell| {
             !placed_transfer::live_session(event.world, &store, ctx.root().0, ctx.root().1, cell)
         })

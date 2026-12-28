@@ -2,3 +2,33 @@
 pub(crate) const ENABLE_PLACING_ON_WATER: bool = true;
 pub(crate) const MAXIMUM_CRAWL_DISTANCE: u8 = 10;
 pub(crate) const MAXIMUM_WATER_DRAIN: u16 = 256;
+
+#[derive(Clone, Copy)]
+pub(crate) struct JsonImprovedSponges {
+    pub(crate) maximum_crawl_distance: i64,
+    pub(crate) maximum_water_drain: i64,
+    pub(crate) enable_placing_on_water: bool,
+}
+
+#[rustfmt::skip]
+impl Default for JsonImprovedSponges {
+    fn default() -> Self {
+        Self {
+            maximum_crawl_distance: i64::from(MAXIMUM_CRAWL_DISTANCE),
+            maximum_water_drain: i64::from(MAXIMUM_WATER_DRAIN),
+            enable_placing_on_water: ENABLE_PLACING_ON_WATER,
+        }
+    }
+}
+
+#[rustfmt::skip]
+impl JsonImprovedSponges {
+    pub(crate) fn read_value(value: &serde_json::Value) -> Self {
+        let defaults = Self::default();
+        Self {
+            maximum_crawl_distance: value.get("maximumCrawlDistance").and_then(serde_json::Value::as_i64).unwrap_or(defaults.maximum_crawl_distance),
+            maximum_water_drain: value.get("maximumWaterDrain").and_then(serde_json::Value::as_i64).unwrap_or(defaults.maximum_water_drain),
+            enable_placing_on_water: value.get("enablePlacingOnWater").and_then(serde_json::Value::as_bool).unwrap_or(defaults.enable_placing_on_water),
+        }
+    }
+}

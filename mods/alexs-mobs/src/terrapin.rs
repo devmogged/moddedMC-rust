@@ -454,6 +454,44 @@ fn sound(world: World<'_>, at: [f64; 3], id: &str, volume: f32, pitch: f32) {
         fx.play_sound(world, at, id, 5, volume, pitch);
     }
 }
+fn publish_rig(world: World<'_>, e: Entity<'_>, s: &State) {
+    if let Ok(p) = mobs::require_presentation() {
+        p.set(
+            world,
+            e,
+            if s.limit != 0 || s.roll != 0 {
+                "spin"
+            } else if s.hide > 0 {
+                "retreat"
+            } else {
+                ""
+            },
+            if e.display_name()
+                .is_some_and(|name| name.to_lowercase().contains("koopa"))
+            {
+                "koopa"
+            } else {
+                VARIANTS[s.variant.min(VARIANTS.len() - 1)]
+            },
+        );
+    }
+}
+
+pub(super) fn publish_no_ai_rig(world: World<'_>, e: Entity<'_>) {
+    let saved = mobs::require()
+        .ok()
+        .and_then(|m| m.state(e))
+        .and_then(|bytes| serde_json::from_slice::<State>(&bytes).ok());
+    if let Some(state) = saved {
+        publish_rig(world, e, &state);
+    } else if let Ok(p) = mobs::require_presentation() {
+        let koopa = e
+            .display_name()
+            .is_some_and(|name| name.to_lowercase().contains("koopa"));
+        p.set(world, e, "", if koopa { "koopa" } else { "green" });
+    }
+}
+
 pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
     let (Ok(m), Ok(ai), Ok(es), Some(v), Some(body)) = (
         mobs::require(),
@@ -588,26 +626,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
             ..Default::default()
         });
     }
-    if let Ok(p) = mobs::require_presentation() {
-        p.set(
-            world,
-            e,
-            if s.limit != 0 || s.roll != 0 {
-                "spin"
-            } else if s.hide > 0 {
-                "retreat"
-            } else {
-                ""
-            },
-            if e.display_name()
-                .is_some_and(|name| name.to_lowercase().contains("koopa"))
-            {
-                "koopa"
-            } else {
-                VARIANTS[s.variant.min(VARIANTS.len() - 1)]
-            },
-        );
-    }
+    publish_rig(world, e, &s);
     super::semi_aquatic::switch_sink(e, wet);
     s.save(m, e);
 }

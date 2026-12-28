@@ -515,6 +515,21 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             ..Default::default()
         });
     }
+    if let Ok(presentation) = mobs::require_presentation() {
+        let pose = if s.shooting > 0 {
+            "shoot"
+        } else if s.flying {
+            "fly"
+        } else {
+            ""
+        };
+        presentation.set(world, mob, pose, if s.potted { "potted" } else { "" });
+        let mut normal = mobs::MobPart::new("root");
+        normal.visible = !s.potted;
+        let mut potted = mobs::MobPart::new("potted_root");
+        potted.visible = s.potted;
+        presentation.set_parts(world, mob, &[normal, potted]);
+    }
     s.save(mob);
 }
 pub fn owns(key: u64) -> bool {

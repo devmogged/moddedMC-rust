@@ -816,15 +816,17 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             }
             _ => "",
         };
-        p.set(
+        super::mammal_rigs::publish(
+            p,
             world,
             mob,
             pose,
             if s.rest == Rest::Sleeping {
                 "sleeping"
             } else {
-                ""
+                "base"
             },
+            true,
         );
     }
     s.save(mob);

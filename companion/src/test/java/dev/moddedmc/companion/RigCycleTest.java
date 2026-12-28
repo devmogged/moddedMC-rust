@@ -116,6 +116,24 @@ final class RigCycleTest {
         assertEquals(.55f, empty.model().root().getChild("panel").yRot, .0001f);
     }
 
+    @Test void signedVerticalCyclesKeepPhaseAndBias() {
+        var row = WALK.replace("yaw", "sine_y").replace("true", "false")
+                .replace("\"bias\":0", "\"bias\":-0.4");
+        var cycle = parse("{\"cycles\":[" + row + "]}").getFirst();
+        assertEquals(-.2f, cycle.sample(4, 0, .5f, COS), .00001f);
+        assertEquals(0f, cycle.sample(4, (float) Math.PI / 4, .5f, COS), .00001f);
+        assertEquals(-.4f, cycle.sample(4, (float) (3 * Math.PI / 4), .5f, COS), .00001f);
+        assertEquals(0f, cycle.sample(4, 8, 0, COS));
+        var json = JsonParser.parseString(BAKED).getAsJsonObject();
+        json.add("cycles", JsonParser.parseString("[" + row + "]"));
+        var d = MobModels.parse(json);
+        var panel = d.model().root().getChild("panel");
+        d.model().setupAnim(frame(d, false, 4, 0, .5f, Map.of()));
+        assertEquals(1.8f, panel.y, .0001f);
+        d.model().setupAnim(frame(d, false, 4, 0, 0, Map.of()));
+        assertEquals(2f, panel.y, .0001f);
+    }
+
     @Test void exactChannelsAndBoundsFailClosed() {
         assertTrue(parse("{}").isEmpty());
         assertTrue(parse("{\"cycles\":[]}").isEmpty());

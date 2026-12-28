@@ -1,0 +1,26 @@
+# Private 1.22.9 rig. Inspect the fixed-camera capture for visual parity.
+seed 12345
+area 0 148 0 48 166 48
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd weather clear
+cmd fill 0 149 0 48 149 48 minecraft:glass
+cmd fill 0 150 0 48 162 48 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[24.5,150,20.5],"yaw":0,"pitch":12}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:mungus 24.5 150 24.5 {UUID:[I;0,0,0,37787],NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Rotation:[90f,0f],Tags:["marine_rig"]}
+client-step 12 wait_ticks {"ticks":12}
+cmd execute if entity @e[tag=marine_rig,type=alexsmobs:mungus]
+expect ^Test passed
+client entity_bounds {"entity":"00000000-0000-0000-0000-00000000939b","expected":{"logical_type":"alexsmobs:mungus","carrier_type":"minecraft:cow"}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000939b","expected":{"custom":true,"renderer":"alexsmobs:mungus","visible":true,"texture":"alexsmobs:textures/entity/mungus.png"},"timeout_ms":20000}
+client camera {"pos":[24.5,150,20.5],"yaw":0,"pitch":12}
+client screenshot {"name":"alexs-mobs-marine-mungus","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

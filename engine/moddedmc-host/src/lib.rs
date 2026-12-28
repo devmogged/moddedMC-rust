@@ -1161,6 +1161,9 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     if let Some(callback) = on_first_strike {
         effects::register_first_strike(callback);
     }
+    if let Some(registered) = content_hooks.vanilla_lightning_victim {
+        effects::register_vanilla_lightning_victim(registered);
+    }
     projectile_world::commit_resume(module.id, content_hooks.projectile_resume);
     content::register(mod_idx, definitions, content_items, &content_hooks);
     mobs::register(module.id, mobs);
@@ -1282,7 +1285,7 @@ fn install_commands(server: &Server) {
     native::install_commands(server, &nodes);
 }
 
-pub use content::open_world;
+pub use content::{open_world, open_world_for_conversion};
 
 /// Tags a freshly placed stand-in with its custom block identity and indexes it.
 fn adopt_placed(world: &Arc<World>, pos: BlockPos, block_idx: usize) -> bool {

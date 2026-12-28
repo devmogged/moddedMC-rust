@@ -37,6 +37,7 @@ const LOOT: [&str; 3] = [
     "alexsmobs:entities/catfish_large",
 ];
 const VARIANTS: [&str; 3] = ["small", "medium", "large"];
+const SPIT_VARIANTS: [&str; 3] = ["small_spit", "medium_spit", "large_spit"];
 const BLOCK_TAG: &str = "alexsmobs:catfish_block_fascinations";
 const IGNORE_TAG: &str = "alexsmobs:catfish_ignore_eating";
 
@@ -375,12 +376,12 @@ pub fn tick(world: World<'_>, e: Entity<'_>) {
         }
     }
     if let Ok(p) = mobs::require_presentation() {
-        p.set(
-            world,
-            e,
-            if s.spit > 0 { "spit" } else { "" },
-            VARIANTS[s.size],
-        );
+        let (pose, variant) = if s.spit > 0 {
+            ("spit", SPIT_VARIANTS[s.size])
+        } else {
+            ("swim", VARIANTS[s.size])
+        };
+        p.set(world, e, pose, variant);
     }
     s.save(e);
 }

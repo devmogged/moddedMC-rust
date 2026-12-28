@@ -1,0 +1,21 @@
+# Private Alex's Mobs 1.22.9 source rig. Inspect the framebuffer capture.
+seed 3778
+area -8 145 -8 8 160 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 157 7 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":19}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:jerboa -0.2 150 1.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,61112],Age:0}
+cmd summon alexsmobs:jerboa 1.2 150 1.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,61113],Age:-24000}
+client-step 8 entity_presentation {"entity":"00000000-0000-0000-0000-00000000eeb8","expected":{"custom":true,"renderer":"alexsmobs:jerboa","visible":true},"ranges":{"shadow_radius":[0.099,0.101]}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000eeb9","expected":{"custom":true,"renderer":"alexsmobs:jerboa","visible":true,"part_pose.root":[0,23.076,1.3,0,0,0,0.65,0.65,0.65]},"ranges":{"shadow_radius":[0.099,0.101]}}
+client screenshot {"name":"alexs-mobs-primate-jerboa","hide_hud":true}
+client assert_no_render_errors
+stop

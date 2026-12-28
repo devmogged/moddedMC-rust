@@ -39,7 +39,8 @@ pub(super) fn tick(
     let Some(name) = c.describe_state(upper) else {
         return false;
     };
-    let inventory = passive_lift::single_inventory(&name);
+    let furnace = super::is_furnace(&name);
+    let inventory = furnace || passive_lift::single_inventory(&name);
     if !inventory
         && !matches!(
             name.as_str(),
@@ -47,7 +48,7 @@ pub(super) fn tick(
         )
     {
         // Prior lift behavior remains active, but don't infer that an unqualified capability
-        // (including another Capsid, a furnace or a double chest) refused the Eye.
+        // (including another Capsid or a double chest) refused the Eye.
         return false;
     }
     let Some(due) = track.eye.step(before.incarnation, now) else {
@@ -55,7 +56,12 @@ pub(super) fn tick(
     };
     track.rise = CapsidRise::default();
     if track.eye.offer_due(inventory) {
-        match passive_lift::offer(world, (pos, before, data), (above, upper)) {
+        let outcome = if furnace {
+            super::offer_furnace(world, (pos, before, data), (above, upper))
+        } else {
+            passive_lift::offer(world, (pos, before, data), (above, upper))
+        };
+        match outcome {
             Ok(true) => {
                 *track = CapsidTrack::default();
                 return true;

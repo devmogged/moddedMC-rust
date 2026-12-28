@@ -373,7 +373,26 @@ fn aim(mut delta: [f64; 3], speed: f64) -> Option<[f64; 3]> {
     (len.is_finite() && len > 0.).then(|| delta.map(|x| x * speed / len))
 }
 
+enum HitCheck {
+    Direct,
+    Impact,
+}
+
+impl HitCheck {
+    fn allows_wild(self, kind: Option<&str>, allied: bool) -> bool {
+        match self {
+            Self::Direct => kind != Some(KIND) && !allied,
+            // EntityTossedItem.onHitEntity permits either condition for wild shooters.
+            Self::Impact => kind != Some(KIND) || !allied,
+        }
+    }
+}
+
 fn allowed(world: World<'_>, shooter: Entity<'_>, target: Entity<'_>) -> bool {
+    can_hit(world, shooter, target, HitCheck::Direct)
+}
+
+fn can_hit(world: World<'_>, shooter: Entity<'_>, target: Entity<'_>, check: HitCheck) -> bool {
     let (Ok(mobs), Ok(entities)) = (mobs::require(), entities::require()) else {
         return false;
     };
@@ -394,8 +413,8 @@ fn allowed(world: World<'_>, shooter: Entity<'_>, target: Entity<'_>) -> bool {
         }) {
             return false;
         }
-    } else if mobs.kind(target) == Some(KIND) {
-        return false;
+    } else {
+        return check.allows_wild(mobs.kind(target), mobs.allied(shooter, target));
     }
     !mobs.allied(shooter, target)
 }
@@ -518,7 +537,7 @@ fn tick_shot(world: World<'_>, actor: Entity<'_>, shot: &mut Shot) -> bool {
         es.with_entity(world, owner, |shooter| {
             if m.kind(shooter) == Some(KIND) && m.uuid(shooter) == shot.tossed_item_owner {
                 es.with_entity(world, id, |target| {
-                    if allowed(world, shooter, target) {
+                    if can_hit(world, shooter, target, HitCheck::Impact) {
                         m.hurt_from(
                             target,
                             actor,
@@ -739,4 +758,27 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{HitCheck, KIND};
+
+    #[test]
+    fn wild_projectile_impacts_allow_unallied_capuchin_bystanders() {
+        assert!(HitCheck::Impact.allows_wild(Some(KIND), false));
+        assert!(!HitCheck::Impact.allows_wild(Some(KIND), true));
+        assert!(!HitCheck::Direct.allows_wild(Some(KIND), false));
+        assert!(!HitCheck::Direct.allows_wild(Some(KIND), true));
+    }
+
+    #[test]
+    fn wild_projectile_impacts_distinguish_other_species_from_capuchins() {
+        for kind in [None, Some("alexsmobs:gorilla")] {
+            assert!(HitCheck::Impact.allows_wild(kind, true));
+            assert!(HitCheck::Impact.allows_wild(kind, false));
+            assert!(!HitCheck::Direct.allows_wild(kind, true));
+            assert!(HitCheck::Direct.allows_wild(kind, false));
+        }
+    }
 }

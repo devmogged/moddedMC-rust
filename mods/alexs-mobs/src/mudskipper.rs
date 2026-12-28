@@ -377,6 +377,32 @@ fn acquire(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         ai.set_target(world, mob, None);
     }
 }
+fn publish_rig(world: World<'_>, mob: Entity<'_>, s: &State, swimming: bool) {
+    if let Ok(p) = mobs::require_presentation() {
+        p.set(
+            world,
+            mob,
+            if s.command == 2 {
+                "sit"
+            } else if s.partner.is_some() {
+                "display"
+            } else if swimming {
+                "swim"
+            } else if s.mouth > 0 {
+                "mouth_open"
+            } else {
+                ""
+            },
+            if s.mouth > 0 { "spit" } else { "" },
+        );
+    }
+}
+
+pub(super) fn publish_no_ai_rig(world: World<'_>, mob: Entity<'_>) {
+    let swimming = wet(world, mob) && mob.view().is_some_and(|v| !v.on_ground);
+    publish_rig(world, mob, &State::load(mob), swimming);
+}
+
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(ai), Some(v)) = (mob_ai::require(), mob.view()) else {
         return;
@@ -407,24 +433,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         mob.set_air_supply(300);
     }
     tick_shots(world, mob, &mut s);
-    if let Ok(p) = mobs::require_presentation() {
-        p.set(
-            world,
-            mob,
-            if s.command == 2 {
-                "sit"
-            } else if s.partner.is_some() {
-                "display"
-            } else if wet && !v.on_ground {
-                "swim"
-            } else if s.mouth > 0 {
-                "mouth_open"
-            } else {
-                ""
-            },
-            "",
-        );
-    }
+    publish_rig(world, mob, &s, wet && !v.on_ground);
     s.save(mob);
     // shortcut: the frog carrier supplies amphibious movement; exact Java swim controller is unavailable.
 }

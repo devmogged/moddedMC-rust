@@ -10,6 +10,19 @@ class EntityPresentationTest {
         return JsonParser.parseString(text).getAsJsonObject();
     }
 
+    @Test void comparesDecimalBonePosesExactlyAsReported() {
+        var sample = new JsonObject();
+        sample.add("part_pose.arm", EntityPresentationProbe.partPose(4.7f, -3.7f, 0, 1.45f, 1.35f));
+        var expected = json("""
+            {"part_pose.arm":[4.7,-3.7,0,1.45,1.35]}
+            """);
+        assertEquals(json(Wire.GSON.toJson(sample)), sample);
+        assertTrue(Testkit.matchesPresentation(sample, expected, json("{}")));
+        assertFalse(Testkit.matchesPresentation(sample, json("""
+            {"part_pose.arm":[4.7,-3.7,0,1.45,1.3500001]}
+            """), json("{}")));
+    }
+
     @Test void checksExactFieldsAndInclusiveNumericRangesWithoutAcceptingMissingFields() {
         var sample = json("""
             {"pose":"bite","elapsed_ticks":7.5,"keyframe_index":1,"layers":[],"animation":null}

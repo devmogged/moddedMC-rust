@@ -1,0 +1,46 @@
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 8 157 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":20}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexsmobs:falconry_glove
+cmd item replace entity TestClient hotbar.1 with alexsmobs:straddleboard
+cmd item replace entity TestClient hotbar.2 with alexsmobs:straddleboard[minecraft:dyed_color=16711680]
+client hotbar_select {"slot":0}
+client-step 20 wait_ticks {"ticks":20}
+client assert_item_context {"slot":"hand","item":"alexsmobs:falconry_glove","context":"gui","expected":"alexsmobs:falconry_glove_inventory","different":"alexsmobs:falconry_glove_hand"}
+client assert_result {"pointer":"/geometry/sprite","equals":"alexsmobs:item/falconry_glove"}
+client assert_item_context {"slot":"hand","item":"alexsmobs:falconry_glove","context":"firstperson_righthand","expected":"alexsmobs:falconry_glove_hand","different":"alexsmobs:falconry_glove_inventory"}
+client assert_result {"pointer":"/geometry/sprite","equals":"alexsmobs:item/falconry_glove_model"}
+client assert_item_context {"slot":"hand","item":"alexsmobs:falconry_glove","context":"firstperson_lefthand","expected":"alexsmobs:falconry_glove_hand","different":"alexsmobs:falconry_glove_inventory"}
+client assert_item_context {"slot":"hand","item":"alexsmobs:falconry_glove","context":"thirdperson_lefthand","expected":"alexsmobs:falconry_glove_hand","different":"alexsmobs:falconry_glove_inventory"}
+client assert_item_context {"slot":"hand","item":"alexsmobs:falconry_glove","context":"thirdperson_righthand","expected":"alexsmobs:falconry_glove_hand","different":"alexsmobs:falconry_glove_inventory"}
+client assert_item_context {"slot":"hand","item":"alexsmobs:falconry_glove","context":"ground","expected":"alexsmobs:falconry_glove_inventory","different":"alexsmobs:falconry_glove_hand"}
+client assert_item_context {"slot":"hand","item":"alexsmobs:falconry_glove","context":"fixed","expected":"alexsmobs:falconry_glove_inventory","different":"alexsmobs:falconry_glove_hand"}
+client screenshot {"name":"alex-glove-held","hide_hud":false}
+client assert_screenshot_pixels {"names":["alex-glove-held"],"x":464,"y":682,"width":32,"height":32,"rgb":"542a27","min":80,"max":120}
+client hotbar_select {"slot":1}
+client-step 15 wait_ticks {"ticks":15}
+client held_item_state {}
+client assert_result {"pointer":"/gui_sprites","equals":["alexsmobs:item/straddleboard","alexsmobs:item/straddleboard_overlay"]}
+client assert_item_tint {"expected_rgb":11387863}
+client screenshot {"name":"alex-board-default","hide_hud":false}
+client hotbar_select {"slot":2}
+client-step 15 wait_ticks {"ticks":15}
+client assert_item_tint {"expected_rgb":16711680}
+client screenshot {"name":"alex-board-red","hide_hud":false}
+client assert_screenshot_pixels {"names":["alex-board-red"],"x":544,"y":682,"width":32,"height":32,"rgb":"520000","min":36,"max":52}
+client assert_screenshot_pixels {"names":["alex-board-red"],"x":504,"y":682,"width":32,"height":32,"rgb":"520000","min":0,"max":0}
+client assert_screenshot_pixels {"names":["alex-board-red"],"x":544,"y":682,"width":32,"height":32,"rgb":"fff5df","min":12,"max":24}
+client assert_no_render_errors
+client disconnect
+stop

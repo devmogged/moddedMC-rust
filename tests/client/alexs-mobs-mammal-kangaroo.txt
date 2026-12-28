@@ -1,0 +1,34 @@
+# Private original 1.22.9 rig. Inspect the actual submitted model and screenshots.
+# Check report with scripts/check_alex_mammal_motion.py kangaroo REPORT.json
+seed 3778
+area -14 144 -14 14 165 14
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -12 149 -10 12 149 12 minecraft:stone
+cmd fill -12 150 -10 12 161 12 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-4],"yaw":0,"pitch":4}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:kangaroo -0.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,Age:0,UUID:[I;0,0,0,38030],Rotation:[180.0f,0.0f]}
+client-step 14 entity_presentation {"entity":"00000000-0000-0000-0000-00000000948e","expected":{"custom":true,"renderer":"alexsmobs:kangaroo","visible":true,"texture":"alexsmobs:textures/entity/kangaroo.png"},"ranges":{"shadow_radius":[0.499,0.501],"stride_amount":[0,0.01]}}
+client-step 9 entity_presentation {"entity":"00000000-0000-0000-0000-00000000948e","expected":{"custom":true,"renderer":"alexsmobs:kangaroo","visible":true,"texture":"alexsmobs:textures/entity/kangaroo.png"},"ranges":{"shadow_radius":[0.499,0.501],"stride_amount":[0,0.01]}}
+client screenshot {"name":"mammal-kangaroo-adult","hide_hud":true}
+client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-00000000948e","expected":{"custom":true,"renderer":"alexsmobs:kangaroo","visible":true,"texture":"alexsmobs:textures/entity/kangaroo.png"},"ranges":{"shadow_radius":[0.499,0.501],"stride_amount":[0,0.01]}}
+client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-00000000948e","expected":{"custom":true,"renderer":"alexsmobs:kangaroo","visible":true,"texture":"alexsmobs:textures/entity/kangaroo.png"},"ranges":{"shadow_radius":[0.499,0.501],"stride_amount":[0,0.01]}}
+client screenshot {"name":"mammal-kangaroo-motion","hide_hud":true}
+cmd kill 00000000-0000-0000-0000-00000000948e
+client-step 24 assert_no_render_errors {}
+cmd summon alexsmobs:kangaroo 0.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,Age:-24000,UUID:[I;0,0,0,38031],Rotation:[180.0f,0.0f]}
+client-step 12 entity_presentation {"entity":"00000000-0000-0000-0000-00000000948f","expected":{"custom":true,"renderer":"alexsmobs:kangaroo","visible":true,"texture":"alexsmobs:textures/entity/kangaroo.png","part_pose.root":[0,24,0,0,0,0,0.5,0.5,0.5]},"ranges":{"shadow_radius":[0.499,0.501]}}
+client screenshot {"name":"mammal-kangaroo-juvenile","hide_hud":true}
+cmd kill 00000000-0000-0000-0000-00000000948f
+client-step 24 assert_no_render_errors {}
+cmd summon alexsmobs:kangaroo 0.5 150 2.5 {NoAI:0b,PersistenceRequired:1b,Age:0,UUID:[I;0,0,0,38032],Rotation:[180.0f,0.0f]}
+client-step 8 entity_presentation {"entity":"00000000-0000-0000-0000-000000009490","expected":{"custom":true,"renderer":"alexsmobs:kangaroo","visible":true,"texture":"alexsmobs:textures/entity/kangaroo.png"},"ranges":{"shadow_radius":[0.499,0.501]}}
+client screenshot {"name":"mammal-kangaroo-normal","hide_hud":true}
+client assert_no_render_errors
+stop

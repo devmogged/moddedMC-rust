@@ -22,3 +22,30 @@ def lobster_cycles(parts):
         raise ValueError("reviewed Lobster motion references an absent bone")
     fields = ("part", "axis", "clock", "frequency", "amplitude", "phase", "bias", "inverted")
     return [dict(zip(fields, row, strict=True)) for row in rows]
+
+
+def mantis_shrimp_cycles(parts):
+    """Unconditional ModelMantisShrimp.setupAnim channels from 1.22.9."""
+    rows = (
+        ("whisker_left", "pitch", "entity", .15, .3, 0, -.25, False),
+        ("whisker_right", "pitch", "entity", .15, .3, 0, .25, True),
+        ("whisker_left", "yaw", "entity", .1, .225, 1, 0, False),
+        ("whisker_right", "yaw", "entity", .1, .225, 1, 0, False),
+        ("flapper_left", "yaw", "entity", .1, .225, 2, -.3, False),
+        ("flapper_right", "yaw", "entity", .1, .225, 2, -.3, True),
+        ("arm_left", "yaw", "entity", .1, .15, 1, -.2, False),
+        ("arm_right", "yaw", "entity", .1, .15, 1, -.2, True),
+        ("legs_front", "pitch", "stride", .9, .6, 2, 0, True),
+        ("legs_front", "bounce_y", "stride", .45, 2.4, 0, 0, False),
+        ("legs_back", "pitch", "stride", .9, .12, 2, 0, True),
+        ("legs_back", "bounce_y", "stride", .45, 2.4, 0, 0, False),
+    )
+    names = {part["name"] for part in parts}
+    required = {part for part, *_ in rows} | {
+        "eye_left", "eye_right", "fist_left", "fist_right",
+        "root", "body", "head", "tail",
+    }
+    if not required <= names:
+        raise ValueError("reviewed Mantis Shrimp joints missing")
+    fields = ("part", "axis", "clock", "frequency", "amplitude", "phase", "bias", "inverted")
+    return [dict(zip(fields, row, strict=True)) for row in rows]

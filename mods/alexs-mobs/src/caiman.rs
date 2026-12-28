@@ -233,6 +233,47 @@ fn sound(w: World<'_>, at: [f64; 3], id: &str, volume: f32) {
         fx.play_sound(w, at, id, 5, volume, 1.);
     }
 }
+fn publish_rig(
+    w: World<'_>,
+    e: Entity<'_>,
+    bellow: bool,
+    held: bool,
+    sitting: bool,
+    in_water: bool,
+) {
+    if let Ok(p) = mobs::require_presentation() {
+        p.set(
+            w,
+            e,
+            if bellow {
+                "bellow"
+            } else if held {
+                "hold"
+            } else if sitting && !in_water {
+                "sit"
+            } else if in_water {
+                "swim"
+            } else {
+                ""
+            },
+            "",
+        );
+    }
+}
+
+pub(super) fn publish_no_ai_rig(w: World<'_>, e: Entity<'_>) {
+    // Project only the visual fields. State::default rolls an AI cooldown.
+    #[derive(Default, Deserialize)]
+    #[serde(default)]
+    struct Visual {
+        bellow: u8,
+        held: bool,
+        sitting: bool,
+    }
+    let s: Visual = crate::load_mob_state(e);
+    publish_rig(w, e, s.bellow > 0, s.held, s.sitting, wet(e));
+}
+
 pub fn tick(w: World<'_>, e: Entity<'_>) {
     let (Ok(m), Ok(ai), Ok(es), Some(v)) = (
         mobs::require(),
@@ -341,24 +382,7 @@ pub fn tick(w: World<'_>, e: Entity<'_>) {
     if in_water {
         e.set_air_supply(300);
     }
-    if let Ok(p) = mobs::require_presentation() {
-        p.set(
-            w,
-            e,
-            if s.bellow > 0 {
-                "bellow"
-            } else if s.held {
-                "hold"
-            } else if s.sitting && !in_water {
-                "sit"
-            } else if in_water {
-                "swim"
-            } else {
-                ""
-            },
-            "",
-        );
-    }
+    publish_rig(w, e, s.bellow > 0, s.held, s.sitting, in_water);
     s.save(e);
     let _ = v;
 }

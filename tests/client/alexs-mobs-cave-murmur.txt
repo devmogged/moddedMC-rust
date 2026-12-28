@@ -1,0 +1,25 @@
+# Alex's Mobs 1.22.9, original locally staged cave rigs.
+seed 3778
+area -14 145 -14 14 162 14
+properties gamemode=creative
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -12 150 -12 12 159 12 minecraft:air
+cmd fill -12 149 -12 12 149 12 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-5],"yaw":0,"pitch":9}
+cmd summon minecraft:husk -0.8 150 0.5 {PersistenceRequired:1b,Rotation:[180.0f,0.0f],UUID:[I;0,0,0,37787],NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"alexsmobs:murmur",state:[B;123b,34b,112b,97b,114b,116b,110b,101b,114b,34b,58b,91b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,49b,52b,55b,44b,49b,53b,54b,93b,125b]}}}
+cmd summon minecraft:husk -0.8 151.6 0.5 {PersistenceRequired:1b,Rotation:[180.0f,0.0f],UUID:[I;0,0,0,37788],NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"alexsmobs:murmur_head",state:[B;123b,34b,112b,97b,114b,116b,110b,101b,114b,34b,58b,91b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,49b,52b,55b,44b,49b,53b,53b,93b,44b,34b,97b,110b,103b,114b,121b,34b,58b,116b,114b,117b,101b,125b]}}}
+cmd summon minecraft:husk 1.8 150 0.5 {PersistenceRequired:1b,Rotation:[180.0f,0.0f],UUID:[I;0,0,0,37789],NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"alexsmobs:murmur"}}}
+client-step 12 wait_ticks {"ticks":12}
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000939b","expected":{"renderer":"alexsmobs:murmur","custom":true,"texture":"alexsmobs:textures/entity/murmur_angry.png","visible":true,"part_pose.root":[0,24,0,0,0,0,1,1,1]}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000939c","expected":{"renderer":"alexsmobs:murmur_head","custom":true,"texture":"alexsmobs:textures/entity/murmur_angry.png","visible":true,"part_pose.head":[0,-1,0,0,0,0,1,1,1]}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000939d","expected":{"renderer":"alexsmobs:murmur","custom":true,"texture":"alexsmobs:textures/entity/murmur.png","visible":true}}
+client screenshot {"name":"cave-murmur-linked-and-solo","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

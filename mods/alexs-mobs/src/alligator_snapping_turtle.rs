@@ -207,6 +207,44 @@ fn acquire(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         ai.set_target(world, mob, Some(id));
     }
 }
+fn publish_rig(world: World<'_>, mob: Entity<'_>, s: &State) {
+    if let Ok(p) = mobs::require_presentation() {
+        p.set(
+            world,
+            mob,
+            if s.lunge {
+                "snap"
+            } else if s.waiting || s.attacking {
+                "open_mouth"
+            } else {
+                ""
+            },
+            &format!("moss_{}", s.moss),
+        );
+    }
+    // shortcut: the current overlay interface has no variable opacity.
+    if let Ok(client) = moddedmc_api::client_presentation::require() {
+        client.set_mob_overlay(world, mob, if s.moss > 0 { "moss" } else { "" });
+    }
+}
+
+pub(super) fn publish_no_ai_rig(world: World<'_>, mob: Entity<'_>) {
+    let saved = mobs::require()
+        .ok()
+        .and_then(|m| m.state(mob))
+        .and_then(|bytes| serde_json::from_slice::<State>(&bytes).ok());
+    if let Some(state) = saved {
+        publish_rig(world, mob, &state);
+    } else {
+        if let Ok(p) = mobs::require_presentation() {
+            p.set(world, mob, "", "moss_0");
+        }
+        if let Ok(client) = moddedmc_api::client_presentation::require() {
+            client.set_mob_overlay(world, mob, "");
+        }
+    }
+}
+
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(ai), Ok(es), Ok(m), Some(v)) = (
         mob_ai::require(),
@@ -299,20 +337,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     if s.waiting {
         ai.stop(mob);
     }
-    if let Ok(p) = mobs::require_presentation() {
-        p.set(
-            world,
-            mob,
-            if s.lunge {
-                "snap"
-            } else if s.waiting || s.attacking {
-                "open_mouth"
-            } else {
-                ""
-            },
-            &format!("moss_{}", s.moss),
-        );
-    }
+    publish_rig(world, mob, &s);
     s.save(mob);
 }
 pub(super) fn travel_input(mob: Entity<'_>) -> Option<[f64; 3]> {

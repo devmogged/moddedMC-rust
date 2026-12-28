@@ -141,16 +141,10 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     if stack.as_deref().is_some_and(food) {
         if mobs.health(mob).is_some_and(|(health, max)| health < max) {
             state.stack = stack.unwrap_or_default();
-            mobs.heal(mob, 10.);
+            on_eat(click.world, mob, mobs);
             items::finish_food(click.world, mob, &mut state);
             if !click.creative {
                 click.stack.shrink(1);
-            }
-            super::desert::mob_sound(click.world, mob, "minecraft:entity.generic.eat", 1.);
-            if let Some(view) = mob.view() {
-                click
-                    .world
-                    .emit_game_event("minecraft:eat", view.position, Some(mob.id()));
             }
             return UseResult::Success;
         }
@@ -329,6 +323,22 @@ fn food(stack: &[u8]) -> bool {
         |id| items::tagged("alexsmobs:raccoon_foodstuffs", id),
     )
 }
+fn dry_meal_due(s: &mut Held, is_food: bool, ready: impl FnOnce() -> bool) -> bool {
+    if s.timer > 0 {
+        s.timer -= 1;
+        return false;
+    }
+    s.animation != 1 && !s.stack.is_empty() && is_food && ready()
+}
+
+fn on_eat(world: World<'_>, mob: Entity<'_>, mobs: mobs::Mobs) {
+    mobs.heal(mob, 10.);
+    if let Some(view) = mob.view() {
+        world.emit_game_event("minecraft:eat", view.position, Some(mob.id()));
+    }
+    super::desert::mob_sound(world, mob, "minecraft:entity.generic.eat", 1.);
+}
+
 fn wash_done(ticks: i32, dissolves: bool) -> bool {
     ticks > if dissolves { 20 } else { 100 }
 }
@@ -452,6 +462,18 @@ fn find_chest(world: World<'_>, at: Pos) -> Option<Pos> {
                 .total_cmp(&items::distance(center(at), center(*b)))
         })
 }
+fn visual_variant(mob: Entity<'_>) -> &'static str {
+    if mobs::require_lifecycle()
+        .ok()
+        .and_then(|lifecycle| lifecycle.name(mob))
+        .is_some_and(|name| name.to_ascii_lowercase().contains("rigby"))
+    {
+        "rigby"
+    } else {
+        "base"
+    }
+}
+
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(mobs), Ok(ai), Some(view)) = (mobs::require(), mob_ai::require(), mob.view()) else {
         return;
@@ -470,12 +492,22 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         if sitting {
             ai.stop(mob);
             if let Ok(presentation) = mobs::require_presentation() {
-                presentation.set(world, mob, "sitting", "");
+                super::mammal_rigs::publish(
+                    presentation,
+                    world,
+                    mob,
+                    "sitting",
+                    visual_variant(mob),
+                    false,
+                );
             }
             return;
         }
     }
     if !s.stack.is_empty() && merchant_raid(world, mob, &mut s, &before) {
+        if let Ok(p) = mobs::require_presentation() {
+            super::mammal_rigs::publish(p, world, mob, "", visual_variant(mob), false);
+        }
         return;
     }
     let at = pos(view.position);
@@ -483,7 +515,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     if !s.stack.is_empty() {
         let id = s.item().unwrap_or_default();
         let swimming = mob.water_contact().is_some_and(|(water, _, _)| water);
-        let washing_food = !swimming && food(&s.stack);
+        let is_food = food(&s.stack);
+        let washing_food = !swimming && is_food;
         if !washing_food && s.perch.take().is_some() {
             s.animation = 0;
             s.ticks = 0;
@@ -540,13 +573,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                     let dissolves = items::tagged("alexsmobs:raccoon_dissolves", &id);
                     if wash_done(s.ticks, dissolves) {
                         if !dissolves {
-                            mobs.heal(mob, 10.);
-                            super::desert::mob_sound(
-                                world,
-                                mob,
-                                "minecraft:entity.generic.eat",
-                                1.,
-                            );
+                            on_eat(world, mob, mobs);
                         }
                         if items::tagged("alexsmobs:raccoon_tameables", &id) {
                             items::tame(world, mob, &mut s, random(10) < 3);
@@ -581,14 +608,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 s.timer = 100;
             }
         }
-        if s.animation != 1 {
-            s.timer = (s.timer - 1).max(0);
-        }
-        if s.timer == 0 && s.animation != 1 && !s.stack.is_empty() {
-            if food(&s.stack) {
-                mobs.heal(mob, 10.);
-                super::desert::mob_sound(world, mob, "minecraft:entity.generic.eat", 1.);
-            }
+        if dry_meal_due(&mut s, is_food, || pickup_ready(world, mob)) {
+            on_eat(world, mob, mobs);
             items::finish_food(world, mob, &mut s);
             s.perch = None;
         }
@@ -630,6 +651,16 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                         }) {
                             items::sync_hand(mob, &after.stack);
                             ai.stop(mob);
+                            if let Ok(p) = mobs::require_presentation() {
+                                super::mammal_rigs::publish(
+                                    p,
+                                    world,
+                                    mob,
+                                    "",
+                                    visual_variant(mob),
+                                    false,
+                                );
+                            }
                             return;
                         }
                     }
@@ -696,7 +727,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         }
     }
     if let Ok(p) = mobs::require_presentation() {
-        p.set(
+        super::mammal_rigs::publish(
+            p,
             world,
             mob,
             match s.animation {
@@ -704,7 +736,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 2 => "begging",
                 _ => "",
             },
-            "",
+            visual_variant(mob),
+            false,
         );
     }
     if s.encode().is_some_and(|bytes| mobs.set_state(mob, &bytes)) {
@@ -734,4 +767,62 @@ pub(super) fn register(
     items::register_lifecycle(reg, RACCOON)?;
     let mobs = mobs::require().map_err(|_| moddedmc_api::RegistrationError::InvalidDefinition)?;
     mobs.on_death(reg, RACCOON, drop_carpet)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fastnbt::Value;
+
+    fn held(id: &str, timer: i32) -> Held {
+        let stack = crate::MobNbt::from([
+            ("id".into(), Value::String(id.into())),
+            ("count".into(), Value::Int(1)),
+        ]);
+        Held {
+            stack: fastnbt::to_bytes(&stack).unwrap(),
+            timer,
+            ..Held::default()
+        }
+    }
+
+    #[test]
+    fn merchant_non_food_survives_timeout_and_reload() {
+        let mut s = held("minecraft:iron_pickaxe", 1);
+        let original = s.stack.clone();
+        let is_food = food_with(&s.stack, |_| false, |_| false);
+        assert!(!is_food);
+        assert!(!dry_meal_due(&mut s, is_food, || true));
+        assert_eq!(s.timer, 0);
+        let mut restored = Held::decode(&s.encode().unwrap());
+        for _ in 0..120 {
+            assert!(!dry_meal_due(&mut restored, is_food, || true));
+        }
+        assert_eq!(restored.stack, original);
+        assert_eq!(restored.item().as_deref(), Some("minecraft:iron_pickaxe"));
+    }
+
+    #[test]
+    fn dry_food_waits_until_after_the_last_countdown_tick() {
+        let mut s = held("minecraft:apple", 100);
+        for remaining in (0..100).rev() {
+            assert!(!dry_meal_due(&mut s, true, || true));
+            assert_eq!(s.timer, remaining);
+        }
+        assert!(dry_meal_due(&mut s, true, || true));
+        s.clear();
+        assert!(!dry_meal_due(&mut s, true, || true));
+    }
+
+    #[test]
+    fn dry_food_respects_pickup_cooldown_and_active_washing() {
+        let mut s = held("minecraft:egg", 0);
+        let is_food = food_with(&s.stack, |_| false, |id| id == "minecraft:egg");
+        assert!(is_food);
+        assert!(!dry_meal_due(&mut s, is_food, || false));
+        s.animation = 1;
+        assert!(!dry_meal_due(&mut s, is_food, || true));
+        s.animation = 0;
+        assert!(dry_meal_due(&mut s, is_food, || true));
+    }
 }

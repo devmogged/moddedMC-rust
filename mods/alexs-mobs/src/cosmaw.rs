@@ -163,6 +163,10 @@ fn visible(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) -> bool {
         .is_some_and(|(b, _)| b.is_none())
 }
 
+fn wander_radial_start(sampled: [f64; 3]) -> [f64; 3] {
+    sampled.map(|coordinate| f64::from(coordinate as i32))
+}
+
 fn ground(world: World<'_>, at: [f64; 3]) -> Option<[f64; 3]> {
     // The surface is the usual End island top. When under an overhang, search
     // down from the current altitude rather than selecting the roof.
@@ -355,7 +359,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         s.safe_ground = Some(at);
     }
     let passengers = m.passengers(mob);
-    if !passengers.is_empty() {
+    let clutching = !passengers.is_empty();
+    if clutching {
         m.set_seat_offset(mob, 0, [0., 0.3, 0.]);
         if let Some(at) = s.safe_ground {
             let dist = items::distance(v.position, at);
@@ -381,8 +386,10 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         p.set(
             world,
             mob,
-            if s.attack_ticks > 0 {
+            if s.attack_ticks > 0 || s.bite > 0 {
                 "attack"
+            } else if clutching {
+                "clutch"
             } else if !s.held.is_empty() {
                 "eat"
             } else if s.command == 2 {
@@ -390,7 +397,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             } else {
                 "fly"
             },
-            "",
+            "base",
         );
     }
     if s.save(mob)
@@ -595,11 +602,12 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         let angle = f64::from(v.yaw).to_radians() + 3.15 * (random(2001) as f64 / 1000. - 1.);
         let radius = (5 + random(10)) as f64;
-        let radial = [
+        // The source AMBlockPos truncates the sampled coordinates before ground lookup.
+        let radial = wander_radial_start([
             v.position[0] - radius * angle.sin(),
             v.position[1],
             v.position[2] + radius * angle.cos(),
-        ];
+        ]);
         let at = ground(world, radial)
             .map_or(
                 [
@@ -769,4 +777,18 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod wander_radial_start_tests {
+    use super::wander_radial_start;
+
+    #[test]
+    fn sampled_wander_coordinates_cast_toward_zero() {
+        assert_eq!(wander_radial_start([-4.75, -2.5, 3.75]), [-4., -2., 3.]);
+        assert_eq!(wander_radial_start([4.75, 2.5, -3.75]), [4., 2., -3.]);
+        assert_eq!(wander_radial_start([-0.75, 0.75, -0.5]), [0., 0., 0.]);
+        assert_eq!(wander_radial_start([-4., 2., -3.]), [-4., 2., -3.]);
+        assert_eq!(wander_radial_start([2.25, -0.75, 4.]), [2., 0., 4.]);
+    }
 }

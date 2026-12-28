@@ -134,6 +134,9 @@ fn air(world: World<'_>, p: Pos) -> bool {
 fn water(world: World<'_>, p: Pos) -> bool {
     world.is_water(p)
 }
+fn timer_water(contact: Option<(bool, bool, bool)>, fallback: impl FnOnce() -> bool) -> bool {
+    contact.map_or_else(fallback, |(body, _, _)| body)
+}
 fn habitat(world: World<'_>, p: Pos) -> bool {
     let below = Pos { y: p.y - 1, ..p };
     block_tag(world, below, "minecraft:sand")
@@ -286,7 +289,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
     if !wet {
         e.set_air_supply(4800);
     }
-    s.swim = if wet {
+    s.swim = if timer_water(e.water_contact(), || wet) {
         s.swim.saturating_add(1)
     } else {
         s.swim.saturating_sub(1)
@@ -460,6 +463,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
             ai.walk_to(e, center(q), 1.);
         }
     }
+    super::marine_rigs::platypus(world, e, s.fedora, s.dig_ticks > 0, wet);
     s.save(m, e);
 }
 pub(super) fn poison(world: World<'_>, e: Entity<'_>) {
@@ -689,4 +693,38 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         .map_err(missing)?
         .on_use_mob(reg, KIND, super::pack2::use_mob)?;
     register_egg(reg)
+}
+
+#[cfg(test)]
+mod swim_timer_contact_tests {
+    use super::timer_water;
+    use std::cell::Cell;
+
+    #[test]
+    fn known_body_contact_selects_timer_direction_without_fallback() {
+        assert!(timer_water(Some((true, false, false)), || {
+            panic!("known body water must not use the fallback")
+        }));
+        assert!(!timer_water(Some((false, true, true)), || {
+            panic!("eyes and lava do not replace the body water flag")
+        }));
+        assert!(!timer_water(Some((false, false, false)), || {
+            panic!("known dry body must not use the fallback")
+        }));
+    }
+
+    #[test]
+    fn unavailable_body_contact_preserves_existing_timer_direction() {
+        for wet in [false, true] {
+            let reads = Cell::new(0);
+            assert_eq!(
+                timer_water(None, || {
+                    reads.set(reads.get() + 1);
+                    wet
+                }),
+                wet
+            );
+            assert_eq!(reads.get(), 1);
+        }
+    }
 }

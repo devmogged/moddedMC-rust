@@ -1,0 +1,31 @@
+# Private 1.22.9 rig. Inspect the fixed-camera capture for visual parity.
+seed 12345
+area 0 148 0 48 166 48
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd weather clear
+cmd fill 0 149 0 48 149 48 minecraft:glass
+cmd fill 0 150 0 48 162 48 minecraft:air
+cmd fill 0 150 0 48 161 0 minecraft:glass
+cmd fill 0 150 48 48 161 48 minecraft:glass
+cmd fill 0 150 1 0 161 47 minecraft:glass
+cmd fill 48 150 1 48 161 47 minecraft:glass
+cmd fill 1 150 1 47 161 47 minecraft:water
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[24.5,150,20.5],"yaw":0,"pitch":-7}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:mimic_octopus 24.5 152 24.5 {UUID:[I;0,0,0,37784],NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Rotation:[90f,0f],Tags:["marine_rig"]}
+client-step 12 wait_ticks {"ticks":12}
+cmd execute if entity @e[tag=marine_rig,type=alexsmobs:mimic_octopus]
+expect ^Test passed
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000009398","expected":{"logical_type":"alexsmobs:mimic_octopus","carrier_type":"minecraft:cod"}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000009398","expected":{"custom":true,"renderer":"alexsmobs:mimic_octopus","visible":true,"texture":"alexsmobs:textures/entity/mimic_octopus.png"},"timeout_ms":20000}
+client camera {"pos":[24.5,150,20.5],"yaw":0,"pitch":-7}
+client screenshot {"name":"alexs-mobs-marine-mimic-octopus","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

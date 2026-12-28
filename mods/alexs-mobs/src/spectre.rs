@@ -330,6 +330,17 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         physics.set_no_physics(mob, true);
     }
     orient(mob, motion);
+    if let Ok(p) = mobs::require_presentation() {
+        let variant = if s.holder.is_some() {
+            "leashed"
+        } else {
+            "base"
+        };
+        p.set(world, mob, "fly", variant);
+        let mut root = mobs::MobPart::new("root");
+        root.rotation[0] = (-0.5 * motion[1]) as f32;
+        p.set_parts(world, mob, &[root]);
+    }
     s.save(mob);
 }
 
@@ -462,6 +473,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::Surface)?;
     effects::require()?.require_mob_sounds()?;
     mobs::require_lifecycle()?;
+    mobs::require_presentation()?.require_parts()?;
     stacks::require()?;
     tags::require()?;
     Ok(())

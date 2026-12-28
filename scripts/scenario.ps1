@@ -266,6 +266,23 @@ function Resolve-ConfigDestination([string]$Path) {
     $candidate
 }
 
+function Set-ScenarioConfig([string]$SourcePath, [string]$DestinationPath, [switch]$Initial) {
+    $temporary = "$DestinationPath.$([guid]::NewGuid()).staging"
+    try {
+        [IO.File]::Copy($SourcePath, $temporary, $false)
+        # The capsule stays read-only. The private run copy must allow the next live update.
+        $staged = [IO.FileInfo]::new($temporary)
+        if ($staged.IsReadOnly) { $staged.IsReadOnly = $false }
+        if ($Initial -and -not [IO.File]::Exists($DestinationPath)) {
+            [IO.File]::Move($temporary, $DestinationPath)
+        } else {
+            [IO.File]::Replace($temporary, $DestinationPath, [NullString]::Value)
+        }
+    } finally {
+        [IO.File]::Delete($temporary)
+    }
+}
+
 $newRunDir = -not (Test-Path -LiteralPath $RunDir)
 if ($PackagedAssetsOnly -and -not $newRunDir) { throw '-PackagedAssetsOnly requires a fresh, absent RunDir' }
 $declaredBoots = 0
@@ -480,7 +497,7 @@ function Resolve-RepoPath([string]$Path) {
     if ([IO.Path]::IsPathRooted($Path)) { $Path } else { Join-Path $root $Path }
 }
 
-if (($Benchmark -or $PackagedAssetsOnly) -and -not ('ScenarioBootObserver' -as [type])) {
+if (-not ('ScenarioBootObserver' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Concurrent;
@@ -591,14 +608,7 @@ function Start-Server([string]$CrashBoundary = '', [switch]$DuringRecovery, [swi
     }
     $script:p = [Diagnostics.Process]::new()
     $script:p.StartInfo = $psi
-    if ($Benchmark -or $PackagedAssetsOnly) {
-        # For the full receipt, enqueue directly in the process reader callback.
-        $bootObserver = [ScenarioBootObserver]::new($script:p, $script:log)
-    } else {
-        $handler = { if ($EventArgs.Data) { $Event.MessageData.Enqueue($EventArgs.Data) } }
-        Register-ObjectEvent $script:p OutputDataReceived -Action $handler -MessageData $script:log | Out-Null
-        Register-ObjectEvent $script:p ErrorDataReceived -Action $handler -MessageData $script:log | Out-Null
-    }
+    $bootObserver = [ScenarioBootObserver]::new($script:p, $script:log)
     # Lines left from a previous server must not count as this one being ready.
     Get-NewLines | Out-Null
     # Expectations after a start search from its first line: mods may register before "Started server".
@@ -793,7 +803,7 @@ try {
                 if (-not $script:configDestinations.Add($destinationPath)) { throw "config-file destination already staged: $destination" }
                 if ((Get-Item -LiteralPath $sourcePath).Length -gt 64MB) { throw "config-file fixture exceeds 64 MiB: $source" }
                 New-Item -ItemType Directory -Force (Split-Path $destinationPath -Parent) | Out-Null
-                Copy-Item -LiteralPath $sourcePath -Destination $destinationPath -Force
+                Set-ScenarioConfig $sourcePath $destinationPath -Initial
             }
             'config-update' {
                 if (-not $script:p -or $script:p.HasExited) { throw 'config-update requires a running server' }
@@ -816,13 +826,7 @@ try {
                 }
                 $sourceFile = Get-Item -LiteralPath $sourcePath
                 if ($sourceFile.Length -gt 64MB) { throw "config-update fixture exceeds 64 MiB: $source" }
-                $temporary = "$destinationPath.$([guid]::NewGuid()).staging"
-                try {
-                    [IO.File]::Copy($sourcePath, $temporary, $false)
-                    [IO.File]::Replace($temporary, $destinationPath, [NullString]::Value)
-                } finally {
-                    [IO.File]::Delete($temporary)
-                }
+                Set-ScenarioConfig $sourcePath $destinationPath
             }
             'start' {
                 if ($arg -and $arg -ne 'frozen') { throw "unknown start mode: $arg" }
@@ -852,15 +856,10 @@ try {
                 if ($Benchmark -or $ViewDistance -ne 4) { $psi.EnvironmentVariables['MODDEDMC_BOT_VIEW_DISTANCE'] = "$ViewDistance" }
                 $script:bot = [Diagnostics.Process]::new()
                 $script:bot.StartInfo = $psi
-                if ($Benchmark -or $PackagedAssetsOnly) {
-                    # Drain each bot's output on the reader threads, even while PowerShell is
-                    # handling another bot. A backed-up pipe can delay a flight acknowledgement.
-                    $null = [ScenarioBootObserver]::new($script:bot, $script:log)
-                } else {
-                    $handler = { if ($EventArgs.Data) { $Event.MessageData.Enqueue($EventArgs.Data) } }
-                    Register-ObjectEvent $script:bot OutputDataReceived -Action $handler -MessageData $script:log | Out-Null
-                    Register-ObjectEvent $script:bot ErrorDataReceived -Action $handler -MessageData $script:log | Out-Null
-                }
+                # Drain each bot's output on the reader threads, even while PowerShell is
+                # handling another bot. A backed-up pipe can delay a flight acknowledgement,
+                # and Register-ObjectEvent actions can deliver lines out of order.
+                $null = [ScenarioBootObserver]::new($script:bot, $script:log)
                 $script:bot.Start() | Out-Null
                 $script:bot.BeginOutputReadLine(); $script:bot.BeginErrorReadLine()
                 $bots[$arg] = $script:bot

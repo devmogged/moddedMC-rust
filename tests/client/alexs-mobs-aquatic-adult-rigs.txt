@@ -1,0 +1,61 @@
+# Adult source rigs. Pressure uses ten wet cells including the occupied cell.
+seed 3778
+area -10 144 -10 10 168 10
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 164 8 minecraft:glass
+cmd fill -7 150 -7 7 162 7 minecraft:water
+cmd fill -8 165 -8 8 167 8 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":5}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:triops -1.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17409]}
+cmd summon alexsmobs:devils_hole_pupfish 0.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17410]}
+cmd summon alexsmobs:blobfish 2.5 150 2.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17411]}
+client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-000000004401","expected":{"custom":true,"renderer":"alexsmobs:triops","visible":true,"texture":"alexsmobs:textures/entity/triops.png"},"ranges":{"shadow_radius":[0.199,0.201]}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000004402","expected":{"custom":true,"renderer":"alexsmobs:devils_hole_pupfish","visible":true,"texture":"alexsmobs:textures/entity/devils_hole_pupfish.png"}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000004403","expected":{"custom":true,"renderer":"alexsmobs:blobfish","visible":true,"texture":"alexsmobs:textures/entity/blobfish.png"}}
+client screenshot {"name":"aquatic-adults-deep","hide_hud":true}
+cmd fill -7 155 -7 7 162 7 minecraft:air
+client-step 12 entity_presentation {"entity":"00000000-0000-0000-0000-000000004403","expected":{"custom":true,"renderer":"alexsmobs:blobfish","visible":true,"texture":"alexsmobs:textures/entity/blobfish_depressurized.png"}}
+client screenshot {"name":"blobfish-depressurized","hide_hud":true}
+cmd kill @e[type=alexsmobs:triops]
+cmd kill @e[type=alexsmobs:devils_hole_pupfish]
+cmd kill @e[type=alexsmobs:blobfish]
+client-step 25 wait_ticks {"ticks":25}
+cmd summon alexsmobs:frilled_shark 0.5 150 3.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17412]}
+client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-000000004404","expected":{"custom":true,"renderer":"alexsmobs:frilled_shark","visible":true,"texture":"alexsmobs:textures/entity/frilled_shark_depressurized.png"}}
+client screenshot {"name":"frilled-shark-shallow","hide_hud":true}
+cmd fill -7 155 -7 7 162 7 minecraft:water
+client-step 12 entity_presentation {"entity":"00000000-0000-0000-0000-000000004404","expected":{"custom":true,"renderer":"alexsmobs:frilled_shark","visible":true,"texture":"alexsmobs:textures/entity/frilled_shark.png"}}
+client screenshot {"name":"frilled-shark-deep","hide_hud":true}
+cmd kill @e[type=alexsmobs:frilled_shark]
+client-step 25 wait_ticks {"ticks":25}
+cmd summon alexsmobs:flying_fish 0.5 150 3.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17413]}
+client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-000000004405","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:flying_fish"}}
+client screenshot {"name":"aquatic-flying-fish-adult","hide_hud":true}
+cmd kill @e[type=alexsmobs:flying_fish]
+client-step 25 wait_ticks {"ticks":25}
+cmd summon alexsmobs:catfish 0.5 150 3.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17414]}
+client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-000000004406","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:catfish"}}
+client screenshot {"name":"aquatic-catfish-adult","hide_hud":true}
+cmd kill @e[type=alexsmobs:catfish]
+client-step 25 wait_ticks {"ticks":25}
+cmd summon alexsmobs:skelewag 0.5 150 3.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17415]}
+client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-000000004407","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:skelewag"}}
+client screenshot {"name":"aquatic-skelewag-adult","hide_hud":true}
+cmd kill @e[type=alexsmobs:skelewag]
+client-step 25 wait_ticks {"ticks":25}
+cmd summon alexsmobs:sea_bear 0.5 150 3.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17416]}
+client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-000000004408","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:sea_bear","texture":"alexsmobs:textures/entity/sea_bear.png"}}
+client screenshot {"name":"aquatic-sea-bear-adult","hide_hud":true}
+cmd kill @e[type=alexsmobs:sea_bear]
+client-step 25 wait_ticks {"ticks":25}
+client assert_no_render_errors
+client disconnect
+stop

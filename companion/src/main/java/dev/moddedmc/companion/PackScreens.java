@@ -36,7 +36,10 @@ final class PackScreens {
         PayloadTypeRegistry.clientboundPlay().register(Packet.TYPE, Packet.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Packet.TYPE, Packet.CODEC);
         ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> {
-            if (Companion.negotiated()) listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{1, 0})));
+            if (Companion.negotiated()) {
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{1, 0})));
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{1, 6})));
+            }
         });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
             pending = null;
@@ -80,7 +83,7 @@ final class PackScreens {
                         } else {
                             var layout = StandaloneLayout.load(context.client(), id);
                             if (layout == null || layout.rangeBoard()) close(token);
-                            else context.client().gui.setScreen(new StandalonePackScreen(id, layout, token, state));
+                            else StandalonePackScreen.open(context.client(), id, layout, token, state, 0, -1);
                         }
                     } else {
                         var layout = StandaloneLayout.load(context.client(), id);
@@ -94,10 +97,12 @@ final class PackScreens {
                             return;
                         }
                         pending = null;
-                        context.client().gui.setScreen(new StandalonePackScreen(id, layout, token, state));
+                        StandalonePackScreen.open(context.client(), id, layout, token, state, 0, -1);
                     }
                 });
-            } catch (RuntimeException ignored) {}
+            } catch (RuntimeException error) {
+                Companion.LOGGER.warn("Could not open a pack screen", error);
+            }
         });
     }
 

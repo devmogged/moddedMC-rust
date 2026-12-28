@@ -149,8 +149,8 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         None,
     )?;
-    // The release registers this transient residue as a block, not a BlockItem.
-    c.set_block_itemless(reg, SPRAY, None)?;
+    // The release's separately registered Stink Bottle is this block's BlockItem.
+    c.set_block_itemless(reg, SPRAY, Some(BOTTLE))?;
     let bytes = fastnbt::to_bytes(&super::MobNbt::from([
         ("id".into(), Value::String("minecraft:glass_bottle".into())),
         (

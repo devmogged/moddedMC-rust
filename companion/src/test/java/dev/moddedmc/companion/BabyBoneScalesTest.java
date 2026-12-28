@@ -36,6 +36,47 @@ final class BabyBoneScalesTest {
                 baby, null, "", network, "");
     }
 
+    @Test void composesRootAndJointTransformsWithoutAccumulatingAcrossPasses() {
+        var json = JsonParser.parseString(BAKED).getAsJsonObject();
+        json.add("baby_transform", JsonParser.parseString("""
+                {"scale":0.35,"translation":[0,2.25,0.125]}
+                """));
+        json.add("baby_bone_scales", JsonParser.parseString("""
+                {"head":[1.35,1.35,1.35]}
+                """));
+        var rig = MobModels.parse(json);
+        var child = frame(rig, true);
+        var adult = frame(rig, false);
+        var root = rig.model().root();
+        for (var pass : List.of(child, child.forMaterial("snow"), adult, adult.forMaterial("snow"), child)) {
+            rig.model().setupAnim(pass);
+            assertEquals(pass.baby() ? 0.35f : 1f, root.xScale);
+            assertEquals(root.xScale, root.yScale);
+            assertEquals(root.xScale, root.zScale);
+            assertEquals(0f, root.x);
+            assertEquals(pass.baby() ? 12.6f : 0f, root.y, 0.00001f);
+            assertEquals(pass.baby() ? 0.7f : 0f, root.z);
+            assertEquals(pass.baby() ? 1.35f : 1f, root.getChild("head").xScale);
+        }
+        json.remove("baby_bone_scales");
+        var onlyRoot = MobModels.parse(json);
+        onlyRoot.model().setupAnim(frame(onlyRoot, true));
+        assertEquals(0.35f, onlyRoot.model().root().yScale);
+        assertEquals(1f, onlyRoot.model().root().getChild("head").xScale);
+    }
+
+    @Test void rejectsInvalidBabyRootTransforms() {
+        for (String bad : List.of("null", "[]", "{}", "{\"translation\":[1,2,3]}",
+                "{\"scale\":0,\"translation\":[0,0,0]}", "{\"scale\":1,\"translation\":[0,0]}",
+                "{\"scale\":1,\"translation\":[0,0,1e999]}",
+                "{\"scale\":1,\"translation\":[0,\"0\",0]}",
+                "{\"scale\":1,\"translation\":[-17,0,0]}")) {
+            var json = JsonParser.parseString(BAKED).getAsJsonObject();
+            json.add("baby_transform", JsonParser.parseString(bad));
+            assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json), bad);
+        }
+    }
+
     @Test void resetsEveryPassAndNeverChangesAdultOrUnprofiledModels() {
         var rig = rig("{\"head\":[1.35,1.35,1.35],\"leg\":[1,1.45,1]}");
         var model = rig.model();

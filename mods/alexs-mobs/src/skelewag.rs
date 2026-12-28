@@ -582,8 +582,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     m.on_spawned(reg, KIND, spawned)?;
     m.on_death(reg, KIND, death)?;
     let ai = mob_ai::require().map_err(missing)?;
-    // The original AttackGoal calls navigation itself but never sets MOVE.
-    // A controlling passenger may disable MOVE goals without disabling this one.
+    // The released goal uses default cadence and claims no exclusive controls.
     for (key, priority, controls) in [
         (ATTACK, 2, goal_control::REDUCED_TICK),
         (SWIM, 3, goal_control::MOVE),

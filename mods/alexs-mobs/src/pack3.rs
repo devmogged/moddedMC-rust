@@ -1385,9 +1385,12 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
     }
     if let Ok(presentation) = mobs::require_presentation() {
         let name = match kind {
-            ELEPHANT if variant(mob, "Tusked") != 0 => "tusked",
+            ELEPHANT if baby => "calf",
+            ELEPHANT if tusked(mob) => "tusked",
+            ELEPHANT => "base",
             GORILLA if variant(mob, "Silverback") != 0 && !baby => "silverback",
-            EMU | CAPUCHIN => match variant(mob, "Variant") {
+            EMU => super::aerial::emu_texture(variant(mob, "Variant"), baby),
+            CAPUCHIN => match variant(mob, "Variant") {
                 1 => "1",
                 2 => "2",
                 3 => "3",
@@ -1425,7 +1428,22 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         } else {
             ""
         };
-        presentation.set(world, mob, pose, name);
+        if matches!(kind, ELEPHANT | KANGAROO) {
+            super::mammal_rigs::publish(presentation, world, mob, pose, name, false);
+            if kind == ELEPHANT {
+                super::mammal_rigs::elephant_parts(presentation, world, mob, baby, tusked(mob));
+            }
+        } else {
+            if kind == GORILLA {
+                super::primate_rigs::gorilla(world, mob, pose, silverback(mob), baby);
+            } else {
+                presentation.set(world, mob, pose, name);
+                if kind == CAPUCHIN {
+                    let offset = if baby { [0.0, 0.0, 1.0] } else { [0.0; 3] };
+                    super::primate_rigs::root(world, mob, 1.0, offset);
+                }
+            }
+        }
     }
 }
 
@@ -1485,6 +1503,23 @@ fn eat(world: World<'_>, mob: Entity<'_>, kind: &str, state: super::MobNbt) {
     };
     if !write_state(mob, MEAL_STATE, &HashMap::new()) {
         return;
+    }
+    if kind == ELEPHANT
+        && let (Ok(fx), Some(view)) = (moddedmc_api::effects::require(), mob.view())
+    {
+        // EntityElephant.eatItemEffect passes voice pitch as volume.
+        let baby = mobs.age(mob).is_some_and(|age| age < 0);
+        let volume = if baby { 1.5 } else { 1.0 }
+            + (super::random(1000) as f32 - super::random(1000) as f32) * 0.0002;
+        fx.emit_game_event(world, "minecraft:eat", view.position, Some(mob.id()));
+        fx.play_sound(
+            world,
+            view.position,
+            "minecraft:entity.strider.eat",
+            moddedmc_api::effects::SOUND_NEUTRAL,
+            volume,
+            1.,
+        );
     }
     let mut taming = Taming::load(mob);
     let tusked = variant(mob, "Tusked") != 0;
@@ -1921,7 +1956,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require()?.require_extension(mobs::MobsExtension::ControlledProjectiles)?;
     mobs::require()?.require_extension(mobs::MobsExtension::ControlledProjectileHit)?;
     mobs::require_lifecycle()?;
-    mobs::require_presentation()?;
+    mobs::require_presentation()?.require_parts()?;
+    moddedmc_api::client_presentation::require()?;
     Ok(())
 }
 

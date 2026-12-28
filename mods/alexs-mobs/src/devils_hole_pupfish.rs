@@ -245,6 +245,9 @@ pub fn tick(w: World<'_>, e: Entity<'_>) {
     if s.feed_time == 0 {
         e.set_pitch(-(v.motion[1] as f32 * 2.2).to_degrees());
     }
+    if let Ok(presentation) = mobs::require_presentation() {
+        presentation.set(w, e, if in_water { "" } else { "land" }, "");
+    }
     // The cod carrier supplies the out-of-water flop. Wet travel uses the release profile.
     s.save(e);
 }
@@ -259,11 +262,31 @@ fn partner(w: World<'_>, m: mobs::Mobs, e: Entity<'_>, s: &State) -> Option<i32>
     .unwrap_or(false)
     .then_some(id)
 }
+fn chase_candidates(
+    bounds: Option<([f64; 3], [f64; 3])>,
+    pupfish: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    let Some((min, max)) = bounds else {
+        return Vec::new();
+    };
+    if (0..3).any(|i| !min[i].is_finite() || !max[i].is_finite() || min[i] > max[i]) {
+        return Vec::new();
+    }
+    let extent = [10.0, 8.0, 10.0];
+    let min = std::array::from_fn(|i| min[i] - extent[i]);
+    let max = std::array::from_fn(|i| max[i] + extent[i]);
+    if min.iter().chain(&max).any(|v| !v.is_finite()) {
+        return Vec::new();
+    }
+    query(min, max, pupfish, moddedmc_api::abi::ENTITY_NON_LIVING)
+}
+
 fn find_partner(w: World<'_>, m: mobs::Mobs, e: Entity<'_>, at: [f64; 3]) -> Option<i32> {
     let es = entities::require().ok()?;
-    let min = [at[0] - 10., at[1] - 8., at[2] - 10.];
-    let max = [at[0] + 10., at[1] + 8., at[2] + 10.];
-    es.entities_in(w, min, max, e.id())
+    let bounds = e.body().map(|body| (body.min, body.max));
+    let query = |min, max, except, exclude| es.entities_matching(w, min, max, except, exclude);
+    chase_candidates(bounds, e.id(), query)
         .into_iter()
         .filter_map(|id| {
             es.with_entity(w, id, |o| {
@@ -485,6 +508,7 @@ fn death(_: World<'_>, e: Entity<'_>) {
     }
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    mobs::require_presentation()?;
     super::pupfish_colony::require()?;
     mobs::require_loot()?;
     mobs::require_lifecycle()?;
@@ -565,4 +589,43 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let buckets = mobs::require_fish_buckets().map_err(missing)?;
     buckets.bind(reg, BUCKET, KIND)?;
     buckets.preserve_data(reg, BUCKET, BUCKET_STATE, bucket_released)
+}
+
+#[cfg(test)]
+mod chase_query_tests {
+    use super::chase_candidates;
+
+    #[test]
+    fn chase_query_uses_anisotropic_body_bounds_and_keeps_candidate_order() {
+        let ids = chase_candidates(
+            Some(([10.0, 20.0, 30.0], [14.0, 24.0, 34.0])),
+            701,
+            |min, max, except, exclude| {
+                assert_eq!(min, [0.0, 12.0, 20.0]);
+                assert_eq!(max, [24.0, 32.0, 44.0]);
+                assert_eq!(except, 701);
+                assert_eq!(exclude, moddedmc_api::abi::ENTITY_NON_LIVING);
+                (1..=300).collect()
+            },
+        );
+        assert_eq!(ids, (1..=300).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn missing_or_malformed_chase_bounds_never_query() {
+        for bounds in [
+            None,
+            Some(([f64::NAN, 0.0, 0.0], [1.0; 3])),
+            Some(([0.0; 3], [1.0, f64::INFINITY, 1.0])),
+            Some(([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3])),
+            Some(([0.0, 2.0, 0.0], [1.0; 3])),
+        ] {
+            assert!(
+                chase_candidates(bounds, 701, |_, _, _, _| {
+                    panic!("invalid bounds must not query")
+                })
+                .is_empty()
+            );
+        }
+    }
 }

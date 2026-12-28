@@ -39,6 +39,46 @@ class ContextTests(unittest.TestCase):
             CONTEXT_MODEL_BLOBS={"falconry_glove": tuple(stager.git_blob_id(x) for x in self.assets.values())},
         )
 
+    def stage_board(self, *, drift=False, overlay=True, duplicate=False):
+        receipts = []
+        for rel, _ in stager.BOARD_JAVA:
+            path = self.root / stager.ITEM_RENDERER_PATH.parents[2] / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"class Source {}\n")
+            receipts.append((rel, stager.git_blob_id(path.read_bytes())))
+        board = json.dumps({"parent": "item/generated", "textures": {
+            "layer0": "alexsmobs:item/straddleboard",
+            "layer1": "alexsmobs:item/straddleboard_overlay",
+        }}).encode()
+        key = stager.PREFIX + "moddedmc/item_definitions/straddleboard.json"
+        data = io.BytesIO()
+        with ZipFile(data, "w") as jar:
+            jar.writestr(stager.PREFIX + "models/item/straddleboard.json", board)
+            jar.writestr(stager.PREFIX + "textures/item/straddleboard.png", b"sprite")
+            if overlay:
+                jar.writestr(stager.PREFIX + "textures/item/straddleboard_overlay.png", b"overlay")
+        with patch.multiple(stager, BOARD_JAVA=receipts,
+                            BOARD_MODEL=stager.git_blob_id(board + (b" " if drift else b""))), \
+                ZipFile(data) as jar, ZipFile(io.BytesIO(), "w") as output:
+            if duplicate:
+                output.writestr(key, b"{}")
+            stager.stage_board(jar, output, self.root)
+            return json.loads(output.read(key))["model"]
+
+    def test_straddleboard_only_dyes_the_overlay(self):
+        self.assertEqual(self.stage_board(), {
+            "type": "minecraft:model", "model": "alexsmobs:item/straddleboard",
+            "tints": [{"type": "minecraft:constant", "value": -1},
+                      {"type": "minecraft:dye", "default": -5389353}],
+        })
+
+    def test_straddleboard_requires_reviewed_model_overlay_and_unique_entry(self):
+        for options, message in (({"drift": True}, "wrong reviewed"),
+                                 ({"overlay": False}, "missing item model"),
+                                 ({"duplicate": True}, "duplicate reviewed")):
+            with self.subTest(**options), self.assertRaisesRegex(ValueError, message):
+                self.stage_board(**options)
+
     def archive(self, other=b"x", extra=()):
         buf = io.BytesIO()
         with ZipFile(buf, "w") as z:
@@ -60,7 +100,11 @@ class ContextTests(unittest.TestCase):
         with self.rules:
             self.stage()
         with ZipFile(self.output) as out:
-            self.assertEqual(out.namelist(), [stager.PREFIX + "moddedmc/item_definitions/falconry_glove.json"])
+            base = stager.PREFIX + "moddedmc/item_definitions/falconry_glove"
+            self.assertEqual(out.namelist(), [base + ".json", base + "_hand.json"])
+            self.assertEqual(json.loads(out.read(base + "_hand.json")), {
+                "model": {"type": "minecraft:model", "model": "alexsmobs:item/falconry_glove_hand"},
+            })
             d = json.loads(out.read(out.namelist()[0]))["model"]
             self.assertEqual(d["property"], "minecraft:display_context")
             for ctx in ("none", "gui", "ground", "fixed", "head", "on_shelf", *HAND_CONTEXTS):
@@ -117,6 +161,15 @@ class ContextTests(unittest.TestCase):
         with self.rules, patch.object(stager, "REVIEWED_ITEM_ARCHIVE_SHA256", hashlib.sha256(data).hexdigest()):
             with self.assertRaisesRegex(ValueError, "duplicate reviewed item definition"):
                 self.stage(data)
+
+    def test_authored_hand_definition_cannot_be_shadowed(self):
+        path = stager.PREFIX + "moddedmc/item_definitions/falconry_glove_hand.json"
+        data = self.archive(extra=[(path, b"{}")])
+        with self.rules, patch.object(stager, "REVIEWED_ITEM_ARCHIVE_SHA256", hashlib.sha256(data).hexdigest()):
+            with self.assertRaisesRegex(ValueError, "duplicate reviewed item definition"):
+                self.stage(data)
+            with ZipFile(self.output) as out:
+                self.assertFalse(out.namelist())
 
     def test_duplicate_member_rejected_even_when_bytes_agree(self):
         with self.assertWarns(UserWarning):

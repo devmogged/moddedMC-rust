@@ -11,7 +11,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
@@ -125,7 +125,7 @@ public final class CustomEffects {
         int x = client.getWindow().getGuiScaledWidth() - 25;
         int y = 5 + client.player.getActiveEffects().size() * 26;
         for (var effect : effects) {
-            graphics.blit(RenderPipelines.GUI_TEXTURED, effect.texture(), x, y, 0, 0, 18, 18, 18, 18, 0xffffffff);
+            graphics.blit(GuiPipeline.TEXTURED, effect.texture(), x, y, 0, 0, 18, 18, 18, 18, 0xffffffff);
             y += 26;
         }
     }
@@ -134,7 +134,7 @@ public final class CustomEffects {
         var client = Minecraft.getInstance();
         if (!Companion.customEffectsNegotiated() || client.level == null) return;
         for (var effect : active(client.level.getGameTime()).stream().filter(Projection::icon).toList()) {
-            graphics.blit(RenderPipelines.GUI_TEXTURED, effect.texture(), x, y, 0, 0, 18, 18, 18, 18, 0xffffffff);
+            graphics.blit(GuiPipeline.TEXTURED, effect.texture(), x, y, 0, 0, 18, 18, 18, 18, 0xffffffff);
             if (mx >= x && mx < x + 18 && my >= y && my < y + 18) {
                 var name = Component.translatable(effect.translationKey());
                 if (effect.amplifier() > 0) name = Component.translatable("potion.withAmplifier", name,

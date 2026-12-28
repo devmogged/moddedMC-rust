@@ -28,7 +28,50 @@ const MAX_FILE_PART: usize = 32_000;
 const FILE_IDLE: Duration = Duration::from_secs(30);
 const HEX_DIGITS: &[u8; 16] = b"0123456789abcdef";
 static NEXT: AtomicU64 = AtomicU64::new(1);
-static CLIENTS: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+static CLIENTS: LazyLock<Mutex<HashMap<i32, ScreenSupport>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ScreenSupport {
+    Basic,
+    BookV2,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BookOpen {
+    book_v2: Definition,
+}
+
+fn screen_notice(clients: &mut HashMap<i32, ScreenSupport>, id: i32, packet: &[u8]) -> bool {
+    match packet {
+        [VERSION, 0] => {
+            clients.entry(id).or_insert(ScreenSupport::Basic);
+            true
+        }
+        [VERSION, 6] => {
+            if let Some(support) = clients.get_mut(&id) {
+                *support = ScreenSupport::BookV2;
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
+fn screen_definition(json: &str, support: Option<ScreenSupport>) -> Option<Definition> {
+    let support = support?;
+    if json.len() > MAX_OPEN {
+        return None;
+    }
+    if let Ok(definition) = serde_json::from_str::<Definition>(json) {
+        return Some(definition);
+    }
+    if support != ScreenSupport::BookV2 {
+        return None;
+    }
+    Some(serde_json::from_str::<BookOpen>(json).ok()?.book_v2)
+}
 static OPEN: LazyLock<Mutex<HashMap<i32, Session>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 thread_local! {
     static REPLY_TO: std::cell::RefCell<Option<(i32, String)>> = const { std::cell::RefCell::new(None) };
@@ -119,10 +162,8 @@ pub fn invalidate(player: &Player) {
 pub fn show(player: &Player, json: &str) -> bool {
     invalidate(player);
     let id = player.entity_id();
-    if json.len() > MAX_OPEN || !lock(&CLIENTS).contains(&id) {
-        return false;
-    }
-    let Ok(definition) = serde_json::from_str::<Definition>(json) else {
+    let support = lock(&CLIENTS).get(&id).copied();
+    let Some(definition) = screen_definition(json, support) else {
         return false;
     };
     if !valid_id(&definition.id)
@@ -320,8 +361,9 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
                 return;
             }
             let id = event.player.entity_id();
-            if event.data.as_ref() == [VERSION, 0] {
-                lock(&CLIENTS).insert(id);
+            if matches!(event.data.as_ref(), [VERSION, 0 | 6])
+                && screen_notice(&mut lock(&CLIENTS), id, event.data.as_ref())
+            {
                 return;
             }
             if !event.player.living_entity.is_alive() {
@@ -395,6 +437,29 @@ impl EventRwHandler<PlayerLeaveEvent> for Leave {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn illustrated_screens_require_a_connection_local_notice() {
+        let ordinary = r#"{"id":"demo:guide","state":{},"actions":{}}"#;
+        let book = format!(r#"{{"book_v2":{ordinary}}}"#);
+        let mut clients = HashMap::new();
+        assert!(screen_definition(ordinary, None).is_none());
+        assert!(screen_notice(&mut clients, 1, &[VERSION, 6]));
+        assert!(!clients.contains_key(&1));
+        assert!(screen_notice(&mut clients, 1, &[VERSION, 0]));
+        assert!(screen_notice(&mut clients, 2, &[VERSION, 0]));
+        assert!(screen_definition(ordinary, clients.get(&1).copied()).is_some());
+        assert!(screen_definition(&book, clients.get(&1).copied()).is_none());
+        assert!(serde_json::from_str::<Definition>(&book).is_err());
+        assert!(!screen_notice(&mut clients, 1, &[VERSION, 6, 0]));
+        assert!(screen_notice(&mut clients, 1, &[VERSION, 6]));
+        assert!(screen_definition(&book, clients.get(&1).copied()).is_some());
+        assert!(screen_definition(&book, clients.get(&2).copied()).is_none());
+        assert!(screen_notice(&mut clients, 1, &[VERSION, 0]));
+        assert_eq!(clients[&1], ScreenSupport::BookV2);
+        clients.remove(&1);
+        assert!(screen_definition(&book, clients.get(&1).copied()).is_none());
+    }
 
     #[test]
     fn explicit_local_file_keeps_its_name_and_completes_once() {

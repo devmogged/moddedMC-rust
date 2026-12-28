@@ -1,0 +1,25 @@
+# Alex's Mobs 1.22.9, original locally staged cave rigs.
+seed 3778
+area -14 145 -14 14 162 14
+properties gamemode=creative
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -12 150 -12 12 159 12 minecraft:air
+cmd fill -12 149 -12 12 149 12 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-5.5],"yaw":0,"pitch":10}
+cmd summon minecraft:husk -2 150 0.5 {PersistenceRequired:1b,Rotation:[180.0f,0.0f],UUID:[I;0,0,0,37784],NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"alexsmobs:underminer",state:[B;123b,34b,105b,110b,105b,116b,105b,97b,108b,105b,122b,101b,100b,34b,58b,116b,114b,117b,101b,44b,34b,100b,119b,97b,114b,102b,34b,58b,116b,114b,117b,101b,44b,34b,118b,97b,114b,105b,97b,110b,116b,34b,58b,48b,125b]}}}
+cmd summon minecraft:husk 0.5 150 0.5 {PersistenceRequired:1b,Rotation:[180.0f,0.0f],UUID:[I;0,0,0,37785],NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"alexsmobs:underminer",state:[B;123b,34b,105b,110b,105b,116b,105b,97b,108b,105b,122b,101b,100b,34b,58b,116b,114b,117b,101b,44b,34b,100b,119b,97b,114b,102b,34b,58b,102b,97b,108b,115b,101b,44b,34b,118b,97b,114b,105b,97b,110b,116b,34b,58b,48b,125b]}}}
+cmd summon minecraft:husk 3 150 0.5 {PersistenceRequired:1b,Rotation:[180.0f,0.0f],UUID:[I;0,0,0,37786],NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"alexsmobs:underminer",state:[B;123b,34b,105b,110b,105b,116b,105b,97b,108b,105b,122b,101b,100b,34b,58b,116b,114b,117b,101b,44b,34b,100b,119b,97b,114b,102b,34b,58b,102b,97b,108b,115b,101b,44b,34b,118b,97b,114b,105b,97b,110b,116b,34b,58b,49b,125b]}}}
+client-step 12 wait_ticks {"ticks":12}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000009398","expected":{"renderer":"alexsmobs:underminer","custom":true,"texture":"alexsmobs:textures/entity/underminer_dwarf.png","visible":true,"part_pose.miner_root":[0,0,0,0,0,0,0.5,0.5,0.5]}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000009399","expected":{"renderer":"alexsmobs:underminer","custom":true,"texture":"alexsmobs:textures/entity/underminer_0.png","visible":true,"part_pose.miner_root":[0,0,0,0,0,0,0.5,0.5,0.5]}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000939a","expected":{"renderer":"alexsmobs:underminer","custom":true,"texture":"alexsmobs:textures/entity/underminer_1.png","visible":true,"part_pose.miner_root":[0,0,0,0,0,0,0.5,0.5,0.5]}}
+client screenshot {"name":"cave-underminer-three-skins","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

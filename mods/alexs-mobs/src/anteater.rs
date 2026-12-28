@@ -327,7 +327,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         } else {
             ""
         };
-        p.set(
+        super::mammal_rigs::publish(
+            p,
             world,
             mob,
             if s.slash > 0 {
@@ -340,7 +341,21 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                 ""
             },
             variant,
+            false,
         );
+        if s.progress > 0 {
+            let age = mob.age().unwrap_or_default();
+            let extension = s.tongue_out(age);
+            let pitch = (age as f32 * 1.4).cos() * 0.35 * extension;
+            let mut first = mobs::MobPart::new("tongue1");
+            first.translation[2] = -12. * extension;
+            first.rotation[0] = pitch;
+            let mut second = mobs::MobPart::new("tongue2");
+            second.rotation[0] = pitch;
+            p.set_parts(world, mob, &[first, second]);
+        } else {
+            p.set_parts(world, mob, &[]);
+        }
     }
     s.save(mob);
 }

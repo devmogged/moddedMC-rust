@@ -134,7 +134,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      MC_VERSION: '26.3' # Keep in sync with pumpkin-data/build.rs.
+      MC_VERSION: '26.4.1' # Keep in sync with pumpkin-data/build.rs.
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -369,7 +369,10 @@ jobs:
   scripts:
     name: Scripts
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 12
+    env:
+      MMC_HOST_ROLE: ci
+      MMC_PORT_BACKEND: local
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -385,6 +388,10 @@ jobs:
             api/src
             docs
             engine/pumpkin
+            engine/moddedmc-bot/src
+            mods/create/src
+            mods/create-new-age/src
+            mods/createaddition/src
             mods/curios/resources/data/curios/curios/slots
             tests/fixtures
             tests/scenarios
@@ -404,7 +411,7 @@ jobs:
         run: |
           python3 -m venv --system-site-packages "$RUNNER_TEMP/mmc-importer-python"
           "$RUNNER_TEMP/mmc-importer-python/bin/python" -m pip --isolated --disable-pip-version-check install --only-binary=:all: --no-deps "Pillow==13.0.0"
-          PATH="$RUNNER_TEMP/mmc-importer-python/bin:$PATH" python3 -m unittest discover -s scripts -p 'test_port_*.py'
+          PATH="$RUNNER_TEMP/mmc-importer-python/bin:$PATH" python3 -B scripts/run_port_tests.py -j auto -p 'test_port_*.py,test_colab_bootstrap.py' --slowest 10
       - run: pwsh -NoProfile -File scripts/pack-mod-dependencies.test.ps1
       - run: pwsh -NoProfile -File scripts/scenario-mod-staging.test.ps1
       - run: pwsh -NoProfile -File scripts/perf-suite.test.ps1

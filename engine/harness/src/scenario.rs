@@ -39,10 +39,24 @@ pub enum Action {
     Command(String),
     Tick(u32),
     Join(String),
-    Bot { name: String, input: String },
-    Snapshot { name: String, packets: bool },
+    Bot {
+        name: String,
+        input: String,
+    },
+    Snapshot {
+        name: String,
+        packets: bool,
+    },
     Expect(Regex),
     ExpectStartup(Regex),
+    RejectLog(LogRejection),
+    QueuedGoals {
+        command: String,
+        kind: String,
+        timeout_ms: u64,
+    },
+    AwaitConsole(Regex),
+    CompletedClock,
     Probe(String),
     Client(ClientAction),
     Live(u64),
@@ -50,6 +64,86 @@ pub enum Action {
     Restart,
     UpdateConfig(Fixture),
     Stop,
+}
+
+#[derive(Debug)]
+pub struct LogRejection {
+    pattern: Regex,
+    // Literal, reviewed registration INFO payloads; never a general ignore regex.
+    ignored_info: BTreeSet<String>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LogRejectionOptions {
+    pattern: String,
+    #[serde(default)]
+    ignore_registered_info: Vec<String>,
+}
+
+impl LogRejection {
+    fn parse(text: &str) -> Result<Self, String> {
+        let options = if text.starts_with('{') {
+            serde_json::from_str::<LogRejectionOptions>(text).map_err(|error| error.to_string())?
+        } else {
+            LogRejectionOptions {
+                pattern: text.into(),
+                ignore_registered_info: Vec::new(),
+            }
+        };
+        if options.pattern.trim().is_empty() || options.ignore_registered_info.len() > 64 {
+            return Err(
+                "reject-log requires a nonempty pattern and at most 64 exact INFO exclusions"
+                    .into(),
+            );
+        }
+        let allowed = Regex::new(r"\Amoddedmc: registered content block [a-z0-9_.-]+:[a-z0-9_./-]+ \([1-9][0-9]{0,5} states\)\z")
+            .map_err(|error| error.to_string())?;
+        let mut ignored_info = BTreeSet::new();
+        for info in options.ignore_registered_info {
+            if info.len() > 256 || !allowed.is_match(&info) || !ignored_info.insert(info) {
+                return Err(
+                    "reject-log INFO exclusions must be unique literal registered block messages"
+                        .into(),
+                );
+            }
+        }
+        Ok(Self {
+            pattern: Regex::new(&options.pattern).map_err(|error| error.to_string())?,
+            ignored_info,
+        })
+    }
+
+    pub(crate) fn rejects(&self, line: &str) -> bool {
+        if !self.pattern.is_match(line) {
+            return false;
+        }
+        // The owned stock server sets logging.color=false. Exclude only a
+        // complete exact INFO message with the normal HH:MM:SS padded level
+        // envelope; different IDs, counts, severities or extra text still fail.
+        !stock_info_payload(line).is_some_and(|message| self.ignored_info.contains(message))
+    }
+
+    pub(crate) fn pattern(&self) -> &str {
+        self.pattern.as_str()
+    }
+}
+
+/// Exact owned, plaintext native console INFO envelope shared by the scoped
+/// queued-goals observer and the literal registered-block false-positive guard.
+pub fn stock_info_payload(line: &str) -> Option<&str> {
+    let time = line.as_bytes().get(..8)?;
+    if time[2] != b':'
+        || time[5] != b':'
+        || ![0, 1, 3, 4, 6, 7].iter().all(|&i| time[i].is_ascii_digit())
+    {
+        return None;
+    }
+    let pair = |i: usize| (time[i] - b'0') * 10 + time[i + 1] - b'0';
+    if pair(0) > 23 || pair(3) > 59 || pair(6) > 59 {
+        return None;
+    }
+    line.get(8..)?.strip_prefix("  INFO ")
 }
 
 #[derive(Debug)]
@@ -148,7 +242,8 @@ fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
         Action::Snapshot { .. }
         | Action::Probe(_)
         | Action::Expect(_)
-        | Action::ExpectStartup(_) => true,
+        | Action::ExpectStartup(_)
+        | Action::AwaitConsole(_) => true,
         Action::Bot { input, .. } => input.starts_with("expect "),
         Action::Client(action) => action.command.starts_with("assert_"),
         _ => false,
@@ -168,6 +263,20 @@ fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
         steps: parser.steps,
         allows: parser.allows,
     })
+}
+
+fn requires_frozen(verb: &str) -> bool {
+    matches!(
+        verb,
+        "live"
+            | "tick"
+            | "client-step"
+            | "restart"
+            | "config-update"
+            | "stop"
+            | "completed-clock"
+            | "await-console"
+    )
 }
 
 impl Parser {
@@ -190,12 +299,7 @@ impl Parser {
         if !self.started && verb != "start" {
             return self.setup(verb, rest);
         }
-        if self.live
-            && matches!(
-                verb,
-                "live" | "tick" | "client-step" | "restart" | "config-update" | "stop"
-            )
-        {
+        if self.live && requires_frozen(verb) {
             return Err("freeze the live visual window before this step".into());
         }
         let action = match verb {
@@ -224,19 +328,12 @@ impl Parser {
             "expect-startup" if self.client_mode && !rest.is_empty() => {
                 Action::ExpectStartup(Regex::new(rest).map_err(|error| error.to_string())?)
             }
-            "snapshot" => {
-                let (name, suffix) = split(rest);
-                if !identifier(name)
-                    || !matches!(suffix, "" | "packets")
-                    || !self.snapshots.insert(name.into())
-                {
-                    return Err("snapshot requires a unique name and optional 'packets'".into());
-                }
-                Action::Snapshot {
-                    name: name.into(),
-                    packets: suffix == "packets",
-                }
+            "reject-log" if self.client_mode && !rest.is_empty() => {
+                Action::RejectLog(LogRejection::parse(rest)?)
             }
+            "await-console" if self.client_mode => self.await_console(rest)?,
+            "completed-clock" if self.client_mode && rest.is_empty() => Action::CompletedClock,
+            "snapshot" => self.snapshot(rest)?,
             "bot" => self.bot(rest)?,
             "client" if self.client_mode => Action::Client(client_action(rest, 0)?),
             "live" if self.client_mode => {
@@ -270,6 +367,49 @@ impl Parser {
         };
         self.steps.push(Step { line, action });
         Ok(())
+    }
+
+    fn await_console(&mut self, rest: &str) -> Result<Action, String> {
+        let (timeout, pattern) = split(rest);
+        let timeout_ms = timeout
+            .parse::<u64>()
+            .ok()
+            .filter(|n| (1..=30000).contains(n))
+            .ok_or("await-console requires 1 to 30000 milliseconds")?;
+        if pattern.is_empty() {
+            return Err("await-console requires a regex".into());
+        }
+        let regex = Regex::new(pattern).map_err(|error| error.to_string())?;
+        let prior = self
+            .steps
+            .last_mut()
+            .ok_or("await-console requires an adjacent queued goals command")?;
+        let Action::Command(command) = &prior.action else {
+            return Err("await-console requires an adjacent queued goals command".into());
+        };
+        let kind = queued_goals_kind(command)
+            .ok_or("await-console supports only exact read-only moddedmc goals <kind>")?
+            .to_owned();
+        prior.action = Action::QueuedGoals {
+            command: command.clone(),
+            kind,
+            timeout_ms,
+        };
+        Ok(Action::AwaitConsole(regex))
+    }
+
+    fn snapshot(&mut self, rest: &str) -> Result<Action, String> {
+        let (name, suffix) = split(rest);
+        if !identifier(name)
+            || !matches!(suffix, "" | "packets")
+            || !self.snapshots.insert(name.into())
+        {
+            return Err("snapshot requires a unique name and optional 'packets'".into());
+        }
+        Ok(Action::Snapshot {
+            name: name.into(),
+            packets: suffix == "packets",
+        })
     }
 
     fn config_update(&self, args: &str) -> Result<Action, String> {
@@ -683,6 +823,29 @@ pub fn parse_area(rest: &str) -> Result<Area, String> {
     Ok(area)
 }
 
+pub fn queued_goals_kind(command: &str) -> Option<&str> {
+    let mut words = command.split_whitespace();
+    if words.next()? != "moddedmc" || words.next()? != "goals" {
+        return None;
+    }
+    let kind = words.next()?;
+    if words.next().is_some() || kind.len() > 256 {
+        return None;
+    }
+    let (namespace, path) = kind.split_once(':')?;
+    let valid = |text: &str, slash: bool| {
+        !text.is_empty()
+            && text.bytes().all(|ch| {
+                ch.is_ascii_lowercase()
+                    || ch.is_ascii_digit()
+                    || b"_.-".contains(&ch)
+                    || (slash && ch == b'/')
+            })
+    };
+    (namespace != "moddedmc_harness" && valid(namespace, false) && valid(path, true))
+        .then_some(kind)
+}
+
 fn command(rest: &str) -> Result<String, String> {
     let text = rest.strip_prefix('/').unwrap_or(rest);
     if text.is_empty() || text.chars().any(char::is_control) {
@@ -815,6 +978,93 @@ mod one_tunnel_scenario_tests {
     use super::{Action, Path, parse, parse_client};
 
     #[test]
+    fn stock_reject_log_is_explicit_and_only_exact_registered_info_is_excluded()
+    -> Result<(), String> {
+        let guard = r#"reject-log {"pattern":"(?i)panicked|trapped|failed to register|carrier slots exhausted","ignore_registered_info":["moddedmc: registered content block quark:trapped_acacia_chest (24 states)"]}"#;
+        let source = format!("area 0 0 0 1 1 1\nstart\nexpect ordinary\n{guard}\nstop");
+        let parsed = parse_client(&source)?;
+        let Action::RejectLog(rejection) = &parsed.steps[2].action else {
+            return Err("missing explicit terminal console guard".into());
+        };
+        assert!(!rejection.rejects("20:26:25  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states)"));
+        for line in [
+            "20:26:25  INFO moddedmc: registered content block quark:trapped_acacia_chest (25 states)",
+            "20:26:25  INFO moddedmc: registered content block quark:trapped_other_chest (24 states)",
+            "20:26:25 ERROR moddedmc: registered content block quark:trapped_acacia_chest (24 states)",
+            "20:26:25  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states) extra",
+            "99:26:25  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states)",
+            "20:99:25  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states)",
+            "20:26:99  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states)",
+            "20:26:25  INFO moddedmc: native hook trapped",
+            "20:26:25  WARN moddedmc: failed to register",
+            "thread panicked at test",
+        ] {
+            assert!(rejection.rejects(line), "{line}");
+        }
+        assert!(!rejection.rejects("20:26:25  INFO ordinary"));
+        assert!(parse(&source).is_err());
+        assert!(parse_client(&source.replace("expect ordinary\n", "")).is_err());
+        assert!(parse_client(&source.replace(guard, "reject-log (?i)panicked|trapped")).is_ok());
+        for invalid in [
+            "reject-log",
+            "reject-log [",
+            r#"reject-log {"pattern":"","ignore_registered_info":[]}"#,
+            r#"reject-log {"pattern":"trapped","ignore_registered_info":[".*"]}"#,
+            r#"reject-log {"pattern":"trapped","ignore_registered_info":["moddedmc: registered content block quark:trapped_acacia_chest (24 states)","moddedmc: registered content block quark:trapped_acacia_chest (24 states)"]}"#,
+            r#"reject-log {"pattern":"trapped","ignore_other":"anything"}"#,
+        ] {
+            assert!(
+                parse_client(&source.replace(guard, invalid)).is_err(),
+                "{invalid}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn stock_await_console_requires_adjacent_read_only_frozen_goals_query() -> Result<(), String> {
+        let source = concat!(
+            "area 0 0 0 1 1 1\nstart\ncmd moddedmc goals alexscaves:grottoceratops\n",
+            "await-console 5000 goals alexscaves:grottoceratops id=\\d+\nstop"
+        );
+        let parsed = parse_client(source)?;
+        assert!(matches!(&parsed.steps[1].action,
+            Action::QueuedGoals { command, kind, timeout_ms: 5000 }
+            if command == "moddedmc goals alexscaves:grottoceratops" && kind == "alexscaves:grottoceratops"));
+        assert!(
+            matches!(&parsed.steps[2].action, Action::AwaitConsole(regex)
+            if regex.as_str() == r"goals alexscaves:grottoceratops id=\d+")
+        );
+        assert!(parse(source).is_err());
+        let ordinary = parse_client(&source.replace("await-console 5000", "expect"))?;
+        assert!(matches!(&ordinary.steps[1].action, Action::Command(_)));
+        assert!(matches!(&ordinary.steps[2].action, Action::Expect(_)));
+        for invalid in [
+            source.replace(
+                "moddedmc goals alexscaves:grottoceratops",
+                "moddedmc place alexscaves:stone 1 0 0 0",
+            ),
+            source.replace(
+                "moddedmc goals alexscaves:grottoceratops",
+                "moddedmc goals moddedmc_harness:console_fence_1",
+            ),
+            source.replace(
+                "moddedmc goals alexscaves:grottoceratops",
+                "moddedmc goals alexscaves:grottoceratops extra",
+            ),
+            source.replace("await-console 5000", "await-console 0"),
+            source.replace("await-console 5000", "await-console 30001"),
+            source.replace("await-console 5000", "expect ordinary\nawait-console 5000"),
+            source
+                .replace("start\ncmd", "start\nlive 1000\ncmd")
+                .replace("\nstop", "\nfreeze\nstop"),
+        ] {
+            assert!(parse_client(&invalid).is_err(), "{invalid}");
+        }
+        Ok(())
+    }
+
+    #[test]
     fn startup_expectation_is_an_explicit_client_receipt() -> Result<(), String> {
         let scenario = concat!(
             "area 0 0 0 1 1 1\nstart\nexpect-startup loaded demo\n",
@@ -864,6 +1114,22 @@ mod one_tunnel_scenario_tests {
                 "../fixtures/new.toml a/main.toml",
                 "../fixtures/new.toml ../main.toml"
             ))
+            .is_err()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn completed_clock_is_explicit_frozen_client_only() -> Result<(), String> {
+        let scenario = "area 0 0 0 1 1 1\nstart\ncompleted-clock\nexpect fixture\nstop";
+        let parsed = parse_client(scenario)?;
+        assert!(matches!(&parsed.steps[1].action, Action::CompletedClock));
+        assert!(parse(scenario).is_err());
+        assert!(parse_client(&scenario.replace("completed-clock", "completed-clock 1")).is_err());
+        assert!(
+            parse_client(
+                &scenario.replace("completed-clock", "live 1000\ncompleted-clock\nfreeze")
+            )
             .is_err()
         );
         Ok(())

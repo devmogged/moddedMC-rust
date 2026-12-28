@@ -1,5 +1,6 @@
 package dev.moddedmc.testkit;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
@@ -23,6 +24,14 @@ import java.util.Map;
 /** Observe one requested entity during the normal world render, never force extraction. */
 public final class EntityPresentationProbe {
     private EntityPresentationProbe() {}
+
+    // Match decimal JSON expectations against exactly the numbers the report sends.
+    // Promoting a Float to a double inside JsonPrimitive.equals changes e.g. 1.35f.
+    static JsonArray partPose(float... values) {
+        var pose = new JsonArray(values.length);
+        for (float value : values) pose.add(Double.valueOf(Float.toString(value)));
+        return pose;
+    }
     private static Entity target;
     private static EntityRenderState extracted;
     private static Object renderer;
@@ -211,6 +220,13 @@ public final class EntityPresentationProbe {
                 }
             }
             var field = submit.model().getClass().getDeclaredField("parts");
+            if (material.isEmpty()) {
+                var root = submit.model().root();
+                pending.add("model_root_scale", partPose(root.xScale, root.yScale, root.zScale));
+                pending.addProperty("model_root_x", root.x);
+                pending.addProperty("model_root_y", root.y);
+                pending.addProperty("model_root_z", root.z);
+            }
             field.setAccessible(true);
             Map<String, ModelPart> parts = (Map<String, ModelPart>) field.get(submit.model());
             var visible = new ArrayList<String>();
@@ -237,9 +253,9 @@ public final class EntityPresentationProbe {
                 }
                 if (shown && !part.skipDraw && !part.isEmpty()) visible.add(entry.getKey());
                 if (material.isEmpty()) {
-                    pending.add("part_pose." + entry.getKey(), Wire.GSON.toJsonTree(
-                            new float[]{part.x, part.y, part.z, part.xRot, part.yRot, part.zRot,
-                                    part.xScale, part.yScale, part.zScale}));
+                    pending.add("part_pose." + entry.getKey(), partPose(
+                            part.x, part.y, part.z, part.xRot, part.yRot, part.zRot,
+                            part.xScale, part.yScale, part.zScale));
                 }
             }
             var scattered = (java.util.List<String>) value(submit.model(), "renderedScatterParts");

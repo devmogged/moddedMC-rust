@@ -1,0 +1,23 @@
+# Source-backed 1.22.9 rig. Inspect both completed framebuffer captures.
+seed 3778
+area -12 144 -12 12 164 12
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd weather clear
+cmd fill -9 149 -8 9 149 9 minecraft:stone
+cmd fill -9 150 -8 9 159 9 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":12}
+client wait_chunks {"timeout_ms":60000}
+cmd summon minecraft:husk 0.5 150 2.5 {PersistenceRequired:1b,NoAI:1b,Age:0,UUID:[I;0,0,0,48012],data:{moddedmc:{mob:"alexsmobs:enderiophage",state:[B;123b,34b,118b,97b,114b,105b,97b,110b,116b,34b,58b,50b,125b]}}}
+client-step 6 entity_presentation {"entity":"00000000-0000-0000-0000-00000000bb8c","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:enderiophage","texture":"alexsmobs:textures/entity/enderiophage_nether.png","selected_overlay_texture":"alexsmobs:textures/entity/enderiophage_nether_glow.png"},"ranges":{"shadow_radius":[0.499,0.501],"selected_overlay_submissions":[1,8]},"timeout_ms":15000}
+client screenshot {"name":"alexs-mobs-invertebrate-enderiophage-nether-a","hide_hud":true}
+client-step 7 entity_presentation {"entity":"00000000-0000-0000-0000-00000000bb8c","expected":{"custom":true,"visible":true,"renderer":"alexsmobs:enderiophage","texture":"alexsmobs:textures/entity/enderiophage_nether.png","selected_overlay_texture":"alexsmobs:textures/entity/enderiophage_nether_glow.png"},"ranges":{"shadow_radius":[0.499,0.501],"selected_overlay_submissions":[1,8]},"timeout_ms":15000}
+client screenshot {"name":"alexs-mobs-invertebrate-enderiophage-nether-b","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

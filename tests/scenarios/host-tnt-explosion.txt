@@ -6,7 +6,7 @@ botstart tester
 await 15 \[bot\] joined as tester
 cmd gamemode creative tester
 cmd tp tester 3020.5 305 3000.5
-wait 4
+await-cmd 60 ^Test passed && execute if loaded 2994 299 2994 if loaded 3034 299 2994 if loaded 3046 300 3006
 cmd weather clear
 cmd fill 2994 299 2994 3006 299 3006 minecraft:obsidian
 cmd fill 3034 299 2994 3046 299 3006 minecraft:obsidian
@@ -22,7 +22,7 @@ start
 botstart tester
 await 15 \[bot\] joined as tester
 cmd tp tester 3020.5 305 3000.5
-wait 4
+await-cmd 60 ^Test passed && execute if loaded 2994 299 2994 if loaded 3034 299 2994 if loaded 3046 300 3006
 bot cmd abi_tnt_persisted
 await abi tnt tag=1 passed=true
 stop

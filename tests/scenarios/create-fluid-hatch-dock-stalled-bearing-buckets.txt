@@ -1,0 +1,283 @@
+# -Seed 20261228
+# Ordinary Fluid Hatch direct bucket exchange through one native standard collar that physically stalls its powered Mechanical Bearing. The authored tank measure is a control; all glue, shell, bucket debits/returns are genuine Survival.
+mods target/mods/create.mmc target/mods/create-dragons-plus.mmc
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 6822001: [0-9]+ tick\(s\)$ && tick query completed 6822001
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+await-cmd 30 \bPortableHatchArena$ && execute if entity @a[name=tester,gamemode=survival] if loaded 5 150 5 if loaded 8 152 5 unless data entity tester Inventory[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PortableHatchArena
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd fill 4 153 2 7 153 2 minecraft:smooth_stone
+cmd setblock 11 151 5 minecraft:smooth_stone
+cmd setblock 5 150 5 create:creative_motor[facing=up]
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6822002: [0-9]+ tick\(s\)$ && tick query completed 6822002
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:creative_motor.*at 5 150 5 Speed=16 Stress= && kinetics 5 150 5
+await-cmd 30 ^create:creative_motor.*at 5 150 5 Speed=0 Stress= && kinetics 5 150 5 0
+cmd tick sprint 2t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6822003: [0-9]+ tick\(s\)$ && tick query completed 6822003
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd setblock 5 151 5 create:mechanical_bearing[facing=up]
+cmd setblock 5 152 5 create:fluid_tank
+cmd setblock 6 152 5 create:portable_fluid_interface[facing=east]
+cmd setblock 8 152 5 create:portable_fluid_interface[facing=west]
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6822004: [0-9]+ tick\(s\)$ && tick query completed 6822004
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:mechanical_bearing.*at 5 151 5 Speed=0 Stress= && kinetics 5 151 5
+cmd data merge block 5 152 5 {Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"minecraft:water",amount:6500}},PortableHatchControl:1106}
+await-cmd 30 Tank\(minecraft:water 6500/8000 mB\) at 5 152 5 && fluidpipe 5 152 5
+await-cmd 30 \bPortableHatchStationaryControl$ && execute if entity @a[name=tester,gamemode=survival] if block 5 152 5 create:fluid_tank if data block 5 152 5 {Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"minecraft:water",amount:6500}},PortableHatchControl:1106} if block 6 152 5 create:portable_fluid_interface[facing=east] unless block 6 152 5 create:portable_fluid_interface[facing=east,connected=true] if block 8 152 5 create:portable_fluid_interface[facing=west] unless block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PortableHatchStationaryControl
+await-cmd 30 following block data: \{.*\}$ && data get block 5 152 5
+await-cmd 30 Replaced a slot on tester with \[Super Glue\]$ && item replace entity tester hotbar.4 with create:super_glue[minecraft:custom_data={PortableHatch:1104}] 1
+await-cmd 30 Replaced a slot on tester with \[Fluid Hatch\]$ && item replace entity tester hotbar.5 with create_dragons_plus:fluid_hatch[minecraft:custom_data={PortableHatch:1105}] 1
+await-cmd 30 Replaced a slot on tester with \[Water Bucket\]$ && item replace entity tester hotbar.0 with minecraft:water_bucket[minecraft:custom_data={PortableHatch:1100}] 1
+await-cmd 30 Replaced a slot on tester with \[Water Bucket\]$ && item replace entity tester hotbar.1 with minecraft:water_bucket[minecraft:custom_data={PortableHatch:1101}] 1
+await-cmd 30 Replaced a slot on tester with \[Lava Bucket\]$ && item replace entity tester hotbar.2 with minecraft:lava_bucket[minecraft:custom_data={PortableHatch:1102}] 1
+await-cmd 30 \bPortableHatchRealFunds$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1100}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1101}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1102}}}] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{PortableHatch:1104}}}] if data entity tester Inventory[{Slot:5b,id:"create_dragons_plus:fluid_hatch",count:1,components:{"minecraft:custom_data":{PortableHatch:1105}}}] unless data entity tester Inventory[5] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PortableHatchRealFunds
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+cmd tp tester 5.5 154 2.5 0 45
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 154 2.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot hotbar 4
+await 8 ^\[bot\] did: hotbar 4$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:4}
+bot look-at 5.5 152.999 5.5
+await 8 ^\[bot\] did: look-at
+bot use 5 152 5 up main 0.5 0.999 0.5
+await 8 ^\[bot\] did: use
+bot look-at 6.5 152.999 5.5
+await 8 ^\[bot\] did: look-at
+bot use 6 152 5 up main 0.5 0.999 0.5
+await 8 ^\[bot\] did: use
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25]
+await-cmd 30 \bPortableHatchRealGlue$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{PortableHatch:1104},"minecraft:damage":1}}] if entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity tester Inventory[{Slot:5b,id:"create_dragons_plus:fluid_hatch",count:1,components:{"minecraft:custom_data":{PortableHatch:1105}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PortableHatchRealGlue
+cmd tp tester 11.5 152 5.5 90 25
+await 15 \[bot\] teleported to .*
+bot expect pos 11.5 152 5.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot hotbar 5
+await 8 ^\[bot\] did: hotbar 5$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:5}
+bot look-at 8.999 152.5 5.5
+await 8 ^\[bot\] did: look-at
+bot use 8 152 5 east main 0.999 0.5 0.5
+await 8 ^\[bot\] did: use
+await-cmd 30 \bPortableHatchRealPlaced$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:5b}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{PortableHatch:1105}}}] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{PortableHatch:1104},"minecraft:damage":1}}] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] if block 8 152 5 create:portable_fluid_interface[facing=west] unless block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 5 152 5 create:fluid_tank if block 6 152 5 create:portable_fluid_interface[facing=east] unless block 6 152 5 create:portable_fluid_interface[facing=east,connected=true] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PortableHatchRealPlaced
+await-cmd 30 following block data: \{.*\}$ && data get block 9 152 5
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 45 ^Completed overworld game time 6822005: [0-9]+ tick\(s\)$ && tick query completed 6822005
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:creative_motor.*at 5 150 5 Speed=1 Stress= && kinetics 5 150 5 1
+cmd tick sprint 3t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6822006: [0-9]+ tick\(s\)$ && tick query completed 6822006
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:mechanical_bearing.*at 5 151 5 Speed=1 Stress= && kinetics 5 151 5
+await-cmd 30 \bPortableHatchDockStalled$ && execute if entity @a[name=tester,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"minecraft:water",amount:6500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1100}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1101}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1102}}}] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{PortableHatch:1104},"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:5b}] unless data entity tester Inventory[4] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",PortableHatchControl:1106}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PortableHatchDockStalled
+await-cmd 30 following block data: \{.*\}$ && data get block 5 151 5
+await-cmd 30 following block data: \{.*\}$ && data get block 8 152 5
+await-cmd 30 following block data: \{.*\}$ && data get block 9 152 5
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 following block data: 0(?:\.0)?f$ && data get block 5 151 5 Bearing.Angle
+await-cmd 30 following block data: [0-9]+$ && data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
+cmd tick sprint 1t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6822007: [0-9]+ tick\(s\)$ && tick query completed 6822007
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPortableHatchDockAngleUnchanged$ && execute if entity @a[name=tester,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"minecraft:water",amount:6500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1100}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1101}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1102}}}] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{PortableHatch:1104},"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:5b}] unless data entity tester Inventory[4] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",PortableHatchControl:1106}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PortableHatchDockAngleUnchanged
+await-cmd 30 following block data: \{.*\}$ && data get block 5 151 5
+await-cmd 30 following block data: \{.*\}$ && data get block 8 152 5
+await-cmd 30 following block data: \{.*\}$ && data get block 9 152 5
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 following block data: 0(?:\.0)?f$ && data get block 5 151 5 Bearing.Angle
+await-cmd 30 following block data: [0-9]+$ && data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+await-cmd 45 ^Completed overworld game time 6822008: [0-9]+ tick\(s\)$ && tick query completed 6822008
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPortableHatchFirstOffer$ && execute if entity @a[name=tester,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"minecraft:water",amount:6500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1100}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1101}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1102}}}] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{PortableHatch:1104},"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:5b}] unless data entity tester Inventory[4] if data entity tester {SelectedItemSlot:0} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PortableHatchFirstOffer
+bot look-at 9.4999 152.45 5.5
+await 8 ^\[bot\] did: look-at
+bot use 9 152 5 east main 0.5 0.45 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 6822009: [0-9]+ tick\(s\)$ && tick query completed 6822009
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPortableHatchFirstPaid$ && execute if entity @a[name=tester,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"minecraft:water",amount:7500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1101}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1102}}}] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{PortableHatch:1104},"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:5b}] unless data entity tester Inventory[4] unless data entity tester Inventory[{components:{"minecraft:custom_data":{PortableHatch:1100}}}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",PortableHatchControl:1106}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PortableHatchFirstPaid
+await-cmd 30 following block data: \{.*\}$ && data get block 5 151 5
+await-cmd 30 following block data: \{.*\}$ && data get block 8 152 5
+await-cmd 30 following block data: \{.*\}$ && data get block 9 152 5
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 following block data: 0(?:\.0)?f$ && data get block 5 151 5 Bearing.Angle
+await-cmd 30 following block data: [0-9]+$ && data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:1}
+await-cmd 45 ^Completed overworld game time 6822010: [0-9]+ tick\(s\)$ && tick query completed 6822010
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPortableHatchHalfSpaceOffer$ && execute if entity @a[name=tester,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"minecraft:water",amount:7500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1101}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1102}}}] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{PortableHatch:1104},"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:5b}] unless data entity tester Inventory[4] unless data entity tester Inventory[{components:{"minecraft:custom_data":{PortableHatch:1100}}}] if data entity tester {SelectedItemSlot:1} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PortableHatchHalfSpaceOffer
+bot look-at 9.4999 152.45 5.5
+await 8 ^\[bot\] did: look-at
+bot use 9 152 5 east main 0.5 0.45 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 6822011: [0-9]+ tick\(s\)$ && tick query completed 6822011
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPortableHatchHalfSpaceRefused$ && execute if entity @a[name=tester,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"minecraft:water",amount:7500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1101}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1102}}}] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{PortableHatch:1104},"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:5b}] unless data entity tester Inventory[4] unless data entity tester Inventory[{components:{"minecraft:custom_data":{PortableHatch:1100}}}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",PortableHatchControl:1106}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PortableHatchHalfSpaceRefused
+await-cmd 30 following block data: \{.*\}$ && data get block 5 151 5
+await-cmd 30 following block data: \{.*\}$ && data get block 8 152 5
+await-cmd 30 following block data: \{.*\}$ && data get block 9 152 5
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 following block data: 0(?:\.0)?f$ && data get block 5 151 5 Bearing.Angle
+await-cmd 30 following block data: [0-9]+$ && data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
+await-cmd 45 ^Completed overworld game time 6822012: [0-9]+ tick\(s\)$ && tick query completed 6822012
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 6822013: [0-9]+ tick\(s\)$ && tick query completed 6822013
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPortableHatchColdPaid$ && execute if entity @a[name=tester,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"minecraft:water",amount:7500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1101}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1102}}}] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{PortableHatch:1104},"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:5b}] unless data entity tester Inventory[4] unless data entity tester Inventory[{components:{"minecraft:custom_data":{PortableHatch:1100}}}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",PortableHatchControl:1106}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PortableHatchColdPaid
+await-cmd 30 following block data: \{.*\}$ && data get block 5 151 5
+await-cmd 30 following block data: \{.*\}$ && data get block 8 152 5
+await-cmd 30 following block data: \{.*\}$ && data get block 9 152 5
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 following block data: 0(?:\.0)?f$ && data get block 5 151 5 Bearing.Angle
+await-cmd 30 following block data: [0-9]+$ && data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
+cmd tick sprint 3t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6822014: [0-9]+ tick\(s\)$ && tick query completed 6822014
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:mechanical_bearing.*at 5 151 5 Speed=1 Stress= && kinetics 5 151 5
+await-cmd 30 \bPortableHatchColdDockRestored$ && execute if entity @a[name=tester,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"minecraft:water",amount:7500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1101}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1102}}}] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{PortableHatch:1104},"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:5b}] unless data entity tester Inventory[4] unless data entity tester Inventory[{components:{"minecraft:custom_data":{PortableHatch:1100}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PortableHatchColdDockRestored
+await-cmd 30 following block data: \{.*\}$ && data get block 5 151 5
+await-cmd 30 following block data: \{.*\}$ && data get block 8 152 5
+await-cmd 30 following block data: \{.*\}$ && data get block 9 152 5
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 following block data: 0(?:\.0)?f$ && data get block 5 151 5 Bearing.Angle
+await-cmd 30 following block data: [0-9]+$ && data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
+cmd tp tester 11.5 152 5.5 90 25
+await 15 \[bot\] teleported to .*
+bot expect pos 11.5 152 5.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+await-cmd 45 ^Completed overworld game time 6822015: [0-9]+ tick\(s\)$ && tick query completed 6822015
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPortableHatchFirstReclaimOffer$ && execute if entity @a[name=tester,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"minecraft:water",amount:7500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1101}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1102}}}] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{PortableHatch:1104},"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:5b}] unless data entity tester Inventory[4] unless data entity tester Inventory[{components:{"minecraft:custom_data":{PortableHatch:1100}}}] if data entity tester {SelectedItemSlot:0} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PortableHatchFirstReclaimOffer
+bot look-at 9.4999 152.45 5.5
+await 8 ^\[bot\] did: look-at
+bot use 9 152 5 east main 0.5 0.45 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 6822016: [0-9]+ tick\(s\)$ && tick query completed 6822016
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPortableHatchFirstRealReturn$ && execute if entity @a[name=tester,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"minecraft:water",amount:6500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1101}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1102}}}] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{PortableHatch:1104},"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:5b}] unless data entity tester Inventory[4] unless data entity tester Inventory[{components:{"minecraft:custom_data":{PortableHatch:1100}}}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",PortableHatchControl:1106}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PortableHatchFirstRealReturn
+await-cmd 30 following block data: \{.*\}$ && data get block 5 151 5
+await-cmd 30 following block data: \{.*\}$ && data get block 8 152 5
+await-cmd 30 following block data: \{.*\}$ && data get block 9 152 5
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 following block data: 0(?:\.0)?f$ && data get block 5 151 5 Bearing.Angle
+await-cmd 30 following block data: [0-9]+$ && data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:2}
+await-cmd 45 ^Completed overworld game time 6822017: [0-9]+ tick\(s\)$ && tick query completed 6822017
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPortableHatchWrongFluidOffer$ && execute if entity @a[name=tester,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"minecraft:water",amount:6500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1101}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1102}}}] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{PortableHatch:1104},"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:5b}] unless data entity tester Inventory[4] unless data entity tester Inventory[{components:{"minecraft:custom_data":{PortableHatch:1100}}}] if data entity tester {SelectedItemSlot:2} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PortableHatchWrongFluidOffer
+bot look-at 9.4999 152.45 5.5
+await 8 ^\[bot\] did: look-at
+bot use 9 152 5 east main 0.5 0.45 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 6822018: [0-9]+ tick\(s\)$ && tick query completed 6822018
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPortableHatchWrongFluidRefused$ && execute if entity @a[name=tester,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"minecraft:water",amount:6500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1101}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1102}}}] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{PortableHatch:1104},"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:5b}] unless data entity tester Inventory[4] unless data entity tester Inventory[{components:{"minecraft:custom_data":{PortableHatch:1100}}}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",PortableHatchControl:1106}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PortableHatchWrongFluidRefused
+await-cmd 30 following block data: \{.*\}$ && data get block 5 151 5
+await-cmd 30 following block data: \{.*\}$ && data get block 8 152 5
+await-cmd 30 following block data: \{.*\}$ && data get block 9 152 5
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 following block data: 0(?:\.0)?f$ && data get block 5 151 5 Bearing.Angle
+await-cmd 30 following block data: [0-9]+$ && data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:1}
+await-cmd 45 ^Completed overworld game time 6822019: [0-9]+ tick\(s\)$ && tick query completed 6822019
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPortableHatchSecondOffer$ && execute if entity @a[name=tester,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"minecraft:water",amount:6500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1101}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1102}}}] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{PortableHatch:1104},"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:5b}] unless data entity tester Inventory[4] unless data entity tester Inventory[{components:{"minecraft:custom_data":{PortableHatch:1100}}}] if data entity tester {SelectedItemSlot:1} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PortableHatchSecondOffer
+bot look-at 9.4999 152.45 5.5
+await 8 ^\[bot\] did: look-at
+bot use 9 152 5 east main 0.5 0.45 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 6822020: [0-9]+ tick\(s\)$ && tick query completed 6822020
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPortableHatchSecondPaid$ && execute if entity @a[name=tester,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"minecraft:water",amount:7500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1102}}}] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{PortableHatch:1104},"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:5b}] unless data entity tester Inventory[4] unless data entity tester Inventory[{components:{"minecraft:custom_data":{PortableHatch:1100}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{PortableHatch:1101}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PortableHatchSecondPaid
+await-cmd 30 following block data: \{.*\}$ && data get block 5 151 5
+await-cmd 30 following block data: \{.*\}$ && data get block 8 152 5
+await-cmd 30 following block data: \{.*\}$ && data get block 9 152 5
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 following block data: 0(?:\.0)?f$ && data get block 5 151 5 Bearing.Angle
+await-cmd 30 following block data: [0-9]+$ && data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
+await-cmd 45 ^Completed overworld game time 6822021: [0-9]+ tick\(s\)$ && tick query completed 6822021
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 9.4999 152.45 5.5
+await 8 ^\[bot\] did: look-at
+bot use 9 152 5 east main 0.5 0.45 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 6822022: [0-9]+ tick\(s\)$ && tick query completed 6822022
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPortableHatchSecondRealReturn$ && execute if entity @a[name=tester,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"minecraft:water",amount:6500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west,connected=true] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1102}}}] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{PortableHatch:1104},"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:5b}] unless data entity tester Inventory[4] unless data entity tester Inventory[{components:{"minecraft:custom_data":{PortableHatch:1100}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{PortableHatch:1101}}}] unless data entity tester Inventory[{id:"minecraft:bucket"}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",PortableHatchControl:1106}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PortableHatchSecondRealReturn
+await-cmd 30 following block data: \{.*\}$ && data get block 5 151 5
+await-cmd 30 following block data: \{.*\}$ && data get block 8 152 5
+await-cmd 30 following block data: \{.*\}$ && data get block 9 152 5
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 following block data: 0(?:\.0)?f$ && data get block 5 151 5 Bearing.Angle
+await-cmd 30 following block data: [0-9]+$ && data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
+await-cmd 30 Found 2 matching item\(s\) on player tester$ && clear tester minecraft:water_bucket 0
+await-cmd 30 Found 1 matching item && clear tester minecraft:lava_bucket 0
+await-cmd 45 ^Completed overworld game time 6822023: [0-9]+ tick\(s\)$ && tick query completed 6822023
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 6822024: [0-9]+ tick\(s\)$ && tick query completed 6822024
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPortableHatchFinalCold$ && execute if entity @a[name=tester,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",Window:1b,Size:1,Height:1,TankContent:{Fluid:{id:"minecraft:water",amount:6500}}}}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.components if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_fluid_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_fluid_interface[facing=west] if block 9 152 5 create_dragons_plus:fluid_hatch[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{PortableHatch:1102}}}] if data entity tester Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{PortableHatch:1104},"minecraft:damage":1}}] unless data entity tester Inventory[{Slot:5b}] unless data entity tester Inventory[4] unless data entity tester Inventory[{components:{"minecraft:custom_data":{PortableHatch:1100}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{PortableHatch:1101}}}] unless data entity tester Inventory[{id:"minecraft:bucket"}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank",PortableHatchControl:1106}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PortableHatchFinalCold
+await-cmd 30 following block data: \{.*\}$ && data get block 5 151 5
+await-cmd 30 following block data: \{.*\}$ && data get block 8 152 5
+await-cmd 30 following block data: \{.*\}$ && data get block 9 152 5
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 following block data: 0(?:\.0)?f$ && data get block 5 151 5 Bearing.Angle
+await-cmd 30 following block data: [0-9]+$ && data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
+await-cmd 30 Found 2 matching item\(s\) on player tester$ && clear tester minecraft:water_bucket 0
+await-cmd 30 Found 1 matching item && clear tester minecraft:lava_bucket 0
+await-cmd 45 ^Completed overworld game time 6822025: [0-9]+ tick\(s\)$ && tick query completed 6822025
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
