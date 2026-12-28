@@ -18,10 +18,13 @@ use pumpkin_protocol::{
     },
     ser::{NetworkReadExt as _, NetworkReadSliceExt as _, ReadingError},
 };
-use pumpkin_util::math::{
-    boundingbox::{BoundingBox, EntityDimensions},
-    position::BlockPos,
-    vector3::Vector3,
+use pumpkin_util::{
+    math::{
+        boundingbox::{BoundingBox, EntityDimensions},
+        position::BlockPos,
+        vector3::Vector3,
+    },
+    version::JavaMinecraftVersion,
 };
 use tokio::sync::Mutex;
 
@@ -119,15 +122,12 @@ impl Player {
             self.read_dimension(&mut bytes)?;
         } else if id == p::SET_ENTITY_MOTION.0 && bytes.get_var_int()?.0 == self.id {
             self.velocity = LpVector3d::read(&mut bytes)?.0;
+        } else if id == p::ADD_ENTITY_MOTION.0 && bytes.get_var_int()?.0 == self.id {
+            // In 26.4+ the local player's explosion impulse arrives separately.
+            self.velocity += LpVector3d::read(&mut bytes)?.0;
         } else if id == p::EXPLODE.0 {
-            // The remaining explosion fields only control audiovisual effects.
-            bytes.read_slice_borrowed(32)?;
-            if bytes.get_bool()? {
-                self.velocity += Vector3::new(
-                    bytes.get_f64_be()?,
-                    bytes.get_f64_be()?,
-                    bytes.get_f64_be()?,
-                );
+            if let Some(impulse) = explosion_impulse(CURRENT_MC_VERSION, bytes)? {
+                self.velocity += impulse;
             }
         } else if id == p::RESPAWN.0 {
             self.read_dimension(&mut bytes)?;
@@ -715,6 +715,28 @@ impl Player {
     }
 }
 
+fn explosion_impulse(
+    version: JavaMinecraftVersion,
+    mut bytes: &[u8],
+) -> Result<Option<Vector3<f64>>, ReadingError> {
+    // Fixed center, radius and affected-block count in the previously supported
+    // 26.3 layout and current 26.4+ layout. The latter has no embedded impulse:
+    // its next optional field is a visual particle, not a knockback flag.
+    bytes.read_slice_borrowed(32)?;
+    if version >= JavaMinecraftVersion::V_26_4 {
+        return Ok(None);
+    }
+    if bytes.get_bool()? {
+        Ok(Some(Vector3::new(
+            bytes.get_f64_be()?,
+            bytes.get_f64_be()?,
+            bytes.get_f64_be()?,
+        )))
+    } else {
+        Ok(None)
+    }
+}
+
 fn entity_count(bytes: &mut &[u8]) -> Result<usize, ReadingError> {
     let count = bytes.get_var_int()?.0 as usize;
     if count > bytes.len() {
@@ -859,7 +881,133 @@ pub async fn tick(
 
 #[cfg(test)]
 mod tests {
-    use super::{CPlayerPosition, Player, PositionFlag, VarInt, Vector3, is_transport_disconnect};
+    use super::{
+        CPlayerPosition, CURRENT_MC_VERSION, JavaMinecraftVersion, Player, PositionFlag, VarInt,
+        Vector3, explosion_impulse, is_transport_disconnect, p,
+    };
+    use pumpkin_data::{particle::Particle, sound::Sound};
+    use pumpkin_protocol::{
+        ClientPacket, IdOr, RawPacket,
+        java::client::play::{CAddEntityMotion, CEntityVelocity, CExplosion},
+    };
+
+    fn observe_wire(player: &mut Player, id: i32, payload: &[u8]) -> Result<(), String> {
+        player.observe(&RawPacket {
+            id,
+            payload: bytes::Bytes::copy_from_slice(payload),
+        })
+    }
+
+    #[test]
+    fn current_explosion_is_visual_only_and_legacy_keeps_embedded_impulse() {
+        let before = Vector3::new(2., 3., 4.);
+        let impulse = Vector3::new(1., -1., 0.);
+        let mut player = Player {
+            velocity: before,
+            id: 7,
+            ..Player::default()
+        };
+        let mut packet = CExplosion::new(
+            Vector3::new(1032.5, 150.5, 1032.5),
+            4.,
+            0,
+            None,
+            VarInt(Particle::ExplosionEmitter as i32),
+            IdOr::Id(Sound::EntityGenericExplode as u16),
+        );
+        let mut current = Vec::new();
+        assert!(
+            packet
+                .write_packet_data(&mut current, &CURRENT_MC_VERSION)
+                .is_ok()
+        );
+        // Real current owner serialization: presence of the particle follows
+        // the fixed 32-byte prefix. The old impulse decoder fails on this frame.
+        assert_eq!(current.get(32), Some(&1));
+        assert!(current.len() < 57);
+        assert!(explosion_impulse(JavaMinecraftVersion::V_26_3, &current).is_err());
+        assert_eq!(
+            explosion_impulse(CURRENT_MC_VERSION, &current).ok(),
+            Some(None)
+        );
+        assert!(observe_wire(&mut player, p::EXPLODE.0, &current).is_ok());
+        assert_eq!(player.velocity, before);
+        assert!(observe_wire(&mut player, p::EXPLODE.0, &current[..31]).is_err());
+        assert_eq!(player.velocity, before);
+
+        // Preserve the former optional-f64 impulse decoding when using 26.3.
+        let mut old = Vec::new();
+        assert!(
+            packet
+                .write_packet_data(&mut old, &JavaMinecraftVersion::V_26_3)
+                .is_ok()
+        );
+        assert_eq!(
+            explosion_impulse(JavaMinecraftVersion::V_26_3, &old).ok(),
+            Some(None)
+        );
+        packet.knockback = Some(impulse);
+        old.clear();
+        assert!(
+            packet
+                .write_packet_data(&mut old, &JavaMinecraftVersion::V_26_3)
+                .is_ok()
+        );
+        assert_eq!(
+            explosion_impulse(JavaMinecraftVersion::V_26_3, &old).ok(),
+            Some(Some(impulse))
+        );
+    }
+
+    #[test]
+    fn current_add_motion_is_local_additive_and_set_motion_still_replaces() {
+        let mut player = Player {
+            velocity: Vector3::new(2., 3., 4.),
+            id: 7,
+            ..Player::default()
+        };
+        let impulse = Vector3::new(1., -1., 0.);
+        let packet = CAddEntityMotion::new(VarInt(7), impulse);
+        let mut bytes = Vec::new();
+        assert!(
+            packet
+                .write_packet_data(&mut bytes, &CURRENT_MC_VERSION)
+                .is_ok()
+        );
+        // At unit scale the packed signed endpoints and zero decode exactly.
+        assert_eq!(bytes, [7, 241, 255, 127, 254, 0, 3]);
+        assert!(observe_wire(&mut player, p::ADD_ENTITY_MOTION.0, &bytes).is_ok());
+        assert_eq!(player.velocity, Vector3::new(3., 2., 4.));
+        assert!(observe_wire(&mut player, p::ADD_ENTITY_MOTION.0, &bytes).is_ok());
+        assert_eq!(player.velocity, Vector3::new(4., 1., 4.));
+
+        // An incomplete local packet is rejected without a partial write.
+        assert!(observe_wire(&mut player, p::ADD_ENTITY_MOTION.0, &bytes[..6]).is_err());
+        assert_eq!(player.velocity, Vector3::new(4., 1., 4.));
+
+        // The same impulse for another entity cannot alter local motion.
+        bytes.clear();
+        let other = CAddEntityMotion::new(VarInt(8), impulse);
+        assert!(
+            other
+                .write_packet_data(&mut bytes, &CURRENT_MC_VERSION)
+                .is_ok()
+        );
+        assert!(observe_wire(&mut player, p::ADD_ENTITY_MOTION.0, &bytes).is_ok());
+        assert_eq!(player.velocity, Vector3::new(4., 1., 4.));
+
+        // Preserve the existing ordinary replacement path.
+        bytes.clear();
+        let replacement = Vector3::new(0., 1., -1.);
+        let set = CEntityVelocity::new(VarInt(7), replacement);
+        assert!(
+            set.write_packet_data(&mut bytes, &CURRENT_MC_VERSION)
+                .is_ok()
+        );
+        assert_eq!(bytes, [7, 249, 255, 0, 1, 255, 249]);
+        assert!(observe_wire(&mut player, p::SET_ENTITY_MOTION.0, &bytes).is_ok());
+        assert_eq!(player.velocity, replacement);
+    }
 
     #[test]
     fn idle_heartbeat_preserves_confirmed_feet_after_relative_teleport() {
