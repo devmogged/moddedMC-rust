@@ -320,7 +320,15 @@ pub(crate) fn bonemeal(world: World<'_>, origin: Pos, observed: u32) -> bool {
     let Some(support_y) = origin.y.checked_sub(1) else {
         return false;
     };
-    let sturdy = |pos: Pos| world.face_sturdy(Pos { y: support_y, ..pos }, 1);
+    let sturdy = |pos: Pos| {
+        world.face_sturdy(
+            Pos {
+                y: support_y,
+                ..pos
+            },
+            1,
+        )
+    };
     let Some((destination, expected)) = choose_lichen_spread(
         origin,
         |pos| {
@@ -437,7 +445,11 @@ mod lichen_spread_tests {
 
     #[test]
     fn no_eligible_lichen_destination_never_draws_and_overflow_is_refused() {
-        let origin = Pos { x: i32::MAX, y: 40, z: 7 };
+        let origin = Pos {
+            x: i32::MAX,
+            y: 40,
+            z: 7,
+        };
         let mut visited = 0;
         let none = choose_lichen_spread(
             origin,
