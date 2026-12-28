@@ -292,6 +292,7 @@ impl Pair {
             | Action::RejectLog(_)
             | Action::QueuedGoals { .. }
             | Action::AwaitConsole(_)
+            | Action::AwaitState { .. }
             | Action::CompletedClock
             | Action::Live(_)
             | Action::Freeze
