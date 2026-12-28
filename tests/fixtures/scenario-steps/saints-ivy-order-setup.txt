@@ -23,6 +23,7 @@ await-cmd 15 IVY_PRE_PLAYER$ && execute if entity ivy_order run say IVY_PRE_PLAY
 await-cmd 15 following entity data: \[I;\s*-?\d+\s*,\s*-?\d+\s*,\s*-?\d+\s*,\s*-?\d+\s*\]$ && data get entity ivy_order UUID
 await-cmd 15 IVY_PRE_PLAYER_END$ && execute if entity ivy_order run say IVY_PRE_PLAYER_END
 await-cmd 15 IVY_PRE_INVENTORY$ && execute if data entity ivy_order Inventory[{Slot:1b,id:"minecraft:paper",count:2}] unless data entity ivy_order Inventory[{id:"minecraft:stick"}] unless data entity ivy_order Inventory[{id:"minecraft:copper_ingot"}] unless data entity ivy_order Inventory[{id:"minecraft:iron_nugget"}] run say IVY_PRE_INVENTORY
+await-cmd 15 ^Found 2 matching item && clear ivy_order minecraft:paper 0
 await-cmd 15 IVY_PRE_NO_DROP$ && execute positioned 1026.5 224 1027.5 unless entity @e[type=minecraft:item,distance=..6] run say IVY_PRE_NO_DROP
 bot expect entity-within 15 minecraft:villager near 1027.5 224 1026.5 within 0.25 count 1
 await 18 \[bot\] did: expect entity-within 15 minecraft:villager near 1027\.5 224 1026\.5 within 0\.25 count 1$

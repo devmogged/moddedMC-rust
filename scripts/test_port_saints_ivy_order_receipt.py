@@ -26,6 +26,10 @@ def synthetic_reply(step, previous, arm):
         if arm == "baseline":
             ids.reverse()
         return f'Ivy has the following entity data: "{ids[index]}"'
+    if step.endswith("clear ivy_order minecraft:paper 0"):
+        return "Found 2 matching items on player ivy_order"
+    if step.endswith("clear ivy_order minecraft:stick 0"):
+        return "Found 3 matching items on player ivy_order"
     if "Test passed[.,]" in step:
         return "Test passed, count: 1"
     if "Successfully filled" in step:
@@ -121,6 +125,8 @@ class IvyOrderFixture(unittest.TestCase):
                 if step == "stop":
                     self.assertTrue(steps[i + 1].startswith("reject-log "))
                     self.assertTrue(all(marker in steps[i + 1] for marker in NATIVE_STOP_FAILURES))
+            self.assertEqual(steps.count("await-cmd 15 ^Found 2 matching item && clear ivy_order minecraft:paper 0"), 1)
+            self.assertEqual(steps.count("await-cmd 15 ^Found 3 matching item && clear ivy_order minecraft:stick 0"), 2)
             self.assertIn("bot expect inventory-within 15 slot 2 minecraft:stick 3", steps)
             self.assertIn("bot expect inventory-within 15 slot 32 minecraft:stick 3", steps)
             self.assertTrue(any("IVY_COLD_A_1$" in step and "uses:1" in step for step in steps))
@@ -159,6 +165,9 @@ class IvyOrderFixture(unittest.TestCase):
         transcript, log = synthetic_arm("candidate")
         marker = b"[server] IVY_PAID_A_1\n"
         changed = log.replace(marker, b"")
+        with self.assertRaises(ValueError):
+            verify("candidate", bind_log(transcript, log, changed), changed, PACKAGE_SHA, 0)
+        changed = log.replace(b"Found 3 matching items on player ivy_order\n", b"", 1)
         with self.assertRaises(ValueError):
             verify("candidate", bind_log(transcript, log, changed), changed, PACKAGE_SHA, 0)
         altered = b"Ivy has the following entity data: [I; 5736, 20261228, 11, 99]"
