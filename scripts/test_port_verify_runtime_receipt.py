@@ -384,6 +384,21 @@ class ReceiptTest(unittest.TestCase):
                   self.assertRaisesRegex(ValueError, "package identity must be")):
                 verifier.archive_receipt(Path("example.mmc"), invalid)
 
+    def test_archive_receipt_validates_both_expected_digest_strings_before_reads(self):
+        data, pkg = self.archive_fixture()
+        for field, label in (("sha256", "package"), ("dll_sha256", "embedded DLL")):
+            for invalid in (None, True, 1, 1.0, [], {}, "", "0" * 63, "0" * 65, "g" * 64):
+                with (self.subTest(field=field, value=invalid),
+                      patch.object(Path, "open", side_effect=AssertionError("invalid digest opened archive")),
+                      self.assertRaisesRegex(ValueError, f"invalid expected {label} SHA-256")):
+                    verifier.archive_receipt(Path("example.mmc"), pkg | {field: invalid})
+
+        uppercase = pkg | {"sha256": pkg["sha256"].upper(), "dll_sha256": pkg["dll_sha256"].upper()}
+        with patch.object(Path, "open", side_effect=lambda *_: BytesIO(data)):
+            result = verifier.archive_receipt(Path("example.mmc"), uppercase)
+        self.assertEqual(result["sha256"], pkg["sha256"])
+        self.assertEqual(result["dll_sha256"], pkg["dll_sha256"])
+
     def test_archive_rejects_duplicate_even_with_matching_hash(self):
         data, pkg = self.archive_fixture(duplicate=True)
         with patch.object(Path, "open", side_effect=lambda *_: BytesIO(data)):

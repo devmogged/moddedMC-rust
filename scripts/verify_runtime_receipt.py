@@ -129,11 +129,19 @@ def package_identity(value):
     return ident
 
 
+def package_digest(value, label):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", value):
+        raise ValueError(f"invalid expected {label} SHA-256")
+    return value.lower()
+
+
 def archive_receipt(path, pkg):
     want = package_identity(pkg)
+    expected_archive = package_digest(pkg["sha256"], "package")
+    expected_dll = package_digest(pkg["dll_sha256"], "embedded DLL")
     with path.open("rb") as stream:
         actual = hashlib.file_digest(stream, "sha256").hexdigest()
-        if actual != pkg["sha256"].lower():
+        if actual != expected_archive:
             raise ValueError(f"package SHA-256 mismatch for {path}: {actual}")
         stream.seek(0)
         with ZipFile(stream) as archive:
@@ -146,7 +154,7 @@ def archive_receipt(path, pkg):
                 raise ValueError(f"package id/version/ABI mismatch for {path}: {got}")
             with archive.open("windows-x86_64.dll") as dll:
                 dll_hash = hashlib.file_digest(dll, "sha256").hexdigest()
-            if dll_hash != pkg["dll_sha256"].lower():
+            if dll_hash != expected_dll:
                 raise ValueError(f"embedded DLL SHA-256 mismatch for {path}: {dll_hash}")
     return {"sha256": actual, "dll_sha256": dll_hash, "entries": len(names),
             "id": got[0], "version": got[1], "abi": got[2]}
