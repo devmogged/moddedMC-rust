@@ -47,7 +47,9 @@ pub(super) fn action(event: Action<'_>) {
             // and the deferred archive transaction. Capture the exact gauge
             // that this menu was displaying, not a later refreshed wrapper.
             let linked_guest_gauge = if guest_linked_child(ctx) {
-                let Some(gauge) = tank::displayed_guest_gauge(ctx) else { return };
+                let Some(gauge) = tank::displayed_guest_gauge(ctx) else {
+                    return;
+                };
                 Some(gauge)
             } else {
                 None

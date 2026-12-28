@@ -3784,7 +3784,10 @@ mod upgrade_redraw_tests {
         assert!(!guest_resources(child));
         assert!(guest_resource_page(child, xp::FIRST_PAGE));
         assert!(guest_resource_page(child, tank::FIRST_PAGE));
-        let gauge = Context { page: tank::FIRST_PAGE, ..child };
+        let gauge = Context {
+            page: tank::FIRST_PAGE,
+            ..child
+        };
         assert!(guest_tank_exchange(gauge, tank::EXCHANGE));
         assert!(!guest_tank_exchange(gauge, u64::from(UPGRADES)));
         assert!(!guest_resource_page(child, battery::FIRST_PAGE));
@@ -3814,7 +3817,13 @@ mod upgrade_redraw_tests {
         assert!(!guest_linked_child(linked_parent));
         assert!(!guest_resource_page(linked_parent, xp::FIRST_PAGE));
         assert!(!guest_resource_page(linked_parent, tank::FIRST_PAGE));
-        assert!(!guest_tank_exchange(Context { page: tank::FIRST_PAGE, ..linked_parent }, tank::EXCHANGE));
+        assert!(!guest_tank_exchange(
+            Context {
+                page: tank::FIRST_PAGE,
+                ..linked_parent
+            },
+            tank::EXCHANGE
+        ));
         assert!(!guest_medicine(linked_parent));
         assert!(!guest_cooking_edit(
             linked_parent,

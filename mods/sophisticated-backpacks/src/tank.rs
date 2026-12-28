@@ -776,7 +776,13 @@ pub(super) fn access() -> Vec<Access> {
 /// The linked-child guest may see the installed queues but can neither
 /// insert into nor withdraw from them. The gauge remains its own control.
 pub(super) fn manual_guest_access() -> Vec<Access> {
-    vec![Access { take: false, insert: false }; SLOTS]
+    vec![
+        Access {
+            take: false,
+            insert: false
+        };
+        SLOTS
+    ]
 }
 
 pub(super) fn screen(state: &Tank, capacity: u32) -> Vec<Stack> {
@@ -831,7 +837,10 @@ impl GuestGauge {
     fn from_bag(bag: &Bag, slot: usize) -> Option<Self> {
         let upgrade = bag.upgrades.get(slot)?.as_ref()?;
         Tank::decode(upgrade)?;
-        Some(Self { upgrade: upgrade.clone(), capacity: capacity(bag, &bag.upgrades) })
+        Some(Self {
+            upgrade: upgrade.clone(),
+            capacity: capacity(bag, &bag.upgrades),
+        })
     }
 }
 
@@ -892,7 +901,8 @@ pub(super) fn exchange_cursor(
         let _lock = STORE_LOCK.lock().ok()?;
         let before = host.transfers.read(world, key)??;
         let mut store = Store::decode(&before)?;
-        if !active(ctx) || !store.live_context(world, ctx)
+        if !active(ctx)
+            || !store.live_context(world, ctx)
             || !guest_linked_child_consent(&store, ctx)
         {
             return None;
@@ -976,7 +986,8 @@ pub(super) fn exchange_cursor(
         if ctx
             .guest_holder
             .is_some_and(|holder| !active(ctx) || !guest_write_allowed(world, entity, ctx, holder))
-            || linked_guest_gauge.is_some_and(|gauge| displayed_guest_gauge(ctx).as_ref() != Some(gauge))
+            || linked_guest_gauge
+                .is_some_and(|gauge| displayed_guest_gauge(ctx).as_ref() != Some(gauge))
         {
             return None;
         }
@@ -1021,22 +1032,36 @@ mod linked_guest_tests {
     use super::*;
 
     #[test]
-    fn linked_guest_gauge_is_singleton_canonical_bucket_only_and_queue_read_only() -> Result<(), &'static str> {
-        for id in ["minecraft:bucket", "minecraft:water_bucket", "minecraft:lava_bucket"] {
+    fn linked_guest_gauge_is_singleton_canonical_bucket_only_and_queue_read_only()
+    -> Result<(), &'static str> {
+        for id in [
+            "minecraft:bucket",
+            "minecraft:water_bucket",
+            "minecraft:lava_bucket",
+        ] {
             assert!(linked_guest_bucket(&bucket(id, 1).ok_or("plain bucket")?));
         }
-        assert!(!linked_guest_bucket(&bucket("minecraft:bucket", 2).ok_or("stacked bucket")?));
+        assert!(!linked_guest_bucket(
+            &bucket("minecraft:bucket", 2).ok_or("stacked bucket")?
+        ));
         let plain = bucket("minecraft:water_bucket", 1).ok_or("plain water")?;
         let marked = set_field(&plain, "GuestTankMark", Value::Int(1916)).ok_or("marked bucket")?;
         assert!(!linked_guest_bucket(&marked));
-        assert!(!linked_guest_bucket(&bucket("minecraft:glass_bottle", 1).ok_or("bottle")?));
-        assert!(manual_guest_access().iter().all(|slot| !slot.take && !slot.insert));
+        assert!(!linked_guest_bucket(
+            &bucket("minecraft:glass_bottle", 1).ok_or("bottle")?
+        ));
+        assert!(
+            manual_guest_access()
+                .iter()
+                .all(|slot| !slot.take && !slot.insert)
+        );
         assert!(access()[0].take && access()[0].insert);
         Ok(())
     }
 
     #[test]
-    fn linked_guest_gauge_witness_binds_the_whole_displayed_wrapper_and_capacity() -> Result<(), &'static str> {
+    fn linked_guest_gauge_witness_binds_the_whole_displayed_wrapper_and_capacity()
+    -> Result<(), &'static str> {
         let mut bag = Bag::new(4);
         let plain = bucket(ID, 1).ok_or("tank")?;
         let raw = set_field(&plain, "GuestLinkUpgrade", Value::Int(1910)).ok_or("marked tank")?;
@@ -1044,7 +1069,10 @@ mod linked_guest_tests {
         let observed = GuestGauge::from_bag(&bag, 0).ok_or("displayed tank")?;
         assert_eq!(GuestGauge::from_bag(&bag, 0).as_ref(), Some(&observed));
         let mut tank = Tank::decode(&raw).ok_or("tank state")?;
-        assert_eq!(tank.insert("minecraft:water", BUCKET, observed.capacity), BUCKET);
+        assert_eq!(
+            tank.insert("minecraft:water", BUCKET, observed.capacity),
+            BUCKET
+        );
         bag.upgrades[0] = tank.encode(&raw);
         assert_ne!(GuestGauge::from_bag(&bag, 0).as_ref(), Some(&observed));
         bag.upgrades[0] = Some(raw);
