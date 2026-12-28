@@ -39,12 +39,22 @@ pub enum Action {
     Command(String),
     Tick(u32),
     Join(String),
-    Bot { name: String, input: String },
-    Snapshot { name: String, packets: bool },
+    Bot {
+        name: String,
+        input: String,
+    },
+    Snapshot {
+        name: String,
+        packets: bool,
+    },
     Expect(Regex),
     ExpectStartup(Regex),
     RejectLog(LogRejection),
-    QueuedGoals { command: String, kind: String, timeout_ms: u64 },
+    QueuedGoals {
+        command: String,
+        kind: String,
+        timeout_ms: u64,
+    },
     AwaitConsole(Regex),
     SaveCheckpoint,
     CompletedClock,
@@ -83,14 +93,20 @@ impl LogRejection {
             }
         };
         if options.pattern.trim().is_empty() || options.ignore_registered_info.len() > 64 {
-            return Err("reject-log requires a nonempty pattern and at most 64 exact INFO exclusions".into());
+            return Err(
+                "reject-log requires a nonempty pattern and at most 64 exact INFO exclusions"
+                    .into(),
+            );
         }
         let allowed = Regex::new(r"\Amoddedmc: registered content block [a-z0-9_.-]+:[a-z0-9_./-]+ \([1-9][0-9]{0,5} states\)\z")
             .map_err(|error| error.to_string())?;
         let mut ignored_info = BTreeSet::new();
         for info in options.ignore_registered_info {
             if info.len() > 256 || !allowed.is_match(&info) || !ignored_info.insert(info) {
-                return Err("reject-log INFO exclusions must be unique literal registered block messages".into());
+                return Err(
+                    "reject-log INFO exclusions must be unique literal registered block messages"
+                        .into(),
+                );
             }
         }
         Ok(Self {
@@ -116,10 +132,12 @@ impl LogRejection {
 
 /// Exact owned, plaintext native console INFO envelope shared by the scoped
 /// queued-goals observer and the literal registered-block false-positive guard.
-pub(crate) fn stock_info_payload(line: &str) -> Option<&str> {
+pub fn stock_info_payload(line: &str) -> Option<&str> {
     let time = line.as_bytes().get(..8)?;
-    if time[2] != b':' || time[5] != b':' ||
-        ![0, 1, 3, 4, 6, 7].iter().all(|&i| time[i].is_ascii_digit()) {
+    if time[2] != b':'
+        || time[5] != b':'
+        || ![0, 1, 3, 4, 6, 7].iter().all(|&i| time[i].is_ascii_digit())
+    {
         return None;
     }
     let pair = |i: usize| (time[i] - b'0') * 10 + time[i + 1] - b'0';
@@ -251,8 +269,15 @@ fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
 fn requires_frozen(verb: &str) -> bool {
     matches!(
         verb,
-        "live" | "tick" | "client-step" | "restart" | "config-update" | "stop" | "completed-clock"
-            | "save-checkpoint" | "await-console"
+        "live"
+            | "tick"
+            | "client-step"
+            | "restart"
+            | "config-update"
+            | "stop"
+            | "completed-clock"
+            | "save-checkpoint"
+            | "await-console"
     )
 }
 
@@ -309,36 +334,9 @@ impl Parser {
                 Action::RejectLog(LogRejection::parse(rest)?)
             }
             "save-checkpoint" if self.client_mode && rest.is_empty() => Action::SaveCheckpoint,
-            "await-console" if self.client_mode => {
-                let (timeout, pattern) = split(rest);
-                let timeout_ms = timeout.parse::<u64>().ok()
-                    .filter(|n| (1..=30000).contains(n))
-                    .ok_or("await-console requires 1 to 30000 milliseconds")?;
-                if pattern.is_empty() { return Err("await-console requires a regex".into()); }
-                let regex = Regex::new(pattern).map_err(|error| error.to_string())?;
-                let prior = self.steps.last_mut().ok_or("await-console requires an adjacent queued goals command")?;
-                let Action::Command(command) = &prior.action else {
-                    return Err("await-console requires an adjacent queued goals command".into());
-                };
-                let kind = queued_goals_kind(command)
-                    .ok_or("await-console supports only exact read-only moddedmc goals <kind>")?.to_owned();
-                prior.action = Action::QueuedGoals { command: command.clone(), kind, timeout_ms };
-                Action::AwaitConsole(regex)
-            }
+            "await-console" if self.client_mode => self.await_console(rest)?,
             "completed-clock" if self.client_mode && rest.is_empty() => Action::CompletedClock,
-            "snapshot" => {
-                let (name, suffix) = split(rest);
-                if !identifier(name)
-                    || !matches!(suffix, "" | "packets")
-                    || !self.snapshots.insert(name.into())
-                {
-                    return Err("snapshot requires a unique name and optional 'packets'".into());
-                }
-                Action::Snapshot {
-                    name: name.into(),
-                    packets: suffix == "packets",
-                }
-            }
+            "snapshot" => self.snapshot(rest)?,
             "bot" => self.bot(rest)?,
             "client" if self.client_mode => Action::Client(client_action(rest, 0)?),
             "live" if self.client_mode => {
@@ -372,6 +370,49 @@ impl Parser {
         };
         self.steps.push(Step { line, action });
         Ok(())
+    }
+
+    fn await_console(&mut self, rest: &str) -> Result<Action, String> {
+        let (timeout, pattern) = split(rest);
+        let timeout_ms = timeout
+            .parse::<u64>()
+            .ok()
+            .filter(|n| (1..=30000).contains(n))
+            .ok_or("await-console requires 1 to 30000 milliseconds")?;
+        if pattern.is_empty() {
+            return Err("await-console requires a regex".into());
+        }
+        let regex = Regex::new(pattern).map_err(|error| error.to_string())?;
+        let prior = self
+            .steps
+            .last_mut()
+            .ok_or("await-console requires an adjacent queued goals command")?;
+        let Action::Command(command) = &prior.action else {
+            return Err("await-console requires an adjacent queued goals command".into());
+        };
+        let kind = queued_goals_kind(command)
+            .ok_or("await-console supports only exact read-only moddedmc goals <kind>")?
+            .to_owned();
+        prior.action = Action::QueuedGoals {
+            command: command.clone(),
+            kind,
+            timeout_ms,
+        };
+        Ok(Action::AwaitConsole(regex))
+    }
+
+    fn snapshot(&mut self, rest: &str) -> Result<Action, String> {
+        let (name, suffix) = split(rest);
+        if !identifier(name)
+            || !matches!(suffix, "" | "packets")
+            || !self.snapshots.insert(name.into())
+        {
+            return Err("snapshot requires a unique name and optional 'packets'".into());
+        }
+        Ok(Action::Snapshot {
+            name: name.into(),
+            packets: suffix == "packets",
+        })
     }
 
     fn config_update(&self, args: &str) -> Result<Action, String> {
@@ -785,7 +826,7 @@ pub fn parse_area(rest: &str) -> Result<Area, String> {
     Ok(area)
 }
 
-pub(crate) fn queued_goals_kind(command: &str) -> Option<&str> {
+pub fn queued_goals_kind(command: &str) -> Option<&str> {
     let mut words = command.split_whitespace();
     if words.next()? != "moddedmc" || words.next()? != "goals" {
         return None;
@@ -795,10 +836,17 @@ pub(crate) fn queued_goals_kind(command: &str) -> Option<&str> {
         return None;
     }
     let (namespace, path) = kind.split_once(':')?;
-    let valid = |text: &str, slash: bool| !text.is_empty() && text.bytes().all(|ch|
-        ch.is_ascii_lowercase() || ch.is_ascii_digit() || b"_.-".contains(&ch) ||
-            (slash && ch == b'/'));
-    (namespace != "moddedmc_harness" && valid(namespace, false) && valid(path, true)).then_some(kind)
+    let valid = |text: &str, slash: bool| {
+        !text.is_empty()
+            && text.bytes().all(|ch| {
+                ch.is_ascii_lowercase()
+                    || ch.is_ascii_digit()
+                    || b"_.-".contains(&ch)
+                    || (slash && ch == b'/')
+            })
+    };
+    (namespace != "moddedmc_harness" && valid(namespace, false) && valid(path, true))
+        .then_some(kind)
 }
 
 fn command(rest: &str) -> Result<String, String> {
@@ -933,7 +981,8 @@ mod one_tunnel_scenario_tests {
     use super::{Action, Path, parse, parse_client};
 
     #[test]
-    fn stock_reject_log_is_explicit_and_only_exact_registered_info_is_excluded() -> Result<(), String> {
+    fn stock_reject_log_is_explicit_and_only_exact_registered_info_is_excluded()
+    -> Result<(), String> {
         let guard = r#"reject-log {"pattern":"(?i)panicked|trapped|failed to register|carrier slots exhausted","ignore_registered_info":["moddedmc: registered content block quark:trapped_acacia_chest (24 states)"]}"#;
         let source = format!("area 0 0 0 1 1 1\nstart\nexpect ordinary\n{guard}\nstop");
         let parsed = parse_client(&source)?;
@@ -967,7 +1016,10 @@ mod one_tunnel_scenario_tests {
             r#"reject-log {"pattern":"trapped","ignore_registered_info":["moddedmc: registered content block quark:trapped_acacia_chest (24 states)","moddedmc: registered content block quark:trapped_acacia_chest (24 states)"]}"#,
             r#"reject-log {"pattern":"trapped","ignore_other":"anything"}"#,
         ] {
-            assert!(parse_client(&source.replace(guard, invalid)).is_err(), "{invalid}");
+            assert!(
+                parse_client(&source.replace(guard, invalid)).is_err(),
+                "{invalid}"
+            );
         }
         Ok(())
     }
@@ -982,20 +1034,33 @@ mod one_tunnel_scenario_tests {
         assert!(matches!(&parsed.steps[1].action,
             Action::QueuedGoals { command, kind, timeout_ms: 5000 }
             if command == "moddedmc goals alexscaves:grottoceratops" && kind == "alexscaves:grottoceratops"));
-        assert!(matches!(&parsed.steps[2].action, Action::AwaitConsole(regex)
-            if regex.as_str() == r"goals alexscaves:grottoceratops id=\d+"));
+        assert!(
+            matches!(&parsed.steps[2].action, Action::AwaitConsole(regex)
+            if regex.as_str() == r"goals alexscaves:grottoceratops id=\d+")
+        );
         assert!(parse(source).is_err());
         let ordinary = parse_client(&source.replace("await-console 5000", "expect"))?;
         assert!(matches!(&ordinary.steps[1].action, Action::Command(_)));
         assert!(matches!(&ordinary.steps[2].action, Action::Expect(_)));
         for invalid in [
-            source.replace("moddedmc goals alexscaves:grottoceratops", "moddedmc place alexscaves:stone 1 0 0 0"),
-            source.replace("moddedmc goals alexscaves:grottoceratops", "moddedmc goals moddedmc_harness:console_fence_1"),
-            source.replace("moddedmc goals alexscaves:grottoceratops", "moddedmc goals alexscaves:grottoceratops extra"),
+            source.replace(
+                "moddedmc goals alexscaves:grottoceratops",
+                "moddedmc place alexscaves:stone 1 0 0 0",
+            ),
+            source.replace(
+                "moddedmc goals alexscaves:grottoceratops",
+                "moddedmc goals moddedmc_harness:console_fence_1",
+            ),
+            source.replace(
+                "moddedmc goals alexscaves:grottoceratops",
+                "moddedmc goals alexscaves:grottoceratops extra",
+            ),
             source.replace("await-console 5000", "await-console 0"),
             source.replace("await-console 5000", "await-console 30001"),
             source.replace("await-console 5000", "expect ordinary\nawait-console 5000"),
-            source.replace("start\ncmd", "start\nlive 1000\ncmd").replace("\nstop", "\nfreeze\nstop"),
+            source
+                .replace("start\ncmd", "start\nlive 1000\ncmd")
+                .replace("\nstop", "\nfreeze\nstop"),
         ] {
             assert!(parse_client(&invalid).is_err(), "{invalid}");
         }
@@ -1003,7 +1068,8 @@ mod one_tunnel_scenario_tests {
     }
 
     #[test]
-    fn stock_save_checkpoint_is_explicit_frozen_and_not_an_arbitrary_command() -> Result<(), String> {
+    fn stock_save_checkpoint_is_explicit_frozen_and_not_an_arbitrary_command() -> Result<(), String>
+    {
         let source = "area 0 0 0 1 1 1\nstart\nexpect ordinary\nsave-checkpoint\nstop";
         let parsed = parse_client(source)?;
         assert!(matches!(parsed.steps[2].action, Action::SaveCheckpoint));

@@ -643,10 +643,18 @@ impl Server {
     /// Verify that the exact authored frozen age is still the real native
     /// clock. This adds only read-only queries, never a world tick or sleep.
     pub fn verify_queued_goals_clock(&mut self, elapsed: u64) -> Result<u64, String> {
-        if self.vanilla || !self.command("tick query")?.iter().any(|line| line == "The game is frozen") {
+        if self.vanilla
+            || !self
+                .command("tick query")?
+                .iter()
+                .any(|line| line == "The game is frozen")
+        {
             return Err("await-console requires the frozen native server".into());
         }
-        let age = self.origin.checked_add(elapsed).ok_or("game clock overflow")?;
+        let age = self
+            .origin
+            .checked_add(elapsed)
+            .ok_or("game clock overflow")?;
         self.verify_clock(elapsed)?;
         Ok(age)
     }
@@ -665,15 +673,20 @@ impl Server {
         if let Some(found) = scoped_console_line(&self.history, start, &mut accepts) {
             return Ok(found);
         }
-        let (raw, line) = capture_console_line(&self.process.events, &self.process.log,
-            label, deadline, accepts)?;
+        let (raw, line) = capture_console_line(
+            &self.process.events,
+            &self.process.log,
+            label,
+            deadline,
+            accepts,
+        )?;
         self.history.extend(raw);
         let index = self.history.len();
         self.history.push(line.clone());
         Ok((index, line))
     }
 
-    /// The Host's existing goals queue is FIFO at ServerTickStart, even while
+    /// The Host's existing goals queue is FIFO at `ServerTickStart`, even while
     /// frozen. An exact fresh unknown-kind sentinel drains all older requests;
     /// a synchronous vanilla command fence alone cannot establish this scope.
     pub fn queue_goals_observation(
@@ -682,19 +695,27 @@ impl Server {
         kind: &str,
         timeout_ms: u64,
     ) -> Result<String, String> {
-        if self.queued_goals.is_some() || self.vanilla ||
-            queued_goals_kind(command) != Some(kind) || !(1..=30000).contains(&timeout_ms) {
+        if self.queued_goals.is_some()
+            || self.vanilla
+            || queued_goals_kind(command) != Some(kind)
+            || !(1..=30000).contains(&timeout_ms)
+        {
             return Err("invalid or pending queued native goals observation".into());
         }
         let deadline = Instant::now() + Duration::from_millis(timeout_ms);
-        self.fence = self.fence.checked_add(1).ok_or("queued console fence overflow")?;
+        self.fence = self
+            .fence
+            .checked_add(1)
+            .ok_or("queued console fence overflow")?;
         let marker = format!("moddedmc_harness:console_fence_{}", self.fence);
         let receipt = format!("goals {marker} no loaded mobs");
         let before = self.history.len();
         console_remaining(deadline)?;
         self.process.send(&format!("moddedmc goals {marker}"))?;
-        let (index, _) = self.wait_scoped_console(before, deadline, "queued goals fence",
-            |line| stock_info_payload(line) == Some(receipt.as_str()))?;
+        let (index, _) =
+            self.wait_scoped_console(before, deadline, "queued goals fence", |line| {
+                stock_info_payload(line) == Some(receipt.as_str())
+            })?;
         // The actual sentinel stays in the raw log but must not satisfy a
         // later authored history pattern. All prior queue output is behind it.
         self.history.remove(index);
@@ -704,17 +725,28 @@ impl Server {
         // The authored query itself is issued exactly once. Its asynchronous
         // result, not an empty synchronous feedback list, is the next proof.
         self.process.send(command)?;
-        self.queued_goals = Some(QueuedGoalsObservation { start, kind: kind.into(), deadline });
+        self.queued_goals = Some(QueuedGoalsObservation {
+            start,
+            kind: kind.into(),
+            deadline,
+        });
         Ok(marker)
     }
 
     /// Observe only this one already-issued request's actual INFO output. No
     /// reissue, implicit retry, arbitrary command, or stale previous cursor.
     pub fn await_goals_observation(&mut self, regex: &regex::Regex) -> Result<String, String> {
-        let pending = self.queued_goals.take().ok_or("no queued goals observation")?;
+        let pending = self
+            .queued_goals
+            .take()
+            .ok_or("no queued goals observation")?;
         let prefix = format!("goals {} ", pending.kind);
-        let (index, line) = self.wait_scoped_console(pending.start, pending.deadline,
-            "queued goals observation", |line| matches_goal_info(line, &prefix, regex))?;
+        let (index, line) = self.wait_scoped_console(
+            pending.start,
+            pending.deadline,
+            "queued goals observation",
+            |line| matches_goal_info(line, &prefix, regex),
+        )?;
         self.expect_cursor = index + 1;
         Ok(line)
     }
@@ -1006,19 +1038,28 @@ fn consume_startup(
 // through MinecraftServer, without the newer "System chat: " prefix.
 fn console_remaining(deadline: Instant) -> Result<Duration, String> {
     let remaining = deadline.saturating_duration_since(Instant::now());
-    if remaining.is_zero() { return Err("queued console observation deadline exceeded".into()); }
+    if remaining.is_zero() {
+        return Err("queued console observation deadline exceeded".into());
+    }
     Ok(remaining)
 }
 
-fn scoped_console_line(history: &[String], start: usize, mut accepts: impl FnMut(&str) -> bool)
--> Option<(usize, String)> {
-    history.iter().enumerate().skip(start)
+fn scoped_console_line(
+    history: &[String],
+    start: usize,
+    mut accepts: impl FnMut(&str) -> bool,
+) -> Option<(usize, String)> {
+    history
+        .iter()
+        .enumerate()
+        .skip(start)
         .find(|(_, line)| accepts(line))
         .map(|(index, line)| (index, line.clone()))
 }
 
 fn matches_goal_info(line: &str, prefix: &str, regex: &regex::Regex) -> bool {
-    stock_info_payload(line).is_some_and(|payload| payload.starts_with(prefix)) && regex.is_match(line)
+    stock_info_payload(line).is_some_and(|payload| payload.starts_with(prefix))
+        && regex.is_match(line)
 }
 
 fn capture_console_line(
@@ -1042,7 +1083,10 @@ fn capture_console_line(
             false
         }
     })?;
-    Ok((raw, found.ok_or("queued console observation deadline exceeded")?))
+    Ok((
+        raw,
+        found.ok_or("queued console observation deadline exceeded")?,
+    ))
 }
 
 fn wait_for_save_confirmation(
@@ -1241,12 +1285,16 @@ fn upper_first(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        CompletedClockResponse, completed_clock_response, consume_startup, feedback,
-        hide_owned_slot_feedback, selected_hotbar_response, until_log, uses_legacy_console,
-        capture_console_line, matches_goal_info, scoped_console_line, stock_info_payload,
+        CompletedClockResponse, capture_console_line, completed_clock_response, consume_startup,
+        feedback, hide_owned_slot_feedback, matches_goal_info, scoped_console_line,
+        selected_hotbar_response, stock_info_payload, until_log, uses_legacy_console,
         wait_for_save_confirmation, wait_for_server_ready,
     };
-    use std::{path::Path, sync::mpsc, time::{Duration, Instant}};
+    use std::{
+        path::Path,
+        sync::mpsc,
+        time::{Duration, Instant},
+    };
 
     #[test]
     fn queued_console_fence_and_observer_refuse_stale_or_wrong_kind_info() -> Result<(), String> {
@@ -1266,38 +1314,75 @@ mod tests {
         let start = history.len();
         assert!(scoped_console_line(&history, start, accepts).is_none());
         history.extend([far.to_owned(), near.to_owned()]);
-        assert_eq!(scoped_console_line(&history, start, accepts), Some((start + 1, near.into())));
+        assert_eq!(
+            scoped_console_line(&history, start, accepts),
+            Some((start + 1, near.into()))
+        );
         assert!(!accepts(wrong));
-        let permissive = regex::Regex::new("id=235").map_err(|error| error.to_string())?;
+        let permissive = regex::Regex::new("id=23[0-9]").map_err(|error| error.to_string())?;
         assert!(permissive.is_match(wrong));
         assert!(!matches_goal_info(wrong, prefix, &permissive));
         assert!(!accepts(&near.replace("  INFO ", " ERROR ")));
         assert!(!accepts(&near.replace("00:50:52", "99:50:52")));
         let (send, events) = mpsc::channel();
         for line in [stale, sentinel.as_str(), wrong, far, near] {
-            send.send(line.to_owned()).map_err(|error| error.to_string())?;
+            send.send(line.to_owned())
+                .map_err(|error| error.to_string())?;
         }
         drop(send);
-        let (older, observed) = capture_console_line(&events, Path::new("console.log"),
-            "queued fence", Instant::now() + Duration::from_secs(1), |line| stock_info_payload(line) == Some(marker))?;
+        let (older, observed) = capture_console_line(
+            &events,
+            Path::new("console.log"),
+            "queued fence",
+            Instant::now() + Duration::from_secs(1),
+            |line| stock_info_payload(line) == Some(marker),
+        )?;
         assert_eq!(older, vec![stale.to_owned()]);
         assert_eq!(observed, sentinel);
-        let (skipped, observed) = capture_console_line(&events, Path::new("console.log"),
-            "queued goals", Instant::now() + Duration::from_secs(1), accepts)?;
+        let (skipped, observed) = capture_console_line(
+            &events,
+            Path::new("console.log"),
+            "queued goals",
+            Instant::now() + Duration::from_secs(1),
+            accepts,
+        )?;
         assert_eq!(skipped, vec![wrong.to_owned(), far.to_owned()]);
         assert_eq!(observed, near);
         let (send, events) = mpsc::channel();
-        send.send(stale.to_owned()).map_err(|error| error.to_string())?;
+        send.send(stale.to_owned())
+            .map_err(|error| error.to_string())?;
         send.send(sentinel).map_err(|error| error.to_string())?;
         drop(send);
-        capture_console_line(&events, Path::new("console.log"), "queued fence",
-            Instant::now() + Duration::from_secs(1), |line| stock_info_payload(line) == Some(marker))?;
-        assert!(capture_console_line(&events, Path::new("console.log"),
-            "queued goals", Instant::now() + Duration::from_secs(1), accepts).is_err());
+        capture_console_line(
+            &events,
+            Path::new("console.log"),
+            "queued fence",
+            Instant::now() + Duration::from_secs(1),
+            |line| stock_info_payload(line) == Some(marker),
+        )?;
+        assert!(
+            capture_console_line(
+                &events,
+                Path::new("console.log"),
+                "queued goals",
+                Instant::now() + Duration::from_secs(1),
+                accepts
+            )
+            .is_err()
+        );
         let (send, events) = mpsc::channel();
-        send.send(near.to_owned()).map_err(|error| error.to_string())?;
-        assert!(capture_console_line(&events, Path::new("console.log"),
-            "expired queued goals", Instant::now(), accepts).is_err());
+        send.send(near.to_owned())
+            .map_err(|error| error.to_string())?;
+        assert!(
+            capture_console_line(
+                &events,
+                Path::new("console.log"),
+                "expired queued goals",
+                Instant::now(),
+                accepts
+            )
+            .is_err()
+        );
         Ok(())
     }
 
@@ -1306,12 +1391,17 @@ mod tests {
         let receive = |lines: &[&str], vanilla, legacy| {
             let (send, events) = mpsc::channel();
             for line in lines {
-                send.send((*line).into()).map_err(|error| error.to_string())?;
+                send.send((*line).into())
+                    .map_err(|error| error.to_string())?;
             }
             drop(send);
             wait_for_save_confirmation(
-                &events, Path::new("console.log"), Path::new("server"),
-                Duration::ZERO, vanilla, legacy,
+                &events,
+                Path::new("console.log"),
+                Path::new("server"),
+                Duration::ZERO,
+                vanilla,
+                legacy,
             )
         };
         assert_eq!(
@@ -1327,7 +1417,14 @@ mod tests {
         ] {
             assert!(receive(&invalid, false, false).is_err(), "{invalid:?}");
         }
-        assert!(receive(&["[17:23:59] [Server thread/INFO]: Saved the game"], true, true).is_ok());
+        assert!(
+            receive(
+                &["[17:23:59] [Server thread/INFO]: Saved the game"],
+                true,
+                true
+            )
+            .is_ok()
+        );
         Ok(())
     }
 

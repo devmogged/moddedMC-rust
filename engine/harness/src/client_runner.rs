@@ -314,62 +314,22 @@ impl Run<'_> {
                 None
             }
             Action::Command(command) | Action::Probe(command) => {
-                let command = if matches!(self.options.subject, ServerProgram::Oracle(_)) {
-                    oracle::rewrite(command, &self.scenario.ids, true)
-                } else {
-                    command.clone()
-                };
-                let server = self.server.as_mut().ok_or("server is not running")?;
-                let output = server.command(&command)?;
-                if rejection(&output) {
-                    return Ok((
-                        Status::Fail,
-                        Some(json!({"output":output})),
-                        Some("server rejected command".into()),
-                    ));
-                }
-                Some(json!({"output":output}))
+                return self.command_receipt(command);
             }
-            Action::Expect(regex) => {
-                let server = self.server.as_mut().ok_or("server is not running")?;
-                // Drain pending console feedback through the existing fence.
-                server.command("time query gametime")?;
-                let found = expect(server, regex);
-                if found.is_none() {
-                    return Ok((
-                        Status::Fail,
-                        None,
-                        Some(format!("console did not match {regex}")),
-                    ));
-                }
-                Some(json!({"line":found}))
-            }
+            Action::Expect(regex) => return self.console_receipt(regex),
             Action::ExpectStartup(regex) => return self.startup_receipt(regex),
-            Action::QueuedGoals { command, kind, timeout_ms } => {
-                if self.live.is_some() || !matches!(self.options.subject, ServerProgram::Pumpkin(_)) {
-                    return Err("await-console requires a frozen native goals query".into());
-                }
-                let server = self.server.as_mut().ok_or("server is not running")?;
-                let age = server.verify_queued_goals_clock(self.elapsed)?;
-                let fence = server.queue_goals_observation(command, kind, *timeout_ms)?;
-                Some(json!({"command_sent":true,"queued_console_fence":fence,"frozen_game_time":age}))
-            }
-            Action::AwaitConsole(regex) => {
-                let server = self.server.as_mut().ok_or("server is not running")?;
-                let line = server.await_goals_observation(regex)?;
-                let age = server.verify_queued_goals_clock(self.elapsed)?;
-                Some(json!({"line":line,"frozen_game_time":age}))
-            }
+            Action::QueuedGoals {
+                command,
+                kind,
+                timeout_ms,
+            } => Some(self.queued_goals_receipt(command, kind, *timeout_ms)?),
+            Action::AwaitConsole(regex) => Some(self.await_console_receipt(regex)?),
             Action::RejectLog(_) => {
                 // Do not claim success from a live partial console or history.
                 // Keep executing through the authored normal disconnect/stop.
                 return Ok((Status::NotRun, None, Some(PENDING_LOG_REJECTION.into())));
             }
-            Action::SaveCheckpoint => {
-                let server = self.server.as_mut().ok_or("server is not running")?;
-                server.flush()?;
-                Some(json!({"saved": true}))
-            }
+            Action::SaveCheckpoint => Some(self.save_checkpoint()?),
             Action::CompletedClock => Some(self.completed_clock()?),
             Action::Tick(count) => {
                 let server = self.server.as_mut().ok_or("server is not running")?;
@@ -390,6 +350,73 @@ impl Run<'_> {
             }
         };
         Ok((Status::Pass, result, None))
+    }
+
+    fn command_receipt(
+        &mut self,
+        command: &str,
+    ) -> Result<(Status, Option<Value>, Option<String>), String> {
+        let command = if matches!(self.options.subject, ServerProgram::Oracle(_)) {
+            oracle::rewrite(command, &self.scenario.ids, true)
+        } else {
+            command.to_owned()
+        };
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        let output = server.command(&command)?;
+        if rejection(&output) {
+            return Ok((
+                Status::Fail,
+                Some(json!({"output":output})),
+                Some("server rejected command".into()),
+            ));
+        }
+        Ok((Status::Pass, Some(json!({"output":output})), None))
+    }
+
+    fn console_receipt(
+        &mut self,
+        regex: &regex::Regex,
+    ) -> Result<(Status, Option<Value>, Option<String>), String> {
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        // Drain pending console feedback through the existing fence.
+        server.command("time query gametime")?;
+        let found = expect(server, regex);
+        if found.is_none() {
+            return Ok((
+                Status::Fail,
+                None,
+                Some(format!("console did not match {regex}")),
+            ));
+        }
+        Ok((Status::Pass, Some(json!({"line":found})), None))
+    }
+
+    fn queued_goals_receipt(
+        &mut self,
+        command: &str,
+        kind: &str,
+        timeout_ms: u64,
+    ) -> Result<Value, String> {
+        if self.live.is_some() || !matches!(self.options.subject, ServerProgram::Pumpkin(_)) {
+            return Err("await-console requires a frozen native goals query".into());
+        }
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        let age = server.verify_queued_goals_clock(self.elapsed)?;
+        let fence = server.queue_goals_observation(command, kind, timeout_ms)?;
+        Ok(json!({"command_sent":true,"queued_console_fence":fence,"frozen_game_time":age}))
+    }
+
+    fn await_console_receipt(&mut self, regex: &regex::Regex) -> Result<Value, String> {
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        let line = server.await_goals_observation(regex)?;
+        let age = server.verify_queued_goals_clock(self.elapsed)?;
+        Ok(json!({"line":line,"frozen_game_time":age}))
+    }
+
+    fn save_checkpoint(&mut self) -> Result<Value, String> {
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        server.flush()?;
+        Ok(json!({"saved": true}))
     }
 
     fn completed_clock(&mut self) -> Result<Value, String> {
@@ -1258,7 +1285,10 @@ fn reject_complete_console(
     rejection: &LogRejection,
 ) -> Result<Vec<String>, String> {
     let server = directory.join("server");
-    if !fs::symlink_metadata(&server).map_err(|error| error.to_string())?.is_dir() {
+    if !fs::symlink_metadata(&server)
+        .map_err(|error| error.to_string())?
+        .is_dir()
+    {
         return Err("missing or linked owned server console directory".into());
     }
     let names: Vec<_> = (1..=restarts)
@@ -1280,7 +1310,10 @@ fn reject_complete_console(
     }
     for name in &names {
         let path = server.join(name);
-        if !fs::symlink_metadata(&path).map_err(|error| error.to_string())?.is_file() {
+        if !fs::symlink_metadata(&path)
+            .map_err(|error| error.to_string())?
+            .is_file()
+        {
             return Err(format!("missing or linked owned server console: {name}"));
         }
         let file = fs::File::open(&path).map_err(|error| format!("reading {name}: {error}"))?;
@@ -1304,26 +1337,40 @@ fn reject_complete_console(
 }
 
 fn finalize_log_rejections(scenario: &Scenario, report: &mut ClientReport, restarts: usize) {
-    if !scenario.steps.iter().any(|step| matches!(step.action, Action::RejectLog(_))) {
+    if !scenario
+        .steps
+        .iter()
+        .any(|step| matches!(step.action, Action::RejectLog(_)))
+    {
         return;
     }
     if report.steps.len() != scenario.steps.len() {
         append_cleanup_error(report, "incomplete terminal console assertion steps".into());
         return;
     }
-    let stopped = scenario.steps.iter().zip(&report.steps).all(|(authored, observed)| {
-        authored.line == observed.line &&
-            (!matches!(authored.action, Action::Start | Action::Restart | Action::Stop)
-                || observed.status == Status::Pass)
-    });
+    let stopped = scenario
+        .steps
+        .iter()
+        .zip(&report.steps)
+        .all(|(authored, observed)| {
+            authored.line == observed.line
+                && (!matches!(
+                    authored.action,
+                    Action::Start | Action::Restart | Action::Stop
+                ) || observed.status == Status::Pass)
+        });
     for (authored, observed) in scenario.steps.iter().zip(&mut report.steps) {
-        let Action::RejectLog(rejection) = &authored.action else { continue };
+        let Action::RejectLog(rejection) = &authored.action else {
+            continue;
+        };
         if observed.status == Status::NotRun && observed.detail.is_none() {
             continue; // An earlier failure truly skipped this authored step.
         }
         let start = Instant::now();
-        let checked = if observed.status == Status::NotRun &&
-            observed.detail.as_deref() == Some(PENDING_LOG_REJECTION) && stopped {
+        let checked = if observed.status == Status::NotRun
+            && observed.detail.as_deref() == Some(PENDING_LOG_REJECTION)
+            && stopped
+        {
             reject_complete_console(&report.directory, restarts, rejection)
         } else {
             Err("terminal console assertion requires all authored normal stops".into())
@@ -1344,6 +1391,50 @@ fn finalize_log_rejections(scenario: &Scenario, report: &mut ClientReport, resta
     }
 }
 
+#[cfg(test)]
+fn stock_log_guard_report(scenario: &Scenario, source: &str, directory: &Path) -> ClientReport {
+    let mut report = ClientReport::new(PathBuf::from("fixture.txt"), directory.to_path_buf());
+    for authored in &scenario.steps {
+        let pending = matches!(authored.action, Action::RejectLog(_));
+        report.steps.push(StepReport {
+            line: authored.line,
+            step: source
+                .lines()
+                .nth(authored.line - 1)
+                .unwrap_or_default()
+                .into(),
+            status: if pending {
+                Status::NotRun
+            } else {
+                Status::Pass
+            },
+            detail: pending.then(|| PENDING_LOG_REJECTION.into()),
+            elapsed_ms: 0,
+            result: None,
+            artifacts: Vec::new(),
+        });
+    }
+    report
+}
+
+#[cfg(all(test, unix))]
+fn assert_linked_console_is_rejected(
+    scenario: &Scenario,
+    make_report: &dyn Fn() -> ClientReport,
+    first: &Path,
+    last: &Path,
+) -> Result<(), Box<dyn std::error::Error>> {
+    fs::remove_file(first)?;
+    std::os::unix::fs::symlink(last, first)?;
+    let mut linked = make_report();
+    finalize_log_rejections(scenario, &mut linked, 1);
+    linked.finalize();
+    assert_eq!(linked.status, Status::Fail);
+    fs::remove_file(first)?;
+    fs::write(first, "ordinary\n")?;
+    Ok(())
+}
+
 #[test]
 fn reached_stock_log_rejection_checks_all_complete_boot_logs_before_report_pass()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -1358,23 +1449,11 @@ fn reached_stock_log_rejection_checks_all_complete_boot_logs_before_report_pass(
     fs::create_dir(&server)?;
     let first = server.join("console-1.log");
     let last = server.join("console.log");
-    let make_report = || {
-        let mut report = ClientReport::new(PathBuf::from("fixture.txt"), temp.path().to_path_buf());
-        for authored in &scenario.steps {
-            let pending = matches!(authored.action, Action::RejectLog(_));
-            report.steps.push(StepReport {
-                line: authored.line,
-                step: source.lines().nth(authored.line - 1).unwrap_or_default().into(),
-                status: if pending { Status::NotRun } else { Status::Pass },
-                detail: pending.then(|| PENDING_LOG_REJECTION.into()),
-                elapsed_ms: 0,
-                result: None,
-                artifacts: Vec::new(),
-            });
-        }
-        report
-    };
-    fs::write(&first, "20:26:25  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states)\nordinary first boot\n")?;
+    let make_report = || stock_log_guard_report(&scenario, source, temp.path());
+    fs::write(
+        &first,
+        "20:26:25  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states)\nordinary first boot\n",
+    )?;
     fs::write(&last, "ordinary final stop\n")?;
     let mut report = make_report();
     report.finalize();
@@ -1382,9 +1461,12 @@ fn reached_stock_log_rejection_checks_all_complete_boot_logs_before_report_pass(
     finalize_log_rejections(&scenario, &mut report, 1);
     report.finalize();
     assert_eq!(report.status, Status::Pass);
-    assert_eq!(report.steps[3].result, Some(json!({
-        "checked_server_console_logs": ["console-1.log", "console.log"]
-    })));
+    assert_eq!(
+        report.steps[3].result,
+        Some(json!({
+            "checked_server_console_logs": ["console-1.log", "console.log"]
+        }))
+    );
     for (path, bytes) in [
         (&first, b"native hook trapped\n".as_slice()),
         (&last, b"ordinary\ncarrier slots exhausted\n".as_slice()),
@@ -1414,16 +1496,7 @@ fn reached_stock_log_rejection_checks_all_complete_boot_logs_before_report_pass(
     assert_eq!(extra_report.status, Status::Fail);
     fs::remove_file(extra)?;
     #[cfg(unix)]
-    {
-        fs::remove_file(&first)?;
-        std::os::unix::fs::symlink(&last, &first)?;
-        let mut linked = make_report();
-        finalize_log_rejections(&scenario, &mut linked, 1);
-        linked.finalize();
-        assert_eq!(linked.status, Status::Fail);
-        fs::remove_file(&first)?;
-        fs::write(&first, "ordinary\n")?;
-    }
+    assert_linked_console_is_rejected(&scenario, &make_report, &first, &last)?;
     let mut no_stop = make_report();
     no_stop.steps[4].status = Status::NotRun;
     finalize_log_rejections(&scenario, &mut no_stop, 1);
