@@ -883,6 +883,126 @@ class ModalProxyAndRouterTests(unittest.TestCase):
                     port_delta.writeback_receipts(root, [broken])
                 self.assertEqual((root / second).read_bytes(), b"123")
 
+    def test_writeback_rejects_linked_ancestry_and_leaf_before_decoding(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            root, outside = base / "checkout", base / "outside"
+            root.mkdir()
+            outside_prefix = outside / "importer-cohorts"
+            outside_prefix.mkdir(parents=True)
+            foreign = outside_prefix / "result.json"
+            foreign.write_bytes(b"separate inert file")
+            rel = "run/importer-cohorts/result.json"
+            row = self.receipt_row(rel, b"replacement")
+
+            def link(path, target, *, directory=True):
+                try:
+                    path.symlink_to(target, target_is_directory=directory)
+                except (OSError, NotImplementedError):
+                    self.skipTest("symlinks are not supported in this fixture")
+
+            def reject():
+                with (mock.patch.object(port_delta.gzip, "GzipFile", side_effect=AssertionError("decode")),
+                      mock.patch.object(Path, "mkdir", side_effect=AssertionError("mkdir")),
+                      mock.patch.object(port_delta.tempfile, "mkstemp", side_effect=AssertionError("temp"))):
+                    with self.assertRaisesRegex(ValueError, "symlink or reparse"):
+                        port_delta.writeback_receipts(root, [row])
+
+            run = root / "run"
+            link(run, outside)
+            reject()
+            run.unlink()
+            run.mkdir()
+            prefix = run / "importer-cohorts"
+            link(prefix, outside_prefix)
+            reject()
+            prefix.unlink()
+            prefix.mkdir()
+            leaf = prefix / "result.json"
+            link(leaf, foreign, directory=False)
+            reject()
+            self.assertTrue(leaf.is_symlink())
+            self.assertEqual(foreign.read_bytes(), b"separate inert file")
+
+    def test_writeback_refuses_stable_reparse_and_wrong_existing_shapes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            prefix = root / "run" / "native-batches"
+            prefix.mkdir(parents=True)
+            leaf = prefix / "result.json"
+            leaf.write_bytes(b"ordinary prior")
+            row = self.receipt_row("run/native-batches/result.json", b"replacement")
+            original_lstat = Path.lstat
+
+            def reject_before_side_effects(expected):
+                with (mock.patch.object(port_delta.gzip, "GzipFile", side_effect=AssertionError("decode")),
+                      mock.patch.object(Path, "mkdir", side_effect=AssertionError("mkdir")),
+                      mock.patch.object(port_delta.tempfile, "mkstemp", side_effect=AssertionError("temp"))):
+                    with self.assertRaisesRegex(ValueError, expected):
+                        port_delta.writeback_receipts(root, [row])
+
+            # Simulate a Windows junction-like directory and a reparse file
+            # without following them or requiring actual Windows privileges.
+            for redirected in (root / "run", prefix, leaf):
+                def lstat(path):
+                    if path != redirected and path.is_relative_to(redirected):
+                        raise AssertionError("looked beneath redirected component")
+                    info = original_lstat(path)
+                    if path == redirected:
+                        return mock.Mock(st_mode=info.st_mode, st_file_attributes=0x400)
+                    return info
+
+                with (self.subTest(redirected=redirected),
+                      mock.patch.object(port_delta.stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400, create=True),
+                      mock.patch.object(Path, "lstat", autospec=True, side_effect=lstat)):
+                    reject_before_side_effects("symlink or reparse")
+            self.assertEqual(leaf.read_bytes(), b"ordinary prior")
+
+            leaf.unlink()
+            leaf.mkdir()
+            sentinel = leaf / "owned"
+            sentinel.write_bytes(b"directory prior")
+            reject_before_side_effects("nonregular")
+            self.assertEqual(sentinel.read_bytes(), b"directory prior")
+            sentinel.unlink()
+            leaf.rmdir()
+
+            if hasattr(os, "mkfifo"):
+                os.mkfifo(leaf)
+                reject_before_side_effects("nonregular")
+                leaf.unlink()
+            prefix.rmdir()
+            prefix.write_bytes(b"not a directory")
+            reject_before_side_effects("non-directory")
+            self.assertEqual(prefix.read_bytes(), b"not a directory")
+
+    def test_writeback_keeps_ordinary_creation_and_local_atomic_replacement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            root, outside = base / "checkout", base / "outside"
+            root.mkdir()
+            outside.mkdir()
+            rel = "run/importer-cohorts/sub/result.json"
+            dest = root / rel
+            self.assertEqual(port_delta.writeback_receipts(root, [self.receipt_row(rel, b"one")]), [rel])
+            self.assertEqual(dest.read_bytes(), b"one")
+            self.assertEqual(port_delta.writeback_receipts(root, [self.receipt_row(rel, b"two")]), [rel])
+            self.assertEqual(dest.read_bytes(), b"two")
+
+            # Atomic replacement of a file name need not reject a hardlink:
+            # it creates a new inode rather than writing through the old one.
+            other = outside / "owned.json"
+            other.write_bytes(b"other link")
+            dest.unlink()
+            try:
+                os.link(other, dest)
+            except (OSError, NotImplementedError):
+                self.skipTest("hardlinks are not supported in this fixture")
+            self.assertEqual(port_delta.writeback_receipts(root, [self.receipt_row(rel, b"new link")]), [rel])
+            self.assertEqual(dest.read_bytes(), b"new link")
+            self.assertEqual(other.read_bytes(), b"other link")
+            self.assertFalse(os.path.samestat(dest.stat(), other.stat()))
+
     def test_hard_timeout_kills_hung_remote_job(self):
         with tempfile.TemporaryDirectory() as tmp:
             cwd = Path(tmp)
