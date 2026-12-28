@@ -29,16 +29,28 @@ def package_name(port):
     return package["name"]
 
 
-def java_ids(path):
-    """Only combine references that declare distinct Java mods."""
+def java_ids(path, *, hashes=None):
+    """Only combine references that declare distinct Java mods.
+
+    A caller with verified release evidence must match exactly the consumed
+    identity metadata members before parsing their declarations.
+    """
     ids = set()
     with zipfile.ZipFile(path) as jar:
+        names = jar.namelist()
         for name in ("fabric.mod.json", "META-INF/neoforge.mods.toml", "META-INF/mods.toml"):
-            if name not in jar.namelist():
+            if hashes is not None and names.count(name) != int(("other", name) in hashes):
+                raise ValueError(f"{path}: {name} metadata membership changed since release analysis")
+            if name not in names:
                 continue
-            if jar.getinfo(name).file_size > 1 << 20:
+            info = jar.getinfo(name)
+            if hashes is not None and info.orig_filename != name:
+                raise ValueError(f"{path}: {name} metadata membership changed since release analysis")
+            if info.file_size > 1 << 20:
                 raise ValueError(f"oversized {name} in {path}")
             raw = jar.read(name)
+            if hashes is not None and hashlib.sha256(raw).hexdigest() != hashes["other", name]:
+                raise ValueError(f"{path}: {name} metadata bytes changed since release analysis")
             if name.endswith(".json"):
                 records = [decode(raw, name)[0]]
                 key = "id"

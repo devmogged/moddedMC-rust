@@ -55,6 +55,44 @@ class ReviewedCatalogTest(JavaFixture):
 
 
 
+    def test_verified_java_mod_declarations_match_raw_membership_and_bytes(self):
+        from port_probe import java_ids
+
+        data = {"fabric.mod.json": b'{"id":"fabricdemo"}',
+                "META-INF/neoforge.mods.toml": b'[[mods]]\nmodId="neodemo"\n',
+                "META-INF/mods.toml": b'[[mods]]\nmodId="forgedemo"\n'}
+        expected = {"fabricdemo", "neodemo", "forgedemo"}
+
+        def archive(name, members):
+            path = self.root / name
+            with zipfile.ZipFile(path, "w") as out:
+                for member, raw in members.items():
+                    out.writestr(member, raw)
+            return path
+
+        baseline = archive("identity.jar", data)
+        hashes = Release(baseline).hashes
+        self.assertEqual(java_ids(baseline), expected)
+        self.assertEqual(java_ids(baseline, hashes=hashes), expected)
+        for index, member in enumerate(data):
+            with self.subTest(member=member):
+                change = archive(f"changed-{index}.jar", data | {member: data[member] + b"\n"})
+                self.assertEqual(java_ids(change), expected)
+                with self.assertRaisesRegex(ValueError, "metadata bytes changed since release analysis"):
+                    java_ids(change, hashes=hashes)
+                absent = archive(f"absent-{index}.jar", {name: raw for name, raw in data.items() if name != member})
+                with self.assertRaisesRegex(ValueError, "metadata membership changed since release analysis"):
+                    java_ids(absent, hashes=hashes)
+                with self.assertRaisesRegex(ValueError, "metadata membership changed since release analysis"):
+                    java_ids(baseline, hashes=Release(absent).hashes)
+
+        duplicate = archive("duplicate-id.jar", data)
+        with zipfile.ZipFile(duplicate, "a") as out, self.assertWarns(UserWarning):
+            out.writestr("fabric.mod.json", data["fabric.mod.json"])
+        with self.assertRaisesRegex(ValueError, "metadata membership changed since release analysis"):
+            java_ids(duplicate, hashes=hashes)
+
+
 class NestingFactoryTest(unittest.TestCase):
     def test_direct_subclass_not_declared_result_or_decoy(self):
         klass = "demo/items/Sealed"
@@ -577,6 +615,31 @@ class NativeTest(JavaFixture):
             port_effects.providers([provider, provider], native)
         providers = port_effects.providers([provider], native)
         self.assertEqual(list(providers), [("base/Buffs", "HUNGER", "Lnet/minecraft/core/Holder;")])
+        # Model a file substitution at this exact boundary using only owned
+        # fixture bytes; no live race or class execution is involved.
+        stale = self.root / "stale-provider.jar"
+        with zipfile.ZipFile(provider) as original, zipfile.ZipFile(stale, "w") as out:
+            for member in original.infolist():
+                raw = (b'[[mods]]\nmodId="other"' if member.filename == "META-INF/neoforge.mods.toml"
+                       else original.read(member))
+                out.writestr(member.filename, raw)
+        stale_digest = hashlib.sha256(stale.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(ValueError, "matching native"):
+            port_effects.providers([stale], native)
+        verified_receipts = []
+
+        def replace_after_verified(path, *args, **kwargs):
+            self.assertEqual(path, stale)
+            snapshot = Release(path, *args, **kwargs)
+            verified_receipts.append(snapshot.sha256)
+            path.write_bytes(provider.read_bytes())
+            return snapshot
+
+        with patch.object(port_effects, "Release", side_effect=replace_after_verified):
+            with self.assertRaisesRegex(ValueError, "metadata bytes changed since release analysis"):
+                port_effects.providers([stale], native)
+        self.assertEqual(verified_receipts, [stale_digest])
+        self.assertEqual(stale.read_bytes(), provider.read_bytes())
         entries = [dict(jar=str(jar))]
         (_, _, plain, _), = port_native.release_pairs(entries, ("items",))
         self.assertIn("demo:stew", plain["items"][1])
