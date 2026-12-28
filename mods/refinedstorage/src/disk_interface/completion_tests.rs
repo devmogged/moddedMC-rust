@@ -298,8 +298,8 @@ fn paid_fluid_insert_completes_with_filtered_remainder() -> Result<(), &'static 
     );
     assert!(state.disks[5].is_none());
     assert_eq!(state.disks.iter().flatten().count(), 2);
-    let contents = disk::load_cartridge(state.disks[4].as_ref().ok_or("output")?)
-        .ok_or("contents")?;
+    let contents =
+        disk::load_cartridge(state.disks[4].as_ref().ok_or("output")?).ok_or("contents")?;
     assert_eq!(contents.fluids.len(), 1);
     assert_eq!(contents.fluids[0].resource.id, "minecraft:lava");
     assert_eq!(contents.fluids[0].amount, 1_000);
