@@ -16,6 +16,7 @@ import io
 import json
 import os
 from pathlib import Path
+import posixpath
 import re
 import stat
 import subprocess
@@ -88,6 +89,544 @@ def _public_rows_sha(rows: list[dict[str, Any]]) -> str:
     return hashlib.sha256(json.dumps(rows, separators=(",", ":"), ensure_ascii=True).encode()).hexdigest()
 
 
+_PUBLIC_ROOT_FILES = frozenset(("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/config.toml", "LICENSE"))
+_PUBLIC_MEMBER = re.compile(r"(?:api|host|agent|packer|recompiler/fabric-host|(?:mods|shared)/[a-z0-9_.-]+)")
+_PUBLIC_INCLUDE = re.compile(r"\b(include|include_str|include_bytes)\b")
+_PUBLIC_SHARED_SOURCE = re.compile(r"shared/[a-z0-9_.-]+\.rs")
+_PUBLIC_INCLUDE_ALIAS = re.compile(r"as\b")
+_PUBLIC_CFG_ATTRIBUTE = re.compile(r"cfg_attr\b")
+_PUBLIC_PATH_NAME = re.compile(r"path\b")
+_PUBLIC_RAW_PREFIX = re.compile(r'(?:br|r)(\#{0,32})"')
+_PUBLIC_LONG_RAW_PREFIX = re.compile(r'(?:br|r)\#{33,}"')
+_PUBLIC_ATTR_RAW_PREFIX = re.compile(r'(?:br|r)#+?"')
+_PUBLIC_CHAR = re.compile(r"'(?:[^'\\\n]|\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|.))'")
+_PUBLIC_LITERAL = r'"[A-Za-z0-9_./-]+"'
+_PUBLIC_LITERAL_INCLUDE = re.compile(rf"\s*\(\s*({_PUBLIC_LITERAL})\s*,?\s*\)")
+_PUBLIC_CONCAT_INCLUDE = re.compile(
+    rf'\s*\(\s*concat\s*!\s*\(\s*(?:(env\s*!\s*\(\s*"CARGO_MANIFEST_DIR"\s*\))\s*,\s*)?'
+    rf'({_PUBLIC_LITERAL}(?:\s*,\s*{_PUBLIC_LITERAL})*)\s*,?\s*\)\s*,?\s*\)'
+)
+_PUBLIC_MODULE_PATH = re.compile(
+    rf"\s*=\s*({_PUBLIC_LITERAL})\s*\]\s*(?:pub(?:\((?:crate|super|self)\))?\s+)?mod\s+[A-Za-z_]\w*\s*;"
+)
+
+
+def _public_compile_data_path(path: str, package: str) -> bool:
+    if (not isinstance(path, str)
+            or not re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*", path)
+            or any(part.startswith(".") for part in path.split("/"))):
+        return False
+    return (path.endswith(".json") and path.startswith((
+        f"mods/{package}/src/", f"mods/{package}/resources/data/",
+        f"mods/{package}/resources/assets/", "tests/fixtures/"))
+        or path.endswith(".nbt") and path.startswith(f"mods/{package}/src/"))
+
+
+def public_check_git_tree(checkout_root: Path, head: str) -> str:
+    if not isinstance(head, str) or not re.fullmatch(r"[0-9a-f]{40}", head):
+        raise ValueError("public manifest requires an exact Git commit")
+    actual = _git(checkout_root, "rev-parse", "--verify", f"{head}^{{commit}}")
+    tree = _git(checkout_root, "rev-parse", "--verify", f"{head}^{{tree}}")
+    value = tree.stdout.strip().decode("ascii")
+    if (actual.returncode or actual.stdout.strip().decode("ascii") != head
+            or tree.returncode or not re.fullmatch(r"[0-9a-f]{40}", value)):
+        raise ValueError("public manifest Git commit/tree unavailable")
+    return value
+
+
+def _public_tree_entries(root: Path, treeish: str, paths: list[str] | None = None,
+                         *, subtree: str = "", recursive: bool = False) -> dict[str, tuple]:
+    args = ["--literal-pathspecs", "ls-tree", "-z", "-l"]
+    if recursive:
+        args.append("-r")
+    args.append(treeish)
+    if paths is not None:
+        if not paths:
+            return {}
+        args.extend(["--", *paths])
+    result = _git(root, *args)
+    if result.returncode or len(result.stdout) > 4 << 20:
+        raise ValueError("public manifest Git tree metadata unavailable or oversized")
+    entries = {}
+    for line in result.stdout.split(b"\0"):
+        if not line:
+            continue
+        meta, path = line.split(b"\t", 1)
+        mode, kind, oid, size = meta.decode("ascii").split()
+        name = subtree + path.decode("ascii")
+        if name in entries:
+            raise ValueError("duplicate public Git tree path")
+        entries[name] = (mode, kind, oid, int(size) if size != "-" else None)
+    if len(entries) > 8192:
+        raise ValueError("public manifest Git tree metadata exceeds entry limit")
+    return entries
+
+
+def _public_manifest_row(entries: dict[str, tuple], path: str) -> dict[str, Any]:
+    if path not in entries:
+        raise ValueError(f"missing public manifest input: {path}")
+    mode, kind, oid, size = entries[path]
+    if (mode != "100644" or kind != "blob" or type(size) is not int
+            or not 0 <= size <= DEFAULT_MAX_FILE_BYTES
+            or not re.fullmatch(r"[0-9a-f]{40}", oid)
+            or not re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*", path)
+            or any(p.startswith(".") for p in path.split("/")) and path != ".cargo/config.toml"):
+        raise ValueError(f"unsafe public manifest Git blob: {path}")
+    return {"path": path, "mode": mode, "git_blob": oid, "bytes": size}
+
+
+def _public_blob_bodies(root: Path, rows: list[dict[str, Any]]):
+    source = _git(root, "cat-file", "--batch", input_bytes="".join(
+        r["git_blob"] + "\n" for r in rows).encode("ascii"))
+    if source.returncode:
+        raise ValueError("cannot read exact public Git blobs")
+    offset = 0
+    for r in rows:
+        header_end = source.stdout.find(b"\n", offset)
+        header = f'{r["git_blob"]} blob {r["bytes"]}'.encode("ascii")
+        if header_end < 0 or source.stdout[offset:header_end] != header:
+            raise ValueError("public Git blob header mismatch")
+        start = header_end + 1
+        body = source.stdout[start:start + r["bytes"]]
+        offset = start + r["bytes"] + 1
+        if (len(body) != r["bytes"] or source.stdout[offset - 1:offset] != b"\n"
+                or hashlib.sha1(f'blob {len(body)}\0'.encode() + body).hexdigest() != r["git_blob"]):
+            raise ValueError("public Git blob bytes mismatch")
+        yield r, body
+    if offset != len(source.stdout):
+        raise ValueError("unexpected public Git blob output")
+
+
+def _public_relative(base: str, value: str) -> str:
+    if (not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*", value)
+            or any(piece in {"", "."} for piece in value.split("/"))):
+        raise ValueError("unsupported relative public source path")
+    path = posixpath.normpath(posixpath.join(base, value))
+    if path in {"", ".", ".."} or path.startswith("../") or path.startswith("/"):
+        raise ValueError("public source path escapes repository")
+    return path
+
+
+def _public_members(root: Path, head: str, cargo: dict[str, Any]) -> list[str]:
+    workspace = cargo.get("workspace", {})
+    members = workspace.get("members")
+    if ("package" in cargo or "patch" in cargo or "replace" in cargo
+            or not isinstance(members, list) or not members or len(members) > 64):
+        raise ValueError("unsupported public Cargo workspace")
+    excluded = workspace.get("exclude", [])
+    if not isinstance(excluded, list) or any(
+            not isinstance(x, str) or re.fullmatch(r"[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*", x) is None
+            for x in excluded):
+        raise ValueError("unsupported public workspace exclusion")
+    roots = []
+    for member in members:
+        if member == "mods/*":
+            children = _public_tree_entries(root, f"{head}:mods", subtree="mods/")
+            if any(kind != "tree" for _, kind, _, _ in children.values()):
+                raise ValueError("unsupported entry in public mods workspace")
+            roots.extend(children)
+        elif isinstance(member, str) and _PUBLIC_MEMBER.fullmatch(member):
+            roots.append(member)
+        else:
+            raise ValueError("unsupported public workspace member")
+    roots = [member for member in roots if member not in excluded]
+    if (not roots or len(roots) > 128 or len(set(roots)) != len(roots)
+            or any(not _PUBLIC_MEMBER.fullmatch(member) for member in roots)):
+        raise ValueError("ambiguous or oversized public workspace members")
+    return sorted(roots)
+
+
+def _public_dependency_roots(manifests: dict[str, dict[str, Any]], workspace: dict[str, Any],
+                             selected: str) -> set[str]:
+    roots = set()
+    pending = [selected]
+    shared = workspace.get("dependencies", {})
+    while pending:
+        member = pending.pop()
+        if member in roots:
+            continue
+        roots.add(member)
+        manifest = manifests[member]
+        tables = [(manifest, False)]
+        tables.extend((target, True) for target in manifest.get("target", {}).values())
+        for table, conditional in tables:
+            if any(kind in table for kind in ("build_dependencies", "dev_dependencies")):
+                raise ValueError("review deprecated public Cargo dependency table spelling")
+            for kind in ("dependencies", "build-dependencies", "dev-dependencies"):
+                if kind == "dev-dependencies" and member != selected:
+                    continue
+                for name, spec in table.get(kind, {}).items():
+                    if isinstance(spec, str):
+                        continue
+                    if not isinstance(spec, dict):
+                        raise ValueError("unsupported public Cargo dependency")
+                    base = member
+                    optional = spec.get("optional", False)
+                    if spec.get("workspace") is True:
+                        if "path" in spec or name not in shared:
+                            raise ValueError("unresolved inherited public Cargo dependency")
+                        spec, base = shared[name], ""
+                        if isinstance(spec, str):
+                            continue
+                    if not isinstance(spec, dict) or any(key in spec for key in ("git", "registry", "registry-index")):
+                        raise ValueError("unsupported non-registry public Cargo dependency")
+                    if "path" not in spec:
+                        continue
+                    if optional or spec.get("optional") or conditional:
+                        raise ValueError("review conditional local Cargo dependency")
+                    dependency = _public_relative(base, spec["path"])
+                    if (dependency not in manifests
+                            or manifests[dependency]["package"]["name"] != spec.get("package", name)):
+                        raise ValueError("unresolved local public Cargo dependency")
+                    pending.append(dependency)
+    return roots
+
+
+def _public_declared_license(member: str, manifest: dict[str, Any],
+                             workspace: dict[str, Any]) -> str | None:
+    package = manifest["package"]
+    if "license_file" in package:
+        raise ValueError("review deprecated public Cargo license file spelling")
+    value = package.get("license-file")
+    base = member
+    if value is None:
+        return None
+    if value == {"workspace": True}:
+        value = workspace.get("package", {}).get("license-file")
+        base = ""
+    if not isinstance(value, str):
+        raise ValueError("unresolved public Cargo license-file")
+    path = _public_relative(base, value)
+    if path != "LICENSE" and path not in {f"{member}/{name}" for name in ("LICENSE", "LICENSE.md", "NOTICE.md")}:
+        raise ValueError("review unsupported public Cargo license-file")
+    return path
+
+
+def _public_explicit_targets(member: str, manifest: dict[str, Any]) -> set[str]:
+    result = set()
+    lib = manifest.get("lib")
+    if lib is not None:
+        result.add(_public_relative(member, lib.get("path", "src/lib.rs")))
+    for kind in ("bin", "example", "test", "bench"):
+        for entry in manifest.get(kind, []):
+            if "path" not in entry:
+                raise ValueError("review implicit custom public Cargo target")
+            result.add(_public_relative(member, entry["path"]))
+    if any(not path.startswith(member + "/") or not path.endswith(".rs") for path in result):
+        raise ValueError("public Cargo target outside its Rust member")
+    return result
+
+
+def _public_rust_trivia(source: str, at: int) -> tuple[int, bool]:
+    """Only whitespace/comment trivia between known source tokens; not a Rust parser."""
+    comment = False
+    while at < len(source):
+        if source[at].isspace():
+            at += 1
+        elif source.startswith("//", at):
+            comment = True
+            end = source.find("\n", at + 2)
+            at = len(source) if end < 0 else end + 1
+        elif source.startswith("/*", at):
+            comment = True
+            at, depth = at + 2, 1
+            while at < len(source) and depth:
+                if source.startswith("/*", at):
+                    at, depth = at + 2, depth + 1
+                elif source.startswith("*/", at):
+                    at, depth = at + 2, depth - 1
+                else:
+                    at += 1
+                if depth > 32:
+                    raise ValueError("review oversized public Rust comment trivia")
+            if depth:
+                raise ValueError("review incomplete public Rust comment trivia")
+        else:
+            break
+    return at, comment
+
+
+def _public_top_level(source: str, end: int) -> bool:
+    """Conservative brace balance before a direct module attribute."""
+    at, depth = 0, 0
+    while at < end:
+        if source.startswith(("//", "/*"), at):
+            at, _ = _public_rust_trivia(source, at)
+            continue
+        if source[at] in {"r", "b"}:
+            raw = _PUBLIC_RAW_PREFIX.match(source, at, end)
+            if raw:
+                closing = '"' + raw[1]
+                position = source.find(closing, raw.end(), end)
+                if position < 0:
+                    return False
+                at = position + len(closing)
+                continue
+            if _PUBLIC_LONG_RAW_PREFIX.match(source, at, end):
+                return False
+        if source[at] == '"':
+            at += 1
+            while at < end and source[at] != '"':
+                at += 2 if source[at] == "\\" else 1
+            if at >= end:
+                return False
+        elif source[at] == "'":
+            char = _PUBLIC_CHAR.match(source, at, end)
+            if char:
+                at = char.end()
+                continue
+        elif source[at] == "{":
+            depth += 1
+        elif source[at] == "}":
+            depth -= 1
+            if depth < 0:
+                return False
+        at += 1
+    return depth == 0 and at == end
+
+
+def _public_attribute_end(source: str, start: int) -> int:
+    """Bound the existing conditional attribute only to refuse alternate paths."""
+    at, depth, stop = start, 1, min(len(source), start + 8192)
+    while at < stop:
+        if source.startswith(("//", "/*"), at):
+            at, _ = _public_rust_trivia(source, at)
+            continue
+        if _PUBLIC_ATTR_RAW_PREFIX.match(source, at, stop):
+            raise ValueError("review raw-string public attribute syntax")
+        if source[at] == '"':
+            at += 1
+            while at < stop and source[at] != '"':
+                at += 2 if source[at] == "\\" else 1
+            if at >= stop:
+                break
+        elif source[at] == "[":
+            depth += 1
+        elif source[at] == "]":
+            depth -= 1
+            if depth == 0:
+                return at
+        if depth > 32:
+            break
+        at += 1
+    raise ValueError("review incomplete or oversized public attribute")
+
+
+def _public_source_references(path: str, member: str, body: bytes) -> tuple[set[str], set[str]]:
+    source = body.decode("utf-8")
+    includes, modules = set(), set()
+    for macro in _PUBLIC_INCLUDE.finditer(source):
+        bang, comment = _public_rust_trivia(source, macro.end())
+        if _PUBLIC_INCLUDE_ALIAS.match(source, bang):
+            raise ValueError(f"review unsupported public compile include alias in {path}")
+        if source[bang:bang + 1] != "!":
+            continue
+        if comment:
+            raise ValueError(f"review unsupported public compile include trivia in {path}")
+        if literal := _PUBLIC_LITERAL_INCLUDE.match(source, bang + 1):
+            base, value = posixpath.dirname(path), literal[1][1:-1]
+        elif concat := _PUBLIC_CONCAT_INCLUDE.match(source, bang + 1):
+            base = member if concat[1] else posixpath.dirname(path)
+            value = "".join(part[1:-1] for part in re.findall(_PUBLIC_LITERAL, concat[2]))
+            if concat[1]:
+                if not value.startswith("/") or value.startswith("//"):
+                    raise ValueError(f"review public manifest include path in {path}")
+                value = value[1:]
+        else:
+            raise ValueError(f"review unsupported public compile include in {path}")
+        includes.add(_public_relative(base, value))
+    for mark in re.finditer("#", source):
+        bracket, first_comment = _public_rust_trivia(source, mark.end())
+        if source[bracket:bracket + 1] != "[":
+            continue
+        name, second_comment = _public_rust_trivia(source, bracket + 1)
+        if _PUBLIC_CFG_ATTRIBUTE.match(source, name):
+            # Do not infer conditional alternate module paths.
+            end = _public_attribute_end(source, name)
+            if re.search(r"\bpath\b", source[name:end]):
+                raise ValueError(f"review unsupported conditional public module path in {path}")
+        if not _PUBLIC_PATH_NAME.match(source, name):
+            continue
+        literal_path = _PUBLIC_MODULE_PATH.match(source, name + 4)
+        if (first_comment or second_comment or literal_path is None
+                or mark.start() != source.rfind("\n", 0, mark.start()) + 1
+                or len(modules) >= 64 or not _public_top_level(source, mark.start())):
+            raise ValueError(f"review unsupported public module path in {path}")
+        referenced = _public_relative(posixpath.dirname(path), literal_path[1][1:-1])
+        if not referenced.endswith(".rs"):
+            raise ValueError(f"review non-Rust public module path in {path}")
+        modules.add(referenced)
+    return includes, modules
+
+
+def prepare_public_check_manifest(checkout_root: Path, head: str, package: str, *,
+                                  compile_data: list[str]) -> dict[str, Any]:
+    """Draft exact source rows for one fixed check; no provider invocation or approval."""
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,79}", package):
+        raise ValueError("invalid public Cargo package")
+    if (len(compile_data) > 64 or len(set(compile_data)) != len(compile_data)
+            or any(not _public_compile_data_path(path, package) for path in compile_data)):
+        raise ValueError("unsafe, duplicate or excessive explicit public compile inputs")
+    root = Path(checkout_root).resolve(strict=True)
+    tree = public_check_git_tree(root, head)
+    top = _public_tree_entries(root, head, sorted(_PUBLIC_ROOT_FILES))
+    cargo_row = _public_manifest_row(top, "Cargo.toml")
+    (_, cargo_body), = _public_blob_bodies(root, [cargo_row])
+    cargo = tomllib.loads(cargo_body.decode("utf-8"))
+    members = _public_members(root, head, cargo)
+    manifest_entries = _public_tree_entries(root, head, [member + "/Cargo.toml" for member in members])
+    manifest_rows = [_public_manifest_row(manifest_entries, member + "/Cargo.toml") for member in members]
+    if sum(row["bytes"] for row in manifest_rows) > DEFAULT_MAX_PLAN_BYTES:
+        raise ValueError("public Cargo workspace manifests exceed metadata size limit")
+    manifests = {
+        posixpath.dirname(row["path"]): tomllib.loads(body.decode("utf-8"))
+        for row, body in _public_blob_bodies(root, manifest_rows)
+    }
+    names = {}
+    for member, manifest in manifests.items():
+        name = manifest.get("package", {}).get("name")
+        if (not isinstance(name, str) or name in names or "workspace" in manifest
+                or "workspace" in manifest.get("package", {})):
+            raise ValueError("ambiguous public Cargo workspace package")
+        names[name] = member
+    if package not in names:
+        raise ValueError("selected public package is not a workspace member")
+    selected = names[package]
+    roots = _public_dependency_roots(manifests, cargo["workspace"], selected)
+    explicit = {member: _public_explicit_targets(member, manifest) for member, manifest in manifests.items()}
+    auto_dirs = ("src/bin", "tests", "examples", "benches")
+    paths = set(compile_data)
+    for member in members:
+        paths.update(explicit[member])
+        paths.update(f"{member}/{name}" for name in ("src/lib.rs", "src/main.rs", "build.rs", *auto_dirs))
+        build = manifests[member]["package"].get("build")
+        if isinstance(build, str):
+            paths.add(_public_relative(member, build))
+        elif build is not None and type(build) is not bool:
+            raise ValueError("review public Cargo build target")
+        if member in roots:
+            paths.update(f"{member}/{name}" for name in ("src", "LICENSE", "LICENSE.md", "NOTICE.md"))
+    entries = _public_tree_entries(root, head, sorted(paths), recursive=True)
+    targets, source_paths = set(), set()
+    for member, manifest in manifests.items():
+        pkg = manifest["package"]
+        prefix = member + "/"
+        found = set(explicit[member])
+        build = pkg.get("build")
+        if build is not False:
+            build_path = _public_relative(member, build) if isinstance(build, str) else prefix + "build.rs"
+            if build_path in entries:
+                if member in roots or not build_path.startswith(prefix):
+                    raise ValueError("review selected public Cargo build script")
+                found.add(build_path)
+            elif build is not None:
+                raise ValueError("missing explicit public Cargo build script")
+        auto = {"src/lib.rs": "autolib", "src/main.rs": "autobins"}
+        auto.update({directory: flag for directory, flag in zip(
+            auto_dirs, ("autobins", "autotests", "autoexamples", "autobenches"), strict=True)})
+        for flag in auto.values():
+            if flag in pkg and type(pkg[flag]) is not bool:
+                raise ValueError("invalid public Cargo auto-target setting")
+        for path in entries:
+            if not path.startswith(prefix):
+                continue
+            rel = path[len(prefix):]
+            if rel in {"src/lib.rs", "src/main.rs"} and pkg.get(auto[rel], True):
+                found.add(path)
+            for directory in auto_dirs:
+                if (pkg.get(auto[directory], True) and re.fullmatch(
+                        re.escape(directory) + r"/[^/]+(?:\.rs|/main\.rs)", rel)):
+                    found.add(path)
+            if member in roots and (rel in {"LICENSE", "LICENSE.md", "NOTICE.md"}
+                    or rel.endswith(".rs") and rel.startswith(("src/", "tests/", "examples/", "benches/"))):
+                source_paths.add(path)
+        if not any(path.endswith(".rs") and not path.endswith("/build.rs") for path in found):
+            raise ValueError(f"missing real public Cargo target for {member}")
+        targets.update(found)
+        if member in roots:
+            source_paths.update(found)
+    for member in roots:
+        license_path = _public_declared_license(member, manifests[member], cargo["workspace"])
+        if license_path not in {None, "LICENSE"} and license_path not in source_paths:
+            raise ValueError("missing exact declared public Cargo license-file")
+    source_rows = [_public_manifest_row(entries, path) for path in sorted(source_paths | targets)]
+    selected_code = [row for row in source_rows if row["path"] in source_paths and row["path"].endswith(".rs")]
+    selected_bytes = sum(row["bytes"] for row in selected_code)
+    if selected_bytes > DEFAULT_MAX_DELTA_BYTES:
+        raise ValueError("public source draft exceeds size limit")
+    included, pending_shared, shared_owners = set(), [], {}
+
+    def references(member: str, raw: set[str], modules: set[str]) -> None:
+        included.update((path, member) for path in raw)
+        for referenced in sorted(modules):
+            if referenced in shared_owners:
+                if shared_owners[referenced] != member:
+                    raise ValueError("ambiguous public shared module owner")
+                continue
+            if referenced in source_paths:
+                if not referenced.startswith(member + "/"):
+                    raise ValueError("public module path outside its owning Rust closure")
+                continue
+            if not _PUBLIC_SHARED_SOURCE.fullmatch(referenced):
+                raise ValueError("public module path outside selected Rust closure")
+            if len(shared_owners) >= 64:
+                raise ValueError("too many public shared module paths")
+            shared_owners[referenced] = member
+            pending_shared.append(referenced)
+
+    for row, body in _public_blob_bodies(root, selected_code):
+        path = row["path"]
+        member = next(member for member in roots if path.startswith(member + "/"))
+        references(member, *_public_source_references(path, member, body))
+    while pending_shared:
+        path = pending_shared.pop()
+        row = _public_manifest_row(_public_tree_entries(root, head, [path]), path)
+        selected_bytes += row["bytes"]
+        if selected_bytes > DEFAULT_MAX_DELTA_BYTES:
+            raise ValueError("public source draft exceeds size limit")
+        (_, body), = _public_blob_bodies(root, [row])
+        # Standalone shared modules have no implicit external submodules.
+        # Require any external module to have the explicit admitted literal path.
+        raw, declared = _public_source_references(path, shared_owners[path], body)
+        text = body.decode("utf-8")
+        explicit_count = len(list(re.finditer(
+            r'(?m)^\#\[\s*path\b', text)))
+        implicit_count = 0
+        identifier = re.compile(r"[A-Za-z_]\w*")
+        for token in re.finditer(r"\bmod\b", text):
+            start, _ = _public_rust_trivia(text, token.end())
+            if name := identifier.match(text, start):
+                end, _ = _public_rust_trivia(text, name.end())
+                implicit_count += text[end:end + 1] == ";"
+        if implicit_count > explicit_count or explicit_count != len(declared):
+            raise ValueError("review implicit or ambiguous shared public module declaration")
+        source_paths.add(path)
+        source_rows.append(row)
+        references(shared_owners[path], raw, declared)
+    observed_data = set()
+    for path, member in included:
+        if path.endswith(".rs"):
+            if (path not in source_paths
+                    or not (path.startswith(member + "/") or shared_owners.get(path) == member)):
+                raise ValueError("public Rust include outside its owning source closure")
+        else:
+            observed_data.add(path)
+    if observed_data != set(compile_data):
+        raise ValueError("explicit public compile input paths do not match reviewed literal includes")
+    data_rows = [_public_manifest_row(entries, path) for path in sorted(compile_data)]
+    rows = sorted([*(_public_manifest_row(top, path) for path in sorted(_PUBLIC_ROOT_FILES)),
+                   *manifest_rows, *source_rows, *data_rows], key=lambda row: row["path"])
+    plan = {"repo": "devmogged/moddedMC-rust", "public": True, "head": head, "rootTree": tree,
+            "command": f"cargo check --locked --tests -p {package} --message-format=json",
+            "toolchain": "1.100.0", "rows": rows, "rowsSHA": _public_rows_sha(rows),
+            "compileDataSHA": _public_rows_sha(data_rows) if data_rows else None,
+            "selected": sorted(roots), "blobBytes": sum(row["bytes"] for row in rows)}
+    # Reuse the exact existing bounds, source/data allowlist and lock/toolchain
+    # verification; the draft itself is neither a reviewed authorization nor a job.
+    pack_public_check(root, plan, compile_data_sha=plan["compileDataSHA"])
+    return plan
+
+
 def pack_public_check(checkout_root: Path, plan: dict[str, Any], *,
                       compile_data_sha: str | None = None) -> dict[str, Any]:
     """Build a bounded exact Git-blob archive, never a dirty worktree delta."""
@@ -108,7 +647,7 @@ def pack_public_check(checkout_root: Path, plan: dict[str, Any], *,
     rows, data = [], []
     total, previous = 0, ""
     allowed_roots = ("api/", "mods/", "shared/", "host/", "agent/", "packer/", "recompiler/fabric-host/")
-    root_files = {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/config.toml", "LICENSE"}
+    root_files = _PUBLIC_ROOT_FILES
     for item in raw_rows:
         if not isinstance(item, dict) or set(item) != {"path", "mode", "git_blob", "bytes"}:
             raise ValueError("invalid public source row")
@@ -128,11 +667,7 @@ def pack_public_check(checkout_root: Path, plan: dict[str, Any], *,
         if path not in root_files and not ordinary_source:
             # No arbitrary media, archives, game assets or additional binary types. These
             # two compile data types need an independently reviewed exact row digest.
-            json_input = path.endswith(".json") and path.startswith((
-                f"mods/{package}/src/", f"mods/{package}/resources/data/",
-                f"mods/{package}/resources/assets/", "tests/fixtures/"))
-            nbt_input = path.endswith(".nbt") and path.startswith(f"mods/{package}/src/")
-            if not (json_input or nbt_input):
+            if not _public_compile_data_path(path, package):
                 raise ValueError(f"not a public Rust source or reviewed compile data path: {path}")
             data.append(row)
         total += size
@@ -169,24 +704,9 @@ def pack_public_check(checkout_root: Path, plan: dict[str, Any], *,
             reported[path.decode("ascii")] = (found_mode, oid, int(size))
         if reported != {r["path"]: (r["mode"], r["git_blob"], r["bytes"]) for r in chunk}:
             raise ValueError("public source rows disagree with the pinned Git tree")
-    source = _git(root, "cat-file", "--batch", input_bytes="".join(
-        r["git_blob"] + "\n" for r in rows).encode("ascii"))
-    if source.returncode:
-        raise ValueError("cannot read exact public Git blobs")
     archive, checksums, root_data, package_manifests = io.BytesIO(), [], {}, []
-    offset = 0
     with tarfile.open(fileobj=archive, mode="w", format=tarfile.USTAR_FORMAT) as tar:
-        for r in rows:
-            header_end = source.stdout.find(b"\n", offset)
-            header = f'{r["git_blob"]} blob {r["bytes"]}'.encode("ascii")
-            if header_end < 0 or source.stdout[offset:header_end] != header:
-                raise ValueError("public Git blob header mismatch")
-            start = header_end + 1
-            body = source.stdout[start:start + r["bytes"]]
-            offset = start + r["bytes"] + 1
-            if (len(body) != r["bytes"] or source.stdout[offset - 1:offset] != b"\n"
-                    or hashlib.sha1(f'blob {len(body)}\0'.encode() + body).hexdigest() != r["git_blob"]):
-                raise ValueError("public Git blob bytes mismatch")
+        for r, body in _public_blob_bodies(root, rows):
             if r["path"].endswith(".json"):
                 json.loads(body.decode("utf-8"))
             if r["path"] in root_files:
@@ -199,8 +719,6 @@ def pack_public_check(checkout_root: Path, plan: dict[str, Any], *,
             member.size, member.mode = len(body), 0o644
             tar.addfile(member, io.BytesIO(body))
             checksums.append(f'{hashlib.sha256(body).hexdigest()}  {r["path"]}\n')
-    if offset != len(source.stdout):
-        raise ValueError("unexpected public Git blob output")
     if len(package_manifests) != 1:
         raise ValueError("public check needs one exact selected Cargo workspace manifest")
     lock = tomllib.loads(root_data["Cargo.lock"].decode("utf-8"))
