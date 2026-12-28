@@ -23,7 +23,7 @@ enum NativeRecipeMode {
 }
 
 pub struct NativeRegistration {
-    serializer: String,
+    pub(super) serializer: String,
     anchor: String,
     callback: abi::CraftingMatchFn,
     mode: NativeRecipeMode,
