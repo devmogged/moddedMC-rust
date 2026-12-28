@@ -369,12 +369,60 @@ await-cmd 30 following entity data: 30(?:\.0)?f$ && data get entity @e[type=mine
 await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] last_hurt_by_mob
 await-cmd 30 following entity data: \d+L$ && data get entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] last_hurt_by_mob_game_time
 await-cmd 30 following entity data: \[-?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d, -?\d+(?:\.\d+)?d\]$ && data get entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] Pos
+probe ink_diag_t39_bear_motion execute if entity @e[type=minecraft:polar_bear,tag=ink_revenge]
+expect ^\[probe\] ink_diag_t39_bear_motion=1$
+await-cmd 30 Polar Bear has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] Motion
+await-cmd 30 Polar Bear has the following entity data: [01]b$ && data get entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] OnGround
+await-cmd 30 (?:Polar Bear has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]|Found no elements matching angry_at)$ && data get entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] angry_at
+await-cmd 30 Polar Bear has the following entity data: -?\d+L$ && data get entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] anger_end_time
+probe ink_diag_t39_payer execute if entity @a[name=ink_keeper,gamemode=survival,limit=1]
+expect ^\[probe\] ink_diag_t39_payer=1$
+await-cmd 30 ink_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ink_keeper UUID
+await-cmd 30 ink_keeper has the following entity data: \d+(?:\.\d+)?f$ && data get entity ink_keeper Health
+await-cmd 30 ink_keeper has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$ && data get entity ink_keeper Pos
+probe ink_diag_t39_payer_motion execute if entity @a[name=ink_keeper,gamemode=survival,limit=1]
+expect ^\[probe\] ink_diag_t39_payer_motion=1$
+await-cmd 30 ink_keeper has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$ && data get entity ink_keeper Motion
+await-cmd 30 ink_keeper has the following entity data: [01]b$ && data get entity ink_keeper OnGround
+await-cmd 30 (?:ink_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]|Found no elements matching last_hurt_by_mob)$ && data get entity ink_keeper last_hurt_by_mob
+await-cmd 30 (?:ink_keeper has the following entity data: -?\d+L|Found no elements matching last_hurt_by_mob_game_time)$ && data get entity ink_keeper last_hurt_by_mob_game_time
+await-cmd 45 ^Completed overworld game time 9844905: 39 tick\(s\)$ && tick query completed 9844905
+await-cmd 30 ^The game time is 39 tick\(s\)$ && time query gametime
 cmd tick sprint 24t
 await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
 cmd tick freeze
 await 15 The game is frozen
 await-cmd 45 ^Completed overworld game time 984414: [0-9]+ tick\(s\)$ && tick query completed 984414
 await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+probe ink_diag_t63_bear execute if entity @e[type=minecraft:polar_bear,tag=ink_revenge]
+expect ^\[probe\] ink_diag_t63_bear=1$
+await-cmd 30 Polar Bear has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] UUID
+await-cmd 30 Polar Bear has the following entity data: \d+(?:\.\d+)?f$ && data get entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] Health
+await-cmd 30 Polar Bear has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] Pos
+probe ink_diag_t63_bear_motion execute if entity @e[type=minecraft:polar_bear,tag=ink_revenge]
+expect ^\[probe\] ink_diag_t63_bear_motion=1$
+await-cmd 30 Polar Bear has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] Motion
+await-cmd 30 Polar Bear has the following entity data: [01]b$ && data get entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] OnGround
+await-cmd 30 (?:Polar Bear has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]|Found no elements matching last_hurt_by_mob)$ && data get entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] last_hurt_by_mob
+await-cmd 30 (?:Polar Bear has the following entity data: -?\d+L|Found no elements matching last_hurt_by_mob_game_time)$ && data get entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] last_hurt_by_mob_game_time
+probe ink_diag_t63_bear_anger execute if entity @e[type=minecraft:polar_bear,tag=ink_revenge]
+expect ^\[probe\] ink_diag_t63_bear_anger=1$
+await-cmd 30 (?:Polar Bear has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]|Found no elements matching angry_at)$ && data get entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] angry_at
+await-cmd 30 Polar Bear has the following entity data: -?\d+L$ && data get entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] anger_end_time
+probe ink_diag_t63_payer execute if entity @a[name=ink_keeper,gamemode=survival,limit=1]
+expect ^\[probe\] ink_diag_t63_payer=1$
+await-cmd 30 ink_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ink_keeper UUID
+await-cmd 30 ink_keeper has the following entity data: \d+(?:\.\d+)?f$ && data get entity ink_keeper Health
+await-cmd 30 ink_keeper has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$ && data get entity ink_keeper Pos
+probe ink_diag_t63_payer_motion execute if entity @a[name=ink_keeper,gamemode=survival,limit=1]
+expect ^\[probe\] ink_diag_t63_payer_motion=1$
+await-cmd 30 ink_keeper has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d, -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$ && data get entity ink_keeper Motion
+await-cmd 30 ink_keeper has the following entity data: [01]b$ && data get entity ink_keeper OnGround
+await-cmd 30 (?:ink_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]|Found no elements matching last_hurt_by_mob)$ && data get entity ink_keeper last_hurt_by_mob
+await-cmd 30 (?:ink_keeper has the following entity data: -?\d+L|Found no elements matching last_hurt_by_mob_game_time)$ && data get entity ink_keeper last_hurt_by_mob_game_time
+await-cmd 30 ink_keeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity ink_keeper Inventory
+await-cmd 45 ^Completed overworld game time 9844906: 63 tick\(s\)$ && tick query completed 9844906
+await-cmd 30 ^The game time is 63 tick\(s\)$ && time query gametime
 await-cmd 30 \bINK_REAL_BEAR_RETALIATES_WITHOUT_OWN_HP_LOSS$ && execute if data entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] {Health:30f,DeathTime:0s,Age:0} if data entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:polar_bear,tag=ink_revenge,limit=1] last_hurt_by_mob_game_time unless data entity ink_keeper {Health:20f} if data entity ink_keeper last_hurt_by_mob if entity @a[name=ink_keeper,gamemode=survival,limit=1] if data entity ink_keeper Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkReactionPaid:90101}}}] if data entity ink_keeper Inventory[{Slot:1b,id:"alexscaves:glow_ink_bomb",count:1,components:{"minecraft:custom_data":{InkReactionPaid:90102}}}] unless data entity ink_keeper Inventory[{components:{"minecraft:custom_data":{InkReactionPaid:90103}}}] unless data entity ink_keeper Inventory[{components:{"minecraft:custom_data":{InkReactionPaid:90104}}}] unless data entity ink_keeper Inventory[{components:{"minecraft:custom_data":{InkReactionPaid:90105}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90101}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90102}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90103}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90104}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkReactionPaid:90105}}}}] unless entity @e[type=minecraft:snowball] run say INK_REAL_BEAR_RETALIATES_WITHOUT_OWN_HP_LOSS
 await-cmd 30 ink_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ink_keeper UUID
 await-cmd 30 ink_keeper has the following entity data: (?:[1-9]|1[0-9])(?:\.\d+)?f$ && data get entity ink_keeper Health
