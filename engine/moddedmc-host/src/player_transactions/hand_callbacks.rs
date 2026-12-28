@@ -2,10 +2,10 @@
 
 use super::{
     BlockStateId, Edit, EntityBase, Image, InteractionEntity, ItemStack, NbtCompound, NbtTag,
-    PayloadKind, Player, PlayerInventory, PublicationStorage, RiderEdit, Str, Transfer, TransferEdit,
-    World, abi, actor_block_edit, commit_actor_decision, compare_block, direct_player_checkpoint,
-    durable_actor_compare, entity, managed_mob, menu_checkpoint, mounted_hand, parse_stack, payload_tag,
-    plan_give, prepare, same, saved_data, sync_give,
+    PayloadKind, Player, PlayerInventory, PublicationStorage, RiderEdit, Str, Transfer,
+    TransferEdit, World, abi, actor_block_edit, commit_actor_decision, compare_block,
+    direct_player_checkpoint, durable_actor_compare, entity, managed_mob, menu_checkpoint,
+    mounted_hand, parse_stack, payload_tag, plan_give, prepare, same, saved_data, sync_give,
 };
 use pumpkin_core::entity::decoration::display::ItemDisplayEntity;
 
@@ -74,7 +74,11 @@ fn hand_entity_edits(
 
 /// Use the initiating hand's currency to plan any shortfall against the
 /// exact saved player inventory. Each debit preserves stack components.
-pub(super) fn extend_hand_debit(image: &Image, hand: Edit, mut additional: u32) -> Option<Vec<Edit>> {
+pub(super) fn extend_hand_debit(
+    image: &Image,
+    hand: Edit,
+    mut additional: u32,
+) -> Option<Vec<Edit>> {
     if additional != 0 && (hand.expected.is_empty() || !hand.replacement.is_empty()) {
         return None;
     }
@@ -500,4 +504,3 @@ pub fn capture_callback_mob(
     }
     sync_give(player, result)
 }
-
