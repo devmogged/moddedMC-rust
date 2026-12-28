@@ -569,6 +569,16 @@ impl Default for Drive {
 }
 
 impl Drive {
+    /// A paired Drive offer must represent one real mounted finite item
+    /// cartridge, not an old envelope-less slot, a fluid or creative disk,
+    /// or two separately owned disk images assigned to one quote.
+    pub(crate) fn one_physical_item_disk(&self) -> bool {
+        let mut mounted = self.disks.iter().flatten();
+        mounted.next().is_some_and(|disk| {
+            disk.carrier.is_some() && !disk.tier.fluid() && !disk.tier.unlimited()
+        }) && mounted.next().is_none()
+    }
+
     pub fn capacity(&self) -> u64 {
         self.disks
             .iter()
@@ -1022,6 +1032,46 @@ mod mounted_disk_tests {
         };
         assert_eq!(custom.get("mark"), Some(&Value::Int(443)));
         assert!(components.contains_key("minecraft:custom_name"));
+    }
+
+    #[test]
+    fn paired_drive_needs_exactly_one_physical_finite_item_cartridge() -> Result<(), &'static str> {
+        let cartridge = |id: &str| {
+            let raw = fastnbt::to_bytes(&fastnbt::nbt!({
+                "id": id, "count": 1i32,
+                "components": {"minecraft:custom_data": {"mark": 992i32}}
+            }))
+            .map_err(|_| "encode cartridge")?;
+            Stack::parse(&raw).ok_or("decode cartridge")
+        };
+        let mut drive = Drive::default();
+        assert!(!drive.one_physical_item_disk());
+        assert!(drive.install(&cartridge("refinedstorage:1k_storage_disk")?));
+        assert!(drive.one_physical_item_disk());
+        let mut root = Compound::new();
+        drive.encode(&mut root).ok_or("save drive")?;
+        assert!(
+            Drive::decode(&root)
+                .ok_or("decode drive")?
+                .one_physical_item_disk()
+        );
+        assert!(drive.install(&cartridge("refinedstorage:4k_storage_disk")?));
+        assert!(!drive.one_physical_item_disk());
+        for id in [
+            "refinedstorage:64b_fluid_storage_disk",
+            "refinedstorage:creative_storage_disk",
+        ] {
+            let mut excluded = Drive::default();
+            assert!(excluded.install(&cartridge(id)?));
+            assert!(!excluded.one_physical_item_disk());
+        }
+        let mut legacy = Drive::default();
+        legacy.disks[0] = Some(MountedDisk {
+            contents: Disk::empty(Tier::OneK),
+            carrier: None,
+        });
+        assert!(!legacy.one_physical_item_disk());
+        Ok(())
     }
 
     #[test]
