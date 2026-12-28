@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 import port_features as features
 import port_filters
+from port_classfile import IndexedReleaseHashes
 from port_jar import Release
 
 
@@ -38,6 +39,94 @@ class Features(unittest.TestCase):
             code[index] = change
             with self.assertRaises(ValueError):
                 features.declarations({self.entry: code})
+
+    def test_direct_versioned_feature_owner_preserves_only_base_declaration(self):
+        sibling = "demo/OtherSettings"
+        sibling_key = "demo:food/other"
+        other = [tuple(sibling if part == self.owner else part for part in op) for op in self.code]
+        other[6] = ("INT", "1")
+        other[7] = ("STRING", "food/other")
+        other[15] = ("STRING", "other")
+        other[17] = ("PUTFIELD", sibling, "other", features.TYPE)
+        methods = {self.entry: self.code, (sibling, "<init>", "()V"): other}
+        base = {("class", f"{owner}.class"): "base" for owner in (self.owner, sibling)}
+
+        def declarations(path, kind="class"):
+            return features.declarations(methods, hashes=IndexedReleaseHashes(
+                base | {(kind, path): "versioned"}))
+
+        normal = features.declarations(methods, hashes=IndexedReleaseHashes(base))
+        self.assertEqual(normal, features.declarations(methods))
+        self.assertEqual(normal[sibling_key], dict(field=sibling + "#other", default=True,
+                                                  aliases=["demo:other"]))
+        for path, kind in (
+            ("META-INF/versions/21/demo/Unrelated.class", "class"),
+            ("META-INF/versions/21/demo/Settings$Nested.class", "class"),
+            ("META-INF/versions/21x/demo/Settings.class", "class"),
+            ("META-INF/versions/21/demo/Settings.class.bak", "class"),
+            ("META-INF/versions/21/demo/Settings.class", "other"),
+        ):
+            with self.subTest(path=path, kind=kind):
+                self.assertEqual(declarations(path, kind), normal)
+        for version in ("9", "21", "01", "0"):
+            with self.subTest(version=version):
+                shadowed = declarations(f"META-INF/versions/{version}/{self.owner}.class")
+                self.assertEqual(shadowed[self.key], dict(normal[self.key], versioned_owner=self.owner))
+                self.assertEqual(shadowed[sibling_key], normal[sibling_key])
+        marked_sibling = declarations(f"META-INF/versions/21/{sibling}.class")
+        self.assertEqual(marked_sibling[self.key], normal[self.key])
+        self.assertEqual(marked_sibling[sibling_key], dict(normal[sibling_key], versioned_owner=sibling))
+
+    def test_versioned_feature_declines_before_selected_filter_write(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            port, jar = root / "demo", root / "demo.jar"
+            name, _, local = self.write_mask(port, jar)
+            rules = port / features.RULES
+            result = port / port_filters.OUTPUT
+            methods = {self.entry: self.code}
+            base = {("class", f"{self.owner}.class"): "base"}
+            parsed = features.declarations(methods, hashes=IndexedReleaseHashes(base))
+            marked = features.declarations(methods, hashes=IndexedReleaseHashes(base | {
+                ("class", f"META-INF/versions/21/{self.owner}.class"): "versioned"}))
+            rule = dict(field=self.owner + "#masks", default=False, config="masks")
+            rules.write_text(json.dumps({self.key: rule}))
+            args = [str(jar), "--port", str(port), "--write"]
+            release = Release(jar, normalize=False)
+            with patch.object(features, "inspect", return_value=parsed):
+                self.assertEqual(features.bindings(release, port), {self.key: ("config", "masks")})
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(port_filters.main(args), 0)
+            prior = result.read_bytes()
+            local_prior = local.read_bytes()
+            rule_prior = rules.read_bytes()
+            with patch.object(features, "inspect", return_value=marked):
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as errors:
+                    self.assertEqual(port_filters.main(args), 2)
+                self.assertIn(f"review versioned feature declaration owner {self.owner}", errors.getvalue())
+                self.assertEqual(result.read_bytes(), prior)
+                self.assertEqual(local.read_bytes(), local_prior)
+                self.assertEqual(rules.read_bytes(), rule_prior)
+
+                # Both other binding routes must refuse the same direct owner.
+                rule.pop("config")
+                rule["enabled_by"] = "peer"
+                rules.write_text(json.dumps({self.key: rule}))
+                with self.assertRaisesRegex(ValueError, "review versioned feature declaration owner"):
+                    features.bindings(release, port, {"peer": {self.key: True}})
+            code = self.code.copy()
+            code[6] = ("INT", "1")
+            methods = {self.entry: code}
+            parsed = features.declarations(methods, hashes=IndexedReleaseHashes(base))
+            marked = features.declarations(methods, hashes=IndexedReleaseHashes(base | {
+                ("class", f"META-INF/versions/21/{self.owner}.class"): "versioned"}))
+            rule = dict(field=self.owner + "#masks", default=True)
+            rules.write_text(json.dumps({self.key: rule}))
+            with patch.object(features, "inspect", return_value=parsed):
+                self.assertEqual(features.bindings(release, port), {self.key: None})
+            with patch.object(features, "inspect", return_value=marked):
+                with self.assertRaisesRegex(ValueError, "review versioned feature declaration owner"):
+                    features.bindings(release, port)
 
     def write_mask(self, port, jar):
         name = "demo/recipe/mask.json"
