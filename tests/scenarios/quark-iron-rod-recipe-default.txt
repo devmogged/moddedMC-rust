@@ -1,0 +1,128 @@
+# Future opt-in matched Iron Rod recipe gate: DEFAULT; not an observed run.
+# Fresh private world for this exact config only, never switch a saved module registry.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-iron-rod-recipe-gates/default.json quark/iron-rod.json
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+botstart tester
+await 20 \[bot\] joined as tester
+bot physics manual
+cmd gamemode creative tester
+cmd tp tester 1028.5 105 1028.5 180 0
+await 15 \[bot\] teleported to .*1028\.5.*1028\.5
+wait 0.5
+cmd fill 1024 104 1024 1034 104 1034 minecraft:stone
+cmd fill 1024 105 1024 1034 109 1034 minecraft:air
+cmd setblock 1029 105 1030 minecraft:crafting_table
+cmd gamemode survival tester
+wait 0.5
+cmd say IR_DEFAULT_READY
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IR_DEFAULT_READY$
+cmd recipe give tester quark:automation/crafting/iron_rod
+await 10 ^Unlocked 1 recipe
+cmd advancement grant tester only quark:recipes/redstone/automation/crafting/iron_rod
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,advancements={quark:recipes/redstone/automation/crafting/iron_rod=true}]
+cmd recipe give tester quark:automation/crafting/iron_rod_pre_end
+await 10 ^Unknown recipe(?: ['"]|: )quark:automation/crafting/iron_rod_pre_end['"]?$
+cmd advancement grant tester only quark:recipes/redstone/automation/crafting/iron_rod_pre_end
+await 10 ^Unknown advancement(?: ['"]|: )quark:recipes/redstone/automation/crafting/iron_rod_pre_end['"]?$
+cmd say IR_DEFAULT_ADMITTED
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IR_DEFAULT_ADMITTED$
+
+cmd clear tester
+cmd say IR_DEFAULT_REFUSE_PRE_END_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IR_DEFAULT_REFUSE_PRE_END_BEGIN$
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 3
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 8 right
+wait 0.25
+bot expect inventory-within 5 slot 2 minecraft:iron_ingot 1
+bot expect inventory-within 5 slot 5 minecraft:iron_ingot 1
+bot expect inventory-within 5 slot 8 minecraft:iron_ingot 1
+bot expect inventory-within 5 slot 0 minecraft:air 0
+bot inventory-click 0 shift-left
+wait 0.5
+bot expect inventory-within 5 slot 0 minecraft:air 0
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:iron_ingot 0
+await 10 ^Found 3 matching item
+cmd clear tester minecraft:end_rod 0
+await 10 ^No items were found
+cmd clear tester quark:iron_rod 0
+await 10 ^No items were found
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IR_DEFAULT_REFUSE_PRE_END_END$ && execute unless data entity tester Inventory[{id:"quark:iron_rod"}] run say IR_DEFAULT_REFUSE_PRE_END_END
+
+cmd clear tester
+cmd say IR_DEFAULT_PAID_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IR_DEFAULT_PAID_BEGIN$
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 2
+cmd item replace entity tester hotbar.1 with minecraft:end_rod
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 8 right
+wait 0.25
+bot expect inventory-within 5 slot 2 minecraft:iron_ingot 1
+bot expect inventory-within 5 slot 5 minecraft:iron_ingot 1
+bot expect inventory-within 5 slot 8 minecraft:end_rod 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:iron_ingot 0
+await 10 ^No items were found
+cmd clear tester minecraft:end_rod 0
+await 10 ^No items were found
+cmd clear tester quark:iron_rod 0
+await 10 ^Found 1 matching item
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IR_DEFAULT_PAID_END$ && execute if data entity tester Inventory[{id:"quark:iron_rod",count:1}] unless data entity tester Inventory[{id:"minecraft:iron_ingot"}] unless data entity tester Inventory[{id:"minecraft:end_rod"}] run say IR_DEFAULT_PAID_END
+
+# Reopen the same config/world, with no module/config switch or inventory reseed.
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+botstart tester
+await 20 \[bot\] joined as tester
+cmd say IR_DEFAULT_COLD_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IR_DEFAULT_COLD_BEGIN$
+cmd recipe give tester quark:automation/crafting/iron_rod
+await 10 ^Unlocked 1 recipe
+cmd advancement grant tester only quark:recipes/redstone/automation/crafting/iron_rod
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,advancements={quark:recipes/redstone/automation/crafting/iron_rod=true}]
+cmd recipe give tester quark:automation/crafting/iron_rod_pre_end
+await 10 ^Unknown recipe(?: ['"]|: )quark:automation/crafting/iron_rod_pre_end['"]?$
+cmd advancement grant tester only quark:recipes/redstone/automation/crafting/iron_rod_pre_end
+await 10 ^Unknown advancement(?: ['"]|: )quark:recipes/redstone/automation/crafting/iron_rod_pre_end['"]?$
+cmd clear tester minecraft:iron_ingot 0
+await 10 ^No items were found
+cmd clear tester minecraft:end_rod 0
+await 10 ^No items were found
+cmd clear tester quark:iron_rod 0
+await 10 ^Found 1 matching item
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] IR_DEFAULT_COLD_END$ && execute if data entity tester Inventory[{id:"quark:iron_rod",count:1}] unless data entity tester Inventory[{id:"minecraft:iron_ingot"}] unless data entity tester Inventory[{id:"minecraft:end_rod"}] run say IR_DEFAULT_COLD_END
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
