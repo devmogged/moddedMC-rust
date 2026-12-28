@@ -762,7 +762,11 @@ fn autocrafter_card_copies_manager_visibility_and_legacy_missing_means_visible()
     let mut root = Compound::new();
     source.encode(&mut root).unwrap();
     let mut card = capture("refinedstorage:blue_autocrafter", Role::Autocrafter, &root).unwrap();
-    assert!(Autocrafter::decode(&card.config).unwrap().hidden_from_manager);
+    assert!(
+        Autocrafter::decode(&card.config)
+            .unwrap()
+            .hidden_from_manager
+    );
 
     let target = Autocrafter {
         locked: true,
@@ -788,7 +792,8 @@ fn autocrafter_card_copies_manager_visibility_and_legacy_missing_means_visible()
 
     // A legacy card without the optional visibility field uses the released
     // default (visible), not its target's existing hidden mode.
-    let Value::Compound(config) = card.config.get_mut("refinedstorage_autocrafting").unwrap() else {
+    let Value::Compound(config) = card.config.get_mut("refinedstorage_autocrafting").unwrap()
+    else {
         panic!("missing autocrafter configuration");
     };
     assert!(config.remove("vaum").is_some());
