@@ -4022,12 +4022,10 @@ pub fn experience_tick(world: World<'_>, ivy: Entity<'_>) {
     else {
         return;
     };
-    let candidates = experience_orb_candidates(
-        body.min,
-        body.max,
-        ivy.id(),
-        |min, max, except, exclude| entities.entities_matching(world, min, max, except, exclude),
-    );
+    let candidates =
+        experience_orb_candidates(body.min, body.max, ivy.id(), |min, max, except, exclude| {
+            entities.entities_matching(world, min, max, except, exclude)
+        });
     for id in candidates {
         entities.with_entity(world, id, |orb| {
             let xp = effects.experience_orb_value(orb);
