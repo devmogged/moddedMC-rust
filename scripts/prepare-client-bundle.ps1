@@ -68,13 +68,14 @@ function Assert-PinnedSource {
     }
     [string]$head = & git --no-replace-objects -C $source rev-parse --verify HEAD
     if ($LASTEXITCODE -ne 0 -or $head -cne $Commit) { throw 'Bundle source commit changed or does not match.' }
-    $dirty = @(& git --no-replace-objects -C $source status --porcelain=v1 --untracked-files=all --ignore-submodules=all)
+    # An explicit empty setting disables both legacy hook paths and newer monitors for these index reads.
+    $dirty = @(& git --no-replace-objects -c 'core.fsmonitor=' -C $source status --porcelain=v1 --untracked-files=all --ignore-submodules=all)
     if ($LASTEXITCODE -ne 0 -or $dirty.Count -ne 0) { throw 'Bundle source checkout must be clean.' }
-    $flags = @(& git --no-replace-objects -C $source ls-files -v -- companion client-testkit)
+    $flags = @(& git --no-replace-objects -c 'core.fsmonitor=' -C $source ls-files -v -- companion client-testkit)
     if ($LASTEXITCODE -ne 0 -or ($flags | Where-Object { $_ -cmatch '^[a-zS] ' })) {
         throw 'Bundle source has skipped or assume-unchanged project inputs.'
     }
-    $ignored = @(& git --no-replace-objects -C $source ls-files --others --ignored --exclude-standard -- companion client-testkit)
+    $ignored = @(& git --no-replace-objects -c 'core.fsmonitor=' -C $source ls-files --others --ignored --exclude-standard -- companion client-testkit)
     if ($LASTEXITCODE -ne 0 -or ($ignored | Where-Object { $_ -cnotmatch '^(companion|client-testkit)/(build|\.gradle|run|logs)/' })) {
         throw 'Bundle source has ignored project inputs outside generated directories.'
     }
