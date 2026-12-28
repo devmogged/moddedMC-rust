@@ -7,7 +7,7 @@ use moddedmc_api::{
     stacks::ItemStacks,
 };
 
-use crate::{blocks::Definition, settings::Compound, stack::Stack};
+use crate::{blocks::Definition, network::Role, settings::Compound, stack::Stack};
 
 pub(crate) struct Variant {
     pub id: &'static str,
@@ -415,6 +415,28 @@ pub(crate) fn has_palette(base: &str) -> bool {
     base == "autocrafter_manager" || families().any(|family| family == base)
 }
 
+/// Relay variants are registered separately from the original color families.
+pub(crate) fn relay_palette(definition: Definition) -> bool {
+    definition.role == Role::Relay
+        && crate::release_catalog::configuration_family(definition.id) == Some("refinedstorage:relay")
+}
+
+fn recolor_target(definition: Definition, color: &str) -> Option<&'static str> {
+    if !DYES.contains(&color) {
+        return None;
+    }
+    let base = definition.base();
+    let destination = match definition.role {
+        Role::AutocrafterManager => crate::release_catalog::manager_color(color)?,
+        Role::Relay if relay_palette(definition) => crate::release_catalog::relay_color(color)?,
+        Role::Relay => return None,
+        _ => variants()
+            .find(|variant| variant.base == base && variant.dye() == Some(color))
+            .map_or(base, |variant| variant.id),
+    };
+    (destination != definition.id).then_some(destination)
+}
+
 pub(crate) fn recolor(
     content: Content,
     stacks: ItemStacks,
@@ -427,20 +449,7 @@ pub(crate) fn recolor(
     let fastnbt::Value::String(color) = component.get("value")? else {
         return None;
     };
-    if !DYES.contains(&color.as_str()) {
-        return None;
-    }
-    let base = definition.base();
-    let destination = if definition.role == crate::network::Role::AutocrafterManager {
-        crate::release_catalog::manager_color(color)?
-    } else {
-        variants()
-            .find(|variant| variant.base == base && variant.dye() == Some(color))
-            .map_or(base, |variant| variant.id)
-    };
-    if destination == definition.id {
-        return None;
-    }
+    let destination = recolor_target(definition, &color)?;
     let descriptor = content.describe_state(event.state)?;
     let (_, properties) = descriptor.split_once('[')?;
     let state = content.state(&format!("{destination}[{properties}"))?;
@@ -501,4 +510,81 @@ pub(crate) fn finish(recipe: &Finish<'_>) -> Option<Finished> {
         result: result.with_count(1)?,
         remainders: Vec::new(),
     })
+}
+
+#[cfg(test)]
+mod recolor_tests {
+    use super::*;
+
+    #[test]
+    fn relay_recolor_targets_every_exact_registered_color_and_no_op() {
+        let colors = [
+            ("white", "refinedstorage:white_relay"),
+            ("orange", "refinedstorage:orange_relay"),
+            ("magenta", "refinedstorage:magenta_relay"),
+            ("light_blue", "refinedstorage:relay"),
+            ("yellow", "refinedstorage:yellow_relay"),
+            ("lime", "refinedstorage:lime_relay"),
+            ("pink", "refinedstorage:pink_relay"),
+            ("gray", "refinedstorage:gray_relay"),
+            ("light_gray", "refinedstorage:light_gray_relay"),
+            ("cyan", "refinedstorage:cyan_relay"),
+            ("purple", "refinedstorage:purple_relay"),
+            ("blue", "refinedstorage:blue_relay"),
+            ("brown", "refinedstorage:brown_relay"),
+            ("green", "refinedstorage:green_relay"),
+            ("red", "refinedstorage:red_relay"),
+            ("black", "refinedstorage:black_relay"),
+        ];
+        for (current_color, current_id) in colors {
+            let definition = Definition::new(current_id, "Relay", Role::Relay, "");
+            assert!(relay_palette(definition));
+            assert_eq!(recolor_target(definition, current_color), None);
+            for (target_color, target_id) in colors {
+                assert_eq!(
+                    recolor_target(definition, target_color),
+                    (current_id != target_id).then_some(target_id)
+                );
+            }
+            assert_eq!(recolor_target(definition, "not_a_dye"), None);
+        }
+    }
+
+    #[test]
+    fn relay_palette_does_not_admit_guessed_ids_or_change_other_families() {
+        for id in [
+            "refinedstorage:light_blue_relay",
+            "refinedstorage:fake_relay",
+            "other:blue_relay",
+        ] {
+            let definition = Definition::new(id, "Relay", Role::Relay, "");
+            assert!(!relay_palette(definition));
+            assert_eq!(recolor_target(definition, "white"), None);
+        }
+        let wrong_role = Definition::new("refinedstorage:red_relay", "Relay", Role::Grid, "");
+        assert!(!relay_palette(wrong_role));
+        let manager = Definition::new(
+            "refinedstorage:autocrafter_manager",
+            "Manager",
+            Role::AutocrafterManager,
+            "",
+        );
+        assert!(!relay_palette(manager));
+        assert_eq!(
+            recolor_target(manager, "red"),
+            Some("refinedstorage:red_autocrafter_manager")
+        );
+        assert_eq!(recolor_target(manager, "light_blue"), None);
+        let grid = crate::blocks::definitions()
+            .find(|definition| definition.id == "refinedstorage:blue_grid")
+            .unwrap();
+        assert!(!relay_palette(grid));
+        assert!(has_palette(grid.base()));
+        assert_eq!(
+            recolor_target(grid, "light_blue"),
+            Some("refinedstorage:grid")
+        );
+        assert_eq!(recolor_target(grid, "blue"), None);
+        assert_eq!(recolor_target(grid, "not_a_dye"), None);
+    }
 }

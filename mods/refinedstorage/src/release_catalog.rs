@@ -336,6 +336,23 @@ pub(crate) fn manager_color(color: &str) -> Option<&'static str> {
         .map(|def| def.id)
 }
 
+pub(crate) fn relay_color(color: &str) -> Option<&'static str> {
+    BLOCKS
+        .iter()
+        .find(|def| {
+            def.family == Family::Relay
+                && if def.id == "refinedstorage:relay" {
+                    color == "light_blue"
+                } else {
+                    def.id
+                        .strip_prefix("refinedstorage:")
+                        .and_then(|id| id.strip_suffix("_relay"))
+                        == Some(color)
+                }
+        })
+        .map(|def| def.id)
+}
+
 /// Only rotate a released oriented manager, not a Relay, generic shared carrier or legacy guess.
 pub(crate) fn rotated_manager(content: Content, current: u32) -> Option<u32> {
     let def = definition(content, current)?;

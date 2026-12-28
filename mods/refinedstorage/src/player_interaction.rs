@@ -59,6 +59,15 @@ pub(super) fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         return colors::recolor(api.content, api.stacks, definition, ctx)
             .unwrap_or(BlockUseResult::Pass);
     }
+    // Separately registered Relay colors retain their existing fallthrough
+    // for non-dye/no-op uses. Return only an actual recolor outcome.
+    if ctx.sneaking
+        && ctx.with_item
+        && colors::relay_palette(definition)
+        && let Some(result) = colors::recolor(api.content, api.stacks, definition, ctx)
+    {
+        return result;
+    }
     if !ctx.main_hand
         && !(definition.role == Role::StorageMonitor && ctx.with_item && ctx.stack.count() > 0)
     {
