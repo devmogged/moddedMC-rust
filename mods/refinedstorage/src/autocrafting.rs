@@ -959,6 +959,18 @@ impl Autocrafter {
         task.cancel();
         true
     }
+    /// Source configuration changes priority only when the card includes it.
+    /// Use after the full saved configuration decoder has validated the image.
+    pub(crate) fn explicit_configuration_priority(root: &Compound) -> Option<i32> {
+        let Value::Compound(saved) = root.get(KEY)? else {
+            return None;
+        };
+        let Value::Int(priority) = saved.get("pri")? else {
+            return None;
+        };
+        Some(*priority)
+    }
+
     pub fn decode(root: &Compound) -> Option<Self> {
         let Some(saved) = root.get(KEY) else {
             return Some(Self::default());

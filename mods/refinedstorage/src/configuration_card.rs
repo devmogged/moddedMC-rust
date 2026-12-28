@@ -255,7 +255,9 @@ fn apply(
             let mut state = Autocrafter::decode(root)?;
             // readConfiguration sets the mode, not the saved task/lock state.
             state.lock_mode = copied.lock_mode;
-            state.priority = copied.priority;
+            if let Some(priority) = Autocrafter::explicit_configuration_priority(config) {
+                state.priority = priority;
+            }
             state.hidden_from_manager = copied.hidden_from_manager;
             for item in copied.upgrades {
                 pay(&item, &mut |stack| state.install_upgrade(stack));
@@ -811,6 +813,79 @@ fn autocrafter_card_copies_manager_visibility_and_legacy_missing_means_visible()
     assert_eq!(saved.was_powered, target.was_powered);
     assert_eq!(saved.upgrades.len(), 1);
     assert!(saved.upgrades[0].same_item(&target.upgrades[0]));
+}
+
+#[test]
+fn legacy_autocrafter_card_priority_absence_preserves_target_but_zero_applies() {
+    use crate::{autocrafting::LockMode, storage_policy::Redstone};
+
+    let source = Autocrafter {
+        lock_mode: LockMode::UntilAllOutputsAreReceived,
+        hidden_from_manager: true,
+        ..Default::default()
+    };
+    let mut source_root = Compound::new();
+    source.encode(&mut source_root).unwrap();
+    let target = Autocrafter {
+        priority: 19,
+        redstone: Redstone::High,
+        locked: true,
+        was_powered: true,
+        upgrades: vec![Stack::of("refinedstorage:speed_upgrade").unwrap()],
+        ..Default::default()
+    };
+    let blank = Stack::of(ID).unwrap();
+    for (field, expected) in [
+        (None, Some(19)),
+        (Some(Value::Int(0)), Some(0)),
+        (Some(Value::Int(-7)), Some(-7)),
+        (Some(Value::String("invalid".into())), None),
+    ] {
+        let mut card = capture(
+            "refinedstorage:blue_autocrafter",
+            Role::Autocrafter,
+            &source_root,
+        )
+        .unwrap();
+        let Value::Compound(config) = card.config.get_mut("refinedstorage_autocrafting").unwrap()
+        else {
+            panic!("missing autocrafter configuration");
+        };
+        if let Some(field) = field {
+            assert!(config.insert("pri".into(), field).is_some());
+        } else {
+            assert!(config.remove("pri").is_some());
+        }
+        // Exercise the actual existing version-one card encode/decode path.
+        let raw = encode(&blank, card).unwrap();
+        let card = decode(&Stack::parse(&raw).unwrap()).unwrap().unwrap();
+
+        let mut root = Compound::new();
+        target.encode(&mut root).unwrap();
+        let before = root.clone();
+        let result = apply(
+            &card,
+            "refinedstorage:red_autocrafter",
+            Role::Autocrafter,
+            &mut root,
+            |_, _| panic!("no upgrade template offered"),
+        );
+        if let Some(expected) = expected {
+            result.unwrap();
+            let saved = Autocrafter::decode(&root).unwrap();
+            assert_eq!(saved.priority, expected);
+            assert_eq!(saved.lock_mode, source.lock_mode);
+            assert_eq!(saved.hidden_from_manager, source.hidden_from_manager);
+            assert_eq!(saved.redstone, target.redstone);
+            assert_eq!(saved.locked, target.locked);
+            assert_eq!(saved.was_powered, target.was_powered);
+            assert_eq!(saved.upgrades.len(), 1);
+            assert!(saved.upgrades[0].same_item(&target.upgrades[0]));
+        } else {
+            assert!(result.is_none());
+            assert_eq!(root, before);
+        }
+    }
 }
 
 #[test]
