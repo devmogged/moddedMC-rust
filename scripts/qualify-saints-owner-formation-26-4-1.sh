@@ -83,6 +83,17 @@ if [[ -f "$staged" && ! -L "$staged" ]]; then
 else
     failed=1
 fi
+# Match the same case-sensitive native stop failures as the harness.
+stop_scan=unavailable
+if [[ -f "$raw" && ! -L "$raw" && -s "$raw" ]]; then
+    stop_scan=0
+    LC_ALL=C grep -aFq -e 'Failed to save' -e 'Failed to flush' \
+        -e 'Failed to write chunk' -e 'Failed to write region' -- "$raw" || stop_scan=$?
+fi
+printf 'native-stop-scan=%s\n' "$stop_scan" >"$work/native-stop-scan.status"
+sha256sum -- "$work/native-stop-scan.status" >>"$work/outputs.sha256"
+# grep 1 means no matching failure; a match, read error, or missing log is refusal.
+[[ "$stop_scan" == 1 ]] || failed=1
 (( failed == 0 )) || exit 1
 
 set +e
@@ -92,4 +103,5 @@ decode_status=( "${PIPESTATUS[@]}" )
 set -e
 sha256sum -- "$work/decoded.txt" >>"$work/outputs.sha256"
 sha256sum -c "$work/inputs.sha256" >>"$work/input-recheck.txt" 2>&1
+sha256sum -c "$work/outputs.sha256" >"$work/output-recheck.txt" 2>&1
 (( decode_status[0] == 0 && decode_status[1] == 0 ))
