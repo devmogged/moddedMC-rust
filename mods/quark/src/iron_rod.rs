@@ -1,16 +1,24 @@
 //! IronRodModule's released states and End Rod placement.
 
-use std::sync::OnceLock;
+use std::{fs, sync::OnceLock};
 
 use moddedmc_api::{
     Pos, RegistrationError, Registry, block_light,
     block_physics::{BlockPhysics, StatePredicates},
     content::{Block, BlockMaterial, Content, Placement, State, UNLOADED_STATE},
+    resources,
 };
 
 use crate::{CONTENT, IDENTITY, module_enabled};
 
 const ID: &str = "quark:iron_rod";
+const CONFIG: &str = "iron-rod.json";
+const RECIPE_FILES: [&str; 4] = [
+    "quark:recipe/automation/crafting/iron_rod.json",
+    "quark:advancement/recipes/redstone/automation/crafting/iron_rod.json",
+    "quark:recipe/automation/crafting/iron_rod_pre_end.json",
+    "quark:advancement/recipes/redstone/automation/crafting/iron_rod_pre_end.json",
+];
 const DIRECTIONS: [(&str, i16, i16, [i32; 3]); 6] = [
     ("down", 180, 0, [0, -1, 0]),
     ("up", 0, 0, [0, 1, 0]),
@@ -34,12 +42,37 @@ fn state_ids(content: Content) -> &'static [[Option<u32>; 2]; 6] {
     })
 }
 
+fn pre_end_recipe(value: &serde_json::Value) -> bool {
+    value
+        .get("usePreEndRecipe")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
+}
+
+fn disabled_recipe_files(enabled: bool, pre_end: bool) -> &'static [&'static str] {
+    match (enabled, pre_end) {
+        (false, _) => &RECIPE_FILES,
+        (true, false) => &RECIPE_FILES[2..],
+        (true, true) => &RECIPE_FILES[..2],
+    }
+}
+
 pub fn register(
     content: Content,
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    if !module_enabled("iron-rod.json") {
+    let enabled = module_enabled(CONFIG);
+    let pre_end = enabled
+        && fs::read_to_string(moddedmc_api::data_dir().join(CONFIG))
+            .ok()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+            .is_some_and(|value| pre_end_recipe(&value));
+    let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for file in disabled_recipe_files(enabled, pre_end) {
+        resources.disable_pack_resource(registry, file)?;
+    }
+    if !enabled {
         return Ok(());
     }
     // EndRod defaults upward. The first released BooleanProperty value is true.
@@ -129,4 +162,72 @@ pub(crate) fn place(args: &Placement<'_>) -> Option<u32> {
     let stacked =
         args.world.read(&[backing], &mut state) && states[facing].contains(&Some(state[0]));
     states[if stacked { facing ^ 1 } else { facing }][0]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    #[test]
+    fn iron_rod_config_excludes_the_other_recipe_and_advancement() {
+        assert_eq!(disabled_recipe_files(true, false), &RECIPE_FILES[2..]);
+        assert_eq!(disabled_recipe_files(true, true), &RECIPE_FILES[..2]);
+        assert_eq!(disabled_recipe_files(false, false), &RECIPE_FILES);
+        assert_eq!(disabled_recipe_files(false, true), &RECIPE_FILES);
+    }
+
+    #[test]
+    fn pre_end_recipe_requires_an_explicit_boolean_true() {
+        assert!(pre_end_recipe(&json!({"usePreEndRecipe": true})));
+        for value in [
+            json!({}),
+            json!({"usePreEndRecipe": false}),
+            json!({"usePreEndRecipe": "true"}),
+            json!({"usePreEndRecipe": 1}),
+            json!(null),
+        ] {
+            assert!(!pre_end_recipe(&value));
+        }
+    }
+
+    #[test]
+    fn both_packaged_recipe_pairs_retain_the_released_ingredients_and_unlocks() {
+        let default: Value = serde_json::from_str(include_str!(
+            "../resources/data/quark/recipe/automation/crafting/iron_rod.json"
+        ))
+        .unwrap();
+        let pre_end: Value = serde_json::from_str(include_str!(
+            "../resources/data/quark/recipe/automation/crafting/iron_rod_pre_end.json"
+        ))
+        .unwrap();
+        assert_eq!(default["pattern"], json!(["I", "I", "R"]));
+        assert_eq!(pre_end["pattern"], json!(["I", "I", "I"]));
+        for recipe in [&default, &pre_end] {
+            assert_eq!(recipe["type"], "minecraft:crafting_shaped");
+            assert_eq!(recipe["key"]["I"]["tag"], "c:ingots/iron");
+            assert_eq!(recipe["result"], json!({"id": ID, "count": 1}));
+        }
+        assert_eq!(default["key"]["R"]["item"], "minecraft:end_rod");
+        assert!(pre_end["key"].get("R").is_none());
+
+        let default_advance: Value = serde_json::from_str(include_str!(
+            "../resources/data/quark/advancement/recipes/redstone/automation/crafting/iron_rod.json"
+        ))
+        .unwrap();
+        let pre_end_advance: Value = serde_json::from_str(include_str!(
+            "../resources/data/quark/advancement/recipes/redstone/automation/crafting/iron_rod_pre_end.json"
+        ))
+        .unwrap();
+        for (advancement, recipe) in [
+            (default_advance, "quark:automation/crafting/iron_rod"),
+            (pre_end_advance, "quark:automation/crafting/iron_rod_pre_end"),
+        ] {
+            assert_eq!(advancement["rewards"]["recipes"], json!([recipe]));
+            assert_eq!(
+                advancement["criteria"]["has_the_recipe"]["conditions"]["recipe"],
+                recipe
+            );
+        }
+    }
 }
