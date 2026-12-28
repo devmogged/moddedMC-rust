@@ -307,10 +307,14 @@ fn spread_site(world: World<'_>, pos: Pos, ids: &States, sandy: bool) -> Option<
     floor_supported(at(world, lower(pos))?, sandy).then_some(previous)
 }
 
+fn bonemeal_succeeds(chance: f32, draw: impl FnOnce() -> Option<f32>) -> bool {
+    draw().is_some_and(|roll| (0.0..1.0).contains(&roll) && roll < chance)
+}
+
 pub(super) fn bonemeal(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
     let ids = states()?;
     if ids.rice.iter().flatten().any(|&id| id == Some(state)) {
-        if rand::rng().random::<f32>() < 0.3 {
+        if bonemeal_succeeds(0.3, || world.random_float()) {
             HOST.get()?.stacks.spawn(
                 world,
                 [
@@ -338,7 +342,7 @@ pub(super) fn bonemeal(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
         }
         return Some(true);
     }
-    if rng.random::<f32>() >= 0.8 {
+    if !bonemeal_succeeds(0.8, || world.random_float()) {
         return Some(true);
     }
     let mut local = 0;
@@ -379,6 +383,36 @@ pub(super) fn bonemeal(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wild_bonemeal_eligibility_uses_one_strict_world_roll() {
+        for chance in [0.3_f32, 0.8] {
+            let below = f32::from_bits(chance.to_bits() - 1);
+            let above = f32::from_bits(chance.to_bits() + 1);
+            for (roll, expected) in [
+                (Some(0.0), true),
+                (Some(below), true),
+                (Some(chance), false),
+                (Some(above), false),
+                (None, false),
+                (Some(f32::NAN), false),
+                (Some(f32::NEG_INFINITY), false),
+                (Some(f32::INFINITY), false),
+                (Some(-0.01), false),
+                (Some(1.0), false),
+            ] {
+                let mut calls = 0;
+                assert_eq!(
+                    bonemeal_succeeds(chance, || {
+                        calls += 1;
+                        roll
+                    }),
+                    expected
+                );
+                assert_eq!(calls, 1);
+            }
+        }
+    }
 
     #[test]
     fn ordinary_wild_crops_accept_resolved_builtin_air_but_shrubs_require_normal_air() {
