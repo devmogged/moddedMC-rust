@@ -694,6 +694,17 @@ class DeferredMachineOwners(JavaFixture):
         return classes, jar, digest, previous, updated
 
     def test_additive_machine_owner_extension_real_deferred_groups(self):
+        # The Java fixture and nested importer must use the owned Git environment.
+        from unittest.mock import patch
+        from test_port_fast_tooling import PackModTests
+
+        def exercise(root):
+            with patch.object(self, "root", root):
+                self._exercise_additive_machine_owner_extension_real_deferred_groups()
+
+        PackModTests()._with_isolated_git_fixture(exercise)
+
+    def _exercise_additive_machine_owner_extension_real_deferred_groups(self):
         import io
         import subprocess
         from contextlib import redirect_stdout
