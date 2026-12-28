@@ -813,7 +813,7 @@ impl MechanicalBearing {
                     self.data.angle = before;
                     moved = false;
                 }
-                collider::collide_rotating(
+                dirty |= collider::collide_rotating(
                     world,
                     &mut contraption.blocks,
                     anchor,
@@ -837,30 +837,34 @@ impl MechanicalBearing {
             // Large steady-state contraptions avoid re-serializing hundreds of blocks every tick
             // when only the angle advanced; flush immediately on any structural or state change.
             const LARGE_CONTRAPTION_BLOCKS: usize = 64;
-            const LARGE_ANGLE_FLUSH_INTERVAL: u8 = 20;
-            let large_angle_only = !dirty
-                && previous_speed == speed
+            let large_steady = previous_speed == speed
                 && self.data.sequenced_angle_limit.is_none()
                 && self
                     .data
                     .contraption
                     .as_ref()
                     .is_some_and(|c| c.blocks.block_list.len() > LARGE_CONTRAPTION_BLOCKS);
-            if speed != 0.0 {
-                if large_angle_only {
-                    if self.angle_flush_countdown == 0 {
-                        self.angle_flush_countdown = LARGE_ANGLE_FLUSH_INTERVAL - 1;
-                        dirty = true;
-                    } else {
-                        self.angle_flush_countdown -= 1;
-                    }
-                } else {
-                    self.angle_flush_countdown = 0;
-                    dirty = true;
-                }
-            }
+            dirty = angle_flush_due(&mut self.angle_flush_countdown, speed, large_steady, dirty);
         }
         dirty
+    }
+}
+
+fn angle_flush_due(countdown: &mut u8, speed: f32, large_steady: bool, dirty: bool) -> bool {
+    const LARGE_ANGLE_FLUSH_INTERVAL: u8 = 20;
+    if speed == 0.0 {
+        return dirty;
+    }
+    if dirty || !large_steady {
+        *countdown = 0;
+        return true;
+    }
+    if *countdown == 0 {
+        *countdown = LARGE_ANGLE_FLUSH_INTERVAL - 1;
+        true
+    } else {
+        *countdown -= 1;
+        false
     }
 }
 
@@ -944,4 +948,33 @@ pub fn tick(
         }
     }
     kinetics.recycle_positions(positions);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn large_angle_flush_never_defers_actor_changes() {
+        let mut countdown = 0;
+        assert!(angle_flush_due(&mut countdown, 1.0, true, false));
+        assert_eq!(countdown, 19);
+        assert!(!angle_flush_due(&mut countdown, 1.0, true, false));
+        assert_eq!(countdown, 18);
+
+        // A carried actor change chooses the ordinary immediate-save path.
+        assert!(angle_flush_due(&mut countdown, 1.0, true, true));
+        assert_eq!(countdown, 0);
+        assert!(angle_flush_due(&mut countdown, 1.0, true, false));
+        for _ in 0..19 {
+            assert!(!angle_flush_due(&mut countdown, 1.0, true, false));
+        }
+        assert!(angle_flush_due(&mut countdown, 1.0, true, false));
+
+        assert!(angle_flush_due(&mut countdown, 1.0, false, false));
+        assert_eq!(countdown, 0);
+        assert!(!angle_flush_due(&mut countdown, 0.0, true, false));
+        assert!(angle_flush_due(&mut countdown, 0.0, true, true));
+        assert_eq!(countdown, 0);
+    }
 }

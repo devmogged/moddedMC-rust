@@ -859,10 +859,10 @@ impl Blocks {
         })
     }
 
-    pub fn harvest(&mut self, world: World<'_>, before: Frame, after: Frame) {
+    pub fn harvest(&mut self, world: World<'_>, before: Frame, after: Frame) -> bool {
         let harvesters = &self.cached_geometry().harvesters;
         if harvesters.is_empty() {
-            return;
+            return false;
         }
         let mut harvests = Vec::new();
         for &(index, face) in harvesters {
@@ -876,9 +876,11 @@ impl Blocks {
                 harvests.push(ActorOutput::moving(motion, drops));
             }
         }
+        let mut changed = false;
         for output in harvests {
-            self.collect_or_drop_items(world, output);
+            changed |= self.collect_or_drop_items(world, output);
         }
+        changed
     }
 
     pub(crate) fn clear_break_progress(&mut self, world: World<'_>) {
