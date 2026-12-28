@@ -200,6 +200,79 @@ class FilterTest(unittest.TestCase):
             self.assertNotIn('recipe/old.json', rust.read_text())
             self.assertIn('recipe/new.json', rust.read_text())
 
+    def test_stripped_crafting_prerequisite_requires_same_reviewed_output_count(self):
+        path = "data/demo/recipe/counted.json"
+        local = self.root / "resources" / path
+        local.parent.mkdir(parents=True)
+        rust = self.root / port_filters.OUTPUT
+        expected = {path.removeprefix("data/"): ("mod", "addon")}
+        missing = object()
+
+        def result(count):
+            return {"id": "paper"} if count is missing else {"id": "paper", "count": count}
+
+        cases = [(missing, missing, None), (missing, 1, None), (1, missing, None),
+                 (2, 2, None), (99, 99, None), (2, 1, "differs from release"),
+                 (missing, 2, "differs from release")]
+        for invalid in (None, True, 2.0, "2", 0, -1, 100):
+            cases.extend([(invalid, 1, "invalid migrated crafting result count"),
+                          (1, invalid, "invalid migrated crafting result count")])
+        for kind in ("crafting_shaped", "crafting_shapeless"):
+            shape = ({"pattern": ["S"], "key": {"S": "stick"}} if kind == "crafting_shaped"
+                     else {"ingredients": ["stick"]})
+            for serializer in (kind, "minecraft:" + kind):
+                for original, current, error in cases:
+                    with self.subTest(serializer=serializer, original=original, current=current):
+                        raw = dict(shape, type=serializer, result=result(original))
+                        jar = self.archive(self.root / "counted.jar", {path: dict(
+                            raw, **{"neoforge:conditions": [ADDON]})})
+                        native = dict(shape, type=serializer, result=result(current))
+                        local.write_text(json.dumps(native))
+                        release = port_jar.Release(jar, normalize=False)
+                        if error:
+                            with self.assertRaisesRegex(ValueError, error):
+                                port_filters.prerequisite_paths(release, self.root, set())
+                        else:
+                            self.assertEqual(port_filters.prerequisite_paths(release, self.root, set()), expected)
+
+                # Exercise the actual CLI write path with a valid existing
+                # output, then refuse changed quantity without touching either file.
+                raw = dict(shape, type=serializer, result=result(2))
+                jar = self.archive(self.root / "counted.jar", {path: dict(
+                    raw, **{"neoforge:conditions": [ADDON]})})
+                args = [str(jar), "--port", str(self.root), "--package-prerequisites", "--write"]
+                local.write_text(json.dumps(raw))
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(port_filters.main(args), 0)
+                prior = rust.read_bytes()
+                local.write_text(json.dumps(dict(raw, result=result(3))))
+                local_prior = local.read_bytes()
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as errors:
+                    self.assertEqual(port_filters.main(args), 2)
+                self.assertIn("migrated crafting result count differs from release", errors.getvalue())
+                self.assertEqual(rust.read_bytes(), prior)
+                self.assertEqual(local.read_bytes(), local_prior)
+
+    def test_result_count_guard_does_not_change_other_prerequisite_routes(self):
+        path = "data/demo/recipe/counted.json"
+        local = self.root / "resources" / path
+        local.parent.mkdir(parents=True)
+        expected = {path.removeprefix("data/"): ("mod", "addon")}
+        for serializer, retained in (("minecraft:crafting_shapeless", True),
+                                     ("demo:custom_crafting", False),
+                                     ("minecraft:stonecutting", False)):
+            shape = ({"ingredient": "stick"} if serializer == "minecraft:stonecutting"
+                     else {"ingredients": ["stick"]})
+            raw = dict(shape, type=serializer, result={"id": "paper", "count": 2},
+                       **{"neoforge:conditions": [ADDON]})
+            jar = self.archive(self.root / "counted.jar", {path: raw})
+            native = dict(raw, result={"id": "paper", "count": 3})
+            if not retained:
+                native.pop("neoforge:conditions")
+            local.write_text(json.dumps(native))
+            release = port_jar.Release(jar, normalize=False)
+            self.assertEqual(port_filters.prerequisite_paths(release, self.root, set()), expected)
+
     def test_alias_change_requires_matching_previous_native_manifests(self):
         def port(root, slug, *java):
             folder = root / slug
