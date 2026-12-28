@@ -9,6 +9,7 @@ use moddedmc_api::{
     chunks::Chunks,
 };
 
+use super::saved::{self, Terrain};
 use super::{ChunkPos, Pattern, Selection, Task, hilbert_offset, task_file};
 
 #[derive(Clone, Copy)]
@@ -220,7 +221,7 @@ fn scan_world(
         if stopped() {
             return Err(io::ErrorKind::Interrupted.into());
         }
-        let status = region_status(chunks, &task.world, ChunkPos(x, z))
+        let status = saved::read(chunks, &task.world, ChunkPos(x, z))
             .ok_or_else(|| io::Error::other("saved region status unavailable"))?;
         collect_world_region(
             selection,
@@ -250,27 +251,28 @@ fn collect_world_region(
     for index in 0..1024 {
         let (dx, dz) = hilbert_offset(index);
         let pos = ChunkPos(x * 32 + dx, z * 32 + dz);
-        match status[(dz * 32 + dx) as usize] {
-            REGION_STATUS_FULL | REGION_STATUS_PARTIAL if force_existing => {
+        // WorldChunkIterator uses Status alone, including an unlit full chunk.
+        match Terrain::decode(status[(dz * 32 + dx) as usize]) {
+            Terrain::Full { .. } | Terrain::Unfinished | Terrain::Partial if force_existing => {
                 if selection.in_bounds(pos) {
                     ordered.push(pos);
                 }
             }
-            REGION_STATUS_FULL => {
+            Terrain::Full { .. } | Terrain::Unfinished => {
                 full.insert(pos);
                 if selection.in_bounds(pos) {
                     ordered.push(pos);
                 }
             }
-            REGION_STATUS_PARTIAL => partial.push(pos),
-            REGION_STATUS_EMPTY => {}
-            _ if selection.in_bounds(pos) => {
+            Terrain::Partial => partial.push(pos),
+            Terrain::Missing => {}
+            Terrain::Unknown if selection.in_bounds(pos) => {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
                     format!("unverified saved terrain at chunk ({}, {})", pos.0, pos.1),
                 ));
             }
-            _ => {}
+            Terrain::Unknown => {}
         }
     }
     Ok(())
@@ -430,7 +432,7 @@ mod status_tests {
     use super::*;
 
     #[test]
-    fn fresh_selection_preserves_both_list_modes_without_changing_geometric_orders() {
+    fn fresh_selection_matches_the_release_iterator_factory() {
         use crate::Shape;
 
         for (_, shape) in Shape::NAMES {
@@ -440,7 +442,7 @@ mod status_tests {
                 shape,
                 ..Selection::default()
             };
-            for pattern in [Pattern::Csv, Pattern::World, Pattern::Loop] {
+            for pattern in [Pattern::World, Pattern::Loop] {
                 let fresh = Selection {
                     pattern,
                     ..selection
@@ -448,6 +450,7 @@ mod status_tests {
                 assert_eq!(fresh.effective_pattern(), pattern, "{shape:?} {pattern:?}");
             }
             for pattern in [
+                Pattern::Csv,
                 Pattern::Ring,
                 Pattern::Spiral,
                 Pattern::Concentric,
@@ -470,7 +473,42 @@ mod status_tests {
     }
 
     #[test]
-    fn fresh_two_axis_csv_keeps_authored_rows_and_their_shape_filter() {
+    fn fresh_two_axis_csv_uses_the_release_strip_and_resumes_by_position() {
+        use crate::Shape;
+
+        // Chunky 1.5.123's ChunkIteratorFactory chooses Strip before CSV.
+        // The ellipse filters dispatch after counting each of the 15 positions.
+        let expected: Vec<_> = (1498..=1502)
+            .flat_map(|z| (1249..=1251).map(move |x| ChunkPos(x, z)))
+            .collect();
+        for shape in [Shape::Rectangle, Shape::Ellipse] {
+            let mut fresh = Selection {
+                center_x: 20000.,
+                center_z: 24000.,
+                radius: 16.,
+                radius_z: Some(32.),
+                shape,
+                pattern: Pattern::Csv,
+                ..Selection::default()
+            };
+            fresh.pattern = fresh.effective_pattern();
+            assert_eq!(fresh.pattern, Pattern::Strip);
+            assert_eq!(fresh.total(), 15);
+            assert!(fresh.snapshot.is_none());
+            for n in 0..=fresh.total() {
+                assert_eq!(
+                    fresh.chunks_from(n, fresh.total()).collect::<Vec<_>>(),
+                    expected[n as usize..],
+                    "{shape:?} after {n} positions"
+                );
+            }
+            assert!(fresh.contains(ChunkPos(1250, 1500)));
+            assert_eq!(fresh.contains(expected[0]), shape == Shape::Rectangle);
+        }
+    }
+
+    #[test]
+    fn saved_two_axis_csv_keeps_authored_rows_and_their_shape_filter() {
         use crate::Shape;
 
         // A sparse owned fixture with order, duplicate, corner, and outside
@@ -508,8 +546,8 @@ mod status_tests {
                 pattern: Pattern::Csv,
                 ..Selection::default()
             };
-            // Same fresh-pattern choice as start_tasks, before prepare.
-            selection.pattern = selection.effective_pattern();
+            // A pre-existing list checkpoint already selected its order.
+            // Resuming it must never reapply the fresh-task policy.
             assert!(selection.pattern.is_list());
             assert_eq!(selection.pattern, Pattern::Csv);
             assert_eq!(selection.total(), 0);
@@ -590,6 +628,15 @@ mod status_tests {
         assert!(full.is_empty() && partial.is_empty());
         // The partial precedes the full entry on this curve, not afterward.
         assert_eq!(forced, [ChunkPos(-2, 0), ChunkPos(-1, 0)]);
+
+        // Saved Empty is present. A full record without lighting belongs
+        // to the world snapshot even though the rescan will revisit it.
+        status[30] = REGION_STATUS_PARTIAL | moddedmc_api::abi::REGION_CURRENT_VERSION;
+        status[31] = REGION_STATUS_FULL | moddedmc_api::abi::REGION_POSITIVE_UPDATE;
+        let (full, partial, ordered) = scan(&status, false).unwrap();
+        assert_eq!(full, HashSet::from([ChunkPos(-1, 0)]));
+        assert_eq!(partial, [ChunkPos(-2, 0)]);
+        assert_eq!(ordered, [ChunkPos(-1, 0)]);
 
         for unreadable in [REGION_STATUS_UNKNOWN, u8::MAX - 1] {
             status[30] = unreadable;

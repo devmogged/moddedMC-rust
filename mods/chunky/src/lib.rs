@@ -18,6 +18,7 @@ mod generation_map;
 mod help;
 mod notices;
 mod patterns;
+mod saved;
 mod shapes;
 #[cfg(test)]
 mod traversal_tests;
@@ -167,18 +168,17 @@ impl Selection {
         };
     }
 
-    fn select_square_border(&mut self, center_x: f64, center_z: f64, diameter: f64) {
+    fn select_vanilla_border(&mut self, center_x: f64, center_z: f64, diameter: f64) {
         self.center_x = center_x;
         self.center_z = center_z;
         self.radius = (diameter / 2.0).clamp(0.0, MAX_RADIUS);
         self.radius_z = None;
-        self.shape = Shape::Square;
     }
 
     fn effective_pattern(self) -> Pattern {
-        // A list is an explicit source of positions, not a geometric order.
-        // Never replace a requested CSV or saved-world list with a dense strip.
-        let preserve = self.pattern.is_list() || self.pattern == Pattern::Loop;
+        // Chunky 1.5.123 handles World first. Two-axis shapes then use
+        // Loop or Strip, even when the configured pattern is CSV.
+        let preserve = matches!(self.pattern, Pattern::World | Pattern::Loop);
         if self.shape.uses_both_radii() && !preserve {
             Pattern::Strip
         } else {
@@ -644,7 +644,7 @@ fn launch(chunks: Chunks, world: &str, saved: SavedTask, csv_name: Option<String
 
 #[cfg(test)]
 #[test]
-fn selecting_the_vanilla_border_replaces_shape_and_second_radius() {
+fn selecting_the_vanilla_border_preserves_shape_and_replaces_radii() {
     let mut selection = Selection {
         center_x: -16.,
         center_z: 32.,
@@ -655,21 +655,29 @@ fn selecting_the_vanilla_border_replaces_shape_and_second_radius() {
     };
     assert!(!selection.contains(ChunkPos(1, 4)));
 
-    selection.select_square_border(-16., 32., 64.);
+    selection.select_vanilla_border(-16., 32., 64.);
     assert_eq!(selection.center_chunk(), (-1, 2));
     assert_eq!(selection.radius, 32.);
     assert!(selection.radius_z.is_none());
-    assert_eq!(selection.shape, Shape::Square);
+    assert_eq!(selection.shape, Shape::Ellipse);
+    assert!(selection.contains(ChunkPos(-1, 4)));
+    let mut square = Selection::default();
+    square.select_vanilla_border(-16., 32., 64.);
+    assert_eq!(square.shape, Shape::Square);
     for corner in [
         ChunkPos(-3, 0),
         ChunkPos(-3, 4),
         ChunkPos(1, 0),
         ChunkPos(1, 4),
     ] {
-        assert!(selection.contains(corner));
+        assert!(!selection.contains(corner));
+        assert!(square.contains(corner));
     }
     assert!(!selection.contains(ChunkPos(2, 4)));
     assert!(!selection.contains(ChunkPos(1, 5)));
+    assert!(!square.contains(ChunkPos(2, 4)));
+    assert!(!square.contains(ChunkPos(1, 5)));
+    assert_eq!(square.total(), 25);
     assert_eq!(selection.total(), 25);
 }
 
@@ -1761,8 +1769,10 @@ fn run(
                 active,
                 |ChunkPos(x, z)| {
                     let events = task.events.clone();
-                    chunks.region_status(&task.world, x, z, move |status| {
-                        let _ = events.send(Event::Region(status.map(Box::new)));
+                    chunks.region_metadata(&task.world, x, z, move |status| {
+                        let _ = events.send(Event::Region(
+                            status.map(|slots| Box::new(slots.map(saved::rescan_status))),
+                        ));
                     })
                 },
             ) else {
@@ -1972,7 +1982,7 @@ impl Confirmations {
     }
 
     fn take(&mut self, actor: &Option<String>, now: Instant) -> Option<PendingAction> {
-        // Chunky 1.5.120 PendingAction.hasExpired is strictly past one minute.
+        // Chunky 1.5.123 PendingAction.hasExpired is strictly past one minute.
         // Use elapsed time, not game ticks or an adjustable wall clock.
         self.by_actor
             .retain(|_, (created, _)| now.duration_since(*created) <= Duration::from_secs(60));
@@ -2291,6 +2301,7 @@ impl Mod for Chunky {
             radius_limit: config::radius_limit(),
         };
         interfaces.chunks.require_region_status()?;
+        interfaces.chunks.require_region_metadata()?;
         interfaces.commands.require_tree()?;
         config::reload();
         // Request the tick interface while the loader is choosing the registration phase.
@@ -2564,7 +2575,7 @@ impl Mod for Chunky {
                     }
                     (
                         update_selection(name, |s| {
-                            s.select_square_border(
+                            s.select_vanilla_border(
                                 bounds.border_center_x,
                                 bounds.border_center_z,
                                 bounds.border_diameter,

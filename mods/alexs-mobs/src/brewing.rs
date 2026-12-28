@@ -254,6 +254,15 @@ fn clear_poison(_: World<'_>, entity: Entity<'_>, _: EffectInstance) -> bool {
     true
 }
 
+// Match the release's AMBlockPos.fromCoords conversion, including negatives.
+fn cling_ceiling(x: f64, max_y: f64, z: f64) -> Pos {
+    Pos {
+        x: x as i32,
+        y: (max_y + f64::from(1.51_f32)) as i32,
+        z: z as i32,
+    }
+}
+
 fn cling(world: World<'_>, entity: Entity<'_>, _: EffectInstance) -> bool {
     if let Ok(mobs) = mobs::require() {
         mobs.set_no_gravity(entity, false);
@@ -261,11 +270,7 @@ fn cling(world: World<'_>, entity: Entity<'_>, _: EffectInstance) -> bool {
     let (Some(view), Some(body)) = (entity.view(), entity.body()) else {
         return true;
     };
-    let ceiling = Pos {
-        x: view.position[0].floor() as i32,
-        y: (body.max[1] + f64::from(1.51_f32)).floor() as i32,
-        z: view.position[2].floor() as i32,
-    };
+    let ceiling = cling_ceiling(view.position[0], body.max[1], view.position[2]);
     if !view.on_ground
         && (entity.vertical_collision() == Some(true) || world.face_sturdy(ceiling, 0))
     {
@@ -319,4 +324,21 @@ fn soulsteal(world: World<'_>, victim: Entity<'_>, kind: &str, _: f32, damage: f
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cling_ceiling;
+
+    #[test]
+    fn cling_ceiling_matches_release_signed_coordinates() {
+        let coords = |x, y, z| {
+            let p = cling_ceiling(x, y, z);
+            [p.x, p.y, p.z]
+        };
+        assert_eq!(coords(-2.75, -3., 4.75), [-2, -1, 4]);
+        assert_eq!(coords(2.75, 4., -4.75), [2, 5, -4]);
+        assert_eq!(coords(-0.9, -2., 0.9), [0, 0, 0]);
+        assert_eq!(coords(-3., -3. - f64::from(1.51_f32), 2.), [-3, -3, 2]);
+    }
 }

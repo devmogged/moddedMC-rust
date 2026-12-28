@@ -6,12 +6,12 @@ cmd chunky center -240000 -220000
 cmd chunky radius 16
 cmd chunky shape diamond
 cmd chunky debug map
-await 20 Generation map for minecraft:overworld:.*Full: 0, Incomplete: 0, Unknown: 0, Not generated: 5
+await 20 Generation map for minecraft:overworld:.*Full: 0, Unlit or unsaved: 0, Incomplete: 0, Invalid: 0, Not generated: 5
 # 4,097 x 1 chunks use 2 chunks per pixel and a one-chunk last column.
 cmd chunky radius 32768 0
 cmd chunky shape rectangle
 cmd chunky debug map
-await 20 Generation map for minecraft:overworld:.*Full: 0, Incomplete: 0, Unknown: 0, Not generated: ~4097
+await 20 Generation map for minecraft:overworld:.*Full: 0, Unlit or unsaved: 0, Incomplete: 0, Invalid: 0, Not generated: ~4097
 cmd chunky start minecraft:overworld square 20000 24000 0
 await 20 Task finished for minecraft:overworld. Processed: 1 chunks
 stop
@@ -19,7 +19,7 @@ start
 cmd chunky center 20000 24000
 cmd chunky radius 0
 cmd chunky debug map
-await 30 Generation map for minecraft:overworld:.*Full: 1, Incomplete: 0, Unknown: 0, Not generated: 0
+await 30 Generation map for minecraft:overworld:.*Full: 1, Unlit or unsaved: 0, Incomplete: 0, Invalid: 0, Not generated: 0
 # A player requesting a map still gets the result in silent mode.
 botstart tester
 await 35 \[bot\] joined as tester
@@ -27,7 +27,7 @@ cmd op tester
 cmd chunky silent
 await 10 Silent mode: true
 bot cmd chunky debug map
-await 30 \[bot\] chat: .*Generation map for minecraft:overworld:.*Full: 1, Incomplete: 0, Unknown: 0, Not generated: 0
+await 30 \[bot\] chat: .*Generation map for minecraft:overworld:.*Full: 1, Unlit or unsaved: 0, Incomplete: 0, Invalid: 0, Not generated: 0
 bot quit
 reject-log (?i)panicked|\[bot\] error:
 stop

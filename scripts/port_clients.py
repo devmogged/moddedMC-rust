@@ -27,7 +27,7 @@ import port_prune
 import port_screen_art
 import port_server
 import port_trial
-from fast_scenario import item_replace_feedback_issue
+from fast_scenario import item_replace_feedback_issue, uuid_cardinality_feedback_issue
 
 SHARED = {"minecraft", "moddedmc", "c", "forge", "neoforge"}
 SETUP = re.compile(
@@ -288,7 +288,8 @@ def client_action_issues(lines):
             previous, command = pending_command
             parts = step.split(None, 1)
             if len(parts) == 2 and parts[0] == "expect":
-                if issue := item_replace_feedback_issue(command, parts[1]):
+                if issue := (item_replace_feedback_issue(command, parts[1])
+                             or uuid_cardinality_feedback_issue(command, parts[1])):
                     add(f"{previous}->{number}", issue)
             pending_command = None
         if c0 == "r":

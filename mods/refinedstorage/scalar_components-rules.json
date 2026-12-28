@@ -14,5 +14,11 @@
       "kind": "long",
       "dialect": "direct_callback"
     }
+  },
+  "native_stack_bindings": {
+    "energy": {
+      "read": "optional_compounds",
+      "write": "ensure_preserve"
+    }
   }
 }

@@ -32,9 +32,27 @@ MAX_NATIVE_I32 = (1 << 31) - 1
 # A small chain leaves headroom for the existing nested IntProvider budget and
 # serde_json's normal input nesting limit; this is an importer review bound.
 MAX_CAPPED_CHAIN = 16
+# Native raw Jigsaw list elements recurse through an object and a child array.
+# Leave headroom under serde_json's normal nesting limit; this conservative
+# importer review bound is not an exact codec or whole-document depth check.
+MAX_JIGSAW_LIST_DEPTH = 32
 # Structure-set selection draws a signed i32 bound in the engine's weighted
 # order. Jigsaw pool elements have a separate narrower per-entry limit.
 MAX_SET_WEIGHT = MAX_NATIVE_I32
+# Native exclusion checks use unchecked signed chunk +/- radius arithmetic
+# and visit an inclusive square per referenced set. Keep a conservative
+# importer review limit (not a claim about the current upstream codec).
+# Radius zero retains the previously admitted same-chunk native behavior.
+MAX_STRUCTURE_EXCLUSION_RADIUS = 16
+# The raw native loop visits every authored other_set selector independently,
+# even if the importer's dependency graph folds repeated canonical targets.
+# Bound one zone's selector count (not an upstream codec or total recursion
+# work guarantee) and require review for duplicate canonical selectors.
+MAX_STRUCTURE_EXCLUSION_SELECTORS = 16
+# The native gravity processor adds column height + offset + template block y
+# before its final height check. Use the existing conservative Jigsaw vertical
+# review reach for raw offsets, not a native codec limit or full geometry proof.
+MAX_STRUCTURE_GRAVITY_OFFSET = 4064
 VANILLA = ASSETS / "datapack/data"
 PROCESSORS = {"rule", "block_rot", "block_age", "block_ignore", "gravity", "protected_blocks", "blackstone_replace",
               "jigsaw_replacement", "lava_submerged_block", "capped", "nop"}
@@ -1358,7 +1376,9 @@ def processor_scalar_fields(kind, processor):
                              "MOTION_BLOCKING", "MOTION_BLOCKING_NO_LEAVES"):
             # The native converter silently substitutes WORLD_SURFACE_WG.
             raise ValueError("unsupported processor heightmap")
-        native_i32(processor.get("offset", 0), "processor gravity offset")
+        offset = native_i32(processor.get("offset", 0), "processor gravity offset")
+        if not -MAX_STRUCTURE_GRAVITY_OFFSET <= offset <= MAX_STRUCTURE_GRAVITY_OFFSET:
+            raise ValueError("review processor gravity offset outside bounded vertical reach")
     elif kind == "minecraft:protected_blocks":
         processor_tag(processor.get("value"))
     elif kind == "moddedmc:position_loot_seed":
@@ -1418,7 +1438,7 @@ def pool_processors(value):
         raise ValueError("invalid pool processor reference")
 
 
-def elements(row, *, nested=False):
+def elements(row, *, nested=False, list_depth=0):
     kind = key(obj(row).get("element_type"))
     if kind == "minecraft:empty_pool_element":
         return
@@ -1430,8 +1450,10 @@ def elements(row, *, nested=False):
             # An empty list has no resolvable template in native placement.
             # Preserve the explicit empty-pool-element form instead.
             raise ValueError("review empty Jigsaw list element")
+        if list_depth >= MAX_JIGSAW_LIST_DEPTH:
+            raise ValueError("review Jigsaw list nesting limit")
         for child in children:
-            yield from elements(child, nested=True)
+            yield from elements(child, nested=True, list_depth=list_depth + 1)
     elif kind in {"minecraft:single_pool_element", "minecraft:legacy_single_pool_element"}:
         yield TEMPLATE, row.get("location")
         yield from pool_processors(row.get("processors"))
@@ -1937,14 +1959,25 @@ def children(kind, value, *, known_optional, aliases=None, predicate_receipt=Non
             raise ValueError("invalid random-spread separation")
         if (zone := placement.get("exclusion_zone")) is not None:
             zone = obj(zone)
-            if native_i32(zone.get("chunk_count"), "structure exclusion radius") < 0:
+            radius = native_i32(zone.get("chunk_count"), "structure exclusion radius")
+            if radius < 0:
                 raise ValueError("negative structure exclusion radius")
+            if radius > MAX_STRUCTURE_EXCLUSION_RADIUS:
+                raise ValueError("review structure exclusion radius above bounded admission")
             other = zone.get("other_set")
             # The runtime HolderSet accepts one ID or a list of literal IDs.
             # It does not resolve structure-set exclusion tags yet.
-            for name in other if isinstance(other, list) else [other]:
+            selectors = other if isinstance(other, list) else [other]
+            if len(selectors) > MAX_STRUCTURE_EXCLUSION_SELECTORS:
+                raise ValueError("review structure exclusion selectors above bounded admission")
+            seen = set()
+            for name in selectors:
                 if isinstance(name, str) and name.startswith("#"):
                     raise ValueError("review structure-set exclusion tag " + name)
+                canonical_name = key(name)
+                if canonical_name in seen:
+                    raise ValueError("review duplicate structure exclusion selector " + canonical_name)
+                seen.add(canonical_name)
                 yield SET, name
     elif kind == STRUCTURE:
         generator = key(value.get("type"))

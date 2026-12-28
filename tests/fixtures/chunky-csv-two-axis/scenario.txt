@@ -1,21 +1,12 @@
-# Future native-only regression for 590125ca: fresh two-axis CSV tasks must
-# preserve the explicit list instead of switching to a dense Strip order.
-# Run only on an independently qualified exact draft host and sole port-chunky.mmc,
-# a fresh isolated run/ path, distinct loopback port and verified offline config
-# (no updater/telemetry), -RequiredMmcCount 1 -PackagedAssetsOnly -NoCache -FailFast -Keep.
-# Opt-in only, not run-all. In that future approved environment pass
-# -Scenario tests/fixtures/chunky-csv-two-axis/scenario.txt to scripts/scenario.ps1
-# together with exact -Exe / -BotExe / -ModsDirectory, absent -RunDir and isolated -Port.
-# The authored list has seven valid rows (including duplicate and outside rows),
-# not the 3 x 5 = 15 positions of either dense two-axis traversal. The rectangle
-# admits its corner while the ellipse does not; both count the listed row.
-# Counts prove list admission/resume, not which neighboring terrain generated.
+# Chunky 1.5.123 treats rectangle and ellipse as Strip even for CSV.
+# This seven-row source distinguishes both 3 x 5 traversals from a square CSV.
+# Verify paused counts, saved totals, restart order selection and completion.
 mods target/mods/port-chunky.mmc
-config-file ../../scenarios/chunky-fixtures/player-pause.json port-chunky/chunky.json
+config-file ../chunky-fixtures/player-pause.json port-chunky/chunky.json
 config-file two-axis.csv port-chunky/data/two-axis.csv
 start
 expect moddedmc: loaded port-chunky
-# Hold both fresh tasks before dispatch using the existing one-player suspension.
+# Hold all three fresh tasks before dispatch using the existing one-player suspension.
 # Manual pauses and explicit zero-prefix readbacks also protect the shutdown.
 botstart alice
 await 30 \[bot\] joined as alice
@@ -37,23 +28,38 @@ await 10 Task started for minecraft:the_nether
 cmd chunky pause minecraft:the_nether
 await 5 Task paused for minecraft:the_nether
 await-cmd 30 Task paused for minecraft:the_nether\. Processed: 0 chunks \(0\.00%\) && chunky progress minecraft:the_nether
+# A square really does consume all seven CSV rows, including the duplicate.
+cmd chunky world minecraft:the_end
+await 5 Selected world minecraft:the_end
+cmd chunky pattern csv two-axis
+await 5 Pattern for minecraft:the_end: csv
+cmd chunky start minecraft:the_end square 20000 24000 32
+await 10 Task started for minecraft:the_end
+cmd chunky pause minecraft:the_end
+await 5 Task paused for minecraft:the_end
+await-cmd 30 Task paused for minecraft:the_end\. Processed: 0 chunks \(0\.00%\) && chunky progress minecraft:the_end
 bot quit
 stop
 start
 expect moddedmc: loaded port-chunky
-# Both stopped checkpoints must retain the seven-row snapshot's total, with
-# no prefix consumed. Old dense Strip would save 15 even for the ellipse.
+# The two-axis tasks checkpoint the release's full strip, including filtered positions.
 cmd chunky progress minecraft:overworld
-await 10 Saved task for minecraft:overworld\. Processed: 0 of 7 chunks \(0\.00%\)
+await 10 Saved task for minecraft:overworld\. Processed: 0 of 15 chunks \(0\.00%\)
 cmd chunky progress minecraft:the_nether
-await 10 Saved task for minecraft:the_nether\. Processed: 0 of 7 chunks \(0\.00%\)
+await 10 Saved task for minecraft:the_nether\. Processed: 0 of 15 chunks \(0\.00%\)
+cmd chunky progress minecraft:the_end
+await 10 Saved task for minecraft:the_end\. Processed: 0 of 7 chunks \(0\.00%\)
 cmd chunky continue minecraft:overworld
 await 10 Task continuing for minecraft:overworld
-await 120 Task finished for minecraft:overworld\. Processed: 7 chunks \(100\.00%\)
+await 120 Task finished for minecraft:overworld\. Processed: 15 chunks \(100\.00%\)
 await-cmd 10 No task is running for minecraft:overworld\. && chunky progress minecraft:overworld
 cmd chunky continue minecraft:the_nether
 await 10 Task continuing for minecraft:the_nether
-await 120 Task finished for minecraft:the_nether\. Processed: 7 chunks \(100\.00%\)
+await 120 Task finished for minecraft:the_nether\. Processed: 15 chunks \(100\.00%\)
 await-cmd 10 No task is running for minecraft:the_nether\. && chunky progress minecraft:the_nether
+cmd chunky continue minecraft:the_end
+await 10 Task continuing for minecraft:the_end
+await 120 Task finished for minecraft:the_end\. Processed: 7 chunks \(100\.00%\)
+await-cmd 10 No task is running for minecraft:the_end\. && chunky progress minecraft:the_end
 stop
 reject-log (?i)panicked|Could not prepare selection|\[bot\] error

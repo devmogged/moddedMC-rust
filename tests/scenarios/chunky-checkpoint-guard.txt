@@ -1,6 +1,6 @@
 # An online player suspends generation; a manual pause outlives that player.
 mods target/mods/port-chunky.mmc
-config-file chunky-fixtures/player-pause.json port-chunky/chunky.json
+config-file ../fixtures/chunky-fixtures/player-pause.json port-chunky/chunky.json
 start
 expect moddedmc: loaded port-chunky
 botstart tester

@@ -49,6 +49,11 @@ fn lobster_variant(roll: u64) -> u8 {
 }
 
 pub(super) fn lobster_tick(world: World<'_>, mob: Entity<'_>) {
+    // The source handles no air supply update. Correct the COD carrier's
+    // depleted counter after its native tick, without changing the hurt hook.
+    if mob.air_supply().is_some_and(|air| air < 300) {
+        mob.set_air_supply(300);
+    }
     let saved = mob
         .data(LOBSTER_VARIANT)
         .and_then(|data| fastnbt::from_bytes::<LobsterVariant>(&data).ok())
@@ -1111,7 +1116,7 @@ fn endergrade_wander(phase: u32, world: World<'_>, grade: Entity<'_>) -> bool {
     };
     if phase == goal_phase::CONTINUE {
         return super::pack2_items::distance(view.position, target).powi(2) > 2.4
-            && mobs.movement_collided(grade) != Some(true);
+            && grade.horizontal_collision() != Some(true);
     }
     if phase == goal_phase::TICK {
         endergrade_fly_toward(grade, view, target, mobs.passengers(grade).is_empty());
@@ -1304,12 +1309,9 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     };
     match check.kind {
         ORCA | SHARK => {
-            check.position.y > 45
-                && check.position.y < world.sea_level().unwrap_or(63)
-                && water()
-                && (check.kind != ORCA || super::random(6) == 0)
+            check.position.y > 45 && check.position.y < world.sea_level().unwrap_or(63) && water()
         }
-        SUNBIRD => super::random(6) == 0,
+        SUNBIRD => true,
         ENDERGRADE => {
             let below = moddedmc_api::Pos {
                 y: check.position.y - 1,

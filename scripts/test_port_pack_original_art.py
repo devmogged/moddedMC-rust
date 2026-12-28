@@ -467,7 +467,7 @@ class FillTest(unittest.TestCase):
                 self.assertNotIn("assets/demo/models/item/unselected.json", archive.namelist())
 
     def test_every_listed_crate_exists(self):
-        paths = [f"mods/{crate}/Cargo.toml" for crate in JARS]
+        paths = [f"mods/{'chunky' if crate == 'port-chunky' else crate}/Cargo.toml" for crate in JARS]
         if (ROOT / ".git").exists():
             sparse = subprocess.run(["git", "config", "--bool", "core.sparseCheckout"],
                                     cwd=ROOT, capture_output=True, text=True)
@@ -482,6 +482,114 @@ class FillTest(unittest.TestCase):
                 self.assertEqual([path for path in paths if path not in tracked], [])
                 return
         self.assertEqual([path for path in paths if not (ROOT / path).is_file()], [])
+
+
+class OwnedReleaseTest(unittest.TestCase):
+    def fixture(self, folder, crate, release, native=None):
+        jar = Path(folder, JARS[crate][0])
+        package = Path(folder, crate + ".mmc")
+        with ZipFile(jar, "w") as z:
+            for name, raw in release.items():
+                z.writestr(name, raw)
+        with ZipFile(package, "w") as z:
+            z.comment = b"native package"
+            z.writestr("linux-x86_64.so", b"fixture")
+            for name, raw in {"mod.json": json.dumps({"id": crate}), **(native or {})}.items():
+                z.writestr(name, raw)
+        namespace, _ = packer.OWNED_RELEASES[crate]
+        self.enterContext(patch.dict(packer.OWNED_RELEASES, {crate: (namespace, packer.visual_sha(jar))}))
+        return package, jar
+
+    def test_package_gets_dynamic_art_only_from_its_owner(self):
+        for crate, paths in [
+            ("recruits", ["textures/gui/image/group/axe.png", "models/item/held_banner_item.json",
+                          "lang/de_de.json", "blockstates/nomad_block.json"]),
+            ("port-chunky", ["icon.png"]),
+        ]:
+            with self.subTest(crate=crate), tempfile.TemporaryDirectory() as folder:
+                prefix = "assets/" + packer.OWNED_RELEASES[crate][0] + "/"
+                wanted = {prefix + path: b"{}" for path in paths}
+                extra = {"assets/minecraft/textures/item/apple.png": b"foreign",
+                         prefix + "sounds/music/disc.ogg": b"excluded",
+                         prefix + "moddedmc/screens.json": b"foreign layout",
+                         "data/recruits/recipes/recipe.json": b"gameplay"}
+                if crate == "port-chunky":
+                    extra[prefix + "textures/private.png"] = b"unselected"
+                package, jar = self.fixture(folder, crate, wanted | extra)
+                self.assertEqual(fill(package, [jar]), sorted(wanted))
+                with ZipFile(package) as z:
+                    self.assertEqual(set(z.namelist()), set(wanted) | {"mod.json", "linux-x86_64.so"})
+                    self.assertEqual({n: z.read(n) for n in wanted}, wanted)
+                    self.assertEqual(z.comment, b"native package")
+                before = package.read_bytes()
+                self.assertEqual(fill(package, [jar]), [])
+                self.assertEqual(package.read_bytes(), before)
+
+    def test_farmers_release_keeps_live_screen_and_port_overlays(self):
+        root = "assets/farmersdelight/"
+        pot = root + "textures/gui/cooking_pot.png"
+        alt = root + "textures/gui/moddedmc/cooking_pot.png"
+        screen = root + "moddedmc/screens.json"
+        sidecar = root + "textures/block/stove_top_on.png.mcmeta"
+        model = "models/item/skillet_cooking.json"
+        lang, sounds = root + "lang/en_us.json", root + "sounds.json"
+        effect = root + "sounds/block/cooking_pot/boil_soup1.ogg"
+        release = {pot: b"original", sidecar: b'{"animation":{}}', root + model: b'{"parent":"builtin/entity"}',
+                   lang: b'{"original":"one","both":"upstream"}', sounds: b'{"boil":{"sounds":[]}}',
+                   effect: b"fixture", "assets/emi/recipe/defaults/farmersdelight.json": b"excluded"}
+        native = {pot: b"adapted", screen: b'{"cooking_pot":{"texture":"textures/gui/cooking_pot.png","slots":[7]}}',
+                  sidecar: b'{ "animation": {} }', root + model: b'{"parent":"farmersdelight:block/skillet"}',
+                  lang: b'{"both":"port","mine":"two"}', sounds: b'{"local":{"sounds":[]}}'}
+        approved = packer.hashlib.sha1(b"blob 7\0adapted").hexdigest()
+        with tempfile.TemporaryDirectory() as folder, patch.object(packer, "FD_POT_BLOB", approved):
+            package, jar = self.fixture(folder, "farmersdelight", release, native)
+            stock = package.read_bytes()
+            with patch.object(packer, "FD_POT_BLOB", "wrong"), self.assertRaisesRegex(ValueError, "cooking pot"):
+                fill(package, [jar])
+            self.assertEqual(package.read_bytes(), stock)
+            fill(package, [jar])
+            with ZipFile(package) as z:
+                self.assertEqual(len(z.namelist()), len(set(z.namelist())))
+                self.assertEqual(z.read(pot), b"original")
+                self.assertEqual(z.read(alt), native[pot])
+                self.assertEqual(json.loads(z.read(screen))["cooking_pot"],
+                                 {"texture": alt[len(root):], "slots": [7]})
+                self.assertEqual(z.read(root + model), native[root + model])
+                self.assertEqual(z.read(root + "moddedmc/originals/" + model), release[root + model])
+                self.assertEqual(json.loads(z.read(lang)), {"both": "port", "mine": "two", "original": "one"})
+                self.assertEqual(set(json.loads(z.read(sounds))), {"boil", "local"})
+                self.assertEqual(z.read(sidecar), release[sidecar])
+                self.assertEqual(z.read(effect), release[effect])
+                self.assertEqual(z.read("linux-x86_64.so"), b"fixture")
+                self.assertFalse(any(name.startswith("assets/emi/") for name in z.namelist()))
+            before = package.read_bytes()
+            self.assertEqual(fill(package, [jar]), [])
+            self.assertEqual(package.read_bytes(), before)
+
+    def test_wrong_pin_owner_unsafe_path_or_conflict_never_modifies_native(self):
+        path = "assets/recruits/textures/entity/guard.png"
+        for reason in ("pin", "owner", "unsafe", "conflict", "duplicate", "second"):
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as folder:
+                release = {path: b"original"}
+                native = {}
+                if reason == "owner":
+                    native["mod.json"] = b'{"id":"other"}'
+                if reason == "unsafe":
+                    release["assets/recruits/textures/../escape.png"] = b"unsafe"
+                if reason == "conflict":
+                    native[path] = b"unreviewed"
+                package, jar = self.fixture(folder, "recruits", release, native)
+                if reason == "pin":
+                    with ZipFile(jar, "a") as z:
+                        z.writestr("extra", b"modified")
+                if reason == "duplicate":
+                    with self.assertWarns(UserWarning), ZipFile(jar, "a") as z:
+                        z.writestr(path, b"alias")
+                    packer.OWNED_RELEASES["recruits"] = ("recruits", packer.visual_sha(jar))
+                before = package.read_bytes()
+                with self.assertRaises(ValueError):
+                    fill(package, [jar, jar] if reason == "second" else [jar])
+                self.assertEqual(package.read_bytes(), before)
 
 
 class VisualStageTest(unittest.TestCase):

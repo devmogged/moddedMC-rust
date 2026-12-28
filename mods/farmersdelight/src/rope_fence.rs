@@ -206,7 +206,8 @@ pub(super) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
             },
             Some(crate::place_block),
         )?;
-        physics.set(reg, id, 1.0, 3.0, false, "minecraft:oak_fence")?;
+        // Both blocks override the oak copy with strength(1), including blast resistance.
+        physics.set(reg, id, 1.0, 1.0, false, "minecraft:oak_fence")?;
         for variant in variants {
             content.set_state_shapes(
                 reg,

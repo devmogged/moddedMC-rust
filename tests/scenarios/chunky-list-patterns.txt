@@ -2,7 +2,7 @@
 # The five selected coordinates form a cross. World generation may also
 # populate neighboring chunks, so inspect its complete three-chunk center row.
 mods target/mods/port-chunky.mmc
-config-file chunky-fixtures/cross.csv port-chunky/data/cross.csv
+config-file ../fixtures/chunky-fixtures/cross.csv port-chunky/data/cross.csv
 start
 expect moddedmc: loaded port-chunky
 cmd chunky pattern csv cross
@@ -27,7 +27,7 @@ await 5 Pattern for minecraft:overworld: world
 cmd chunky start minecraft:overworld rectangle 20000 24000 16 0
 await 120 Task finished for minecraft:overworld. Processed: 3 chunks
 cmd chunky debug map
-await 120 Generation map for minecraft:overworld: .*Full: 3, Incomplete: 0, Unknown: 0, Not generated: 0
+await 120 Generation map for minecraft:overworld: .*Full: 3, Unlit or unsaved: 0, Incomplete: 0, Invalid: 0, Not generated: 0
 # The world scan should also have produced a CSV that can be reused.
 cmd chunky pattern csv overworld
 await 5 Pattern for minecraft:overworld: csv
@@ -37,6 +37,6 @@ await 120 Task finished for minecraft:overworld. Processed: 3 chunks
 cmd chunky center 19200 24000
 cmd chunky radius 0
 cmd chunky debug map
-await 120 Generation map for minecraft:overworld: .*Full: 0, Incomplete: 0, Unknown: 0, Not generated: 1
+await 120 Generation map for minecraft:overworld: .*Full: 0, Unlit or unsaved: 0, Incomplete: 0, Invalid: 0, Not generated: 1
 reject-log (?i)panicked|Could not prepare selection
 stop

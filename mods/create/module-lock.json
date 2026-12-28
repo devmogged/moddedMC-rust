@@ -148,9 +148,9 @@
     "scalar_components": {
       "path": "src/release_scalar_components.rs",
       "rules": {
-        "scalar_components-rules.json": "31ed66c0ead37a4dcb1ca338e27fa0a5051236ab2e1bbd55a6d3f8d97d13cac0"
+        "scalar_components-rules.json": "b4125dc03a17a525c64a5b72e6e53f26472245b83e465e84e324166509c909c1"
       },
-      "sha256": "7d4592edb66731b6ab88f84917757feda80ee8a732193331b08bfd2fb3ba4676"
+      "sha256": "a2cd72b56a87396e2567d6e0a112c93afb4e59abba2040d266e8b90fa28b2e46"
     },
     "settings": {
       "path": "src/release_settings.rs",

@@ -511,6 +511,14 @@ pub type ChunkRequest = unsafe extern "C" fn(
     completed: ChunkCompletion,
 ) -> bool;
 
+pub type RegionQuery = unsafe extern "C" fn(
+    dimension: Str,
+    region_x: i32,
+    region_z: i32,
+    ctx: *mut c_void,
+    complete: unsafe extern "C" fn(*mut c_void, Str),
+) -> bool;
+
 #[repr(C)]
 pub struct ChunksV1 {
     pub size: usize,
@@ -534,6 +542,9 @@ pub struct ChunksV1 {
     /// A successful callback indicates removal. No generation or ticket acquisition.
     pub trim_saved:
         unsafe extern "C" fn(Str, i32, i32, ChunkTrim, *mut c_void, ChunkCompletion) -> bool,
+    /// Same callback lifetime and row order as region_status. Each byte contains
+    /// a status in the low two bits and the REGION_* metadata flags below.
+    pub region_metadata: RegionQuery,
 }
 
 /// Bounds and age threshold for a saved chunk trim request.
@@ -550,6 +561,17 @@ pub const REGION_STATUS_UNKNOWN: u8 = 0;
 pub const REGION_STATUS_EMPTY: u8 = 1;
 pub const REGION_STATUS_PARTIAL: u8 = 2;
 pub const REGION_STATUS_FULL: u8 = 3;
+pub const REGION_STATUS_MASK: u8 = 3;
+/// The saved NBT contains isLightOn, including when its value is false.
+pub const REGION_LIGHT_TAG: u8 = 1 << 2;
+/// The saved NBT contains a positive LastUpdate long.
+pub const REGION_POSITIVE_UPDATE: u8 = 1 << 3;
+/// Saved DataVersion is at least the host's current version.
+pub const REGION_CURRENT_VERSION: u8 = 1 << 4;
+/// Native PUMP header. No Java NBT save tags are implied.
+pub const REGION_PUMP: u8 = 1 << 5;
+/// A loaded or queued chunk supersedes disk. No saved fields are implied.
+pub const REGION_IN_MEMORY: u8 = 1 << 6;
 
 pub const CHUNK_TICKETS: &str = "moddedmc:chunk_tickets";
 

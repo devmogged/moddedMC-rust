@@ -84,6 +84,43 @@ class ClientTrials(unittest.TestCase):
                 check(*steps)
 
 
+    def test_preflight_refuses_adjacent_observed_three_word_entity_uuid_matchers(self):
+        scene = self.tests / "uuid.txt"
+        command = "cmd data get entity TestClient UUID"
+        three = r"expect \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+\]"
+        four = r"expect \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\]"
+        blaze = r"expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$"
+        item = "cmd data get entity @e[type=minecraft:item,limit=1] Thrower"
+
+        def check(*steps):
+            scene.write_text("\n".join(["start", "client join", *steps, "stop"]), encoding="utf-8")
+            return importer_cohort.stock_fixture_sources(self.tests.parent.parent, scene)
+
+        # Exact RS Phase line 30/31 failed with a four-integer player UUID.
+        # Related Blaze authored matcher was corrected before actual admission.
+        for query, expect, field in ((command, three, "UUID"), (command, blaze, "UUID"),
+                                     (item, three, "Thrower")):
+            with self.subTest(field=field, expect=expect), self.assertRaisesRegex(
+                    ValueError, rf"uuid\.txt:3->4: entity {field} needs 4 signed integer UUID IntArray entries"):
+                check(query, expect)
+        with self.assertRaisesRegex(ValueError, r"uuid\.txt:3->6: entity UUID needs 4 signed integer UUID IntArray entries"):
+            check(command, "# logical adjacency", "", three)
+
+        for steps in (
+                (command, four), (item, four), (command, r"expect \[I;.*\]"),
+                (command, r"expect \[I; -?[0-9]+, -?[0-9]+\]"),
+                (command.replace("UUID", "Pos"), three),
+                (command + "[0]", three), (command + " 1", three),
+                (command.replace("TestClient", "@s"), three),
+                (item.replace("minecraft:item", "minecraft:zombie"), three),
+                ("cmd data get block 1 2 3 UUID", three),
+                (command, "cmd say observer", three),
+                (command, "client wait_chunks", three), ("# no previous query", three),
+        ):
+            with self.subTest(steps=steps):
+                check(*steps)
+
+
     def test_preflight_flags_bare_integer_tp_wait_position_contradictions_with_exact_fixes(self):
         def check(lines, name="drain"):
             port_clients.check_client_actions(lines, name)

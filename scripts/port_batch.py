@@ -439,6 +439,7 @@ def locked_binding_main(argv, family):
         "item_stack_limits": ("render-locked-native-stack-limits", "native stack limits"),
         "machine_owners": ("render-locked-native-machine-owner-unions", "native machine owner unions"),
         "tool": ("render-locked-native-armor-components", "native armor components"),
+        "scalar_components": ("render-locked-native-scalar-stack-bindings", "native scalar stack bindings"),
     }
     if family not in modes:
         raise ValueError("unsupported retained native binding family")
@@ -478,6 +479,7 @@ def locked_binding_main(argv, family):
             "item_stack_limits": port_modules.render_locked_native_stack_limits,
             "machine_owners": port_modules.render_locked_native_machine_owner_unions,
             "tool": port_modules.render_locked_native_armor_components,
+            "scalar_components": port_modules.render_locked_native_scalar_stack_bindings,
         }[family]
         if args.receipt_patch:
             rows = port_modules.render_locked_binding(entries, args.prior_commit, family,
@@ -540,6 +542,8 @@ def main(argv=None):
         return locked_binding_main(argv[1:], "machine_owners")
     if argv[:1] == ["--render-locked-native-armor-components"]:
         return locked_binding_main(argv[1:], "tool")
+    if argv[:1] == ["--render-locked-native-scalar-stack-bindings"]:
+        return locked_binding_main(argv[1:], "scalar_components")
     parser, args, verifying = parse_args(argv)
     try:
         if args.results:
@@ -636,7 +640,10 @@ def main(argv=None):
                 validate(entry)
             if args.goals:
                 import port_goals
-                report = port_goals.batch(entries)
+                from port_factory_receivers import reuse_class_tables
+                from port_jar import reuse_release_metadata
+                with reuse_release_metadata(), reuse_class_tables():
+                    report = port_goals.batch(entries)
                 if args.json:
                     print(json.dumps(report, sort_keys=True, indent=2))
                 else:
@@ -653,7 +660,10 @@ def main(argv=None):
                     port_hooks.summary(report, args.limit)
                 return 0
             if args.native:
-                report = native_report(entries)
+                from port_factory_receivers import reuse_class_tables
+                from port_jar import reuse_release_metadata
+                with reuse_release_metadata(), reuse_class_tables():
+                    report = native_report(entries)
                 if args.json:
                     print(json.dumps(report, sort_keys=True, indent=2))
                 else:

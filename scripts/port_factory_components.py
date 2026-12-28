@@ -350,22 +350,67 @@ def direct_scalar(methods, rule, namespace, metadata):
     return path
 
 
-def released_scalar_components_module(jar, policy, expected=None):
-    import hashlib
+SCALAR_OWNER_KEYS = {"owner", "entry", "callback", "direct", "holder", "identifier"}
+
+
+def scalar_component_policy(policy):
     import re
-    import zipfile
 
-    from port_factory_receivers import ClassIndex, OWNER
-    from port_hooks import reviewed_gameplay_archive
-    from port_jar import MAX_MEMBER, Release, decode
+    from port_factory_receivers import OWNER
 
-    if (not isinstance(policy, dict) or policy.keys() - {"archive", "sha256", "namespace", "bindings"}
+    if (not isinstance(policy, dict)
+            or policy.keys() - {"archive", "sha256", "namespace", "bindings", "native_stack_bindings"}
             or ("archive" in policy and "sha256" in policy)
             or not isinstance(policy.get("namespace"), str)
             or not re.fullmatch(r"[a-z][a-z0-9_]*", policy["namespace"])
             or policy["namespace"] == "minecraft" or not isinstance(policy.get("bindings"), dict)
             or not 1 <= len(policy["bindings"]) <= 64):
         raise ValueError("expected bounded released scalar component bindings")
+    if "archive" in policy:
+        archive = policy["archive"]
+        if (not isinstance(archive, dict) or archive.keys() != {"file", "sha256"}
+                or not isinstance(archive.get("file"), str)
+                or not re.fullmatch(r"[a-zA-Z0-9_+.-]{1,126}\.jar", archive["file"])
+                or not isinstance(archive.get("sha256"), str)
+                or not re.fullmatch(r"[a-f0-9]{64}", archive["sha256"])):
+            raise ValueError("invalid separate gameplay archive")
+    base = {"owner", "field", "kind", "dialect"}
+    for name, rule in policy["bindings"].items():
+        if (not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", name)
+                or not isinstance(rule, dict) or not all(isinstance(value, str) for value in rule.values())
+                or rule.get("kind") not in {"int", "non_negative_int", "long", "bool"}
+                or rule.get("dialect") not in {"builder_operator", "deferred_supplier", "direct_callback"}
+                or rule.keys() != (base | (SCALAR_OWNER_KEYS | {"setter"} if rule["dialect"] == "direct_callback" else {"registry"}))
+                or any(not OWNER.fullmatch(rule[key]) for key in SCALAR_OWNER_KEYS & rule.keys())
+                or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", rule[key])
+                       for key in {"field", "registry", "setter"} & rule.keys())):
+            raise ValueError("invalid reviewed scalar component rule")
+    if "native_stack_bindings" not in policy:
+        return {}
+    bindings = policy["native_stack_bindings"]
+    if (not isinstance(bindings, dict) or not bindings or not bindings.keys() <= policy["bindings"].keys()):
+        raise ValueError("expected native stack policies for reviewed scalar component bindings")
+    if any(f"stack_{name}" in policy["bindings"] for name in bindings):
+        raise ValueError("native scalar stack accessor name collides with an existing scalar binding")
+    for spec in bindings.values():
+        if (not isinstance(spec, dict) or spec.keys() not in ({"write"}, {"read", "write"})
+                or spec.get("write") not in ("existing_only", "ensure_preserve", "ensure_revive")
+                or ("read" in spec and (spec["read"] != "optional_compounds"
+                                       or spec["write"] != "ensure_preserve"))):
+            raise ValueError("invalid reviewed native scalar stack policy")
+    return bindings
+
+
+def released_scalar_components_module(jar, policy, expected=None):
+    import hashlib
+    import re
+    import zipfile
+
+    from port_factory_receivers import ClassIndex
+    from port_hooks import reviewed_gameplay_archive
+    from port_jar import MAX_MEMBER, Release, decode
+
+    native_stack_bindings = scalar_component_policy(policy)
     namespace = policy["namespace"]
     if "archive" in policy:
         jar, pin = reviewed_gameplay_archive(jar, policy["archive"])
@@ -381,22 +426,10 @@ def released_scalar_components_module(jar, policy, expected=None):
     if release.sha256 != pin:
         raise ValueError("changed scalar component release")
     selected = {}
-    owner_keys = {"owner", "entry", "callback", "direct", "holder", "identifier"}
-    base = {"owner", "field", "kind", "dialect"}
-    for name, rule in policy["bindings"].items():
-        if (not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", name)
-                or not isinstance(rule, dict) or not all(isinstance(value, str) for value in rule.values())
-                or rule.get("kind") not in {"int", "non_negative_int", "long", "bool"}
-                or rule.get("dialect") not in {"builder_operator", "deferred_supplier", "direct_callback"}
-                or rule.keys() != (base | (owner_keys | {"setter"} if rule["dialect"] == "direct_callback" else {"registry"}))
-                or any(not OWNER.fullmatch(rule[key]) for key in owner_keys & rule.keys())
-                or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", rule[key])
-                       for key in {"field", "registry", "setter"} & rule.keys())):
-            raise ValueError("invalid reviewed scalar component rule")
     with zipfile.ZipFile(jar) as archive:
         proof = ClassIndex(archive, release.hashes, {"--typed-tables": "<type>"},
                            max_classes=64, max_member=MAX_MEMBER)
-        owners = {rule[key] for rule in policy["bindings"].values() for key in owner_keys & rule.keys()}
+        owners = {rule[key] for rule in policy["bindings"].values() for key in SCALAR_OWNER_KEYS & rule.keys()}
         external = {_DC, _DCB, _CODEC, _STREAM, _BYTE_CODECS, _SUP, _DEFERRED, _DEFERRED_DC,
                     _DEFERRED_HOLDER, _BUS, _REGISTRY, _BUILTIN, _REGISTRIES, _RKEY, _IDENT,
                     "net/minecraft/util/ExtraCodecs", "net/fabricmc/api/ModInitializer",
@@ -430,6 +463,10 @@ def released_scalar_components_module(jar, policy, expected=None):
                 raise ValueError("duplicate released scalar component binding")
             selected[name] = dict(id=path, kind=rule["kind"], owner=rule["owner"],
                                   field=rule["field"], dialect=rule["dialect"])
+    return scalar_components_rust(selected, native_stack_bindings), selected
+
+
+def scalar_components_rust(selected, native_stack_bindings=None):
     lines = ["// Generated from original typed scalar component registrations.",
              "// Accessors operate on the caller's existing native custom-data compound.",
              "// Physical stack ownership, defaults and malformed/legacy policy remain caller-owned.",
@@ -453,4 +490,103 @@ def released_scalar_components_module(jar, policy, expected=None):
                       f"pub(crate) fn write_{name}(data: &mut HashMap<String, Value>, value: {rust}) {{",
                       f"    data.insert({name.upper()}.into(), {write});",
                       "}", ""])
-    return ("\n".join(lines).rstrip() + "\n").encode(), selected
+    prior = ("\n".join(lines).rstrip() + "\n").encode()
+    if not native_stack_bindings:
+        return prior
+
+    # Append only the explicitly selected native access paths. The original
+    # registration/codec accessors above remain byte-identical.
+    lines = []
+    for name, spec in sorted(native_stack_bindings.items()):
+        kind = selected[name]["kind"]
+        rust = {"bool": "bool", "long": "i64"}.get(kind, "i32")
+        if "read" in spec:
+            lines.extend([
+                "/// Absent compounds are absent data; malformed compounds/values are refused.",
+                f"pub(crate) fn read_stack_{name}(stack: &HashMap<String, Value>) -> Option<Option<{rust}>> {{",
+                '    let components = match stack.get("components") {',
+                "        None => return Some(None),",
+                "        Some(Value::Compound(parts)) => parts,",
+                "        _ => return None,",
+                "    };",
+                '    let data = match components.get("minecraft:custom_data") {',
+                "        None => return Some(None),",
+                "        Some(Value::Compound(data)) => data,",
+                "        _ => return None,",
+                "    };",
+                f"    read_{name}(data)",
+                "}", "",
+            ])
+        mode = spec["write"]
+        lines.extend([
+            f"/// Native custom-data write path: {mode}. Item identity and payment remain caller-owned.",
+            f"pub(crate) fn stack_custom_data_mut_{name}(",
+            "    stack: &mut HashMap<String, Value>,",
+            ") -> Option<&mut HashMap<String, Value>> {",
+        ])
+        if mode == "existing_only":
+            lines.extend([
+                '    let Value::Compound(components) = stack.get_mut("components")? else {',
+                "        return None;",
+                "    };",
+                '    let Value::Compound(data) = components.get_mut("minecraft:custom_data")? else {',
+                "        return None;",
+                "    };",
+            ])
+        else:
+            lines.extend([
+                "    let Value::Compound(components) = stack",
+                '        .entry("components".into())',
+                "        .or_insert_with(|| Value::Compound(HashMap::new()))",
+                "    else {",
+                "        return None;",
+                "    };",
+            ])
+            if mode == "ensure_revive":
+                lines.append('    components.remove("!minecraft:custom_data");')
+            lines.extend([
+                "    let Value::Compound(data) = components",
+                '        .entry("minecraft:custom_data".into())',
+                "        .or_insert_with(|| Value::Compound(HashMap::new()))",
+                "    else {",
+                "        return None;",
+                "    };",
+            ])
+        lines.extend([
+            "    Some(data)", "}", "",
+            f"pub(crate) fn write_stack_{name}(",
+            "    stack: &mut HashMap<String, Value>,",
+            f"    value: {rust},",
+            ") -> Option<&mut HashMap<String, Value>> {",
+            f"    let data = stack_custom_data_mut_{name}(stack)?;",
+            f"    write_{name}(data, value);",
+            "    Some(data)", "}", "",
+        ])
+    return prior + ("\n" + "\n".join(lines).rstrip() + "\n").encode()
+
+
+def render_locked_native_scalar_stack_bindings(previous, before, after):
+    """Reproduce the exact locked native scalar facts, then append opt-in stack paths."""
+    import re
+
+    old_bindings = scalar_component_policy(before)
+    bindings = scalar_component_policy(after)
+    if (old_bindings or not bindings
+            or {key: value for key, value in after.items() if key != "native_stack_bindings"} != before):
+        raise ValueError("retained native scalar stack bindings require the unchanged prior registration policy")
+    if not isinstance(previous, bytes):
+        raise ValueError("expected exact prior scalar component bytes")
+    selected = {}
+    text = previous.decode("utf-8")
+    namespace = before["namespace"]
+    for name, rule in sorted(before["bindings"].items()):
+        prefix = f'pub(crate) const {name.upper()}: &str = "'
+        pattern = rf'^{re.escape(prefix)}({re.escape(namespace)}:[a-z0-9_]+)";$'
+        found = re.findall(pattern, text, re.MULTILINE)
+        if len(found) != 1 or any(row["id"] == found[0] for row in selected.values()):
+            raise ValueError("retained scalar component IDs differ from the prior compiled policy")
+        selected[name] = dict(id=found[0], kind=rule["kind"], owner=rule["owner"],
+                              field=rule["field"], dialect=rule["dialect"])
+    if scalar_components_rust(selected) != previous:
+        raise ValueError("retained scalar component bytes are not the canonical prior generated module")
+    return scalar_components_rust(selected, bindings)

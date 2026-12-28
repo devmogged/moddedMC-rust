@@ -41,7 +41,8 @@ await 12 Task continuing for minecraft:overworld
 await 180 \[bot\] chat: .*Task finished for minecraft:overworld.*Processed: 25 chunks.*100.00%
 # A console task continued by a player now reports back to that player.
 cmd chunky limit 1
-cmd chunky start minecraft:overworld square 24500 28500 16
+await 12 Rate limit for minecraft:overworld: 1 chunks/s
+cmd chunky start minecraft:overworld square 26500 30500 16
 await 15 Task started for minecraft:overworld
 cmd chunky pause minecraft:overworld
 await 15 Task paused for minecraft:overworld

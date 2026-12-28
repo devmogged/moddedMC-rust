@@ -3,6 +3,8 @@ mods target/mods/port-chunky.mmc
 datapack tests/scenarios/chunky-fixtures/worldgen chunky-worldgen
 start
 expect moddedmc: loaded port-chunky
+cmd datapack disable "file/chunky-worldgen"
+await 10 Disabling data pack \[file/chunky-worldgen\]
 cmd datapack enable "file/chunky-worldgen" last
 await 10 Loaded datapack 'chunky-worldgen'
 stop
@@ -25,5 +27,5 @@ await 5 Task continuing for chunky_test:marker_world
 cmd execute in chunky_test:marker_world run chunky limit 0
 await 5 Rate limit disabled for chunky_test:marker_world
 await 30 Task finished for chunky_test:marker_world. Processed: 25 chunks
-reject (?i)panicked|\[bot\] error:
+reject-log (?i)panicked|\[bot\] error:
 stop
