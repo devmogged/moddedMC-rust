@@ -1,0 +1,123 @@
+# Future opt-in bookshelf discovered-package gate NO_OVERLAP; synthetic presence-only fixture. Not run.
+# No real Woodworks mod or compatibility claim; fresh independent world/config.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-bookshelf-overlap-gates/enabled.json quark/variant-bookshelves.json
+config-file ../fixtures/quark-bookshelf-overlap-gates/enabled.json quark/azalea-wood.json
+start
+expect-all registered content block quark:spruce_bookshelf \(1 states\) && registered content block quark:birch_bookshelf \(1 states\) && registered content block quark:jungle_bookshelf \(1 states\) && registered content block quark:acacia_bookshelf \(1 states\) && registered content block quark:dark_oak_bookshelf \(1 states\) && registered content block quark:crimson_bookshelf \(1 states\) && registered content block quark:warped_bookshelf \(1 states\) && registered content block quark:mangrove_bookshelf \(1 states\) && registered content block quark:bamboo_bookshelf \(1 states\) && registered content block quark:cherry_bookshelf \(1 states\) && registered content block quark:azalea_bookshelf \(1 states\)
+botstart tester
+await 45 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+cmd clear tester
+cmd say BS_NO_OVERLAP_READY
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] BS_NO_OVERLAP_READY$
+cmd recipe give tester quark:building/crafting/bookshelves/oak_bookshelf
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say BS_RECIPE_OAK
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] BS_RECIPE_OAK$
+cmd recipe give tester quark:building/crafting/bookshelves/lectern_with_variant_bookshelves
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say BS_RECIPE_LECTERN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] BS_RECIPE_LECTERN$
+cmd say BS_ITEMS_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] BS_ITEMS_BEGIN$
+cmd give tester quark:spruce_bookshelf
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Gave 1 .+ to tester$
+cmd clear tester quark:spruce_bookshelf 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd give tester quark:birch_bookshelf
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Gave 1 .+ to tester$
+cmd clear tester quark:birch_bookshelf 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd give tester quark:jungle_bookshelf
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Gave 1 .+ to tester$
+cmd clear tester quark:jungle_bookshelf 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd give tester quark:acacia_bookshelf
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Gave 1 .+ to tester$
+cmd clear tester quark:acacia_bookshelf 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd give tester quark:dark_oak_bookshelf
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Gave 1 .+ to tester$
+cmd clear tester quark:dark_oak_bookshelf 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd give tester quark:crimson_bookshelf
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Gave 1 .+ to tester$
+cmd clear tester quark:crimson_bookshelf 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd give tester quark:warped_bookshelf
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Gave 1 .+ to tester$
+cmd clear tester quark:warped_bookshelf 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd give tester quark:mangrove_bookshelf
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Gave 1 .+ to tester$
+cmd clear tester quark:mangrove_bookshelf 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd give tester quark:bamboo_bookshelf
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Gave 1 .+ to tester$
+cmd clear tester quark:bamboo_bookshelf 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd give tester quark:cherry_bookshelf
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Gave 1 .+ to tester$
+cmd clear tester quark:cherry_bookshelf 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd give tester quark:azalea_bookshelf
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Gave 1 .+ to tester$
+cmd clear tester quark:azalea_bookshelf 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd give tester minecraft:bookshelf
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Gave 1 .+ to tester$
+cmd clear tester minecraft:bookshelf 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] BS_ITEMS_END$ && execute if data entity tester Inventory[{id:"quark:spruce_bookshelf",count:1}] if data entity tester Inventory[{id:"quark:birch_bookshelf",count:1}] if data entity tester Inventory[{id:"quark:jungle_bookshelf",count:1}] if data entity tester Inventory[{id:"quark:acacia_bookshelf",count:1}] if data entity tester Inventory[{id:"quark:dark_oak_bookshelf",count:1}] if data entity tester Inventory[{id:"quark:crimson_bookshelf",count:1}] if data entity tester Inventory[{id:"quark:warped_bookshelf",count:1}] if data entity tester Inventory[{id:"quark:mangrove_bookshelf",count:1}] if data entity tester Inventory[{id:"quark:bamboo_bookshelf",count:1}] if data entity tester Inventory[{id:"quark:cherry_bookshelf",count:1}] if data entity tester Inventory[{id:"quark:azalea_bookshelf",count:1}] if data entity tester Inventory[{id:"minecraft:bookshelf",count:1}] run say BS_ITEMS_END
+cmd save-all flush
+await 45 Saved the game
+bot quit
+stop
+start
+expect-all registered content block quark:spruce_bookshelf \(1 states\) && registered content block quark:birch_bookshelf \(1 states\) && registered content block quark:jungle_bookshelf \(1 states\) && registered content block quark:acacia_bookshelf \(1 states\) && registered content block quark:dark_oak_bookshelf \(1 states\) && registered content block quark:crimson_bookshelf \(1 states\) && registered content block quark:warped_bookshelf \(1 states\) && registered content block quark:mangrove_bookshelf \(1 states\) && registered content block quark:bamboo_bookshelf \(1 states\) && registered content block quark:cherry_bookshelf \(1 states\) && registered content block quark:azalea_bookshelf \(1 states\)
+botstart tester
+await 45 \[bot\] joined as tester
+cmd say BS_COLD_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] BS_COLD_BEGIN$
+cmd recipe give tester quark:building/crafting/bookshelves/oak_bookshelf
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say BS_COLD_RECIPE_OAK
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] BS_COLD_RECIPE_OAK$
+cmd recipe give tester quark:building/crafting/bookshelves/lectern_with_variant_bookshelves
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say BS_COLD_RECIPE_LECTERN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] BS_COLD_RECIPE_LECTERN$
+cmd say BS_COLD_ITEMS_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] BS_COLD_ITEMS_BEGIN$
+cmd clear tester quark:spruce_bookshelf 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd clear tester quark:birch_bookshelf 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd clear tester quark:jungle_bookshelf 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd clear tester quark:acacia_bookshelf 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd clear tester quark:dark_oak_bookshelf 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd clear tester quark:crimson_bookshelf 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd clear tester quark:warped_bookshelf 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd clear tester quark:mangrove_bookshelf 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd clear tester quark:bamboo_bookshelf 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd clear tester quark:cherry_bookshelf 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd clear tester quark:azalea_bookshelf 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd clear tester minecraft:bookshelf 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] BS_COLD_ITEMS_END$ && execute if data entity tester Inventory[{id:"quark:spruce_bookshelf",count:1}] if data entity tester Inventory[{id:"quark:birch_bookshelf",count:1}] if data entity tester Inventory[{id:"quark:jungle_bookshelf",count:1}] if data entity tester Inventory[{id:"quark:acacia_bookshelf",count:1}] if data entity tester Inventory[{id:"quark:dark_oak_bookshelf",count:1}] if data entity tester Inventory[{id:"quark:crimson_bookshelf",count:1}] if data entity tester Inventory[{id:"quark:warped_bookshelf",count:1}] if data entity tester Inventory[{id:"quark:mangrove_bookshelf",count:1}] if data entity tester Inventory[{id:"quark:bamboo_bookshelf",count:1}] if data entity tester Inventory[{id:"quark:cherry_bookshelf",count:1}] if data entity tester Inventory[{id:"quark:azalea_bookshelf",count:1}] if data entity tester Inventory[{id:"minecraft:bookshelf",count:1}] run say BS_COLD_ITEMS_END
+bot quit
+stop
+reject-log (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error
+reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task during shutdown)

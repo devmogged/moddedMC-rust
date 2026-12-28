@@ -1,0 +1,13 @@
+# Derived from the existing no-op native presence fixture lock (same path-only API dependency).
+version = 4
+
+[[package]]
+name = "moddedmc-api"
+version = "1.0.0"
+
+[[package]]
+name = "quark-bookshelf-overlap-fixture"
+version = "0.1.0"
+dependencies = [
+ "moddedmc-api",
+]
