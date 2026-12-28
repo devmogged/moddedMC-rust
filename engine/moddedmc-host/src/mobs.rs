@@ -2558,14 +2558,16 @@ unsafe extern "C" fn remove_named_modifier(raw: EntityRef, attribute: Str, id: S
     }
 }
 
-pub static MOB_LIFECYCLE: abi::MobLifecycleV1FallDamageReduction =
-    abi::MobLifecycleV1FallDamageReduction {
+pub static MOB_LIFECYCLE: abi::MobLifecycleV1LandingImpact = abi::MobLifecycleV1LandingImpact {
+    base: abi::MobLifecycleV1FallDamageReduction {
         base: abi::MobLifecycleV1WitchCarrier {
-            base: mob_lifecycle_prefix(size_of::<abi::MobLifecycleV1FallDamageReduction>()),
+            base: mob_lifecycle_prefix(size_of::<abi::MobLifecycleV1LandingImpact>()),
             suppress_witch_self_drink,
         },
         set_fall_damage_reduction,
-    };
+    },
+    suppress_landing_impact,
+};
 
 const fn mob_lifecycle_prefix(size: usize) -> abi::MobLifecycleV1Push {
     abi::MobLifecycleV1Push {
@@ -2632,6 +2634,7 @@ struct Lifecycle {
     fire_immune: bool,
     witch_self_drink_disabled: bool,
     fall_damage_reduction: Option<u8>,
+    landing_impact_suppressed: bool,
 }
 
 unsafe extern "C" fn configure_lifecycle(
@@ -2907,6 +2910,24 @@ unsafe extern "C" fn set_fall_damage_reduction(reg: Reg, kind: Str, reduction: u
     code::OK
 }
 
+fn mark_landing_impact_suppressed(mobs: &mut [Registration], kind: &str) -> i32 {
+    let Some(mob) = mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    let lifecycle = mob.lifecycle.get_or_insert_with(Lifecycle::default);
+    if lifecycle.landing_impact_suppressed {
+        return code::DUPLICATE_ID;
+    }
+    lifecycle.landing_impact_suppressed = true;
+    code::OK
+}
+
+unsafe extern "C" fn suppress_landing_impact(reg: Reg, kind: Str) -> i32 {
+    // SAFETY: only this module's staged kinds and identifier are borrowed.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    mark_landing_impact_suppressed(&mut staging.mobs, kind)
+}
+
 unsafe extern "C" fn exclude_push_pair(reg: Reg, first: Str, second: Str) -> i32 {
     // SAFETY: both identifiers and the staging area are borrowed for this registration.
     let (staging, first, second) = unsafe { (native::staging(reg), first.str(), second.str()) };
@@ -3016,6 +3037,10 @@ fn profile_for_kind(kind: &str) -> Option<EmbeddedMobProfile> {
         (
             config.witch_self_drink_disabled,
             native_flags::WITCH_SELF_DRINK,
+        ),
+        (
+            config.landing_impact_suppressed,
+            native_flags::SKIP_LANDING_IMPACT,
         ),
         (
             config.suppress & abi::carrier_behavior::EGG_LAYING != 0,
@@ -6728,6 +6753,37 @@ unsafe extern "C" fn set_persistent(raw: EntityRef, persistent: bool) -> bool {
         .persistence_required
         .store(persistent, Ordering::Relaxed);
     true
+}
+
+#[cfg(test)]
+mod landing_impact_tests {
+    use super::*;
+
+    #[test]
+    fn landing_impact_is_opt_in_and_local_to_an_existing_staged_kind() {
+        let mut staged = [
+            Registration::new("fixture:opted_in", &EntityType::RAVAGER, Vec::new()),
+            Registration::new("fixture:ordinary", &EntityType::ENDERMAN, Vec::new()),
+        ];
+        assert_eq!(
+            mark_landing_impact_suppressed(&mut staged, "other:missing"),
+            code::INVALID_DEFINITION
+        );
+        assert_eq!(
+            mark_landing_impact_suppressed(&mut staged, "fixture:opted_in"),
+            code::OK
+        );
+        assert_eq!(
+            mark_landing_impact_suppressed(&mut staged, "fixture:opted_in"),
+            code::DUPLICATE_ID
+        );
+        assert!(
+            staged[0]
+                .lifecycle
+                .is_some_and(|p| p.landing_impact_suppressed)
+        );
+        assert!(staged[1].lifecycle.is_none());
+    }
 }
 
 #[cfg(test)]

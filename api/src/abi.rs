@@ -12359,6 +12359,26 @@ pub struct MobLifecycleV1FallDamageReduction {
     pub set_fall_damage_reduction: unsafe extern "C" fn(Reg, Str, u8) -> i32,
 }
 
+/// Skip the inherited `checkFallDamage` path for an opted-in logical mob kind.
+/// The ordinary movement and damage-source paths remain unchanged.
+#[repr(C)]
+pub struct MobLifecycleV1LandingImpact {
+    pub base: MobLifecycleV1FallDamageReduction,
+    pub suppress_landing_impact: unsafe extern "C" fn(Reg, Str) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(MobLifecycleV1LandingImpact, base) == 0);
+    assert!(
+        std::mem::offset_of!(MobLifecycleV1LandingImpact, suppress_landing_impact)
+            == size_of::<MobLifecycleV1FallDamageReduction>()
+    );
+    assert!(
+        size_of::<MobLifecycleV1LandingImpact>()
+            == size_of::<MobLifecycleV1FallDamageReduction>() + size_of::<usize>()
+    );
+};
+
 const _: () = {
     assert!(std::mem::offset_of!(MobLifecycleV1FallDamageReduction, base) == 0);
     assert!(

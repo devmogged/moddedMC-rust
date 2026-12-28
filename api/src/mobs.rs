@@ -353,6 +353,26 @@ impl MobFallDamageReduction {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct MobLandingImpact(&'static abi::MobLifecycleV1LandingImpact);
+
+pub fn require_landing_impact() -> Result<MobLandingImpact, InterfaceUnavailable> {
+    // SAFETY: require_interface negotiates the complete appended table by size.
+    unsafe { crate::require_interface(abi::MOB_LIFECYCLE, 1) }.map(MobLandingImpact)
+}
+
+impl MobLandingImpact {
+    /// Opt an already staged logical kind out of inherited fall-distance accumulation
+    /// and landing-impact handling, as an empty released checkFallDamage override.
+    /// Movement, block contact, direct damage and ordinary tag immunity are unchanged.
+    pub fn suppress(self, reg: &mut Registry<'_>, kind: &str) -> Result<(), RegistrationError> {
+        // SAFETY: the staged registry and logical kind are borrowed for the registration.
+        RegistrationError::from_code(unsafe {
+            (self.0.suppress_landing_impact)(reg.reg, s(kind))
+        })
+    }
+}
+
 unsafe extern "C" fn lifecycle_tick(world: abi::WorldRef, mob: abi::EntityRef) {
     guard("mob lifecycle tick", (), || {
         if let (Some(callback), Some(world), Some(mob)) = (
