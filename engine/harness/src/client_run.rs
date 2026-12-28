@@ -663,6 +663,14 @@ fn copy_artifacts(
             )?;
         }
     } else if metadata.is_file() {
+        // A hardlink can make an ordinary artifact path refer to an inode
+        // also named outside the isolated run.
+        if has_nonexclusive_link_count(&metadata) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("hardlinked retained artifact source {}", source.display()),
+            ));
+        }
         let relative = prepare_report_destination(root, destination)?;
         fs::copy(source, root.join(&relative))?;
         artifacts.push(relative);
@@ -1045,6 +1053,46 @@ mod tests {
         );
         assert_eq!(fs::read(&destination)?, b"synthetic retained text");
         assert_eq!(fs::read(&outside_file)?, b"unrelated synthetic text");
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hardlinked_artifact_source_is_not_collected() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let active = root.path().join("active-client");
+        let report = root.path().join("report");
+        let nested = active.join("game/crash-reports/nested");
+        fs::create_dir_all(&nested)?;
+        fs::create_dir(&report)?;
+        let outside = root.path().join("outside-fixture.txt");
+        let source = nested.join("fixture.txt");
+        fs::write(&outside, b"unrelated synthetic text")?;
+        fs::hard_link(&outside, &source)?;
+        let artifacts = RunArtifacts {
+            directory: report.clone(),
+            client_directory: active.clone(),
+            scenario_root: root.path().join("scenario"),
+        };
+        assert!(matches!(
+            artifacts.collect_client_from(&active),
+            Err(error) if error.contains("hardlinked retained artifact source")
+        ));
+        assert!(!report.join("client").exists());
+        assert_eq!(fs::read(&outside)?, b"unrelated synthetic text");
+        fs::remove_file(&source)?;
+
+        // Preserve the existing symlink skip behavior in recursive collection.
+        std::os::unix::fs::symlink(&outside, &source)?;
+        assert!(artifacts.collect_client_from(&active)?.is_empty());
+        assert!(!report.join("client").exists());
+        fs::remove_file(&source)?;
+
+        fs::write(&source, b"owned synthetic text")?;
+        let relative = PathBuf::from("client/game/crash-reports/nested/fixture.txt");
+        assert_eq!(artifacts.collect_client_from(&active)?, vec![relative.clone()]);
+        assert_eq!(fs::read(report.join(relative))?, b"owned synthetic text");
+        assert_eq!(fs::read(&outside)?, b"unrelated synthetic text");
         Ok(())
     }
 
