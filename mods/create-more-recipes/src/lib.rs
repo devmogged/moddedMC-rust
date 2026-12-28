@@ -476,10 +476,26 @@ struct CoolerSaved {
     burn_time_remaining: Option<i32>,
     #[serde(default, rename = "isCreative", skip_serializing_if = "is_false")]
     is_creative: bool,
-    #[serde(default, rename = "Goggles", skip_serializing_if = "is_false")]
+    #[serde(
+        default,
+        rename = "Goggles",
+        deserialize_with = "present_decoration",
+        skip_serializing_if = "is_false"
+    )]
     goggles: bool,
-    #[serde(default, rename = "TrainHat", skip_serializing_if = "is_false")]
+    #[serde(
+        default,
+        rename = "TrainHat",
+        deserialize_with = "present_decoration",
+        skip_serializing_if = "is_false"
+    )]
     train_hat: bool,
+}
+
+// The release checks CompoundTag.contains for these two decorations. Decode
+// the present NBT value without interpreting its contents as a Boolean.
+fn present_decoration<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    Value::deserialize(deserializer).map(|_| true)
 }
 
 fn is_false(value: &bool) -> bool {
@@ -588,6 +604,76 @@ impl CoolerEntry {
 #[cfg(test)]
 mod cooler_custody_tests {
     use super::*;
+
+    #[test]
+    fn saved_decorations_use_presence_without_changing_fuel_or_serialization() {
+        let prior = HashMap::from([
+            ("fuelLevel".to_owned(), Value::Int(2)),
+            ("burnTimeRemaining".to_owned(), Value::Int(3200)),
+            ("isCreative".to_owned(), Value::Byte(0)),
+            ("Foreign".to_owned(), Value::String("retained".into())),
+        ]);
+        let bytes = fastnbt::to_bytes(&prior).unwrap();
+        let saved: CoolerSaved = fastnbt::from_bytes(&bytes).unwrap();
+        assert!(!saved.goggles && !saved.train_hat && !saved.is_creative);
+        assert_eq!(saved.restore(Heat::Freezing).fuel, Fuel::Special);
+        assert_eq!(saved.restore(Heat::Freezing).remaining, 3200);
+
+        for key in ["Goggles", "TrainHat"] {
+            let other = if key == "Goggles" {
+                "TrainHat"
+            } else {
+                "Goggles"
+            };
+            for value in [
+                Value::Byte(0),
+                Value::Byte(1),
+                Value::Int(0),
+                Value::Double(0.0),
+                Value::String(String::new()),
+                Value::List(vec![Value::Int(0)]),
+                Value::Compound(HashMap::new()),
+                Value::IntArray(fastnbt::IntArray::new(vec![0, 1])),
+            ] {
+                let mut fields = prior.clone();
+                fields.insert(key.to_owned(), value);
+                let bytes = fastnbt::to_bytes(&fields).unwrap();
+                let saved: CoolerSaved = fastnbt::from_bytes(&bytes).unwrap();
+                assert_eq!(saved.goggles, key == "Goggles");
+                assert_eq!(saved.train_hat, key == "TrainHat");
+                assert!(!saved.is_creative);
+                let cooler = saved.restore(Heat::Freezing);
+                assert_eq!(cooler.fuel, Fuel::Special);
+                assert_eq!(cooler.remaining, 3200);
+                let entry = CoolerEntry {
+                    facing: 0,
+                    state_heat: Heat::Freezing,
+                    cooler,
+                    goggles: saved.goggles,
+                    train_hat: saved.train_hat,
+                    unsaved: false,
+                };
+                let written: HashMap<String, Value> =
+                    fastnbt::from_bytes(&entry.encoded(&bytes).unwrap()).unwrap();
+                assert_eq!(written.get(key), Some(&Value::Byte(1)));
+                assert!(!written.contains_key(other));
+                assert_eq!(written.get("fuelLevel"), Some(&Value::Int(2)));
+                assert_eq!(written.get("burnTimeRemaining"), Some(&Value::Int(3200)));
+                assert!(!written.contains_key("isCreative"));
+                assert_eq!(written.get("Foreign"), prior.get("Foreign"));
+            }
+        }
+
+        let mut both = prior;
+        both.insert("Goggles".into(), Value::Byte(0));
+        both.insert("TrainHat".into(), Value::String(String::new()));
+        both.insert("isCreative".into(), Value::Byte(1));
+        let saved: CoolerSaved = fastnbt::from_bytes(&fastnbt::to_bytes(&both).unwrap()).unwrap();
+        assert!(saved.goggles && saved.train_hat && saved.is_creative);
+        let cooler = saved.restore(Heat::Cooling);
+        assert!(cooler.creative);
+        assert_eq!(cooler.heat(), Heat::Cooling);
+    }
 
     fn owned_states() -> CoolerStates {
         let mut states = CoolerStates::default();
