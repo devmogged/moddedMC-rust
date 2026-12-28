@@ -450,7 +450,7 @@ fn load(
     }
     let inventory = container.inventory()?;
     if editor.view.compression
-        && (!crate::compression::ordinary_workstations(&container)
+        && (!crate::compression::ordinary_auxiliaries(&container)
             || !crate::compression::admits_view(&container, &inventory))
     {
         return None;
@@ -775,7 +775,7 @@ fn storage_insert(
         return Some(0);
     }
     if crate::compression::has_mode(inventory.entity_data()) {
-        if !crate::compression::ordinary_workstations(container)
+        if !crate::compression::ordinary_auxiliaries(container)
             || !crate::compression::admits_view(container, inventory)
         {
             return None;

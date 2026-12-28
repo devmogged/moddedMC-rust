@@ -127,6 +127,13 @@ fn death(_: World<'_>, mob: Entity<'_>) {
         loot.select_default(mob, "alexsmobs:entities/straddler");
     }
 }
+fn speed_lava_contact(
+    contact: Option<(bool, bool, bool)>,
+    fallback: impl FnOnce() -> bool,
+) -> bool {
+    contact.map_or_else(fallback, |(_, _, lava)| lava)
+}
+
 fn travel_modifier(launch: bool, in_lava: bool) -> Option<f64> {
     let factor = if launch { 0.5 } else { 1. } * if in_lava { 0.2_f32 as f64 } else { 1. };
     (launch || in_lava).then_some(factor - 1.)
@@ -171,7 +178,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let p = pos(v.position);
     let in_lava = lava(world, p);
     if let Ok(modifiers) = mobs::require_attribute_modifiers() {
-        if let Some(amount) = travel_modifier(s.launch.is_some(), in_lava) {
+        let speed_in_lava = speed_lava_contact(mob.water_contact(), || in_lava);
+        if let Some(amount) = travel_modifier(s.launch.is_some(), speed_in_lava) {
             modifiers.set(
                 mob,
                 SPEED_ATTRIBUTE,
@@ -417,4 +425,38 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod speed_lava_contact_tests {
+    use super::speed_lava_contact;
+    use std::cell::Cell;
+
+    #[test]
+    fn known_body_lava_selects_speed_factor_without_fallback() {
+        assert!(speed_lava_contact(Some((false, false, true)), || {
+            panic!("known lava must not use the fallback")
+        }));
+        assert!(!speed_lava_contact(Some((true, true, false)), || {
+            panic!("water and eyes must not replace the lava flag")
+        }));
+        assert!(!speed_lava_contact(Some((false, false, false)), || {
+            panic!("known dry contact must not use the fallback")
+        }));
+    }
+
+    #[test]
+    fn unavailable_contact_preserves_existing_speed_lava_predicate() {
+        for in_lava in [false, true] {
+            let reads = Cell::new(0);
+            assert_eq!(
+                speed_lava_contact(None, || {
+                    reads.set(reads.get() + 1);
+                    in_lava
+                }),
+                in_lava
+            );
+            assert_eq!(reads.get(), 1);
+        }
+    }
 }

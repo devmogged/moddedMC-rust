@@ -1,5 +1,5 @@
-//! Collapsed Kingdom knight structure wake, damage gates and idle lifecycle in 2.2.4.
-//! Keep separate save identities; neither knight's attack loop or egg is in scope.
+//! Collapsed Kingdom knight wake, pursuit, damage gates and idle lifecycle in 2.2.4.
+//! The two knights have separate save identities. Their eggs remain disabled.
 use std::collections::HashMap;
 
 use fastnbt::Value;
@@ -11,7 +11,7 @@ use moddedmc_api::{
     mobs,
 };
 
-use crate::{EFFECTS, MOB_AI, MOBS, arena, haunted_guard, knight_settings, mini_boss};
+use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, arena, haunted_guard, knight_settings, mini_boss};
 
 pub const ID: &str = "legendary_monsters:resurrected_knight";
 pub const BEHEADED_ID: &str = "legendary_monsters:beheaded_knight";
@@ -21,7 +21,7 @@ struct Knight {
     id: &'static str,
     marker: &'static [u8; 4],
     death_ticks: u8,
-    goals: [u64; 3],
+    goals: [u64; 4],
 }
 
 const KNIGHTS: [Knight; 2] = [
@@ -29,13 +29,13 @@ const KNIGHTS: [Knight; 2] = [
         id: ID,
         marker: b"LMR\x01",
         death_ticks: 100,
-        goals: [0x4c4d_9b01, 0x4c4d_9b02, 0x4c4d_9b03],
+        goals: [0x4c4d_9b01, 0x4c4d_9b02, 0x4c4d_9b03, 0x4c4d_9b04],
     },
     Knight {
         id: BEHEADED_ID,
         marker: b"LMB\x01",
         death_ticks: 60,
-        goals: [0x4c4d_9c01, 0x4c4d_9c02, 0x4c4d_9c03],
+        goals: [0x4c4d_9c01, 0x4c4d_9c02, 0x4c4d_9c03, 0x4c4d_9c04],
     },
 ];
 
@@ -66,7 +66,9 @@ static STATES: arena::Runtime<Runtime> = arena::Runtime::new();
 #[derive(Default)]
 struct Runtime {
     targeting: arena::TargetState,
+    partner: Option<[u8; 16]>,
     wake_started: Option<i32>,
+    repath_at: u64,
     healing: mini_boss::IdleHealing,
     home: Option<[f64; 3]>,
     returning: mini_boss::HomeReturn,
@@ -110,11 +112,32 @@ impl Saved {
 }
 
 fn saved(mob: Entity<'_>, knight: Knight) -> Option<Saved> {
-    Saved::decode(&MOBS.get()?.state(mob)?, knight)
+    let bytes = MOBS.get()?.state(mob)?;
+    if bytes.is_empty() {
+        return Some(Saved::default());
+    }
+    Saved::decode(&bytes, knight)
 }
 
 fn asleep(mob: Entity<'_>, knight: Knight) -> bool {
     saved(mob, knight).is_some_and(|state| state.asleep)
+}
+
+fn show(knight: Knight, world: World<'_>, mob: Entity<'_>, action: Option<&str>) {
+    let state = saved(mob, knight);
+    let pose = action.unwrap_or_else(|| {
+        if state.as_ref().is_some_and(|s| s.asleep) {
+            "sleep"
+        } else {
+            "idle"
+        }
+    });
+    let variant = match state.map(|s| s.texture_variant) {
+        Some(2) => "2",
+        Some(3) => "3",
+        _ => "",
+    };
+    arena::show(world, mob, pose, variant);
 }
 
 pub(crate) fn beheaded_asleep(mob: Entity<'_>) -> bool {
@@ -163,6 +186,7 @@ fn wake(knight: Knight, phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         goal_phase::START => {
             STATES.with(mob, |state| state.wake_started = mob.age());
+            show(knight, world, mob, Some("awaken"));
             arena::hold(mob);
             false
         }
@@ -184,9 +208,63 @@ fn wake(knight: Knight, phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 state.asleep = false;
                 mobs.set_state(mob, &state.encode(knight));
             }
+            show(knight, world, mob, None);
             false
         }
         _ => false,
+    }
+}
+
+// detectDuoFight(10) reads the previous Beheaded Knight before assigning the
+// next one in the inflated box. The first encounter only establishes the link.
+// With no candidates, keep the copied armor and the transient link unchanged.
+fn duo_source(
+    partner: &mut Option<[u8; 16]>,
+    nearby: impl Iterator<Item = [u8; 16]>,
+) -> Option<[u8; 16]> {
+    nearby.fold(None, |_, next| partner.replace(next))
+}
+
+fn sync_armor(world: World<'_>, mob: Entity<'_>, partner: &mut Option<[u8; 16]>, waking: bool) {
+    let (Some(entities), Some(mobs), Some(body)) = (ENTITIES.get(), MOBS.get(), mob.body()) else {
+        return;
+    };
+    let candidates = entities.entities_matching(
+        world,
+        body.min.map(|v| v - 10.0),
+        body.max.map(|v| v + 10.0),
+        mob.id(),
+        moddedmc_api::abi::ENTITY_NON_LIVING,
+    );
+    let nearby = candidates.into_iter().filter_map(|id| {
+        entities.with_entity(world, id, |other| {
+            if mobs.kind(other) == Some(BEHEADED_ID) {
+                mobs.uuid(other)
+            } else {
+                None
+            }
+        })?
+    });
+    let Some(source) = duo_source(partner, nearby) else {
+        return;
+    };
+    let Some(variant) = mobs.by_uuid(world, &source).and_then(|id| {
+        entities.with_entity(world, id, |other| {
+            if mobs.kind(other) != Some(BEHEADED_ID) {
+                return None;
+            }
+            Some(saved(other, KNIGHTS[1])?.texture_variant)
+        })?
+    }) else {
+        return;
+    };
+    if let Some(mut state) = saved(mob, KNIGHTS[0])
+        && state.texture_variant != variant
+    {
+        state.texture_variant = variant;
+        if mobs.set_state(mob, &state.encode(KNIGHTS[0])) {
+            show(KNIGHTS[0], world, mob, waking.then_some("awaken"));
+        }
     }
 }
 
@@ -197,13 +275,19 @@ fn update_lifecycle(knight: Knight, world: World<'_>, mob: Entity<'_>) {
     // The release samples its current target before choosing a new one.
     let engaged = MOB_AI.get().and_then(|ai| ai.target(mob)).is_some();
     let idle = !asleep(mob, knight);
-    let Some(cached) = STATES.with(mob, |s| s.home) else {
+    let Some((cached, mut partner, waking)) =
+        STATES.with(mob, |s| (s.home, s.partner, s.wake_started.is_some()))
+    else {
         return;
     };
+    if knight.id == ID {
+        sync_armor(world, mob, &mut partner, waking);
+    }
     let view = mob.view();
     let home = cached.or_else(|| mini_boss::record_home(mob, view.as_ref()?.position, HOME));
     let Some((heal, return_to_home)) = STATES.with(mob, |s| {
         s.home = home;
+        s.partner = partner;
         let heal = knight_settings::tick(&mut s.healing, age, engaged, idle);
         let away = home
             .zip(view.as_ref())
@@ -290,6 +374,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 && let Some(mobs) = MOBS.get()
             {
                 mobs.make_persistent(mob);
+                show(knight, world, mob, None);
             }
             if phase == goal_phase::TICK {
                 update_lifecycle(knight, world, mob);
@@ -314,16 +399,32 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             asleep(mob, knight) && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         }
+        // IMoveGoal(false, 3.0) runs below wake and sleep. The path delay
+        // belongs to the goal and ends with the current session.
+        3 => arena::chase(
+            phase,
+            world,
+            mob,
+            phase == goal_phase::CAN_START && asleep(mob, knight),
+            || {
+                STATES
+                    .with(mob, |state| state.repath_at)
+                    .unwrap_or_default()
+            },
+            |next| {
+                STATES.with(mob, |state| state.repath_at = next);
+            },
+        ),
         _ => false,
     }
 }
 
-fn death(_: World<'_>, mob: Entity<'_>) {
+fn death(world: World<'_>, mob: Entity<'_>) {
     let Some(knight) = MOBS.get().and_then(|mobs| mobs.kind(mob)).and_then(knight) else {
         return;
     };
-    // The pinned tickDeath overrides remove the two carriers at distinct
-    // deadlines. This lifetime does not reproduce their rendered poses.
+    show(knight, world, mob, Some("death"));
+    // The two tickDeath overrides remove their carriers at distinct deadlines.
     if let Ok(health) = mobs::require_health() {
         health.set_death_animation_ticks(mob, knight.death_ticks);
     }
@@ -339,6 +440,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             (knight.goals[0], 1, goal_control::TARGET),
             (knight.goals[1], 0, body),
             (knight.goals[2], 1, body),
+            (knight.goals[3], 2, goal_control::MOVE | goal_control::LOOK),
         ] {
             ai.add_goal(
                 registry,
@@ -399,6 +501,23 @@ mod tests {
             malformed[4] = 2;
             assert!(Saved::decode(&malformed, knight).is_none());
         }
+    }
+
+    #[test]
+    fn duo_reads_the_previous_partner_only_when_a_beheaded_knight_is_present() {
+        let gold = [2; 16];
+        let diamond = [3; 16];
+        let mut link = None;
+        assert_eq!(duo_source(&mut link, [gold].into_iter()), None);
+        assert_eq!(duo_source(&mut link, [gold].into_iter()), Some(gold));
+        assert_eq!(duo_source(&mut link, std::iter::empty()), None);
+        assert_eq!(duo_source(&mut link, [diamond].into_iter()), Some(gold));
+        assert_eq!(duo_source(&mut link, [diamond].into_iter()), Some(diamond));
+        assert_eq!(
+            duo_source(&mut link, [gold, diamond].into_iter()),
+            Some(gold)
+        );
+        assert_eq!(link, Some(diamond));
     }
 
     #[test]

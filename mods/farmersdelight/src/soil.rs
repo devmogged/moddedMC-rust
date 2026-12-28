@@ -55,6 +55,7 @@ pub(super) fn start(content: Content) -> Result<(), InterfaceUnavailable> {
         WorldExtension::WeatherState,
         WorldExtension::Surface,
         WorldExtension::CompareTransition,
+        WorldExtension::RandomDistributions,
     ] {
         content.require_extension(extension)?;
     }
@@ -351,7 +352,8 @@ fn compost(
             .is_some_and(|light| light > 12)
     });
     let chance = chance + if bright { 0.1 } else { 0.05 } + if wet { 0.1 } else { 0.0 };
-    if rand::rng().random::<f32>() <= chance {
+    // The release draws once from the level's gameplay random stream.
+    if compost_roll(chance, || world.random_float()) {
         let next = if stage == MAX_COMPOST {
             ids.soil?
         } else {
@@ -360,6 +362,10 @@ fn compost(
         world.compare_transition(update(pos, next), state, None);
     }
     Some(())
+}
+
+fn compost_roll(chance: f32, draw: impl FnOnce() -> Option<f32>) -> bool {
+    draw().is_some_and(|roll| (0.0..1.0).contains(&roll) && roll <= chance)
 }
 
 fn boost(world: World<'_>, pos: Pos, host: &Host) {
@@ -569,7 +575,7 @@ fn center(pos: Pos) -> [f64; 3] {
 
 #[cfg(test)]
 mod tests {
-    use super::allows_tilling_above;
+    use super::{allows_tilling_above, compost_roll};
 
     #[test]
     fn rich_soil_tilling_checks_all_builtin_air_and_rejects_unknown_states() {
@@ -583,6 +589,32 @@ mod tests {
             Some("test:cave_air"),
         ] {
             assert!(!allows_tilling_above(blocked));
+        }
+    }
+
+    #[test]
+    fn compost_world_roll_is_inclusive_and_drawn_once() {
+        let chance = 0.05_f32;
+        let mut calls = 0;
+        for (roll, expected) in [
+            (Some(0.0), true),
+            (Some(chance), true),
+            (Some(f32::from_bits(chance.to_bits() + 1)), false),
+            (Some(-0.01), false),
+            (Some(1.0), false),
+            (Some(f32::NAN), false),
+            (Some(f32::INFINITY), false),
+            (None, false),
+        ] {
+            let before = calls;
+            assert_eq!(
+                compost_roll(chance, || {
+                    calls += 1;
+                    roll
+                }),
+                expected
+            );
+            assert_eq!(calls, before + 1);
         }
     }
 }

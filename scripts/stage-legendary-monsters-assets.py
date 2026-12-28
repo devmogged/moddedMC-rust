@@ -6,6 +6,7 @@ Neither this zip nor a package built with it may be redistributed.
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import stat
@@ -14,7 +15,9 @@ from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from legacy_spawn_eggs import egg_assets, release_colors_with_digest
+from legendary_monsters_models import mob_models
 from port_jar import Release, safe_path
+from legendary_monsters_structures import native_structure_data
 import port_structures
 
 
@@ -26,8 +29,39 @@ RELEASE_SHA256 = "5a659453d7f439f36a1cdf0cb74eb29cfa98d2b6c693424157e2b67ecb16e1
 NOTICE_MAX = 64 * 1024
 
 
+# Preserve editor files, noncanonical paths and vanilla overrides under
+# this namespace without replacing global assets.
+ORIGINALS = {
+    "assets/legendary_monsters/sounds/possessed_paladin_roll2.xmp":
+        PREFIX + "original/legendary_monsters/sounds/possessed_paladin_roll2.xmp",
+    "assets/legendary_monsters/textures/particle/ShulkerExplosionPurple.aseprite":
+        PREFIX + "original/legendary_monsters/textures/particle/shulkerexplosionpurple.aseprite",
+    "assets/legendary_monsters/textures/particle/Soul_Strike.gif":
+        PREFIX + "original/legendary_monsters/textures/particle/soul_strike.gif",
+    "assets/legendary_monsters/textures/entity/posessed_paladin/old/new_posessed_paladinAll.png":
+        PREFIX + "original/legendary_monsters/textures/entity/posessed_paladin/old/new_posessed_paladinall.png",
+    "assets/legendary_monsters/textures/entity/posessed_paladin/old/new_posessed_paladinOldNEw.png":
+        PREFIX + "original/legendary_monsters/textures/entity/posessed_paladin/old/new_posessed_paladinoldnew.png",
+    "assets/legendary_monsters/textures/entity/posessed_paladin/old/posessed_paladin — kopia.png":
+        PREFIX + "original/legendary_monsters/textures/entity/posessed_paladin/old/posessed_paladin_kopia.png",
+    "assets/legendary_monsters/textures/gui/boss_bar/PatreonFIle.png":
+        PREFIX + "original/legendary_monsters/textures/gui/boss_bar/patreonfile.png",
+    "assets/legendary_monsters/textures/item/the_great_frost_3d2Old.png":
+        PREFIX + "original/legendary_monsters/textures/item/the_great_frost_3d2old.png",
+    "assets/minecraft/textures/block/end_portal_frame_eye.png":
+        PREFIX + "original/minecraft/textures/block/end_portal_frame_eye.png",
+    "assets/minecraft/textures/block/end_portal_frame_side.png":
+        PREFIX + "original/minecraft/textures/block/end_portal_frame_side.png",
+    "assets/minecraft/textures/block/end_portal_frame_top.png":
+        PREFIX + "original/minecraft/textures/block/end_portal_frame_top.png",
+    "assets/minecraft/lang/en_us.json":
+        PREFIX + "original/minecraft/lang/en_us.json",
+}
+
+
 def eligible_asset(name):
-    # The release also includes unused editor files with invalid resource names.
+    if name in ORIGINALS:
+        return True
     return name.startswith(PREFIX) and re.fullmatch(r"[a-z0-9_./-]+\.(json|mcmeta|ogg|png)", name) is not None
 
 
@@ -89,7 +123,14 @@ def stage(release, client, output):
     if expected_digest != RELEASE_SHA256:
         raise ValueError("No source provenance defined for this Legendary release digest")
     port = Path(__file__).resolve().parents[1] / "mods/legendary-monsters"
-    report, _ = port_structures.inspect(source, port=port)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with native_structure_data(source, port, output.parent) as structures:
+        stage_verified(release, client, output, colors, source, port, structures)
+
+
+def stage_verified(release, client, output, colors, source, port, structures):
+    expected_digest = source.sha256
+    report, _ = port_structures.inspect(structures, port=port)
     for row in report["sets"]:
         if "review" in row:
             raise ValueError(f"{row['root']}: {row['review']}")
@@ -123,10 +164,12 @@ def stage(release, client, output):
         generated = {**generated, NOTICE_PATH: source_notice(port, expected_digest)}
         # A generated path must not replace a supplied original, even if the
         # bytes happen to match. ZIP permits ambiguous duplicate names.
-        if duplicate := names.intersection(generated):
+        destinations = {ORIGINALS.get(name, name) for name in names}
+        if len(destinations) != len(names):
+            raise ValueError("Duplicate staged original asset")
+        if duplicate := destinations.intersection(generated):
             raise ValueError(f"Duplicate staged path: {min(duplicate)}")
-        written = names | generated.keys()
-        output.parent.mkdir(parents=True, exist_ok=True)
+        written = destinations | generated.keys()
         if os.path.lexists(output):
             raise FileExistsError(output)
         # A late template receipt failure must not publish a partial asset ZIP.
@@ -141,10 +184,22 @@ def stage(release, client, output):
                     raw = reference.read(entry)
                     if hashlib.sha256(raw).hexdigest() != expected_assets[name]:
                         raise ValueError(f"Release asset changed before staging {name}")
-                    pack.writestr(name, raw)
+                    pack.writestr(ORIGINALS.get(name, name), raw)
                 for name, data in sorted(generated.items()):
                     pack.writestr(name, data)
-                for name, data in port_structures.templates(source, report):
+                # The companion loads each rig from the server package alongside
+                # its original textures. Never publish a partially decoded set.
+                for kind, model in mob_models(reference, source.hashes):
+                    name = PREFIX + f"moddedmc/mob_models/{kind}.json"
+                    if name in written:
+                        raise ValueError(f"Duplicate staged path: {name}")
+                    for texture in model["textures"]:
+                        path = "assets/" + texture.replace(":", "/", 1)
+                        if path not in names:
+                            raise ValueError(f"Missing original model texture: {texture}")
+                    written.add(name)
+                    pack.writestr(name, json.dumps(model, separators=(",", ":"), allow_nan=False))
+                for name, data in port_structures.templates(structures, report):
                     if name in written:
                         raise ValueError(f"Duplicate staged path: {name}")
                     written.add(name)

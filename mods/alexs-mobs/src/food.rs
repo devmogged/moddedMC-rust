@@ -62,13 +62,17 @@ fn leaf_loot(key: &str, context: LootContext<'_>) -> Vec<LootPool> {
     leaf_item_pools(item, context, enabled, chance)
 }
 
-// ServerEvents.onWanderingTradeSetup: unconditional offers. The banana peel
-// offer is registered by pack3; spawn-weight-gated offers need the host's
-// effective spawn configuration (and the blobfish bucket is not yet ported).
-fn wandering_offers(enabled: bool) -> impl Iterator<Item = Trade<'static>> {
+// ServerEvents.onWanderingTradeSetup. The banana peel is registered by pack3.
+fn wandering_offers(
+    weights: &super::trade_spawns::Weights,
+) -> impl Iterator<Item = Trade<'static>> {
+    use super::{blobfish, dispenser, insects, pack2};
     [
         (Pool::Common, "alexsmobs:animal_dictionary", 4, 1, 2, 1),
         (Pool::Common, "alexsmobs:acacia_blossom", 3, 2, 2, 1),
+        (Pool::Common, dispenser::OOTHECA, 2, 1, 2, 1),
+        (Pool::Common, blobfish::BUCKET, 4, 1, 3, 1),
+        (Pool::Common, pack2::EGG, 6, 1, 2, 1),
         (Pool::Common, "alexsmobs:bear_fur", 1, 1, 2, 1),
         (Pool::Common, "alexsmobs:crocodile_scute", 5, 1, 2, 1),
         (Pool::Common, "alexsmobs:roadrunner_feather", 1, 2, 2, 2),
@@ -77,7 +81,14 @@ fn wandering_offers(enabled: bool) -> impl Iterator<Item = Trade<'static>> {
         (Pool::Uncommon, "alexsmobs:blood_sac", 5, 2, 3, 1),
     ]
     .into_iter()
-    .filter(move |_| enabled)
+    .filter(move |offer| match offer.1 {
+        dispenser::OOTHECA => {
+            weights.enabled(insects::natural_spawns().filter(|s| s.kind == insects::ROACH))
+        }
+        blobfish::BUCKET => weights.enabled([blobfish::SPAWN].into_iter()),
+        pack2::EGG => weights.enabled(pack2::crocodile_spawns()),
+        _ => true,
+    })
     .map(
         |(pool, result, cost_count, result_count, max_uses, xp)| Trade {
             pool,
@@ -94,7 +105,10 @@ fn wandering_offers(enabled: bool) -> impl Iterator<Item = Trade<'static>> {
 
 pub fn register_wandering_offers(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let trades = wandering_trades::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    for offer in wandering_offers(super::config::wandering_trader_offers()) {
+    if !super::config::wandering_trader_offers() {
+        return Ok(());
+    }
+    for offer in wandering_offers(&super::trade_spawns::Weights::load()) {
         trades.register(reg, &offer)?;
     }
     Ok(())
@@ -549,5 +563,80 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{blobfish, dispenser, pack2, trade_spawns::Weights};
+
+    #[test]
+    fn enabled_species_register_the_three_exact_startup_offers() {
+        let weights = Weights::default();
+        let offers: Vec<_> = wandering_offers(&weights).collect();
+        assert_eq!(offers.len(), 11);
+        for (id, cost, uses) in [
+            (dispenser::OOTHECA, 2, 2),
+            (blobfish::BUCKET, 4, 3),
+            (pack2::EGG, 6, 2),
+        ] {
+            let offer = offers.iter().find(|offer| offer.result == id).unwrap();
+            assert!(matches!(offer.pool, Pool::Common));
+            assert_eq!(offer.cost, "minecraft:emerald");
+            assert_eq!(
+                (
+                    offer.cost_count,
+                    offer.result_count,
+                    offer.max_uses,
+                    offer.xp
+                ),
+                (cost, 1, uses, 1)
+            );
+            assert_eq!(offer.price_multiplier.to_bits(), 0.05_f32.to_bits());
+        }
+    }
+
+    fn results(input: &str) -> Vec<&'static str> {
+        let weights: Weights = serde_json::from_str(input).unwrap();
+        wandering_offers(&weights)
+            .map(|offer| offer.result)
+            .collect()
+    }
+
+    #[test]
+    fn zero_species_weights_remove_only_their_offers_and_valid_row_restores_one() {
+        let disabled = results(
+            r#"{"alexsmobs:cockroach":{"weight":0},"alexsmobs:blobfish":{"weight":0},"alexsmobs:crocodile":{"weight":0}}"#,
+        );
+        assert_eq!(
+            disabled,
+            [
+                "alexsmobs:animal_dictionary",
+                "alexsmobs:acacia_blossom",
+                "alexsmobs:bear_fur",
+                "alexsmobs:crocodile_scute",
+                "alexsmobs:roadrunner_feather",
+                "alexsmobs:mosquito_larva",
+                "alexsmobs:sombrero",
+                "alexsmobs:blood_sac",
+            ]
+        );
+        let reenabled = results(
+            r#"{"alexsmobs:cockroach":{"weight":0},"alexsmobs:blobfish":{"weight":0},"alexsmobs:crocodile":{"weight":0},"alexsmobs:crocodile@1":{"weight":1}}"#,
+        );
+        assert_eq!(reenabled.len(), disabled.len() + 1);
+        assert!(reenabled.contains(&pack2::EGG));
+        assert!(!reenabled.contains(&dispenser::OOTHECA));
+        assert!(!reenabled.contains(&blobfish::BUCKET));
+
+        // Invalid row group falls back to the complete actual default row.
+        let invalid = results(
+            r#"{"alexsmobs:cockroach":{"weight":0,"min_count":6},"alexsmobs:blobfish":{"weight":0},"alexsmobs:crocodile":{"weight":0}}"#,
+        );
+        assert_eq!(invalid.len(), disabled.len() + 1);
+        assert!(invalid.contains(&dispenser::OOTHECA));
+        assert!(!invalid.contains(&blobfish::BUCKET));
+        assert!(!invalid.contains(&pack2::EGG));
     }
 }

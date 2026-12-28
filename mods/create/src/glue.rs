@@ -232,6 +232,40 @@ pub fn targets_door(
             == Some(ID)
 }
 
+/// Released SuperGlueItem cancels the clicked block's use, not the item use,
+/// unless the selected face is glueable Chassis. Restrict the native ordinary
+/// route to a real selected singleton and empty offhand; other modes and
+/// unavailable or immovable cells retain the existing dispatch.
+pub(crate) fn pre_use(context: &UseOnBlock<'_>) -> Option<UseResult> {
+    let player = context.player?;
+    if context.item != ID
+        || context.creative
+        || context.sneaking
+        || context.stack.count() != 1
+        || !player.may_build()
+    {
+        return None;
+    }
+    let selected = player.player_selected_slot().filter(|&slot| slot < 9)?;
+    let borrowed = context.stack.read()?;
+    if player.player_inventory_item(40).is_some()
+        || player.player_inventory_stack(selected)? != borrowed
+    {
+        return None;
+    }
+    if crate::chassis::glueable_face(context.world, context.position, context.face)?
+        || !matches!(
+            states()?
+                .contraption_blocks
+                .classify(context.world, context.position),
+            Some(BlockMovement::Movable(_))
+        )
+    {
+        return None;
+    }
+    Some(UseResult::SkipBlockUse)
+}
+
 pub fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     if !context.player.is_some_and(|player| player.may_build()) {
         return UseResult::Fail;

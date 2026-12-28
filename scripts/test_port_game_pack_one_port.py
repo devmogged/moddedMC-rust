@@ -10,7 +10,7 @@ import check_game_pack_one_port as checker
 
 # The ordinary Scripts sparse checkout omits tests/client. Bind the exact
 # synthetic source to the tracked blob ID without fetching omitted content.
-SCENE = '''# Subject: exact game-pack-capable host and Companion, Java edition 26.3.
+SCENE = '''# Subject: exact game-pack-capable host and Companion, Java edition 26.4.1.
 # Pack the counter mod, then stage its two project-authored proof entries:
 #   python scripts/stage-game-pack-witness.py target/mods/counter.mmc RUN/mods/counter.mmc
 # Supply that staged counter as the only mod to the client harness. An ordinary counter

@@ -5,6 +5,7 @@ import argparse
 import json
 import math
 import re
+import sys
 import zipfile
 from collections import Counter
 from pathlib import Path
@@ -357,15 +358,18 @@ def definition(code, i, spec, *, parameter=False, receiver=None, review_key=Fals
         bounds = [parse(code[i-3][1]), parse(code[i-2][1])]
     else:
         raise ValueError(f"{name}: unsupported type {kind}")
-    if (start < minimum or code[i-1] != call or len(code[start]) < 2
-            or (not reviewed and len(code[start]) != 2) or code[start][0] != "STRING"
-            or receiver is None and not review_key and not double and not reviewed and code[start][1] != name
+    if (start < minimum or code[i-1] != call or len(code[start]) < 2 or code[start][0] != "STRING"
+            or not (review_key or reviewed) and len(code[start]) != 2
+            or receiver is None and not (review_key or reviewed or double) and code[start][1] != name
             or len(code[start+1]) != 2
             or code[start+1][0] != ("LOAD" if parameter else literal)):
         raise ValueError(f"{name}: expected key and direct default for {call[2]}")
+    # ReadRegistrations emits STRING only for exact single-space separators. Other text is opaque.
     key, value = " ".join(code[start][1:]), (float if double else int)(code[start+1][1])
+    if review_key and not re.fullmatch(r"[A-Za-z0-9_-]+(?:[ .][A-Za-z0-9_-]+)*", key):
+        raise ValueError(f"{name}: unsupported literal setting key")
     if double and (not all(math.isfinite(n) for n in (value, *bounds))
-                   or (not reviewed and not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", key))):
+                   or not (review_key or reviewed) and not port_config_static.ID.fullmatch(key)):
         raise ValueError(f"{name}: expected finite bounds and a literal key")
     if reviewed and not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*(?: [A-Za-z0-9_]+)*", key):
         raise ValueError(f"{name}: unsupported reviewed key")
@@ -645,13 +649,16 @@ def profiles(methods, owner, spec, writes):
             if scalar and ("MUTABLE", name, kind) in methods[owner, "<fields>", "-"]:
                 if writes[name, kind] != 1:
                     raise ValueError(f"{name}: additional or ambiguous settings writer")
-                result["initializers"][name] = definition(code, i, spec)
+                result["initializers"][name] = definition(code, i, spec, review_key=True, comment_varargs=True)
                 continue
             if fields.get(name) != kind or (scalar and kind in (f"L{spec}$DoubleValue;", f"L{spec}$ConfigValue;")
                                             and writes[name, kind] != 1):
                 raise ValueError(f"{name}: expected one final assignment")
             if scalar:
-                result["values"][name] = definition(code, i, spec)
+                value = definition(code, i, spec, review_key=True, comment_varargs=True)
+                if value["key"] != name and writes[name, kind] != 1:
+                    raise ValueError(f"{name}: additional or ambiguous settings writer")
+                result["values"][name] = value
                 continue
             if child not in result["groups"]:
                 result["groups"][child] = group(methods, child, spec, pair)
@@ -775,13 +782,19 @@ def nested_profiles(jar, digest, sections):
         raise ValueError("too many nested settings types to verify")
     refs.markers = tuple(t.encode() for t in markers)
 
-    def visit(kind, name, raw):
-        if kind == "class":
-            if name.startswith("META-INF/") and any(marker in raw for marker in refs.markers):
-                raise ValueError(f"{name}: review version-specific section")
-            refs(kind, name, raw)
+    class _NestedRefsVisitor:
+        __slots__ = ()
 
-    if Release(jar, visit, normalize=False).sha256 != digest:
+        def wants_release_member(self, kind, name):
+            return kind == "class"
+
+        def __call__(self, kind, name, raw):
+            if kind == "class":
+                if name.startswith("META-INF/") and any(marker in raw for marker in refs.markers):
+                    raise ValueError(f"{name}: review version-specific section")
+                refs(kind, name, raw)
+
+    if Release.visit_members(jar, _NestedRefsVisitor()).sha256 != digest:
         raise ValueError("release changed during section analysis")
     index = next(method_groups([refs], "--settings"))
     writes = Counter(op[2:] for (_, name, _), body in index.items() if name == "<writes>" for op in body)
@@ -817,33 +830,54 @@ def nested_profiles(jar, digest, sections):
     return owners
 
 
-def scan(jar, expected=None, *, source_facades=False):
-    import port_config_fields
-    import port_settings_facades
-    facade_owners = set()
-    annotated = Registrations()
-    annotated.markers = port_config_fields.MARKERS
-    sections = Registrations()
-    sections.markers = (b"Ljava/lang/String;I[Ljava/lang/String;)V",)
-    reg = Registrations()
-    reg.markers = tuple((spec + suffix).encode() for spec in SPECS
-                        for suffix in ("$Builder", "$IntValue;", "$BooleanValue;", "$DoubleValue;", "$ConfigValue;")) + (
-                            CATNIP_BOOL.encode(), CATNIP_INT.encode(), CATNIP_GROUP_CALL.encode(), CATNIP_NESTED_CALL.encode())
+class SettingsSources:
+    """Collect the same bounded class evidence during a standalone or shared release visit."""
 
-    def visit(kind, name, raw):
+    MARKERS = tuple((spec + suffix).encode() for spec in SPECS
+                    for suffix in ("$Builder", "$IntValue;", "$BooleanValue;", "$DoubleValue;", "$ConfigValue;")) + (
+                        CATNIP_BOOL.encode(), CATNIP_INT.encode(), CATNIP_GROUP_CALL.encode(), CATNIP_NESTED_CALL.encode())
+
+    def __init__(self, source_facades=False):
+        import port_config_fields
+        self.facades = set() if source_facades else None
+        self.annotated = Registrations()
+        self.annotated.markers = port_config_fields.MARKERS
+        self.sections = Registrations()
+        self.sections.markers = (b"Ljava/lang/String;I[Ljava/lang/String;)V",)
+        self.reg = Registrations()
+        self.reg.markers = self.MARKERS
+
+    def wants_release_member(self, kind, name):
+        return kind == "class"
+
+    def __call__(self, kind, name, raw):
         if kind != "class":
             return
-        if name.startswith("META-INF/") and any(marker in raw for marker in reg.markers + sections.markers + annotated.markers):
+        if name.startswith("META-INF/") and any(marker in raw for marker in
+                                                self.reg.markers + self.sections.markers + self.annotated.markers):
             raise ValueError(f"{name}: review version-specific settings")
-        if source_facades and port_settings_facades.candidate(name, raw):
-            facade_owners.add(name.removesuffix(".class"))
-        reg(kind, name, raw)
-        sections(kind, name, raw)
-        annotated(kind, name, raw)
+        if self.facades is not None:
+            import port_settings_facades
+            if port_settings_facades.candidate(name, raw):
+                self.facades.add(name.removesuffix(".class"))
+        if b"Config" in raw:
+            self.reg(kind, name, raw)
+            self.annotated(kind, name, raw)
+        self.sections(kind, name, raw)
 
-    release = Release(jar, visit, normalize=False)
+
+def scan(jar, expected=None, *, source_facades=False):
+    sources = SettingsSources(source_facades)
+    release = Release.visit_members(jar, sources)
     if expected and release.sha256 != expected:
         raise ValueError("release changed during settings analysis")
+    return analyze(release, sources)
+
+
+def analyze(release, sources):
+    import port_config_fields
+    jar = release.source_path
+    reg, sections, annotated = sources.reg, sources.sections, sources.annotated
     methods = next(method_groups([reg], "--settings"))
     # The owner of a field reference can be a subclass. Refuse name/type
     # collisions rather than assuming an unexamined inheritance path is safe.
@@ -927,8 +961,9 @@ def scan(jar, expected=None, *, source_facades=False):
     blockstates = sorted(f"{m[1]}:{m[2]}" for kind, path in release.hashes
                          if kind == "assets" and (m := re.fullmatch(r"assets/([^/]+)/blockstates/(.+)\.json", path)))
     report = dict(sha256=release.sha256, owners=owners, blockstates=blockstates)
-    if source_facades:
-        report["source_facade_operands"] = port_settings_facades.resolve(release, facade_owners)
+    if sources.facades is not None:
+        import port_settings_facades
+        report["source_facade_operands"] = port_settings_facades.resolve(release, sources.facades)
     return report
 
 
@@ -997,7 +1032,7 @@ def select_forwarded(row, child, schema):
     for name in schema["fields"]:
         if not isinstance(name, str):
             raise ValueError(f"{child}: expected settings field name")
-        arg = row["forwarded"].get(name)
+        arg = row.get("forwarded", {}).get(name)
         if not arg or arg["group"] != child or len(arg["defaults"]) != len(keys):
             reason = row["review"].get(name, {}).get("reason", "missing or changed settings call")
             raise ValueError(f"{child}.{name}: {reason}")
@@ -1036,6 +1071,13 @@ def select_reviewed_leaves(owner, row, schema):
 def select(report, policy, *, proof=None):
     import port_config_fields
 
+    if isinstance(policy, dict) and "json_groups" in policy:
+        prior = {k: v for k, v in policy.items() if k != "json_groups"}
+        check_json_group_extension(prior, policy)
+        chosen = select(report, prior, proof=proof)
+        json_group_fields(chosen, policy)
+        return chosen
+
     if isinstance(policy, dict) and "startup_bindings" in policy:
         chosen = select(report, {k: v for k, v in policy.items() if k != "startup_bindings"}, proof=proof)
         startup_fields(chosen, policy["startup_bindings"])
@@ -1067,7 +1109,7 @@ def select(report, policy, *, proof=None):
     maps = ("groups", "values", "initializers", "literals", "static_specs", "ranged_static_specs",
             "additional_values", "forwarded", "additional_forwarded", "catnip_bools", "startup_scalars",
             "startup_id_lists", "reviewed_leaves")
-    if (not isinstance(policy, dict) or set(policy) - {"owner", "blocks", "provider", "startup_reader", *maps}
+    if (not isinstance(policy, dict) or set(policy) - {"owner", "blocks", "provider", "startup_reader", "auto_config", *maps}
             or not isinstance(policy.get("owner"), str)
             or not all(isinstance(policy.get(k, {}), dict) for k in maps)):
         raise ValueError("expected settings owner, groups or values")
@@ -1083,6 +1125,10 @@ def select(report, policy, *, proof=None):
 
     owner = policy["owner"]
     row = builder(owner)
+    if "auto_config" in row or "auto_config" in policy:
+        if (set(policy) != {"owner", "auto_config", "literals"} or "auto_config" not in row
+                or policy["auto_config"] != row["auto_config"]):
+            raise ValueError(f"{owner}: select the exact AutoConfig name and primitive fields")
     chosen = {}
     if "catnip_bools" in row and "catnip_bools" in policy:
         if set(policy) != {"owner", "catnip_bools"} or not policy["catnip_bools"]:
@@ -1101,7 +1147,7 @@ def select(report, policy, *, proof=None):
         for error in row["review"].values():
             if error["type"] == f"L{child};":
                 raise ValueError(error["reason"])
-        group = row["groups"].get(child)
+        group = row.get("groups", {}).get(child)
         if not group or not group["fields"] or not isinstance(schema, list) or len(schema) != 2:
             raise ValueError(f"{child}: expected a reviewed pair of settings")
         keys, types = [], []
@@ -1138,16 +1184,16 @@ def select(report, policy, *, proof=None):
         for name, rule in fields.items():
             if name in chosen:
                 raise ValueError(f"{declaring}.{name}: duplicate settings field")
-            if name not in config[source]:
+            value = config.get(source, {}).get(name)
+            if value is None:
                 reason = config["review"].get(name, {}).get("reason", "missing or unsupported scalar setting")
                 raise ValueError(f"{declaring}.{name}: {reason}")
-            value = config[source][name]
-            if type(value["operand"]) is float:
+            if type(value["operand"]) is float or value["key"] != name:
                 if not isinstance(rule, dict) or rule.keys() != {"key", "rule"} or rule["key"] != value["key"]:
                     raise ValueError(f"{declaring}.{name}: review exact setting key")
                 kind = native_type(value, rule["rule"])
                 chosen[name] = dict(group=None, keys=[value["key"]], types=[kind], defaults=[value["operand"]],
-                                    bounds=value["bounds"], declaring=declaring)
+                                    declaring=declaring, **({"bounds": value["bounds"]} if value["bounds"] else {}))
                 continue
             chosen[name] = dict(group=None, keys=[name], types=[native_type(value, rule)], defaults=[value["operand"]])
     for name, field in select_reviewed_leaves(owner, row, policy.get("reviewed_leaves", {})):
@@ -1201,11 +1247,11 @@ def check_update(before, after):
             raise ValueError(f"review new or retired settings field {name}")
         provider.check_lists(name, before[name], after[name])
         old, new = before[name], after[name]
-        identity = ("group", "label", "descriptor", "factory", "parameters")
+        identity = ("group", "label", "descriptor", "factory", "parameters", "keys")
         if "config_path" in old or "config_path" in new:
-            identity += ("declaring", "keys", "types", "config_path", "builder", "spec", "startup", "template_only")
+            identity += ("declaring", "types", "config_path", "builder", "spec", "startup", "template_only")
         if "bounds" in old or "bounds" in new:
-            identity += ("declaring", "keys", "types", "bounds")
+            identity += ("declaring", "types", "bounds")
         if any(old.get(key) != new.get(key) for key in identity):
             raise ValueError(f"review reclassified settings field {name}")
         if old["group"] and any(a > b for a, b in zip(old["defaults"], new["defaults"], strict=True)):
@@ -1214,6 +1260,396 @@ def check_update(before, after):
 
 def rust_setting(field):
     return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", field).upper()
+
+
+JSON_NATIVE_FIELD = re.compile(r"[a-z][a-z0-9_]{0,63}")
+JSON_KEY = re.compile(r"[a-z][A-Za-z]{0,63}")
+JSON_RESERVED = set("as async await break const continue crate dyn else enum extern false fn for gen if impl in "
+                    "let loop match mod move mut pub ref return self static struct super trait true type unsafe use "
+                    "where while yield abstract become box do final macro override priv try typeof unsized virtual union".split())
+
+
+def json_native_name(key):
+    name = rust_setting(key).lower()
+    first, *rest = name.split("_")
+    if first + "".join(part.capitalize() for part in rest) != key or name in JSON_RESERVED:
+        raise ValueError(f"{key}: ambiguous or reserved JSON field spelling")
+    return name
+
+
+def json_extended_spec(group):
+    """New binding modes are explicit; existing named serde groups retain their wire format."""
+    mode = group["mode"]
+    if (mode not in ("serde", "value_strict", "value_lenient")
+            or mode != "serde" and (not group["copy"] or group["deny_unknown"])):
+        raise ValueError("invalid extended JSON settings reader mode")
+    fields = group["fields"]
+    names, keys, sources = set(), set(), set()
+    for field in fields:
+        if (not isinstance(field, dict) or not {"key", "source"} <= field.keys()
+                <= {"key", "source", "parameter", "field", "as"}
+                or any(not isinstance(field.get(k), str) or not JSON_KEY.fullmatch(field[k])
+                       for k in ("key", "source"))
+                or ("parameter" in field and
+                    (not isinstance(field["parameter"], str) or not JSON_KEY.fullmatch(field["parameter"])))
+                or ("as" in field and (mode != "value_lenient" or field["as"] != "i64"))
+                or ("field" in field and mode == "serde")):
+            raise ValueError("invalid exact JSON binding field")
+        default_name = json_native_name(field["key"])
+        name = field.get("field", default_name)
+        source = (field["source"], field.get("parameter"))
+        if (not isinstance(name, str) or not JSON_NATIVE_FIELD.fullmatch(name)
+                or name in JSON_RESERVED or name in names or field["key"] in keys or source in sources):
+            raise ValueError("duplicate or invalid JSON binding name or source")
+        names.add(name)
+        keys.add(field["key"])
+        sources.add(source)
+    return keys, sources
+
+
+def json_group_specs(policy):
+    """Bounded appended named groups, in the reviewed native field order."""
+    groups = policy.get("json_groups")
+    if not isinstance(groups, list) or not 1 <= len(groups) <= 16:
+        raise ValueError("expected one to sixteen named JSON settings groups")
+    names, selected, sources = set(), set(), set()
+    for group in groups:
+        required = {"name", "fields", "copy", "deny_unknown"}
+        if (not isinstance(group, dict) or group.keys() not in (required, required | {"mode"})
+                or not isinstance(group["name"], str) or not re.fullmatch(r"[A-Z][A-Za-z0-9]{0,47}", group["name"])
+                or group["name"] in names or type(group["copy"]) is not bool
+                or type(group["deny_unknown"]) is not bool):
+            raise ValueError("invalid or duplicate JSON settings group")
+        fields = group["fields"]
+        if not isinstance(fields, list) or not 1 <= len(fields) <= 32:
+            raise ValueError("expected one to thirty-two reviewed JSON binding fields")
+        if "mode" in group:
+            keys, bound = json_extended_spec(group)
+        else:
+            if (any(not isinstance(name, str) or not JSON_KEY.fullmatch(name) for name in fields)
+                    or len(set(fields)) != len(fields)):
+                raise ValueError("expected distinct reviewed JSON scalar names")
+            keys, bound = set(fields), {(name, None) for name in fields}
+        if selected & keys or sources & bound:
+            raise ValueError("expected distinct reviewed JSON scalar names and binding sources")
+        names.add(group["name"])
+        selected.update(keys)
+        sources.update(bound)
+    return groups
+
+def check_json_group_extension(before, after):
+    """Rendering changes no previously reviewed literal or existing native group."""
+    def exact(value):
+        return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+    allowed = {"owner", "values", "initializers", "literals", "additional_values", "groups", "forwarded",
+               "additional_forwarded", "catnip_bools", "blocks", "provider", "json_groups"}
+    if (not isinstance(before, dict) or not isinstance(after, dict)
+            or not isinstance(before.get("owner"), str) or not before["owner"]
+            or before.keys() - allowed or after.keys() - allowed
+            or exact({k: v for k, v in before.items() if k != "json_groups"})
+            != exact({k: v for k, v in after.items() if k != "json_groups"})):
+        raise ValueError("JSON settings extension cannot change existing legacy scalar rules")
+    prior = json_group_specs(before) if "json_groups" in before else []
+    current = json_group_specs(after)
+    if len(current) <= len(prior) or exact(prior) != exact(current[:len(prior)]):
+        raise ValueError("JSON settings extension must append distinct groups")
+    if "provider" in after:
+        # A protected provider receipt may be retained unchanged, but no new JSON
+        # binding may select a provider or forwarded tuple member in that policy.
+        for group in current:
+            if "mode" not in group or any("parameter" in field for field in group["fields"]):
+                raise ValueError("provider-bearing JSON settings require explicit direct scalar bindings")
+    return prior, current
+
+
+def legacy_json_rules(policy):
+    rules = {}
+    additional = policy.get("additional_values", {})
+    if not isinstance(additional, dict):
+        raise ValueError("expected reviewed direct scalar owners")
+    for fields in (policy.get("values", {}), policy.get("initializers", {}),
+                   policy.get("literals", {}), *additional.values()):
+        if not isinstance(fields, dict):
+            raise ValueError("expected reviewed direct scalar rules")
+        for name, rule in fields.items():
+            rules.setdefault(name, []).append(rule)
+    aliases = policy.get("catnip_bools", {})
+    if not isinstance(aliases, dict) or any(not isinstance(name, str) for name in aliases.values()):
+        raise ValueError("expected reviewed Catnip boolean rules")
+    for name in aliases.values():
+        rules.setdefault(name, []).append(["bool"])
+    return rules
+
+
+def json_literal_rule(rule, value):
+    """Match an exact primitive type and the prior reviewed finite unsigned bounds."""
+    if not isinstance(rule, list) or not rule or not isinstance(rule[0], str):
+        raise ValueError("invalid reviewed JSON literal rule")
+    kind, *bounds = rule
+    if not ((kind == "bool" and type(value) is bool and not bounds)
+            or (kind in LIMITS and type(value) is int and len(bounds) == 2
+                and all(type(n) is int for n in bounds)
+                and 0 <= bounds[0] <= value <= bounds[1] <= LIMITS[kind])):
+        raise ValueError("JSON binding needs a reviewed boolean or bounded unsigned literal")
+    return kind, bounds
+
+
+def json_forwarded_profile(policy, source):
+    """Only a directly reviewed primary/independent forwarded tuple, never a provider projection."""
+    if "provider" in policy:
+        raise ValueError("provider JSON tuple projection is not supported")
+    additional = policy.get("additional_forwarded", {})
+    if not isinstance(additional, dict):
+        raise ValueError("invalid reviewed forwarded owners")
+    choices = []
+    for profiles in (policy.get("forwarded", {}), *additional.values()):
+        if not isinstance(profiles, dict):
+            raise ValueError("invalid reviewed forwarded profiles")
+        for child, spec in profiles.items():
+            if (not isinstance(spec, dict) or spec.keys() != {"fields", "parameters"}
+                    or not isinstance(spec["fields"], list)):
+                raise ValueError("invalid reviewed forwarded profile")
+            if source not in spec["fields"]:
+                continue
+            if spec["fields"].count(source) != 1:
+                raise ValueError("ambiguous reviewed tuple source")
+            choices.append((child, spec["parameters"]))
+    if len(choices) != 1 or source in legacy_json_rules(policy):
+        raise ValueError(f"{source}: missing or ambiguous forwarded JSON tuple")
+    child, parameters = choices[0]
+    if (not isinstance(parameters, list) or not 2 <= len(parameters) <= 16
+            or any(not isinstance(p, list) or len(p) != 4
+                   or not isinstance(p[0], str) or not JSON_KEY.fullmatch(p[0])
+                   or not isinstance(p[1], str) or p[1] not in LIMITS
+                   or any(type(n) is not int for n in p[2:])
+                   or not 0 <= p[2] <= p[3] <= LIMITS[p[1]] for p in parameters)
+            or len({p[0] for p in parameters}) != len(parameters)):
+        raise ValueError("JSON tuple needs exact ordered bounded unsigned parameters")
+    return child, parameters
+
+
+def json_extended_fields(chosen, policy, group):
+    rules = legacy_json_rules(policy)
+    fields = []
+    for binding in group["fields"]:
+        source = binding["source"]
+        evidence = chosen.get(source)
+        constant = rust_setting(source)
+        if not evidence or evidence.get("startup") or evidence.get("template_only"):
+            raise ValueError(f"{source}: missing exact prior JSON binding evidence")
+        if "parameter" in binding:
+            child, parameters = json_forwarded_profile(policy, source)
+            keys, kinds = [p[0] for p in parameters], [p[1] for p in parameters]
+            if (evidence.get("group") != child or evidence.get("keys") != keys
+                    or evidence.get("types") != kinds or len(evidence.get("defaults", ())) != len(parameters)
+                    or binding["parameter"] not in keys):
+                raise ValueError(f"{source}: JSON tuple proof, order or parameter changed")
+            for parameter, value in zip(parameters, evidence["defaults"], strict=True):
+                json_literal_rule(parameter[1:], value)
+            index = keys.index(binding["parameter"])
+            kind, bounds = json_literal_rule(parameters[index][1:], evidence["defaults"][index])
+            constant += f".{index}"
+        else:
+            declared = rules.get(source, [])
+            if (evidence.get("group") is not None or len(declared) != 1
+                    or evidence.get("keys") != [source] or len(evidence.get("defaults", ())) != 1):
+                raise ValueError(f"{source}: JSON group needs an exact direct legacy scalar")
+            kind, bounds = json_literal_rule(declared[0], evidence["defaults"][0])
+            if evidence.get("types") != [kind]:
+                raise ValueError(f"{source}: JSON binding scalar type changed")
+        if group["mode"] == "value_lenient":
+            if binding.get("as") == "i64" and kind in ("u8", "u16", "u32"):
+                kind, constant = "i64", f"i64::from({constant})"
+            elif kind != "bool" or "as" in binding:
+                raise ValueError("lenient JSON binding accepts bool or explicit lossless signed widening")
+        elif "as" in binding:
+            raise ValueError("JSON widening requires the explicit lenient reader")
+        fields.append((binding.get("field", json_native_name(binding["key"])),
+                       binding["key"], constant, kind, bounds))
+    return fields
+
+
+def json_extended_module(group, fields):
+    name, mode = "Json" + group["name"], group["mode"]
+    if mode == "serde":
+        traits = "Clone, Copy, serde::Deserialize" if group["copy"] else "serde::Deserialize"
+        deny = ", deny_unknown_fields" if group["deny_unknown"] else ""
+        lines = ["", f"#[derive({traits})]", f'#[serde(default, rename_all = "camelCase"{deny})]']
+    else:
+        lines = ["", "#[derive(Clone, Copy)]"]
+    lines.append(f"pub(crate) struct {name} {{")
+    lines.extend(f"    pub(crate) {field}: {kind}," for field, _, _, kind, _ in fields)
+    lines.extend(("}", "", "#[rustfmt::skip]", f"impl Default for {name} {{",
+                  "    fn default() -> Self {", "        Self {"))
+    lines.extend(f"            {field}: {constant}," for field, _, constant, _, _ in fields)
+    lines.extend(("        }", "    }", "}"))
+    checks = [f"({bounds[0]}..={bounds[1]}).contains(&self.{field})"
+              for field, _, _, _, bounds in fields if bounds]
+    if mode == "serde":
+        if checks:
+            lines.extend(("", "#[rustfmt::skip]", f"impl {name} {{",
+                          "    pub(crate) fn valid(&self) -> bool {", "        " + checks[0]))
+            lines.extend("            && " + check for check in checks[1:])
+            lines.extend(("    }", "}"))
+        return lines
+    lines.extend(("", "#[rustfmt::skip]", f"impl {name} {{"))
+    if mode == "value_strict":
+        lines.extend(("    pub(crate) fn read_value(value: &serde_json::Value) -> Option<Self> {",
+                      "        let object = value.as_object()?;", "        let defaults = Self::default();",
+                      "        let parsed = Self {"))
+        for field, key, _, kind, _ in fields:
+            read = ("value.as_bool()?" if kind == "bool" else "value.as_u64()?" if kind == "u64"
+                    else f"{kind}::try_from(value.as_u64()?).ok()?")
+            lines.extend((f'            {field}: match object.get("{key}") {{',
+                          f"                None => defaults.{field},",
+                          f"                Some(value) => {read},", "            },"))
+        lines.extend(("        };", "        parsed.valid().then_some(parsed)" if checks else "        Some(parsed)",
+                      "    }"))
+        if checks:
+            lines.extend(("", "    fn valid(&self) -> bool {", "        " + checks[0]))
+            lines.extend("            && " + check for check in checks[1:])
+            lines.append("    }")
+    else:
+        lines.extend(("    pub(crate) fn read_value(value: &serde_json::Value) -> Self {",
+                      "        let defaults = Self::default();", "        Self {"))
+        for field, key, _, kind, _ in fields:
+            method = "as_bool" if kind == "bool" else "as_i64"
+            lines.append(f'            {field}: value.get("{key}").and_then(serde_json::Value::{method})'
+                         f'.unwrap_or(defaults.{field}),')
+        lines.extend(("        }", "    }"))
+    lines.append("}")
+    return lines
+
+
+def json_group_fields(chosen, policy):
+    """Reuse only already selected literal primary defaults and their exact reviewed bounds."""
+    groups = json_group_specs(policy)
+    rules = legacy_json_rules(policy)
+    result = []
+    for group in groups:
+        if "mode" in group:
+            result.append((group, json_extended_fields(chosen, policy, group)))
+            continue
+        fields = []
+        for source in group["fields"]:
+            evidence, declared = chosen.get(source), rules.get(source, [])
+            if (not evidence or evidence.get("group") is not None or evidence.get("startup")
+                    or evidence.get("template_only") or len(declared) != 1
+                    or evidence.get("keys") != [source] or len(evidence.get("defaults", ())) != 1
+                    or not isinstance(declared[0], list) or not declared[0]):
+                raise ValueError(f"{source}: JSON group needs an existing exact legacy scalar")
+            kind, *bounds = declared[0]
+            if not isinstance(kind, str) or evidence.get("types") != [kind]:
+                raise ValueError(f"{source}: JSON group scalar type changed")
+            value, = evidence["defaults"]
+            if not ((kind == "bool" and type(value) is bool and not bounds)
+                    or (kind in LIMITS and type(value) is int and len(bounds) == 2
+                        and all(type(n) is int for n in bounds)
+                        and 0 <= bounds[0] <= value <= bounds[1] <= LIMITS[kind])):
+                raise ValueError(f"{source}: JSON group needs a reviewed boolean or bounded unsigned scalar")
+            name = rust_setting(source).lower()
+            # Do not invent a native alias: serde camelCase must recover the selected key.
+            first, *rest = name.split("_")
+            if first + "".join(part.capitalize() for part in rest) != source:
+                raise ValueError(f"{source}: ambiguous JSON field spelling")
+            if name in {"as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum",
+                        "extern", "false", "fn", "for", "gen", "if", "impl", "in", "let", "loop", "match",
+                        "mod", "move", "mut", "pub", "ref", "return", "self", "static", "struct", "super",
+                        "trait", "true", "type", "unsafe", "use", "where", "while", "yield", "abstract",
+                        "become", "box", "do", "final", "macro", "override", "priv", "try", "typeof",
+                        "unsized", "virtual", "union"}:
+                raise ValueError(f"{source}: reserved JSON field spelling")
+            fields.append((name, rust_setting(source), kind, bounds))
+        result.append((group, fields))
+    return result
+
+
+def json_group_module(chosen, policy):
+    lines = []
+    for group, fields in json_group_fields(chosen, policy):
+        if "mode" in group:
+            lines.extend(json_extended_module(group, fields))
+            continue
+        name = "Json" + group["name"]
+        traits = "Clone, Copy, serde::Deserialize" if group["copy"] else "serde::Deserialize"
+        deny = ", deny_unknown_fields" if group["deny_unknown"] else ""
+        lines.extend(("", f"#[derive({traits})]", f'#[serde(default, rename_all = "camelCase"{deny})]',
+                      f"pub(crate) struct {name} {{"))
+        lines.extend(f"    pub(crate) {field}: {kind}," for field, _, kind, _ in fields)
+        lines.extend(("}", "", "#[rustfmt::skip]", f"impl Default for {name} {{",
+                      "    fn default() -> Self {", "        Self {"))
+        lines.extend(f"            {field}: {constant}," for field, constant, _, _ in fields)
+        lines.extend(("        }", "    }", "}"))
+        checks = [f"({bounds[0]}..={bounds[1]}).contains(&self.{field})"
+                  for field, _, _, bounds in fields if bounds]
+        if checks:
+            lines.extend(("", "#[rustfmt::skip]", f"impl {name} {{",
+                          "    pub(crate) fn valid(&self) -> bool {", "        " + checks[0]))
+            lines.extend("            && " + check for check in checks[1:])
+            lines.extend(("    }", "}"))
+    return lines
+
+
+def render_locked_json_groups(old, before, after):
+    """Render pure native bindings of already locked literals; never extract or infer values."""
+    prior, current = check_json_group_extension(before, after)
+    if (not isinstance(old, bytes) or not old.startswith(
+            b"// Generated by scripts/port_settings.py from reviewed release defaults.\n")
+            or not old.endswith(b"\n")):
+        raise ValueError("expected the exact locked generated settings module")
+    text = old.decode("utf-8")
+    chosen = {}
+    primitive = r"(?:bool|u8|u16|u32|u64|usize)"
+    literal = r"(?:true|false|0|[1-9][0-9]{0,19})"
+
+    def value(kind, raw):
+        if (kind == "bool") != (raw in ("true", "false")):
+            raise ValueError("invalid locked JSON literal type")
+        return raw == "true" if kind == "bool" else int(raw)
+
+    for group in current:
+        for field in group["fields"]:
+            source = field if isinstance(field, str) else field["source"]
+            parameter = None if isinstance(field, str) else field.get("parameter")
+            constant = rust_setting(source)
+            lines = re.findall(rf"(?m)^pub\(crate\) const {constant}\b[^\r\n]*$", text)
+            if len(lines) != 1:
+                raise ValueError(f"{source}: missing or ambiguous locked scalar constant")
+            if parameter is None:
+                match = re.fullmatch(rf"pub\(crate\) const {constant}: ({primitive}) = ({literal});", lines[0])
+                if match is None:
+                    raise ValueError(f"{source}: expected an exact previously generated scalar literal")
+                kind, raw = match.groups()
+                evidence = dict(group=None, keys=[source], types=[kind], defaults=[value(kind, raw)])
+            else:
+                child, parameters = json_forwarded_profile(after, source)
+                match = re.fullmatch(
+                    rf"pub\(crate\) const {constant}: \(({primitive}(?:, {primitive})+)\) = "
+                    rf"\(({literal}(?:, {literal})+)\);", lines[0])
+                if match is None:
+                    raise ValueError(f"{source}: expected an exact previously generated tuple literal")
+                kinds, values = (part.split(", ") for part in match.groups())
+                keys = [p[0] for p in parameters]
+                if len(kinds) != len(values) or kinds != [p[1] for p in parameters]:
+                    raise ValueError(f"{source}: locked tuple arity or type changed")
+                evidence = dict(group=child, keys=keys, types=kinds,
+                                defaults=[value(kind, raw) for kind, raw in zip(kinds, values, strict=True)])
+            if chosen.setdefault(source, evidence) != evidence:
+                raise ValueError(f"{source}: inconsistent retained JSON binding evidence")
+    # This revalidates exact prior/current native key, declared type and reviewed bounds
+    # using the same renderer as normal original-release generation.
+    suffix = ("\n".join(json_group_module(chosen, after)) + "\n").encode()
+    base = old
+    if prior:
+        previous = ("\n".join(json_group_module(chosen, before)) + "\n").encode()
+        if not old.endswith(previous):
+            raise ValueError("locked previous JSON settings group bytes do not reproduce")
+        base = old[:-len(previous)]
+    result = base + suffix
+    if not result.startswith(old) or result == old:
+        raise ValueError("JSON setting rendering must preserve the exact old output prefix")
+    return result
 
 
 def startup_fields(chosen, bindings):
@@ -1322,7 +1758,7 @@ def startup_toml(chosen):
     return "\n".join(lines) + "\n"
 
 
-def module(chosen, *, startup_bindings=None, startup_template=False):
+def module(chosen, *, startup_bindings=None, startup_template=False, json_policy=None):
     if not startup_template and any(row.get("template_only") for row in chosen.values()):
         raise ValueError("template-only scalars require a startup template")
     lines = ["// Generated by scripts/port_settings.py from reviewed release defaults."]
@@ -1340,7 +1776,7 @@ def module(chosen, *, startup_bindings=None, startup_template=False):
             "}",
             "",
         ))
-    names = set()
+    names = {"STARTUP_DEFAULTS_TOML"} if startup_template else set()
     previous = None
     for field, row in sorted(chosen.items(), key=lambda pair: (pair[1]["group"] or "", pair[0])):
         if row.get("template_only"):
@@ -1390,14 +1826,173 @@ def module(chosen, *, startup_bindings=None, startup_template=False):
         while '"' + marks in template:
             marks += "#"
         lines.extend(["", f'pub(crate) const STARTUP_DEFAULTS_TOML: &str = r{marks}"{template}"{marks};'])
+    if json_policy is not None:
+        lines.extend(json_group_module(chosen, json_policy))
     return ("\n".join(lines) + "\n").encode()
 
 
-def main():
+def module_for_policy(chosen, policy):
+    return module(chosen, startup_bindings=policy.get("startup_bindings"),
+                  startup_template=policy.get("startup_template", False),
+                  json_policy=policy if "json_groups" in policy else None)
+
+
+def drafts(report, policy=None):
+    """Propose independent settings policies. Only reviewed rules can select a module."""
+    import port_config_fields
+
+    selected = set()
+    if policy:
+        for section in policy.get("sections", [policy]):
+            for source in ("startup_scalars", "static_specs", "ranged_static_specs", "literals",
+                           "catnip_bools", "values", "initializers"):
+                selected.update((section["owner"], name) for name in section.get(source, {}))
+            for owner, fields in section.get("additional_values", {}).items():
+                selected.update((owner, name) for name in fields)
+            for group in section.get("provider", {}).get("groups", {}).values():
+                selected.update((section["owner"], name) for name in group["fields"])
+
+    suggestions, review, count = {}, {}, 0
+    for owner, row in sorted(report["owners"].items()):
+        pending = {name: reason if isinstance(reason, str) else reason["reason"].removeprefix(f"{name}: ")
+                   for name, reason in row["review"].items() if (owner, name) not in selected}
+        if row.get("startup_review"):
+            pending["<startup>"] = row["startup_review"]
+        keys = Counter(value["key"] for source in ("values", "initializers")
+                       for value in row.get(source, {}).values())
+        rules, seen = {}, set()
+        for source in ("startup_scalars", "literals", "catnip_bools", "values", "initializers"):
+            for name, value in sorted(row.get(source, {}).items()):
+                if (owner, name) in selected or name in seen:
+                    continue
+                seen.add(name)
+                if source == "catnip_bools":
+                    rule = value[0]
+                elif source == "literals":
+                    if "auto_config" in row:
+                        native = port_config_fields.AUTO_TYPES.get(value["descriptor"])
+                        if not native:
+                            pending[name] = "unsupported AutoConfig primitive"
+                            continue
+                        rule = [native]
+                    elif value["descriptor"] == "Z":
+                        rule = ["bool"]
+                    else:
+                        pending[name] = "annotated integer needs reviewed consumer bounds"
+                        continue
+                else:
+                    startup = source == "startup_scalars"
+                    kind = type(value["operand"])
+                    if kind not in (bool, int, float):
+                        pending[name] = "unsupported scalar type"
+                        continue
+                    if not startup and keys[value["key"]] != 1:
+                        pending[name] = "repeated key without a verified startup path"
+                        continue
+                    if kind is int and not startup and (not value["bounds"] or value["bounds"][0] < 0):
+                        pending[name] = "integer needs nonnegative bounds or an exact startup path"
+                        continue
+                    native = {bool: "bool", float: "f64", int: "i32" if startup else "u32"}[kind]
+                    rule = [native, *value["bounds"]]
+                    if startup:
+                        rule = dict(path=value["path"], rule=rule)
+                    elif kind is float or value["key"] != name:
+                        rule = dict(key=value["key"], rule=rule)
+                rules.setdefault(source, {})[name] = rule
+                pending.pop(name, None)
+        if rules:
+            if "auto_config" in row:
+                rules["auto_config"] = row["auto_config"]
+            # Catnip boolean keys are a separate selection from path-proven scalars.
+            if "catnip_bools" in rules and len(rules) > 1:
+                boolean = dict(owner=owner, catnip_bools=rules.pop("catnip_bools"))
+                draft = dict(sections=[dict(owner=owner, **rules), boolean])
+            else:
+                draft = dict(owner=owner, **rules)
+            try:
+                chosen = select(report, draft)
+                module(chosen)
+            except ValueError as error:
+                pending["<draft>"] = str(error)
+            else:
+                suggestions[owner] = draft
+                count += len(chosen)
+        if pending:
+            review[owner] = pending
+    return dict(fields=count, suggestions=suggestions, review=review)
+
+
+class _SurveyVisitor:
+    __slots__ = ("visit", "visit_selector", "sources", "refusal")
+
+    def __init__(self, visit, sources):
+        self.visit = visit
+        self.visit_selector = None if visit is None else type(visit).__dict__.get("wants_release_member")
+        self.sources = sources
+        self.refusal = None
+
+    def wants_release_member(self, kind, name):
+        return (kind == "class"
+                or (self.visit is not None
+                    and (self.visit_selector is None or self.visit_selector(self.visit, kind, name))))
+
+    def __call__(self, kind, name, raw):
+        if self.visit is not None and (self.visit_selector is None or self.visit_selector(self.visit, kind, name)):
+            self.visit(kind, name, raw)
+        if kind == "class" and self.refusal is None:
+            try:
+                self.sources(kind, name, raw)
+            except ValueError as error:
+                self.refusal = str(error)
+
+
+def survey_from(release, sources, refusal=None):
+    """Finish settings draft discovery from an already-visited release."""
+    if refusal is None:
+        if not (sources.reg.classes or sources.annotated.classes):
+            return {}
+        try:
+            return drafts(analyze(release, sources))
+        except (OSError, ValueError, zipfile.BadZipFile) as error:
+            refusal = str(error)
+    return dict(fields=0, suggestions={}, review={"<release>": refusal})
+
+
+def survey(jar, visit):
+    """Collect draft inputs during the hook pass. A settings refusal must not discard unrelated hooks."""
+    sources = SettingsSources()
+    both = _SurveyVisitor(visit, sources)
+    release = Release.visit_members(jar, both)
+    return release, survey_from(release, sources, both.refusal)
+
+
+def toml_draft(report, draft):
+    """Bind each exact scalar to its own same-type field when the port opts into TOML."""
+    sections = draft.get("sections", [draft])
+    scalars = next((s["startup_scalars"] for s in sections if "startup_scalars" in s), None)
+    if not scalars:
+        raise ValueError("no verified startup paths for a TOML reader")
+    rules = [dict(s, startup_reader="toml") if "startup_scalars" in s else s for s in sections]
+    bindings = {rust_setting(name).lower(): dict(type=entry["rule"][0], source=name)
+                for name, entry in scalars.items()}
+    policy = dict(rules[0] if len(rules) == 1 else dict(sections=rules),
+                  startup_template=True, startup_bindings=bindings)
+    chosen = select(report, policy)
+    if len({chosen[name]["spec"] for name in scalars}) != 1:
+        raise ValueError("separate startup specs need independent TOML readers")
+    module(chosen, startup_bindings=bindings, startup_template=True)
+    return policy
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("jar", type=Path)
     destination = parser.add_mutually_exclusive_group()
     destination.add_argument("--port", type=Path, help="select using settings-rules.json")
+    destination.add_argument("--draft", nargs="?", const="", metavar="OWNER",
+                             help="show scalar drafts and refusals, or print one owner's proposed rules")
+    parser.add_argument("--toml", action="store_true",
+                        help="include a TOML template and typed bindings with --draft OWNER")
     destination.add_argument("--source-facades", action="store_true",
                              help="include literal cross-loader arguments in read-only inspection")
     parser.add_argument("--provider", type=Path, help="verify and capture an exact library settings release")
@@ -1405,11 +2000,25 @@ def main():
     mode.add_argument("--write", action="store_true", help="create a new reviewed module")
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--scenario", type=Path, help="create a block settings and restart check")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if (args.write or args.check or args.scenario or args.provider) and not args.port:
         parser.error("expected --port")
+    if args.toml and not args.draft:
+        parser.error("--toml requires --draft OWNER")
     try:
         report = scan(args.jar, source_facades=args.source_facades)
+        if args.draft is not None:
+            result = dict(sha256=report["sha256"], **drafts(report))
+            if args.draft:
+                if args.draft not in result["suggestions"]:
+                    raise ValueError(f"{args.draft}: no scalar draft available, inspect --draft for refusals")
+                if args.draft in result["review"]:
+                    print("This owner has unresolved settings. Inspect --draft for details.", file=sys.stderr)
+                result = result["suggestions"][args.draft]
+                if args.toml:
+                    result = toml_draft(report, result)
+            print(json.dumps(result, indent=2, sort_keys=True))
+            return 0
         if not args.port:
             del report["blockstates"]
             print(json.dumps(report, indent=2, sort_keys=True))
@@ -1429,8 +2038,7 @@ def main():
         elif isinstance(policy, dict) and "provider" in policy:
             proof = provider.load(args.port)
         chosen = select(report, policy, proof=proof)
-        outputs[args.port / OUTPUT] = module(chosen, startup_bindings=policy.get("startup_bindings"),
-                                             startup_template=policy.get("startup_template", False))
+        outputs[args.port / OUTPUT] = module_for_policy(chosen, policy)
         changes = changed_files(outputs, {}, args.write)
         if args.write:
             write_files(changes)

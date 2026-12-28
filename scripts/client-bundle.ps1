@@ -4,7 +4,7 @@
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-function Get-ClientBundlePlainPath([string]$Path, [bool]$Directory) {
+function Get-ClientBundlePlainPath([string]$Path, [bool]$Directory, [switch]$ExclusiveArtifact) {
     if (-not $Path -or -not [IO.Path]::IsPathRooted($Path) -or
             ($env:OS -eq 'Windows_NT' -and $Path -notmatch '^[A-Za-z]:[\\/]')) {
         throw 'Client bundle paths must be explicit local absolute paths.'
@@ -22,6 +22,20 @@ function Get-ClientBundlePlainPath([string]$Path, [bool]$Directory) {
             if ($link) { throw "Client bundle path component '$name' is linked; supply the physical local path." }
             $kind = if ($expectedDirectory) { 'directory' } else { 'file' }
             throw "Client bundle path component '$name' has an unexpected type; expected $kind."
+        }
+        # Only raw bundle/package artifacts require exclusive regular-file custody.
+        # Core on Unix exposes non-following stat metadata on provider items.
+        # Leave Windows/Desktop and trusted checkout/toolchain paths unchanged.
+        if ($ExclusiveArtifact -and -not $expectedDirectory -and
+                $PSVersionTable.PSEdition -ceq 'Core' -and -not $IsWindows) {
+            $statProperty = $item.PSObject.Properties['UnixStat']
+            if ($null -eq $statProperty -or $null -eq $statProperty.Value) {
+                throw 'Client bundle Unix artifact metadata is unavailable.'
+            }
+            $stat = $statProperty.Value
+            if ([string]$stat.ItemType -cne 'File' -or $stat.HardlinkCount -ne 1) {
+                throw 'Client bundle Unix artifact must be a regular file with exactly one link.'
+            }
         }
         $parent = Split-Path -Path $cursor -Parent
         if (-not $parent -or $parent -eq $cursor) { break }
@@ -74,6 +88,15 @@ function Get-ClientBundleProjectProperty([string]$Project, [string]$Name) {
     return $value
 }
 
+# Keep the runtime identity an explicit allowlist, not an arbitrary version.
+# The manifest schema is unchanged; source-matched legacy and current stock
+# runtimes have distinct canonical IDs.
+function Get-ClientBundleRuntimeId([string]$Minecraft) {
+    if ($Minecraft -ceq '26.3') { return 'stock-26.3-v1' }
+    if ($Minecraft -ceq '26.4.1') { return 'stock-26.4.1-v1' }
+    throw 'Unsupported client bundle Minecraft version.'
+}
+
 function Get-ClientBundleRuntime([string]$Companion, [string]$Testkit) {
     $result = [ordered]@{}
     foreach ($pair in @(
@@ -88,7 +111,7 @@ function Get-ClientBundleRuntime([string]$Companion, [string]$Testkit) {
         }
         $result[$pair[0]] = $value
     }
-    if ($result.minecraft -cne '26.3') { throw 'Client bundle v1 supports Minecraft 26.3 only.' }
+    $null = Get-ClientBundleRuntimeId $result.minecraft
     return [pscustomobject]$result
 }
 
@@ -96,7 +119,7 @@ function Get-ClientBundleRuntime([string]$Companion, [string]$Testkit) {
 # (which ConvertFrom-Json alone can collapse), extra keys, wrong key casing,
 # ambiguous numbers or alternate encodings even on Windows PowerShell.
 function ConvertTo-ClientBundleManifest($Value) {
-    if ($Value.schema -ne 1 -or $Value.runtime -cne 'stock-26.3-v1') {
+    if ($Value.schema -ne 1 -or $Value.runtime -isnot [string]) {
         throw 'Unsupported client bundle manifest.'
     }
     foreach ($key in @('minecraft','loader','loom','fabric_api','companion_version','testkit_version')) {
@@ -104,7 +127,8 @@ function ConvertTo-ClientBundleManifest($Value) {
             throw "Invalid client bundle $key."
         }
     }
-    if ($Value.minecraft -cne '26.3') { throw 'Client bundle v1 supports Minecraft 26.3 only.' }
+    $runtimeId = Get-ClientBundleRuntimeId $Value.minecraft
+    if ($Value.runtime -cne $runtimeId) { throw 'Client bundle runtime ID does not match Minecraft version.' }
     foreach ($key in @('companion_commit','testkit_commit')) {
         Assert-ClientBundleHex $Value.$key 40 $key
     }
@@ -119,7 +143,7 @@ function ConvertTo-ClientBundleManifest($Value) {
     }
     return ([ordered]@{
         schema = 1
-        runtime = 'stock-26.3-v1'
+        runtime = $runtimeId
         minecraft = $Value.minecraft
         loader = $Value.loader
         loom = $Value.loom
@@ -193,7 +217,7 @@ function Import-ClientBundle([string]$Path, [string]$ExpectedHash, [string]$Comp
     Assert-ClientBundleHex $ExpectedHash 64 'archive checksum'
     Assert-ClientBundleHex $CompanionCommit 40 'expected Companion commit'
     Assert-ClientBundleHex $TestkitCommit 40 'expected testkit commit'
-    $path = Get-ClientBundlePlainPath $Path $false
+    $path = Get-ClientBundlePlainPath $Path $false -ExclusiveArtifact
     $run = Get-ClientBundlePlainPath $RunDir $true
     $stream = [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
     try {
@@ -297,8 +321,8 @@ function New-ClientBundleArchive([string]$OutputPath, [string]$CompanionJar, [st
     $output = [IO.Path]::GetFullPath($OutputPath)
     $parent = Get-ClientBundlePlainPath (Split-Path $output -Parent) $true
     if (Test-Path -LiteralPath $output) { throw 'Refusing to overwrite an existing client bundle.' }
-    $companion = Get-ClientBundlePlainPath $CompanionJar $false
-    $testkit = Get-ClientBundlePlainPath $TestkitJar $false
+    $companion = Get-ClientBundlePlainPath $CompanionJar $false -ExclusiveArtifact
+    $testkit = Get-ClientBundlePlainPath $TestkitJar $false -ExclusiveArtifact
     $manifestText = ConvertTo-ClientBundleManifest $Manifest
     $manifestBytes = [Text.UTF8Encoding]::new($false).GetBytes($manifestText)
     Get-ClientBundleJarMetadata $companion 'companion' $Manifest

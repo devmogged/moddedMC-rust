@@ -24,6 +24,20 @@ pub(super) struct Sweep {
 }
 
 impl Action {
+    pub(super) const fn clip(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Wake => "AWAKE",
+            Self::Waves => "POISONSHOCKWAVE",
+            Self::Smash => "SlamNew",
+            Self::Lunge => "uppercut",
+            Self::Windup => "charge_pre",
+            Self::Charge => "charge",
+            Self::Recovery => "charge_end",
+            Self::Swing => "hammerSlash",
+        }
+    }
+
     pub(super) const fn duration(self) -> u8 {
         match self {
             Self::Idle => 0,

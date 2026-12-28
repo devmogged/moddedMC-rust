@@ -12,7 +12,7 @@ use moddedmc_api::{
     mob_ai::goal_phase,
 };
 
-use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS};
+use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, arena};
 
 use super::{ID, distance_squared, sleeping, target, with_lifecycle};
 
@@ -41,6 +41,19 @@ enum Attack {
 }
 
 impl Attack {
+    const fn clip(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::PrepareLeap => "jump2",
+            Self::Airborne => "jump3",
+            Self::Land => "jump4",
+            Self::Smash => "attack4",
+            Self::Stun => "attack3",
+            Self::Combo => "attackcombo1",
+            Self::Grab => "grab",
+        }
+    }
+
     fn duration(self) -> u8 {
         match self {
             Self::Idle => 0,
@@ -233,13 +246,19 @@ pub(super) fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             }) == Some(true)
         }
         goal_phase::START => {
-            with_lifecycle(mob, |state| state.combat.enter(state.combat.pending));
+            if let Some(attack) = with_lifecycle(mob, |state| {
+                state.combat.enter(state.combat.pending);
+                state.combat.attack
+            }) {
+                arena::show(world, mob, attack.clip(), "");
+            }
             false
         }
         goal_phase::STOP => {
             if let Some(stun) = with_lifecycle(mob, |state| state.combat.end()).flatten() {
                 save_stun(mob, stun);
             }
+            arena::show(world, mob, "idle", "");
             false
         }
         goal_phase::TICK => {
@@ -263,7 +282,11 @@ fn tick(world: World<'_>, mob: Entity<'_>) {
     };
     if attack == Attack::Airborne && (own.on_ground || feet_in_fluid(world, own)) {
         with_lifecycle(mob, |state| state.combat.enter(Attack::Land));
+        arena::show(world, mob, Attack::Land.clip(), "");
         return;
+    }
+    if attack == Attack::Airborne && frame == 0 {
+        arena::show(world, mob, attack.clip(), "");
     }
     let target = target(world, mob);
     if frame < attack.look_until()
@@ -337,6 +360,9 @@ fn tick(world: World<'_>, mob: Entity<'_>) {
             state.combat.frame = frame.saturating_add(1);
         }
     });
+    if grab {
+        arena::show(world, mob, Attack::Grab.clip(), "");
+    }
 }
 
 #[derive(Clone, Copy)]

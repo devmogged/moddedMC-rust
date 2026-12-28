@@ -77,6 +77,24 @@ def registration(row, tables, sites):
         return caller
 
 
+def unique_literal_registration(row, tables, terminal):
+    """Count direct same-path operands only on this caller's already-proven route."""
+    code = tables.get(row["caller"], ())
+    routes = {("INVOKESTATIC", *method) for method in (row["register"], terminal)}
+    anchors = []
+    for i in range(1, len(code) - 3):
+        key, supplier, call, result = code[i:i + 4]
+        if key != ("STRING", row["path"]) or call not in routes or result != ("POP",):
+            continue
+        if (supplier[:3] == ("LAMBDA", "get", "()" + SUP)
+                or len(supplier) == 4 and supplier[0] == "GETSTATIC" and supplier[3] == SUP):
+            anchors.append(i)
+    return len(anchors) == 1 and code[anchors[0] + 1:anchors[0] + 3] == [
+        ("LAMBDA", "get", "()" + SUP, "STATIC", *row["factory"]),
+        ("INVOKESTATIC", *row["register"]),
+    ]
+
+
 def key_literal(field, tables, sites):
     expression = initialized(field, 2, tables, sites)
     mutable = False
@@ -188,6 +206,7 @@ def resolve(release, rows):
         matches = []
         for row in candidates:
             if (not registration(row, tables, sites) or not (route := namespace(index, row["register"]))
+                    or not unique_literal_registration(row, tables, route[2])
                     or not (binding := stream_holder(index, row["return_site"][1:]))):
                 continue
             ns, registry, last = route

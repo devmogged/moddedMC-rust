@@ -15,7 +15,7 @@ cmd fill -12 100 -12 12 100 12 minecraft:glowstone
 cmd fill -12 101 -12 12 117 12 minecraft:air
 client join
 client wait_resource_pack
-client camera {"pos":[0.5,102,-9.5],"yaw":0,"pitch":2}
+client camera {"pos":[0.5,101,-9.5],"yaw":0,"pitch":2}
 client wait_chunks
 cmd summon minecraft:iron_golem -3.5 101 3.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Rotation:[180f,0f],UUID:[I;0,0,0,47971],data:{moddedmc:{mob:"legendary_monsters:frostbitten_golem"}}}
 cmd summon minecraft:iron_golem 0.5 101 3.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Rotation:[90f,15f],UUID:[I;0,0,0,47972],data:{moddedmc:{mob:"legendary_monsters:frostbitten_golem"}}}

@@ -6,7 +6,7 @@ use moddedmc_api::{
     RegistrationError, Registry,
     content::{ContentEvent, World},
     entities::{ENTITY_BLOCKING, ENTITY_LIVING, Entity},
-    equipment::Equipment,
+    equipment::{Equipment, Slot},
     items::{Item, ItemDefaults},
     player_actions::{self, ACTION_PRESSED, PlayerActions},
 };
@@ -29,6 +29,7 @@ const FROSTBITTEN_SHIELD: &str = "legendary_monsters:frostbitten_shield";
 const SHULKER_SHIELD: &str = "legendary_monsters:shulker_shield";
 const SPIKY_SHIELD: &str = "legendary_monsters:spiky_shield";
 const FIERY_BOOTS: &str = "legendary_monsters:fiery_boots";
+const ANNIHILATOR_BOOTS: &str = "legendary_monsters:annihilator_boots";
 const BOOTS_ACTION: &str = "legendary_monsters:fiery_boots_ability";
 const MOSSY_ACTION: &str = "legendary_monsters:mossy_chestplate_ability";
 const TRAIL_TICKS: u64 = 300;
@@ -41,9 +42,31 @@ pub(crate) fn start() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     let equipment = moddedmc_api::equipment::require()?;
     equipment.require_blocking_use_duration()?;
     equipment.require_blocking_hurt()?;
+    equipment.require_living_hands()?;
+    equipment.require_living_actions()?;
+    equipment.require_spawn_equipment()?;
     let _ = EQUIPMENT.set(equipment);
     let _ = ACTIONS.set(player_actions::require()?);
     Ok(())
+}
+
+/// The release models include their own weapons. A fresh carrier can also
+/// receive a vanilla stone sword, which would change damage and leak into
+/// the mob's drops. This hook never runs when restoring saved equipment.
+fn remove_carrier_sword(_world: World<'_>, mob: Entity<'_>, _roll: f32) {
+    let (Some(mobs), Some(equipment)) = (crate::MOBS.get(), EQUIPMENT.get()) else {
+        return;
+    };
+    let Some(kind) = mobs.kind(mob) else {
+        return;
+    };
+    if crate::release_entities::SPECIES
+        .iter()
+        .any(|row| row.mob.id == kind && row.mob.carrier == "minecraft:wither_skeleton")
+        && equipment.living_held_item(mob, true).as_deref() == Some("minecraft:stone_sword")
+    {
+        equipment.set_living_equipment(mob, Slot::MainHand, None, false);
+    }
 }
 
 fn shield_hurt(
@@ -149,6 +172,29 @@ fn passive_effects(head: Option<&str>, chest: Option<&str>) -> [Option<&'static 
     ]
 }
 
+// The trail is paced by player age; the released Annihilator inventory tick
+// is not. Only one debuff is removed per tick, in weakness-first order.
+fn boot_actions(
+    feet: Option<&str>,
+    age: Option<i32>,
+    mut has_effect: impl FnMut(&'static str) -> bool,
+) -> (bool, Option<&'static str>) {
+    match feet {
+        Some(FIERY_BOOTS) => (age.is_some_and(|age| age % TRAIL_CADENCE == 0), None),
+        Some(ANNIHILATOR_BOOTS) => {
+            let cure = if has_effect("minecraft:weakness") {
+                Some("minecraft:weakness")
+            } else if has_effect("minecraft:slowness") {
+                Some("minecraft:slowness")
+            } else {
+                None
+            };
+            (false, cure)
+        }
+        _ => (false, None),
+    }
+}
+
 pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
     let (Some(entities), Some(effects)) = (super::ENTITIES.get(), super::EFFECTS.get()) else {
         return;
@@ -170,25 +216,18 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                     player.remove_effect(effect);
                 }
             }
-            if !player.age().is_some_and(|age| age % TRAIL_CADENCE == 0) {
-                return;
-            }
             let feet = player.player_inventory_item(36);
-            if feet.as_deref() == Some(FIERY_BOOTS)
+            let (trail_due, cure) = boot_actions(feet.as_deref(), player.age(), |effect| {
+                effects.has_effect(player, effect) == Some(true)
+            });
+            if trail_due
                 && BOOT_TRAILS.with(player, |until| moddedmc_api::tick_count() < *until)
                     == Some(true)
             {
                 super::terrain_attacks::boot_column(world, player);
             }
-            // AnnihilatorArmorItem.inventoryTick: weakness takes priority
-            // over slowness when both are present.
-            if feet.as_deref() != Some("legendary_monsters:annihilator_boots") {
-                return;
-            }
-            if effects.has_effect(player, "minecraft:weakness") == Some(true) {
-                player.remove_effect("minecraft:weakness");
-            } else if effects.has_effect(player, "minecraft:slowness") == Some(true) {
-                player.remove_effect("minecraft:slowness");
+            if let Some(effect) = cure {
+                player.remove_effect(effect);
             }
         });
     }
@@ -1048,6 +1087,7 @@ pub fn register(
     let equipment = EQUIPMENT
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
+    equipment.on_spawn_equipment(registry, "minecraft:wither_skeleton", remove_carrier_sword)?;
     for shield in [FROSTBITTEN_SHIELD, SHULKER_SHIELD, SPIKY_SHIELD] {
         equipment.blocking_use_duration(registry, shield, 72_000)?;
         equipment.on_blocking_hurt(registry, shield, shield_hurt)?;
@@ -1296,4 +1336,65 @@ fn annihilator_template_components() -> Value {
             ),
         ),
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ANNIHILATOR_BOOTS, FIERY_BOOTS, boot_actions};
+
+    #[test]
+    fn annihilator_boots_cure_one_effect_on_every_tick_independently_of_age() {
+        const WEAKNESS: &str = "minecraft:weakness";
+        const SLOWNESS: &str = "minecraft:slowness";
+        for age in [Some(0), Some(1), Some(2), Some(3), Some(4), Some(5), None] {
+            let mut queries = Vec::new();
+            let action = boot_actions(Some(ANNIHILATOR_BOOTS), age, |effect| {
+                queries.push(effect);
+                true
+            });
+            assert_eq!(action, (false, Some(WEAKNESS)));
+            assert_eq!(queries, [WEAKNESS]);
+
+            queries.clear();
+            let action = boot_actions(Some(ANNIHILATOR_BOOTS), age, |effect| {
+                queries.push(effect);
+                effect == SLOWNESS
+            });
+            assert_eq!(action, (false, Some(SLOWNESS)));
+            assert_eq!(queries, [WEAKNESS, SLOWNESS]);
+
+            queries.clear();
+            let action = boot_actions(Some(ANNIHILATOR_BOOTS), age, |effect| {
+                queries.push(effect);
+                false
+            });
+            assert_eq!(action, (false, None));
+            assert_eq!(queries, [WEAKNESS, SLOWNESS]);
+        }
+    }
+
+    #[test]
+    fn fiery_trail_keeps_its_cadence_and_other_feet_never_cure() {
+        let mut queries = Vec::new();
+        let mut has_effect = |effect| {
+            queries.push(effect);
+            true
+        };
+        for age in [Some(0), Some(5), Some(10)] {
+            assert_eq!(
+                boot_actions(Some(FIERY_BOOTS), age, &mut has_effect),
+                (true, None)
+            );
+        }
+        for age in [Some(1), Some(2), Some(3), Some(4), Some(6), None] {
+            assert_eq!(
+                boot_actions(Some(FIERY_BOOTS), age, &mut has_effect),
+                (false, None)
+            );
+        }
+        for feet in [None, Some("minecraft:netherite_boots")] {
+            assert_eq!(boot_actions(feet, Some(5), &mut has_effect), (false, None));
+        }
+        assert!(queries.is_empty());
+    }
 }

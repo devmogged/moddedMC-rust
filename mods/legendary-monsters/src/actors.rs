@@ -10,8 +10,8 @@ use moddedmc_api::{
 };
 
 use crate::{
-    annihilation_bottle, dune_bomb, flame_drifter, hovering_hurricane, overgrown_colossus,
-    shulker_mimic, terrain_attacks,
+    annihilation_bottle, dune_bomb, flame_drifter, fractured_apostle::dagger, hovering_hurricane,
+    overgrown_colossus, shulker_mimic, terrain_attacks,
 };
 
 static ACTORS: OnceLock<Actors> = OnceLock::new();
@@ -55,6 +55,9 @@ fn dispatch(event: Event<'_>) -> bool {
         }
         if data.starts_with(flame_drifter::orbs::PAYLOAD) {
             return flame_drifter::orbs::tick(event, &data);
+        }
+        if data.starts_with(dagger::PAYLOAD) {
+            return dagger::tick(event, &data);
         }
         if data.starts_with(dune_bomb::PAYLOAD) {
             return dune_bomb::tick(event, &data);

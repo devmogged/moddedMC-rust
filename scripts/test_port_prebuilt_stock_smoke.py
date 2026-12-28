@@ -1,5 +1,6 @@
 """Synthetic-only #3115 receipt validation; no JVM, server, or real artifacts."""
 import copy
+import errno
 import hashlib
 import json
 import os
@@ -49,7 +50,7 @@ def bundle_receipts():
                   companion_version="0.1.0", testkit_version="0.1.0")
     build = {"schema": 1, "origin": "prebuilt-bundle", "id": "moddedmc-companion",
              "cacheable_context": False, "checkout_commit": PINS[1], "input_sha256": "1" * 64,
-             "jar_sha256": "3" * 64, "version": "0.1.0", "minecraft": "26.3"}
+             "jar_sha256": "3" * 64, "version": "0.1.0", "minecraft": "26.4.1"}
     return bundle, build, f"Verified prebuilt stock client bundle SHA-256 {PINS[0]}.\n"
 
 
@@ -123,6 +124,13 @@ class PrebuiltStockSmokeTests(unittest.TestCase):
         proof = checker.verify_server([server_log(), server_log()], MANIFEST, DIGEST)
         self.assertEqual(proof["server_zip_sha1"], ZIP_SHA)
         self.assertEqual(proof["manifest_pack_version"], "d" * 64)
+
+    def test_previous_runtime_is_rejected_even_when_both_receipts_agree(self):
+        bundle, build, launcher = bundle_receipts()
+        bundle.update(minecraft="26.3", loom="1.19.6", fabric_api="0.166.2+26.3")
+        build["minecraft"] = "26.3"
+        with self.assertRaisesRegex(ValueError, "Wrong stock runtime minecraft"):
+            checker.verify_bundle(bundle, build, launcher, PINS)
 
     def test_receipt_origin_independent_pins_and_cross_jar(self):
         for index, changes in (
@@ -208,6 +216,35 @@ class PrebuiltStockSmokeTests(unittest.TestCase):
                 return  # Windows may not grant symlink creation in ordinary tests.
             with self.assertRaises(ValueError):
                 checker.read_owned(root, "client/alias.json", 100)
+
+
+    def test_owned_regular_file_refuses_stable_hardlink(self):
+        if not hasattr(os, "link"):
+            self.skipTest("Hardlinks are unavailable on this platform")
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp).resolve()
+            root = parent / "run"
+            (root / "client").mkdir(parents=True)
+            sibling = parent / "synthetic-other-receipt.json"
+            sibling.write_bytes(b"{}")
+            alias = root / "client" / "receipt.json"
+            try:
+                os.link(sibling, alias)
+            except NotImplementedError:
+                self.skipTest("Hardlinks are unsupported")
+            except OSError as error:
+                unsupported = {getattr(errno, name, -1) for name in ("ENOSYS", "ENOTSUP", "EOPNOTSUPP")}
+                if error.errno in unsupported or getattr(error, "winerror", None) in (1, 50):
+                    self.skipTest("Hardlinks are unsupported on this filesystem")
+                raise
+            self.assertGreater(alias.lstat().st_nlink, 1)
+            with self.assertRaisesRegex(ValueError, "Hardlinked retained artifact"):
+                checker.read_owned(root, "client/receipt.json", 100)
+            self.assertEqual(sibling.read_bytes(), b"{}")
+            # A regular independent producer file remains admissible.
+            alias.unlink()
+            alias.write_bytes(b"{}")
+            self.assertEqual(checker.read_owned(root, "client/receipt.json", 2), b"{}")
 
 
 if __name__ == "__main__":

@@ -4,7 +4,6 @@ use moddedmc_api::{
     content::World,
     effects,
     entities::{self, Entity, EntityChange},
-    items::{self, Item},
     mob_ai::{self, Goal, MobAiExtension, goal_control, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     stacks,
@@ -27,7 +26,7 @@ fn water(world: World<'_>, p: Pos) -> bool {
 
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     let p = check.position;
-    water(world, p) && water(world, Pos { y: p.y + 1, ..p })
+    water(world, p) && water(world, Pos { y: p.y + 1, ..p }) && super::config::spawn_allowed(KIND)
 }
 
 // EntityFrilledShark.java:142-155 descends through any nonempty fluid.
@@ -114,15 +113,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "minecraft:entity.cod.death",
         "",
     )?;
-    items::require().map_err(missing)?.add_item(
-        reg,
-        &Item {
-            id: BUCKET,
-            display_name: "Bucket of Frilled Shark",
-            carrier: "minecraft:cod_bucket",
-            model: "minecraft:item/cod_bucket",
-        },
-    )?;
+    super::fish_bucket::register_cod_carrier(reg, BUCKET, "Bucket of Frilled Shark")?;
     mobs::require_fish_buckets()
         .map_err(missing)?
         .bind(reg, BUCKET, KIND)?;
@@ -336,6 +327,10 @@ fn bite(world: World<'_>, mob: Entity<'_>) {
         });
     }
 }
+fn body_water(contact: Option<(bool, bool, bool)>, fallback: impl FnOnce() -> bool) -> bool {
+    contact.map_or_else(fallback, |(body, _, _)| body)
+}
+
 fn clearance(mut wet: impl FnMut(i32) -> bool) -> bool {
     (0..10).all(&mut wet)
 }
@@ -348,7 +343,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let mut s = State::load(mob);
     choose_target(world, mob, &mut s);
     let p = pos(v.position);
-    let wet = water(world, p);
+    let wet = body_water(mob.water_contact(), || water(world, p));
     s.depressurized = !clearance(|dy| water(world, Pos { y: p.y + dy, ..p }));
     if wet {
         let mut motion = v.motion;
@@ -470,4 +465,38 @@ fn hurt_final(world: World<'_>, _: Entity<'_>, _: &str, amount: f32, _: bool, _:
         })
         .unwrap_or(false);
     if drowned { amount * 0.5 } else { amount }
+}
+
+#[cfg(test)]
+mod body_water_tests {
+    use super::body_water;
+    use std::cell::Cell;
+
+    #[test]
+    fn known_body_water_state_is_authoritative() {
+        assert!(body_water(Some((true, false, false)), || {
+            panic!("known contact must not query point fluid")
+        }));
+        assert!(!body_water(Some((false, true, true)), || {
+            panic!("eyes and lava must not replace the body water flag")
+        }));
+        assert!(!body_water(Some((false, false, false)), || {
+            panic!("known false must not query point fluid")
+        }));
+    }
+
+    #[test]
+    fn unavailable_contact_uses_the_existing_point_fluid_check_once() {
+        for expected in [false, true] {
+            let reads = Cell::new(0);
+            assert_eq!(
+                body_water(None, || {
+                    reads.set(reads.get() + 1);
+                    expected
+                }),
+                expected
+            );
+            assert_eq!(reads.get(), 1);
+        }
+    }
 }

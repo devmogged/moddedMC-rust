@@ -64,6 +64,7 @@ static CONTENT: OnceLock<moddedmc_api::content::Content> = OnceLock::new();
 static WORLDGEN: OnceLock<moddedmc_api::worldgen_lookup::WorldgenLookup> = OnceLock::new();
 static PHYSICS: OnceLock<moddedmc_api::block_physics::BlockPhysics> = OnceLock::new();
 static MOBS: OnceLock<moddedmc_api::mobs::Mobs> = OnceLock::new();
+static PRESENTATION: OnceLock<moddedmc_api::mobs::MobPresentation> = OnceLock::new();
 static MOB_AI: OnceLock<moddedmc_api::mob_ai::MobAi> = OnceLock::new();
 static ENTITIES: OnceLock<moddedmc_api::entities::Entities> = OnceLock::new();
 static COMMANDS: OnceLock<moddedmc_api::commands::Commands> = OnceLock::new();
@@ -235,6 +236,7 @@ impl Mod for LegendaryMonsters {
         traps::require()?;
         let _ = PHYSICS.set(moddedmc_api::block_physics::require()?);
         let mobs = moddedmc_api::mobs::require()?;
+        let _ = PRESENTATION.set(moddedmc_api::mobs::require_presentation()?);
         release_eggs::require()?;
         release_entities::require()?;
         mobs.require_extension(moddedmc_api::mobs::MobsExtension::Taming)?;
@@ -282,7 +284,7 @@ impl Mod for LegendaryMonsters {
         companions::require()?;
         skeletosaurus_egg::start()?;
         mini_boss::require()?;
-        flame_drifter::require()?;
+        arena::require()?;
         ancient_guardian::require()?;
         endersent::require()?;
         lava_eater::require()?;

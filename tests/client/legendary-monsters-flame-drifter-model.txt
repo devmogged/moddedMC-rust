@@ -1,0 +1,43 @@
+# Fixed-camera match for the 2.2.4 Flame Drifter. Use the release-art .mmc.
+seed 12345
+area -12 145 -12 12 162 12
+properties gamemode=creative
+start
+cmd time set noon
+cmd weather clear
+cmd difficulty normal
+cmd fill -10 150 -10 10 160 10 minecraft:air
+cmd fill -10 149 -10 10 149 10 minecraft:smooth_stone
+cmd fill -10 150 6 10 160 6 minecraft:light_gray_concrete
+client join {"timeout_ms":90000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client assert_result {"pointer":"/reload_completed","equals":true}
+client camera {"pos":[0.5,150,-6.5],"yaw":0,"pitch":2,"timeout_ms":30000}
+cmd summon minecraft:blaze 0.5 150 0.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,UUID:[I;0,0,0,1516],Rotation:[180.0f,0.0f],data:{moddedmc:{mob:"legendary_monsters:flame_drifter"}}}
+probe data get entity 00000000-0000-0000-0000-0000000005ec data.moddedmc.mob
+expect following entity data: "legendary_monsters:flame_drifter"$
+client-step 6 wait_chunks
+client screenshot {"name":"flame-drifter-front","hide_hud":true}
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ec","expected":{"custom":true,"renderer":"legendary_monsters:flame_drifter","texture":"legendary_monsters:textures/entity/flame_drifter/flame_drifter.png","model_passes":{"base":{"parts":["Head","LeftCannon","LeftRingBottom","LeftRingTop","RightCannon","RightRingBottom","RightRingTop"]},"eyes":{"parts":["Head","LeftCannon","LeftRingBottom","LeftRingTop","RightCannon","RightRingBottom","RightRingTop"],"mode":"ADDITIVE","correct_type":true}}}}
+client-step 14 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ec","expected":{"custom":true,"renderer":"legendary_monsters:flame_drifter","texture":"legendary_monsters:textures/entity/flame_drifter/flame_drifter.png","model_passes":{"base":{"parts":["Head","LeftCannon","LeftRingBottom","LeftRingTop","RightCannon","RightRingBottom","RightRingTop"]},"eyes":{"parts":["Head","LeftCannon","LeftRingBottom","LeftRingTop","RightCannon","RightRingBottom","RightRingTop"],"mode":"ADDITIVE","correct_type":true}}}}
+client screenshot {"name":"flame-drifter-idle","hide_hud":true}
+client camera {"pos":[4.5,150,-3.5],"yaw":45,"pitch":3,"timeout_ms":30000}
+client-step 10 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ec","expected":{"custom":true,"renderer":"legendary_monsters:flame_drifter","texture":"legendary_monsters:textures/entity/flame_drifter/flame_drifter.png","model_passes":{"base":{"parts":["Head","LeftCannon","LeftRingBottom","LeftRingTop","RightCannon","RightRingBottom","RightRingTop"]},"eyes":{"parts":["Head","LeftCannon","LeftRingBottom","LeftRingTop","RightCannon","RightRingBottom","RightRingTop"],"mode":"ADDITIVE","correct_type":true}}}}
+client screenshot {"name":"flame-drifter-side","hide_hud":true}
+cmd summon minecraft:blaze 2.5 150 0.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,UUID:[I;0,0,0,1517]}
+client-step 6 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ed","expected":{"custom":false,"texture":"minecraft:textures/entity/blaze/blaze.png"}}
+cmd tp 00000000-0000-0000-0000-0000000005ed 64 150 64
+client reload_resources {"timeout_ms":90000}
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ec","expected":{"custom":true,"renderer":"legendary_monsters:flame_drifter","texture":"legendary_monsters:textures/entity/flame_drifter/flame_drifter.png","model_passes":{"base":{"parts":["Head","LeftCannon","LeftRingBottom","LeftRingTop","RightCannon","RightRingBottom","RightRingTop"]},"eyes":{"parts":["Head","LeftCannon","LeftRingBottom","LeftRingTop","RightCannon","RightRingBottom","RightRingTop"],"mode":"ADDITIVE","correct_type":true}}}}
+client assert_no_render_errors
+client disconnect
+restart
+client join
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client camera {"pos":[0.5,150,-6.5],"yaw":0,"pitch":2,"timeout_ms":30000}
+client-step 6 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ec","expected":{"custom":true,"renderer":"legendary_monsters:flame_drifter","texture":"legendary_monsters:textures/entity/flame_drifter/flame_drifter.png","model_passes":{"base":{"parts":["Head","LeftCannon","LeftRingBottom","LeftRingTop","RightCannon","RightRingBottom","RightRingTop"]},"eyes":{"parts":["Head","LeftCannon","LeftRingBottom","LeftRingTop","RightCannon","RightRingBottom","RightRingTop"],"mode":"ADDITIVE","correct_type":true}}}}
+client screenshot {"name":"flame-drifter-restart","hide_hud":true}
+client assert_no_render_errors
+stop

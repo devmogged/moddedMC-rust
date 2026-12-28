@@ -5,15 +5,13 @@ pub(crate) mod orbs;
 
 use cycle::{Action, Cycle};
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, Registry,
+    RegistrationError, Registry,
     content::World,
     effects::SOUND_HOSTILE,
-    entities::{ENTITY_BLOCKING, Entity},
-    equipment::Equipment,
+    entities::Entity,
     mob_ai::{Goal, goal_control, goal_phase},
     mobs,
 };
-use std::sync::OnceLock;
 
 use crate::{
     EFFECTS, ENTITIES, MOB_AI, MOBS, ancient_guardian::combat, arena, endersent, flameborn_guard,
@@ -27,14 +25,6 @@ const LOOK: u64 = 0x4c4d_9903;
 const ATTACK: u64 = 0x4c4d_9904;
 
 static STATES: arena::Runtime<State> = arena::Runtime::new();
-static EQUIPMENT: OnceLock<Equipment> = OnceLock::new();
-
-pub fn require() -> Result<(), InterfaceUnavailable> {
-    let equipment = moddedmc_api::equipment::require()?;
-    equipment.require_disable_active_shield()?;
-    let _ = EQUIPMENT.set(equipment);
-    Ok(())
-}
 
 #[derive(Default)]
 struct State {
@@ -101,11 +91,15 @@ fn attack(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         goal_phase::CONTINUE => STATES.with(mob, |s| s.frame < s.action.duration()) == Some(true),
         goal_phase::START => {
-            STATES.with(mob, |s| {
+            let action = STATES.with(mob, |s| {
                 s.action = s.pending;
                 s.frame = 0;
                 s.origin = None;
+                s.action
             });
+            if let Some(action) = action {
+                arena::show(world, mob, action.clip(), "");
+            }
             arena::hold(mob);
             false
         }
@@ -121,6 +115,7 @@ fn attack(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 s.pending = Action::Idle;
                 s.origin = None;
             });
+            arena::show(world, mob, Action::Idle.clip(), "");
             false
         }
         _ => false,
@@ -218,13 +213,7 @@ fn frame(world: World<'_>, mob: Entity<'_>) {
                     mobs.set_on_fire(victim, 60);
                 }
             }
-            // The release drops the raised shield after the hit. A cooldown
-            // alone leaves the hand active and lets every sweep renew it.
-            if victim.flags() & ENTITY_BLOCKING != 0
-                && let Some(equipment) = EQUIPMENT.get()
-            {
-                equipment.disable_active_shield(victim, hit.shield);
-            }
+            arena::disable_shield(victim, hit.shield);
         });
     }
 }
@@ -248,6 +237,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 && let Some(mobs) = MOBS.get()
             {
                 mobs.make_persistent(mob);
+                arena::show(world, mob, Action::Idle.clip(), "");
             }
             if phase == goal_phase::TICK {
                 update_target(world, mob);
@@ -275,7 +265,8 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
-fn death(_: World<'_>, mob: Entity<'_>) {
+fn death(world: World<'_>, mob: Entity<'_>) {
+    arena::show(world, mob, "death", "");
     if let Ok(health) = mobs::require_health() {
         health.set_death_animation_ticks(mob, 45);
     }

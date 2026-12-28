@@ -21,7 +21,7 @@ use moddedmc_api::{
     mobs::MobHealth,
 };
 
-use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, mini_boss};
+use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, arena, mini_boss};
 
 pub const ID: &str = "legendary_monsters:ancient_guardian";
 const SLEEPING: &[u8] = b"LMG\x01";
@@ -455,6 +455,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         if matches!(phase, goal_phase::START | goal_phase::TICK) {
             hold_position(mob);
         }
+        if phase == goal_phase::START {
+            arena::show(world, mob, "sleep", "");
+        }
         return false;
     }
     if phase == goal_phase::CAN_START {
@@ -482,6 +485,8 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     last_tick: now,
                 },
             );
+            drop(waking);
+            arena::show(world, mob, "awaken", "");
             false
         }
         goal_phase::TICK => {
@@ -498,11 +503,16 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             drop(waking);
             if finished && let Some(mobs) = MOBS.get() {
                 mobs.set_state(mob, AWAKE);
+                arena::show(world, mob, "idle", "");
             }
             false
         }
         _ => false,
     }
+}
+
+fn death(world: World<'_>, mob: Entity<'_>) {
+    arena::die(world, mob, "death", 60);
 }
 
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -528,6 +538,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     let structures = moddedmc_api::mobs::require_structure_mobs().map_err(|_| missing)?;
     structures.on_load(registry, ID, crate::encounters::structure_init)?;
+    MOBS.get().ok_or(missing)?.on_death(registry, ID, death)?;
     combat::register(registry)?;
     EFFECTS
         .get()

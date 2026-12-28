@@ -1,0 +1,157 @@
+# Live registered AI. Start in each structure's sleep state and move the same
+# player into and out of Survival. Each target search uses a random roll,
+# so freeze on the observed wake pose before stepping through recovery.
+seed 12345
+area -14 145 -14 14 164 14
+properties gamemode=creative
+properties save-player-data=true
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd difficulty normal
+cmd fill -12 150 -12 12 163 12 minecraft:air
+cmd fill -12 149 -12 12 149 12 minecraft:smooth_stone
+cmd fill -12 150 8 12 163 8 minecraft:light_gray_concrete
+client join {"timeout_ms":90000}
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+
+# lava eater
+client camera {"pos":[0.5,150,-9.5],"yaw":0,"pitch":-6,"timeout_ms":30000}
+cmd summon minecraft:iron_golem 0.5 150 0.5 {PersistenceRequired:1b,UUID:[I;0,0,0,3300],Rotation:[180.0f,0.0f],data:{moddedmc:{mob:"legendary_monsters:lava_eater",state:[B;76B,77B,76B,1B]}}}
+client-step 10 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce4","expected":{"custom":true,"renderer":"legendary_monsters:lava_eater","pose":"sleep"}}
+client screenshot {"name":"lava-eater-sleep","hide_hud":true}
+cmd gamemode survival TestClient
+live 20000
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce4","expected":{"custom":true,"renderer":"legendary_monsters:lava_eater","pose":"awaken"}}
+freeze
+client screenshot {"name":"lava-eater-wake","hide_hud":true}
+cmd gamemode creative TestClient
+client-step 32 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce4","expected":{"custom":true,"renderer":"legendary_monsters:lava_eater","pose":"idle"}}
+cmd damage 00000000-0000-0000-0000-000000000ce4 1000 minecraft:out_of_world
+client-step 12 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce4","expected":{"custom":true,"renderer":"legendary_monsters:lava_eater","pose":"death","hurt_overlay":false,"death_time":0}}
+client screenshot {"name":"lava-eater-death","hide_hud":true}
+client-step 55 wait_chunks
+probe execute unless entity @e[type=minecraft:iron_golem]
+expect ^Test passed[.]?$
+cmd kill @e[type=minecraft:item]
+
+# ancient guardian
+client camera {"pos":[0.5,150,-9.5],"yaw":0,"pitch":-6,"timeout_ms":30000}
+cmd summon minecraft:iron_golem 0.5 150 0.5 {PersistenceRequired:1b,UUID:[I;0,0,0,3301],Rotation:[180.0f,0.0f],data:{moddedmc:{mob:"legendary_monsters:ancient_guardian",state:[B;76B,77B,71B,1B]}}}
+client-step 10 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce5","expected":{"custom":true,"renderer":"legendary_monsters:ancient_guardian","pose":"sleep"}}
+client screenshot {"name":"ancient-guardian-sleep","hide_hud":true}
+cmd gamemode survival TestClient
+live 20000
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce5","expected":{"custom":true,"renderer":"legendary_monsters:ancient_guardian","pose":"awaken"}}
+freeze
+client screenshot {"name":"ancient-guardian-wake","hide_hud":true}
+cmd gamemode creative TestClient
+client-step 32 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce5","expected":{"custom":true,"renderer":"legendary_monsters:ancient_guardian","pose":"idle"}}
+cmd damage 00000000-0000-0000-0000-000000000ce5 1000 minecraft:out_of_world
+client-step 12 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce5","expected":{"custom":true,"renderer":"legendary_monsters:ancient_guardian","pose":"death","hurt_overlay":false,"death_time":0,"texture":"legendary_monsters:textures/entity/ancient_guardian/ancient_guardian_crack.png"}}
+client screenshot {"name":"ancient-guardian-death","hide_hud":true}
+client-step 55 wait_chunks
+probe execute unless entity @e[type=minecraft:iron_golem]
+expect ^Test passed[.]?$
+cmd kill @e[type=minecraft:item]
+
+# frostbitten golem
+client camera {"pos":[0.5,150,-9.5],"yaw":0,"pitch":-6,"timeout_ms":30000}
+cmd summon minecraft:iron_golem 0.5 150 0.5 {PersistenceRequired:1b,UUID:[I;0,0,0,3302],Rotation:[180.0f,0.0f],data:{moddedmc:{mob:"legendary_monsters:frostbitten_golem",state:[B;76B,77B,70B,1B]}}}
+client-step 10 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce6","expected":{"custom":true,"renderer":"legendary_monsters:frostbitten_golem","pose":"sleep"}}
+client screenshot {"name":"frostbitten-golem-sleep","hide_hud":true}
+cmd gamemode survival TestClient
+live 20000
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce6","expected":{"custom":true,"renderer":"legendary_monsters:frostbitten_golem","pose":"awake"}}
+freeze
+client screenshot {"name":"frostbitten-golem-wake","hide_hud":true}
+cmd gamemode creative TestClient
+client-step 32 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce6","expected":{"custom":true,"renderer":"legendary_monsters:frostbitten_golem","pose":"idle"}}
+cmd damage 00000000-0000-0000-0000-000000000ce6 1000 minecraft:out_of_world
+client-step 12 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce6","expected":{"custom":true,"renderer":"legendary_monsters:frostbitten_golem","pose":"death","hurt_overlay":false,"death_time":0,"texture":"legendary_monsters:textures/entity/frostbitten_golem/crackiness/frostbitten_golem_crack3.png"}}
+client screenshot {"name":"frostbitten-golem-death","hide_hud":true}
+client-step 55 wait_chunks
+probe execute unless entity @e[type=minecraft:iron_golem]
+expect ^Test passed[.]?$
+cmd kill @e[type=minecraft:item]
+
+# skeletosaurus
+client camera {"pos":[6.5,150,-9.5],"yaw":31,"pitch":-9,"timeout_ms":30000}
+cmd summon minecraft:ravager 0.5 150 0.5 {PersistenceRequired:1b,UUID:[I;0,0,0,3303],Rotation:[180.0f,0.0f],data:{moddedmc:{mob:"legendary_monsters:skeletosaurus",state:[B;76B,77B,83B,75B,1B]}}}
+client-step 10 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce7","expected":{"custom":true,"renderer":"legendary_monsters:skeletosaurus","pose":"sleep"}}
+client screenshot {"name":"skeletosaurus-sleep","hide_hud":true}
+cmd gamemode survival TestClient
+live 20000
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce7","expected":{"custom":true,"renderer":"legendary_monsters:skeletosaurus","pose":"awake"}}
+freeze
+client screenshot {"name":"skeletosaurus-wake","hide_hud":true}
+cmd gamemode creative TestClient
+client-step 78 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce7","expected":{"custom":true,"renderer":"legendary_monsters:skeletosaurus","pose":"idle"}}
+cmd damage 00000000-0000-0000-0000-000000000ce7 1000 minecraft:out_of_world
+client-step 12 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce7","expected":{"custom":true,"renderer":"legendary_monsters:skeletosaurus","pose":"death","hurt_overlay":false,"death_time":0}}
+client screenshot {"name":"skeletosaurus-death","hide_hud":true}
+client-step 55 wait_chunks
+probe execute unless entity @e[type=minecraft:ravager]
+expect ^Test passed[.]?$
+cmd kill @e[type=minecraft:item]
+
+# overgrown colossus
+client camera {"pos":[0.5,150,-9.5],"yaw":0,"pitch":-6,"timeout_ms":30000}
+cmd summon minecraft:iron_golem 0.5 150 0.5 {PersistenceRequired:1b,UUID:[I;0,0,0,3304],Rotation:[180.0f,0.0f],data:{moddedmc:{mob:"legendary_monsters:overgrown_colossus",state:[B;76B,77B,67B,1B,1B,0B,0B,0B,0B,0B,0B,0B,0B]}}}
+client-step 10 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce8","expected":{"custom":true,"renderer":"legendary_monsters:overgrown_colossus","pose":"SLEEP"}}
+client screenshot {"name":"overgrown-colossus-sleep","hide_hud":true}
+cmd gamemode survival TestClient
+live 20000
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce8","expected":{"custom":true,"renderer":"legendary_monsters:overgrown_colossus","pose":"AWAKE"}}
+freeze
+client screenshot {"name":"overgrown-colossus-wake","hide_hud":true}
+cmd gamemode creative TestClient
+client-step 32 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce8","expected":{"custom":true,"renderer":"legendary_monsters:overgrown_colossus","pose":"idle"}}
+cmd damage 00000000-0000-0000-0000-000000000ce8 1000 minecraft:out_of_world
+client-step 12 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce8","expected":{"custom":true,"renderer":"legendary_monsters:overgrown_colossus","pose":"DEATH","hurt_overlay":false,"death_time":0}}
+client screenshot {"name":"overgrown-colossus-death","hide_hud":true}
+client-step 55 wait_chunks
+probe execute unless entity @e[type=minecraft:iron_golem]
+expect ^Test passed[.]?$
+cmd kill @e[type=minecraft:item]
+
+# endersent
+client camera {"pos":[0.5,150,-9.5],"yaw":0,"pitch":-6,"timeout_ms":30000}
+cmd summon minecraft:enderman 0.5 150 0.5 {PersistenceRequired:1b,UUID:[I;0,0,0,3305],Rotation:[180.0f,0.0f],data:{moddedmc:{mob:"legendary_monsters:endersent",state:[B;76B,77B,69B,1B]}}}
+client-step 10 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce9","expected":{"custom":true,"renderer":"legendary_monsters:endersent","pose":"SLEEP"}}
+client screenshot {"name":"endersent-sleep","hide_hud":true}
+cmd gamemode survival TestClient
+live 20000
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce9","expected":{"custom":true,"renderer":"legendary_monsters:endersent","pose":"AWAKE"}}
+freeze
+client screenshot {"name":"endersent-wake","hide_hud":true}
+cmd gamemode creative TestClient
+client-step 32 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce9","expected":{"custom":true,"renderer":"legendary_monsters:endersent","pose":"idle"}}
+cmd damage 00000000-0000-0000-0000-000000000ce9 1000 minecraft:out_of_world
+client-step 12 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ce9","expected":{"custom":true,"renderer":"legendary_monsters:endersent","pose":"DEATH","hurt_overlay":false,"death_time":0}}
+client screenshot {"name":"endersent-death","hide_hud":true}
+client-step 55 wait_chunks
+probe execute unless entity @e[type=minecraft:enderman]
+expect ^Test passed[.]?$
+cmd kill @e[type=minecraft:item]
+client assert_no_render_errors
+stop

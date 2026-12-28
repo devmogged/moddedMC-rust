@@ -1,0 +1,94 @@
+# Frostbitten_GolemEntity.die in 2.2.4 zeros body, head and look rotation.
+# The Ancient Guardian retains its heading even though it also has a custom death clip.
+seed 12345
+area -16 135 -16 16 165 16
+properties gamemode=creative
+start
+cmd time set noon
+cmd weather clear
+cmd difficulty normal
+cmd fill -9 136 -9 9 148 9 minecraft:air
+cmd fill -12 150 -12 12 163 12 minecraft:air
+cmd fill -12 149 -12 12 149 12 minecraft:smooth_stone
+cmd fill -12 150 8 12 163 8 minecraft:light_gray_concrete
+client join {"timeout_ms":90000}
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client assert_result {"pointer":"/reload_completed","equals":true}
+
+client camera {"pos":[0.5,150,-9.5],"yaw":0,"pitch":-6,"timeout_ms":30000}
+cmd summon legendary_monsters:frostbitten_golem 0.5 150 0.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,UUID:[I;0,0,0,3361],Rotation:[180.0f,0.0f]}
+client-step 10 wait_chunks
+probe data get entity 00000000-0000-0000-0000-000000000d21 Health
+expect following entity data: [1-9][0-9.]*[fF]$
+probe data get entity 00000000-0000-0000-0000-000000000d21 Rotation
+expect following entity data: \[180(?:\.0)?[fF], 0(?:\.0)?[fF]\]$
+client screenshot {"name":"golem-north-alive","hide_hud":true}
+cmd damage 00000000-0000-0000-0000-000000000d21 1000 minecraft:out_of_world
+client-step 1 wait_chunks
+probe data get entity 00000000-0000-0000-0000-000000000d21 Rotation
+expect following entity data: \[0(?:\.0)?[fF], 0(?:\.0)?[fF]\]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d21","expected":{"custom":true,"renderer":"legendary_monsters:frostbitten_golem","pose":"death","hurt_overlay":true,"death_time":0}}
+client screenshot {"name":"golem-north-death-01","hide_hud":true}
+client-step 11 wait_chunks
+probe data get entity 00000000-0000-0000-0000-000000000d21 Rotation
+expect following entity data: \[0(?:\.0)?[fF], 0(?:\.0)?[fF]\]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d21","expected":{"custom":true,"renderer":"legendary_monsters:frostbitten_golem","pose":"death","hurt_overlay":false,"death_time":0}}
+client screenshot {"name":"golem-north-death-12","hide_hud":true}
+client-step 18 wait_chunks
+probe data get entity 00000000-0000-0000-0000-000000000d21 Rotation
+expect following entity data: \[0(?:\.0)?[fF], 0(?:\.0)?[fF]\]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d21","expected":{"custom":true,"renderer":"legendary_monsters:frostbitten_golem","pose":"death","hurt_overlay":false,"death_time":0}}
+client screenshot {"name":"golem-north-death-30","hide_hud":true}
+client-step 36 wait_chunks
+cmd kill @e[type=minecraft:item]
+
+client camera {"pos":[0.5,150,-9.5],"yaw":0,"pitch":-6,"timeout_ms":30000}
+cmd summon legendary_monsters:frostbitten_golem 0.5 150 0.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,UUID:[I;0,0,0,3362],Rotation:[90.0f,15.0f]}
+client-step 10 wait_chunks
+probe data get entity 00000000-0000-0000-0000-000000000d22 Health
+expect following entity data: [1-9][0-9.]*[fF]$
+probe data get entity 00000000-0000-0000-0000-000000000d22 Rotation
+expect following entity data: \[90(?:\.0)?[fF], 15(?:\.0)?[fF]\]$
+client screenshot {"name":"golem-west-alive","hide_hud":true}
+cmd damage 00000000-0000-0000-0000-000000000d22 1000 minecraft:out_of_world
+client-step 1 wait_chunks
+probe data get entity 00000000-0000-0000-0000-000000000d22 Rotation
+expect following entity data: \[0(?:\.0)?[fF], 0(?:\.0)?[fF]\]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d22","expected":{"custom":true,"renderer":"legendary_monsters:frostbitten_golem","pose":"death","hurt_overlay":true,"death_time":0}}
+client screenshot {"name":"golem-west-death-01","hide_hud":true}
+client-step 11 wait_chunks
+probe data get entity 00000000-0000-0000-0000-000000000d22 Rotation
+expect following entity data: \[0(?:\.0)?[fF], 0(?:\.0)?[fF]\]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d22","expected":{"custom":true,"renderer":"legendary_monsters:frostbitten_golem","pose":"death","hurt_overlay":false,"death_time":0}}
+client screenshot {"name":"golem-west-death-12","hide_hud":true}
+client-step 18 wait_chunks
+probe data get entity 00000000-0000-0000-0000-000000000d22 Rotation
+expect following entity data: \[0(?:\.0)?[fF], 0(?:\.0)?[fF]\]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d22","expected":{"custom":true,"renderer":"legendary_monsters:frostbitten_golem","pose":"death","hurt_overlay":false,"death_time":0}}
+client screenshot {"name":"golem-west-death-30","hide_hud":true}
+client-step 36 wait_chunks
+cmd kill @e[type=minecraft:item]
+
+client camera {"pos":[0.5,150,-9.5],"yaw":0,"pitch":-6,"timeout_ms":30000}
+cmd summon legendary_monsters:ancient_guardian 0.5 150 0.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,UUID:[I;0,0,0,3363],Rotation:[180.0f,0.0f]}
+client-step 10 wait_chunks
+probe data get entity 00000000-0000-0000-0000-000000000d23 Health
+expect following entity data: [1-9][0-9.]*[fF]$
+probe data get entity 00000000-0000-0000-0000-000000000d23 Rotation
+expect following entity data: \[180(?:\.0)?[fF], 0(?:\.0)?[fF]\]$
+client screenshot {"name":"guardian-alive","hide_hud":true}
+cmd damage 00000000-0000-0000-0000-000000000d23 1000 minecraft:out_of_world
+client-step 12 wait_chunks
+probe data get entity 00000000-0000-0000-0000-000000000d23 Rotation
+expect following entity data: \[180(?:\.0)?[fF], 0(?:\.0)?[fF]\]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d23","expected":{"custom":true,"renderer":"legendary_monsters:ancient_guardian","pose":"death","hurt_overlay":false,"death_time":0}}
+client screenshot {"name":"guardian-death-12","hide_hud":true}
+client-step 18 wait_chunks
+probe data get entity 00000000-0000-0000-0000-000000000d23 Rotation
+expect following entity data: \[180(?:\.0)?[fF], 0(?:\.0)?[fF]\]$
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d23","expected":{"custom":true,"renderer":"legendary_monsters:ancient_guardian","pose":"death","hurt_overlay":false,"death_time":0}}
+client screenshot {"name":"guardian-death-30","hide_hud":true}
+client-step 36 wait_chunks
+cmd kill @e[type=minecraft:item]
+
+stop

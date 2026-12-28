@@ -1,0 +1,52 @@
+# In 2.2.4 the Resurrected Knight starts in gold, then copies its Beheaded
+# partner's diamond armor. Both stay asleep until a player comes within ten
+# blocks. Check the copied variant while waking and after a full world reload.
+seed 12345
+area -14 145 -14 14 164 14
+properties gamemode=creative
+properties save-player-data=true
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd difficulty normal
+cmd fill -12 150 -12 12 163 12 minecraft:air
+cmd fill -12 149 -12 12 149 12 minecraft:smooth_stone
+cmd fill -12 150 8 12 163 8 minecraft:light_gray_concrete
+client join {"timeout_ms":90000}
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client camera {"pos":[0.5,150,-7.5],"yaw":0,"pitch":0,"timeout_ms":30000}
+cmd summon minecraft:wither_skeleton -1.8 150 0.5 {PersistenceRequired:1b,UUID:[I;0,0,0,3241],Rotation:[180.0f,0.0f],data:{moddedmc:{mob:"legendary_monsters:resurrected_knight",state:[B;76B,77B,82B,1B,1B,2B,0B,0B,0B]}}}
+client-step 10 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ca9","expected":{"custom":true,"renderer":"legendary_monsters:resurrected_knight","pose":"sleep","texture":"legendary_monsters:textures/entity/resurrected_knight/helmet_golden.png","model_pass.ghost_body.mode":"TRANSLUCENT_EMISSIVE","model_pass.ghost_body.correct_type":true,"model_pass.ghost_body.alpha":127}}
+client screenshot {"name":"knights-solo-gold","hide_hud":true}
+cmd summon minecraft:wither_skeleton 10.5 150 0.5 {PersistenceRequired:1b,UUID:[I;0,0,0,3242],Rotation:[180.0f,0.0f],data:{moddedmc:{mob:"legendary_monsters:beheaded_knight",state:[B;76B,77B,66B,1B,1B,3B,0B,0B,0B]}}}
+client-step 8 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ca9","expected":{"custom":true,"renderer":"legendary_monsters:resurrected_knight","pose":"sleep","texture":"legendary_monsters:textures/entity/resurrected_knight/helmet_golden.png","model_pass.ghost_body.mode":"TRANSLUCENT_EMISSIVE","model_pass.ghost_body.correct_type":true,"model_pass.ghost_body.alpha":127}}
+cmd tp 00000000-0000-0000-0000-000000000caa 2.8 150 0.5 180 0
+client-step 10 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ca9","expected":{"custom":true,"renderer":"legendary_monsters:resurrected_knight","pose":"sleep","texture":"legendary_monsters:textures/entity/resurrected_knight/helmet_diamond.png","model_pass.ghost_body.mode":"TRANSLUCENT_EMISSIVE","model_pass.ghost_body.correct_type":true,"model_pass.ghost_body.alpha":127}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000caa","expected":{"custom":true,"renderer":"legendary_monsters:beheaded_knight","pose":"sleep","texture":"legendary_monsters:textures/entity/beheaded_knight/beheaded_knight_diamond.png","model_pass.ghost_arm.submitted":false}}
+client screenshot {"name":"knights-asleep","hide_hud":true}
+cmd gamemode survival TestClient
+client-step 15 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ca9","expected":{"custom":true,"renderer":"legendary_monsters:resurrected_knight","pose":"awaken","texture":"legendary_monsters:textures/entity/resurrected_knight/helmet_diamond.png","model_pass.ghost_body.submitted":false}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000caa","expected":{"custom":true,"renderer":"legendary_monsters:beheaded_knight","pose":"awaken","texture":"legendary_monsters:textures/entity/beheaded_knight/beheaded_knight_diamond.png","model_pass.ghost_arm.submitted":false}}
+client screenshot {"name":"knights-waking","hide_hud":true}
+cmd gamemode creative TestClient
+client-step 40 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ca9","expected":{"custom":true,"renderer":"legendary_monsters:resurrected_knight","pose":"idle","texture":"legendary_monsters:textures/entity/resurrected_knight/helmet_diamond.png","model_pass.ghost_body.mode":"TRANSLUCENT_EMISSIVE","model_pass.ghost_body.correct_type":true,"model_pass.ghost_body.alpha":127}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000caa","expected":{"custom":true,"renderer":"legendary_monsters:beheaded_knight","pose":"idle","texture":"legendary_monsters:textures/entity/beheaded_knight/beheaded_knight_diamond.png","model_pass.ghost_arm.submitted":false}}
+client screenshot {"name":"knights-awake","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+restart
+client join {"timeout_ms":90000}
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client camera {"pos":[0.5,150,-7.5],"yaw":0,"pitch":0,"timeout_ms":30000}
+client-step 10 wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ca9","expected":{"custom":true,"renderer":"legendary_monsters:resurrected_knight","pose":"idle","texture":"legendary_monsters:textures/entity/resurrected_knight/helmet_diamond.png","model_pass.ghost_body.mode":"TRANSLUCENT_EMISSIVE","model_pass.ghost_body.correct_type":true,"model_pass.ghost_body.alpha":127}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000caa","expected":{"custom":true,"renderer":"legendary_monsters:beheaded_knight","pose":"idle","texture":"legendary_monsters:textures/entity/beheaded_knight/beheaded_knight_diamond.png","model_pass.ghost_arm.submitted":false}}
+client screenshot {"name":"knights-rejoined","hide_hud":true}
+client assert_no_render_errors
+stop

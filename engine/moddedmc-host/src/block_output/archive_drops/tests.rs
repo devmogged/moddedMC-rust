@@ -187,7 +187,11 @@ fn exercise(source: &Source<'_>, incarnation: u64, nbt: &NbtCompound) {
     );
     assert_eq!(image().as_deref(), Some(b"published".as_slice()));
     assert!(!source.call(incarnation, &bytes, &offer, origin, &next));
-    assert!(last_phase().starts_with("durable archive decision:"));
+    assert!(
+        last_phase().starts_with("durable archive decision:"),
+        "duplicate publication stopped at {}",
+        last_phase()
+    );
     assert_eq!(image().as_deref(), Some(b"published".as_slice()));
     assert_eq!(
         source.world.content_entity_snapshot(&source.pos).unwrap().2,
@@ -243,7 +247,8 @@ async fn guarded_archive_drops_child() -> Result<(), Box<dyn std::error::Error>>
     let listener = world.level.chunk_listener.add_single_chunk_listener(chunk);
     world.level.ensure_chunk_system_started();
     let ticket = world.chunk_load_ticket(chunk, false);
-    let loaded = tokio::time::timeout(std::time::Duration::from_secs(90), listener).await??;
+    let response = tokio::time::timeout(std::time::Duration::from_secs(90), listener).await?;
+    let loaded = response??;
     let assert_loaded = || {
         assert_eq!(
             world

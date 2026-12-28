@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+import struct
 import unittest
 import zipfile
 from pathlib import Path
@@ -10,6 +11,7 @@ from unittest.mock import patch
 
 import port_actions
 import port_batch
+import port_classfile
 import port_hooks
 import port_plan
 from port_test_fixture import JavaFixture
@@ -830,3 +832,29 @@ class OfferAdmissionTest(unittest.TestCase):
                 changed = code.copy()
                 changed[index] = replacement
                 self.assertFalse(port_hooks.whole_quoted_offer(changed))
+
+
+class WarmHookReaderProof(JavaFixture):
+    def test_warm_hook_reader_matches_cold_across_option_sets_and_recovers(self):
+        self.compile_fixture(SOURCES)
+        raw = (self.root / "demo/Handlers.class").read_bytes()
+        frame = bytearray(struct.pack(">I", len(raw)) + raw)
+        option_sets = [
+            (),
+            ("trace",),
+            (*port_hooks.SPEC_SCALARS, "helper-effects",
+             *(f"effect:{ref}" for ref in sorted(port_hooks.BODY_EFFECTS)), "trace"),
+        ]
+        self.assertGreater(len(option_sets[2]), 8)
+        cold = [port_classfile.read_classes("ReadPortHooks", frame, *opts) for opts in option_sets]
+        with patch.object(port_classfile.subprocess, "Popen", wraps=port_classfile.subprocess.Popen) as launches:
+            with port_classfile.reuse_registration_process():
+                warm = [port_classfile.read_classes("ReadPortHooks", frame, *opts) for opts in option_sets]
+                self.assertEqual(warm, cold)
+                self.assertEqual(launches.call_count, 1)
+                oversized = bytearray(struct.pack(">I", (33 << 20)))
+                with self.assertRaisesRegex(ValueError, "ReadPortHooks failed"):
+                    port_classfile.read_classes("ReadPortHooks", oversized)
+                recovered = port_classfile.read_classes("ReadPortHooks", frame, "trace")
+                self.assertEqual(recovered, cold[1])
+                self.assertEqual(launches.call_count, 2)

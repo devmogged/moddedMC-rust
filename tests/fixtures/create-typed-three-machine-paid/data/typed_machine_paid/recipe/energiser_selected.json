@@ -1,0 +1,29 @@
+{
+  "type": "create_new_age:energising",
+  "ingredients": [
+    {
+      "type": "neoforge:components",
+      "items": "minecraft:recovery_compass",
+      "components": {
+        "minecraft:custom_data": {
+          "TypedMachineInput": 7302
+        }
+      },
+      "strict": false
+    }
+  ],
+  "results": [
+    {
+      "id": "minecraft:prismarine_shard",
+      "count": 1,
+      "components": {
+        "minecraft:custom_data": {
+          "TypedMachineOutput": 7312
+        },
+        "minecraft:enchantment_glint_override": false,
+        "!minecraft:rarity": {}
+      }
+    }
+  ],
+  "energy_needed": 150
+}

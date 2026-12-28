@@ -565,7 +565,9 @@ pub fn tick(world: World<'_>, _time: u64, events: &[ContentEvent]) {
     };
     for pos in positions {
         let _mutation = MUTATIONS.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut data = load(world, pos);
+        let Some(mut data) = load_current_nucleus_encounter(world, pos) else {
+            continue;
+        };
         let now = game_time(world);
         let migrated = data.migrate_timers(now);
         animate(world, pos, data.encounter_active());
@@ -759,6 +761,51 @@ fn award_near(world: World<'_>, pos: Pos, advancement: &str) {
     }
 }
 
+// A persisted encounter member UUID alone does not grant custody of the
+// currently resolved entity. Only a registered swarm actor linked to this
+// exact nucleus may be discarded during controller cancellation.
+fn discard_owned_member(
+    kind: Option<&str>,
+    actual_uuid: Option<[u8; 16]>,
+    expected_uuid: [u8; 16],
+    origin: Pos,
+    saved_link: impl FnOnce() -> Option<Vec<u8>>,
+    discard: impl FnOnce() -> bool,
+) -> bool {
+    let swarm_kind = kind
+        .and_then(|kind| kind.strip_prefix("saintsdragons:"))
+        .is_some_and(|kind| swarm::MEMBERS.iter().any(|(name, _)| *name == kind));
+    if !swarm_kind || actual_uuid != Some(expected_uuid) {
+        return false;
+    }
+    saved_link()
+        .and_then(|bytes| fastnbt::from_bytes::<Link>(&bytes).ok())
+        .is_some_and(|link| link.position == [origin.x, origin.y, origin.z] && discard())
+}
+
+// A cached controller position is only a candidate. Recheck the exact live
+// registered nucleus state before reading its generic content block entity.
+fn with_current_nucleus<T>(
+    registered: Option<(u32, u32)>,
+    read_state: impl FnOnce() -> Option<u32>,
+    load_encounter: impl FnOnce() -> T,
+) -> Option<T> {
+    let (locked, open) = registered?;
+    let state = read_state()?;
+    (state != UNLOADED_STATE && [locked, open].contains(&state)).then(load_encounter)
+}
+
+fn load_current_nucleus_encounter(world: World<'_>, pos: Pos) -> Option<Encounter> {
+    with_current_nucleus(
+        states(),
+        || {
+            let mut state = [UNLOADED_STATE];
+            world.read(&[pos], &mut state).then_some(state[0])
+        },
+        || load(world, pos),
+    )
+}
+
 fn change_encounters(world: World<'_>, player: Entity<'_>, sneaking: bool) -> bool {
     let (Some(view), Some(mobs), Some(entities)) = (player.view(), MOBS.get(), ENTITIES.get())
     else {
@@ -785,13 +832,25 @@ fn change_encounters(world: World<'_>, player: Entity<'_>, sneaking: bool) -> bo
     let mut changed = false;
     let now = game_time(world);
     for pos in &nearby {
-        let mut data = load(world, *pos);
+        let Some(mut data) = load_current_nucleus_encounter(world, *pos) else {
+            continue;
+        };
         if data.owner != Some(owner) || data.wave == 0 || data.complete {
             continue;
         }
         for member in data.members.drain(..) {
-            if let Some(id) = mobs.by_uuid(world, &member.map(|byte| byte as u8)) {
-                entities.with_entity(world, id, |mob| mob.discard());
+            let uuid = member.map(|byte| byte as u8);
+            if let Some(id) = mobs.by_uuid(world, &uuid) {
+                entities.with_entity(world, id, |mob| {
+                    discard_owned_member(
+                        mobs.kind(mob),
+                        mobs.uuid(mob),
+                        uuid,
+                        *pos,
+                        || mob.data(ENCOUNTER),
+                        || mob.discard(),
+                    )
+                });
             }
         }
         stop_display(world, *pos);
@@ -808,7 +867,9 @@ fn change_encounters(world: World<'_>, player: Entity<'_>, sneaking: bool) -> bo
         return changed;
     }
     for pos in nearby {
-        let mut data = load(world, pos);
+        let Some(mut data) = load_current_nucleus_encounter(world, pos) else {
+            continue;
+        };
         let migrated = data.migrate_timers(now);
         if data.owner != Some(owner) || data.wave > 0 || data.complete || data.cooling_down(now) {
             if migrated {
@@ -983,5 +1044,189 @@ mod light_tests {
             Err(RegistrationError::DuplicateId)
         );
         assert_eq!(calls, 2);
+    }
+}
+
+#[cfg(test)]
+mod cancellation_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    const UUID: [u8; 16] = [0xa5; 16];
+    const ORIGIN: Pos = Pos { x: 4, y: 67, z: -8 };
+
+    fn link_at(pos: Pos) -> Vec<u8> {
+        fastnbt::to_bytes(&Link {
+            position: [pos.x, pos.y, pos.z],
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn foreign_kind_and_stale_uuid_never_read_link_or_discard() {
+        for (kind, actual_uuid) in [
+            (None, Some(UUID)),
+            (Some("minecraft:zombie"), Some(UUID)),
+            (Some("saintsdragons:cindervane"), Some(UUID)),
+            (Some("fixture:latcher"), Some(UUID)),
+            (Some("saintsdragons:latcher"), None),
+            (Some("saintsdragons:latcher"), Some([0x5a; 16])),
+        ] {
+            let reads = Cell::new(0);
+            let discards = Cell::new(0);
+            assert!(!discard_owned_member(
+                kind,
+                actual_uuid,
+                UUID,
+                ORIGIN,
+                || {
+                    reads.set(reads.get() + 1);
+                    Some(link_at(ORIGIN))
+                },
+                || {
+                    discards.set(discards.get() + 1);
+                    true
+                },
+            ));
+            assert_eq!((reads.get(), discards.get()), (0, 0));
+        }
+    }
+
+    #[test]
+    fn same_kind_without_exact_origin_link_is_not_discarded() {
+        for saved in [
+            None,
+            Some(b"not nbt".to_vec()),
+            Some(link_at(Pos { x: 5, ..ORIGIN })),
+            Some(link_at(Pos { y: 68, ..ORIGIN })),
+            Some(link_at(Pos { z: -9, ..ORIGIN })),
+        ] {
+            assert!(!discard_owned_member(
+                Some("saintsdragons:latcher"),
+                Some(UUID),
+                UUID,
+                ORIGIN,
+                || saved,
+                || panic!("unowned actor discarded"),
+            ));
+        }
+    }
+
+    #[test]
+    fn exact_swarm_members_are_discarded_once_and_refusal_is_preserved() {
+        for (member, _) in swarm::MEMBERS {
+            let kind = format!("saintsdragons:{member}");
+            for native_result in [false, true] {
+                let discards = Cell::new(0);
+                assert_eq!(
+                    discard_owned_member(
+                        Some(&kind),
+                        Some(UUID),
+                        UUID,
+                        ORIGIN,
+                        || Some(link_at(ORIGIN)),
+                        || {
+                            discards.set(discards.get() + 1);
+                            native_result
+                        },
+                    ),
+                    native_result
+                );
+                assert_eq!(discards.get(), 1);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod controller_state_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn controller_load_requires_exact_live_registered_state() {
+        let registered = (71, 72);
+        for (ids, state, expected_reads) in [
+            (None, Some(71), 0),
+            (Some(registered), None, 1),
+            (Some(registered), Some(UNLOADED_STATE), 1),
+            (Some(registered), Some(70), 1),
+            (Some(registered), Some(73), 1),
+        ] {
+            let reads = Cell::new(0);
+            let loads = Cell::new(0);
+            assert_eq!(
+                with_current_nucleus(
+                    ids,
+                    || {
+                        reads.set(reads.get() + 1);
+                        state
+                    },
+                    || {
+                        loads.set(loads.get() + 1);
+                        10
+                    },
+                ),
+                None
+            );
+            assert_eq!(reads.get(), expected_reads);
+            assert_eq!(loads.get(), 0);
+        }
+    }
+
+    #[test]
+    fn both_locked_and_open_states_keep_the_existing_load() {
+        for state in [71, 72] {
+            let reads = Cell::new(0);
+            let loads = Cell::new(0);
+            assert_eq!(
+                with_current_nucleus(
+                    Some((71, 72)),
+                    || {
+                        reads.set(reads.get() + 1);
+                        Some(state)
+                    },
+                    || {
+                        loads.set(loads.get() + 1);
+                        10
+                    },
+                ),
+                Some(10)
+            );
+            assert_eq!(reads.get(), 1);
+            assert_eq!(loads.get(), 1);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tick_state_tests {
+    use super::*;
+
+    #[test]
+    fn cached_tick_candidates_load_only_current_nuclei_in_order() {
+        let mut loaded = Vec::new();
+        let mut admitted = Vec::new();
+        for (candidate, state) in [
+            (1, Some(71)),
+            (2, Some(70)),
+            (3, None),
+            (4, Some(UNLOADED_STATE)),
+            (5, Some(72)),
+        ] {
+            let Some(value) = with_current_nucleus(
+                Some((71, 72)),
+                || state,
+                || {
+                    loaded.push(candidate);
+                    candidate
+                },
+            ) else {
+                continue;
+            };
+            admitted.push(value);
+        }
+        assert_eq!(loaded, [1, 5]);
+        assert_eq!(admitted, loaded);
     }
 }

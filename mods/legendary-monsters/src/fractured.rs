@@ -10,7 +10,7 @@ use moddedmc_api::{
     mob_ai::{Goal, goal_control, goal_phase},
 };
 
-use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS};
+use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, arena};
 
 pub const ID: &str = "legendary_monsters:fractured";
 const TARGET: u64 = 0x4c4d_4001;
@@ -26,7 +26,7 @@ const IMPACT_FRAME: u8 = 11;
 const SWEEP_RADIUS: f64 = 1.75;
 const SWEEP_HEIGHT: f64 = 3.0;
 const HIT_DAMAGE: f32 = 15.0; // 14 source damage + 1 default config multiplier
-// Source reference until the host exposes active-shield disabling.
+const SHIELD_TICKS: u32 = 30;
 const MAGIC: [u8; 5] = *b"LMFR\x02";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -191,77 +191,37 @@ pub(crate) fn select_target(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
-pub(crate) fn forward_sweep(from: [f64; 3], to: [f64; 3], yaw: f32) -> bool {
-    let dx = to[0] - from[0];
-    let dz = to[2] - from[2];
-    let range = (dx * dx + dz * dz).sqrt();
-    if range > SWEEP_RADIUS || (to[1] - from[1]).abs() > SWEEP_HEIGHT {
-        return false;
-    }
-    let candidate_yaw = dz.atan2(dx).to_degrees() - 90.0;
-    ((candidate_yaw - f64::from(yaw) + 180.0).rem_euclid(360.0) - 180.0).abs() <= 90.0
-}
-
-fn sweep(world: World<'_>, mob: Entity<'_>) {
-    let (Some(ai), Some(entities), Some(view)) = (MOB_AI.get(), ENTITIES.get(), mob.view()) else {
+/// Both Collapsed Kingdom fighters use the same 180° SideAreaAttack.
+/// The release adds the Fractured multiplier but multiplies for the Apostle.
+pub(super) fn sweep(world: World<'_>, mob: Entity<'_>, damage: f32) {
+    let (Some(ai), Some(mobs)) = (MOB_AI.get(), MOBS.get()) else {
         return;
     };
-    let from = view.position;
-    let low = [
-        from[0] - SWEEP_RADIUS,
-        from[1] - SWEEP_HEIGHT,
-        from[2] - SWEEP_RADIUS,
-    ];
-    let high = [
-        from[0] + SWEEP_RADIUS,
-        from[1] + SWEEP_HEIGHT,
-        from[2] + SWEEP_RADIUS,
-    ];
-    let mut found: Vec<_> = entities
-        .entities_matching(
-            world,
-            low,
-            high,
-            mob.id(),
-            moddedmc_api::entities::ENTITY_HANGING
-                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
-                | moddedmc_api::abi::ENTITY_NON_LIVING,
-        )
-        .into_iter()
-        .filter(|id| {
-            entities
-                .with_entity(world, *id, |entity| {
-                    let view = entity.view()?;
-                    if entity.flags() & ENTITY_ALIVE == 0
-                        || view.kind & ENTITY_LIVING == 0
-                        || MOBS
-                            .get()
-                            .and_then(|mobs| mobs.kind(entity))
-                            .is_some_and(allies)
-                    {
-                        return None;
-                    }
-                    forward_sweep(from, view.position, mob.view()?.body_yaw).then_some(())
-                })
-                .flatten()
-                .is_some()
-        })
-        .collect();
-    found.sort_unstable();
-    found.dedup();
-    for id in found {
-        ai.attack(world, mob, id, HIT_DAMAGE);
-    }
-    if let Some(effects) = EFFECTS.get() {
-        effects.play_sound(
-            world,
-            from,
-            "minecraft:entity.player.attack.sweep",
-            SOUND_NEUTRAL,
-            1.0,
-            0.6,
-        );
-    }
+    arena::sweep(
+        world,
+        mob,
+        SWEEP_RADIUS,
+        SWEEP_HEIGHT,
+        180.0,
+        |victim, _, [dx, _, dz]| {
+            if dx.hypot(dz) > SWEEP_RADIUS || mobs.kind(victim).is_some_and(allies) {
+                return;
+            }
+            if ai.attack(world, mob, victim.id(), damage)
+                && let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view())
+            {
+                effects.play_sound(
+                    world,
+                    view.position,
+                    "minecraft:entity.zombie.attack_iron_door",
+                    SOUND_NEUTRAL,
+                    1.0,
+                    1.0,
+                );
+            }
+            arena::disable_shield(victim, SHIELD_TICKS);
+        },
+    );
 }
 
 fn attack_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -282,6 +242,7 @@ fn attack_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if current.frame == 0 {
                 save(mob, Attack { frame: 1 });
             }
+            arena::show(world, mob, "sweep", "");
             ai.stop(mob);
             false
         }
@@ -306,13 +267,26 @@ fn attack_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 }
             }
             if impact {
-                sweep(world, mob);
+                if let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
+                    effects.play_sound(
+                        world,
+                        view.position,
+                        "minecraft:entity.player.attack.sweep",
+                        SOUND_NEUTRAL,
+                        1.0,
+                        0.6,
+                    );
+                }
+                sweep(world, mob, HIT_DAMAGE);
             }
             false
         }
         goal_phase::STOP => {
             if current.frame == 0 {
                 save(mob, Attack::default());
+                if mob.flags() & ENTITY_ALIVE != 0 {
+                    arena::show(world, mob, "idle", "");
+                }
             }
             false
         }
@@ -396,9 +370,14 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
+fn death(world: World<'_>, mob: Entity<'_>) {
+    arena::die(world, mob, "death", 7);
+}
+
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = RegistrationError::InvalidDefinition;
     let ai = MOB_AI.get().ok_or(missing)?;
+    MOBS.get().ok_or(missing)?.on_death(registry, ID, death)?;
     for (key, priority, controls) in [
         (PERSIST, 0, 0),
         (TARGET, 1, goal_control::TARGET),

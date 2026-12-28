@@ -1,4 +1,4 @@
-"""Verify the pinned native donor facts for the two Legendary stair map colors."""
+"""Verify current pinned vanilla donor facts for the two Legendary stair map colors."""
 
 import hashlib
 import json
@@ -15,6 +15,8 @@ class LegendaryStairMapColorTests(unittest.TestCase):
     def test_pinned_dripstone_map_color_and_unchanged_instrument(self):
         # Actual checked-in vanilla block metadata, not an original mod archive
         # or downloaded asset. The ordinary Scripts job checks out the pin.
+        # The old draft verified these facts at 26.3. This test alone rechecks
+        # the current block/state schema before changing any native stair material.
         with (ASSETS / "blocks.json").open("rb") as handle:
             raw = handle.read(64 * 1024 * 1024 + 1)
         self.assertLessEqual(len(raw), 64 * 1024 * 1024)
@@ -58,12 +60,22 @@ class LegendaryStairMapColorTests(unittest.TestCase):
         ]
         self.assertEqual(len(matching), 1)
         source = matching[0]
-        self.assertEqual(source["hardness"], 1.5)
-        self.assertEqual(source["sound_type"], 104)
-        self.assertEqual(source["state_flags"] & (1 << 2), 1 << 2)
+        # 26.4.1 moves constant hardness, instrument, tool flags and entity type
+        # to the Block record. Codegen ORs block_flags into each state_flags.
+        self.assertEqual((donor["block_flags"] | source["state_flags"]) & (1 << 2), 1 << 2)
+        # An absent/null per-state sound inherits its block sound; the registry
+        # index can shift between versions. Retain the exact donor sound set.
+        sound_index = source.get("sound_type")
+        if sound_index is None:
+            sound_index = donor.get("sound_type", 255)
+        self.assertIs(type(sound_index), int)
+        self.assertGreaterEqual(sound_index, 0)
+        self.assertLess(sound_index, len(metadata["sound_types"]))
+        sound_name = metadata["sound_types"][sound_index]["name"]
+        self.assertEqual(sound_name, "minecraft:dripstone_block")
         self.assertEqual(len(carrier["states"]), 80)
-        self.assertEqual(source["instrument"], "basedrum")
-        self.assertEqual({state["instrument"] for state in carrier["states"]}, {"basedrum"})
+        self.assertEqual(donor["instrument"], "basedrum")
+        self.assertEqual(carrier["instrument"], "basedrum")
         # The native codegen sets IS_WATERLOGGED; the raw extractor does
         # not store this bit. Bind the actual property hashes and mixed-radix
         # slot order, just as the pinned block codegen derives the wet bit.
@@ -97,9 +109,8 @@ class LegendaryStairMapColorTests(unittest.TestCase):
         state_ids = [state["id"] for state in carrier["states"]]
         self.assertEqual(state_ids, list(range(state_ids[0], state_ids[0] + len(state_ids))))
         self.assertFalse(wet[state_ids.index(carrier["default_state_id"])])
-        self.assertTrue(
-            all(state.get("block_entity_type") in (None, 65535) for state in carrier["states"])
-        )
+        # A block-level optional entity type applies to all its states.
+        self.assertIn(carrier.get("block_entity_type"), (None, 65535))
         self.assertGreater(
             len({tuple(state["collision_shapes"]) for state in carrier["states"]}), 1
         )
@@ -109,9 +120,13 @@ class LegendaryStairMapColorTests(unittest.TestCase):
         ).hexdigest()
         print(
             "Legendary copied stair map color: "
-            f"pinned block-data blob={blob}; stone(11) -> terracotta_brown(48); "
-            f"all 80 carrier instruments and donor={source['instrument']}; "
-            f"unchanged motion={motion}"
+            f"pinned block-data blob={blob}; stone({carrier['map_color']}) -> "
+            f"terracotta_brown({donor['map_color']}); "
+            f"all 80 carrier instruments and donor={donor['instrument']}; "
+            f"donor sound={sound_name} (index {sound_index}), "
+            f"hardness={donor['hardness']}, blast resistance={donor['blast_resistance']}; "
+            f"tool required=True; unchanged motion={motion}; "
+            f"wet/dry carrier states={sum(wet)}/{len(wet) - sum(wet)}"
         )
 
 

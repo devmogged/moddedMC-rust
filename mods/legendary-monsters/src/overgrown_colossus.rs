@@ -84,16 +84,22 @@ fn attack(phase: u32, world: World<'_>, mob: Entity<'_>, waking: bool) -> bool {
         goal_phase::CAN_START => choose(world, mob, waking),
         goal_phase::CONTINUE => STATES.with(mob, |s| s.frame < s.action.duration()) == Some(true),
         goal_phase::START => {
-            STATES.with(mob, |s| {
+            if let Some(action) = STATES.with(mob, |s| {
                 s.action = s.pending;
                 s.frame = 0;
-            });
+                s.action
+            }) {
+                arena::show(world, mob, action.clip(), "");
+            }
             arena::hold(mob);
             false
         }
         goal_phase::TICK => {
             if let Some((action, frame)) = STATES.with(mob, State::advance) {
                 tick_action(world, mob, action, frame);
+                if frame == action.duration() && action.next() != Action::Idle {
+                    arena::show(world, mob, action.next().clip(), "");
+                }
             }
             false
         }
@@ -101,6 +107,7 @@ fn attack(phase: u32, world: World<'_>, mob: Entity<'_>, waking: bool) -> bool {
             if STATES.with(mob, State::stop) == Some(true) {
                 defense::wake(mob);
             }
+            arena::show(world, mob, "idle", "");
             false
         }
         _ => false,
@@ -240,12 +247,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         }
         WAKE | ATTACK => attack(phase, world, mob, key == WAKE),
-        SLEEP => {
-            if matches!(phase, goal_phase::START | goal_phase::TICK) {
-                arena::hold(mob);
-            }
-            sleeping(mob) && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
-        }
+        SLEEP => arena::sleep(phase, world, mob, sleeping(mob), "SLEEP"),
         CHASE => arena::chase(
             phase,
             world,
@@ -266,7 +268,8 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
-fn death(_: World<'_>, mob: Entity<'_>) {
+fn death(world: World<'_>, mob: Entity<'_>) {
+    arena::show(world, mob, "DEATH", "");
     if let Ok(health) = mobs::require_health() {
         health.set_death_animation_ticks(mob, 60);
     }

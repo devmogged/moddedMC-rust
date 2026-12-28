@@ -1,5 +1,5 @@
-# Real item model and input, not a summon. This checks the stock carrier,
-# not the optional upstream tint layers or a custom mob renderer.
+# Check real spawn-egg input, consumption and restart. The separate
+# flame-drifter-model fixture asserts the renderer and its glow layer.
 seed 4267
 area -8 96 -8 8 116 8
 properties gamemode=survival

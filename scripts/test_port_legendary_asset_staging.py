@@ -37,7 +37,7 @@ class LegendaryAssetStaging(unittest.TestCase):
             release.writestr("assets/unrelated/models/item/unused.json", b"{}")
 
     def run_stage(self, templates, *, palette_digest=None, version_digest=None,
-                  inspect=None, eggs=None, real_eggs=False):
+                  inspect=None, eggs=None, real_eggs=False, models=()):
         release_digest = hashlib.sha256(self.release.read_bytes()).hexdigest()
         receipt = {"fixture_spawn_egg": (1, 2)}, (palette_digest or release_digest)
         egg_patch = (nullcontext() if real_eggs else patch.object(stage, "egg_assets",
@@ -47,6 +47,7 @@ class LegendaryAssetStaging(unittest.TestCase):
               patch.object(stage, "release_colors_with_digest", return_value=receipt), egg_patch,
               patch.object(stage.port_structures, "inspect", side_effect=inspect,
                            return_value=({"sets": []}, {})),
+              patch.object(stage, "mob_models", return_value=models),
               patch.object(stage.port_structures, "templates", side_effect=templates)):
             stage.stage(self.release, self.client, self.output)
 
@@ -88,6 +89,31 @@ class LegendaryAssetStaging(unittest.TestCase):
         self.run_stage(lambda *_: iter([(self.template, b"retry fixture")]))
         with ZipFile(self.output) as result:
             self.assertEqual(result.read(self.template), b"retry fixture")
+
+    def test_rig_and_original_texture_reach_the_same_zip(self):
+        texture = "legendary_monsters:textures/entity/fixture.png"
+        path = stage.PREFIX + "textures/entity/fixture.png"
+        model = {"textures": [texture], "parts": [{"name": "root"}]}
+        with ZipFile(self.release, "a") as archive:
+            archive.writestr(path, b"original texture")
+        self.run_stage(lambda *_: iter(()), models=[("fixture", model)])
+        with ZipFile(self.output) as result:
+            self.assertEqual(result.read(path), b"original texture")
+            name = stage.PREFIX + "moddedmc/mob_models/fixture.json"
+            self.assertEqual(json.loads(result.read(name)), model)
+
+    def test_rig_failure_does_not_publish_incomplete_art(self):
+        good = ("fixture", {"textures": []})
+        for models, reason in (
+            ([good, good], "Duplicate staged path"),
+            ([good, ("other", {"textures": ["legendary_monsters:textures/missing.png"]})],
+             "Missing original model texture"),
+            ([good, ("other", {"textures": [], "scale": float("nan")})], "JSON"),
+        ):
+            with self.subTest(reason=reason):
+                with self.assertRaisesRegex(ValueError, reason):
+                    self.run_stage(lambda *_: iter(()), models=models)
+                self.assertEqual(list(self.output.parent.iterdir()), [])
 
     def test_generated_egg_cannot_replace_an_original_asset(self):
         with self.assertRaisesRegex(ValueError, "Duplicate staged path"):

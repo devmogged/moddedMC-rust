@@ -1672,28 +1672,42 @@ pub(crate) fn clear_baby_protection(mob: Entity<'_>) {
     state(mob, |s| s.baby_protection_target = None);
 }
 
+// The pinned nearby-wild-baby predicate scans the full 16-block inflated body.
+// Preserve the existing eligible-baby predicate and short-circuit order.
+fn wild_baby_candidates(
+    min: [f64; 3],
+    max: [f64; 3],
+    requester: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    if (0..3).any(|i| !min[i].is_finite() || !max[i].is_finite() || min[i] > max[i]) {
+        return Vec::new();
+    }
+    let min = min.map(|v| v - 16.0);
+    let max = max.map(|v| v + 16.0);
+    if min.iter().chain(&max).any(|v| !v.is_finite()) {
+        return Vec::new();
+    }
+    query(min, max, requester, moddedmc_api::abi::ENTITY_NON_LIVING)
+}
+
 fn has_nearby_wild_baby(world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(entities), Some(mobs), Some(body)) = (ENTITIES.get(), MOBS.get(), mob.body()) else {
         return false;
     };
-    entities
-        .entities_in(
-            world,
-            body.min.map(|v| v - 16.0),
-            body.max.map(|v| v + 16.0),
-            mob.id(),
-        )
-        .into_iter()
-        .any(|id| {
-            entities
-                .with_entity(world, id, |baby| {
-                    mobs.kind(baby) == Some(KIND)
-                        && mobs.health(baby).is_some_and(|(hp, _)| hp > 0.0)
-                        && crate::eggs::is_juvenile(baby)
-                        && !taming::is_tamed(baby)
-                })
-                .unwrap_or(false)
-        })
+    let query =
+        |min, max, except, exclude| entities.entities_matching(world, min, max, except, exclude);
+    let candidates = wild_baby_candidates(body.min, body.max, mob.id(), query);
+    candidates.into_iter().any(|id| {
+        entities
+            .with_entity(world, id, |baby| {
+                mobs.kind(baby) == Some(KIND)
+                    && mobs.health(baby).is_some_and(|(hp, _)| hp > 0.0)
+                    && crate::eggs::is_juvenile(baby)
+                    && !taming::is_tamed(baby)
+            })
+            .unwrap_or(false)
+    })
 }
 
 fn baby_protection_valid(
@@ -2763,4 +2777,49 @@ fn forward_target(toward: [f64; 3], direction: [f64; 3], gap: f64, reach: f64, c
                 .map(|(a, b)| a * b)
                 .sum::<f64>()
                 > 0.0)
+}
+
+#[cfg(test)]
+mod wild_baby_query_tests {
+    use super::wild_baby_candidates;
+
+    #[test]
+    fn wild_baby_query_preserves_body_bounds_and_late_candidate_order() {
+        let ids = wild_baby_candidates(
+            [12.0, 3.0, -8.0],
+            [15.0, 6.0, -3.0],
+            701,
+            |min, max, except, exclude| {
+                assert_eq!(min, [-4.0, -13.0, -24.0]);
+                assert_eq!(max, [31.0, 22.0, 13.0]);
+                assert_eq!(except, 701);
+                assert_eq!(exclude, moddedmc_api::abi::ENTITY_NON_LIVING);
+                (1..=300).collect()
+            },
+        );
+        assert_eq!(ids, (1..=300).collect::<Vec<_>>());
+        let mut visited = Vec::new();
+        assert!(ids.into_iter().any(|id| {
+            visited.push(id);
+            id == 299
+        }));
+        assert_eq!(visited, (1..=299).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn malformed_wild_baby_bounds_never_query() {
+        for (min, max) in [
+            ([f64::NAN, 0.0, 0.0], [1.0; 3]),
+            ([0.0; 3], [1.0, f64::INFINITY, 1.0]),
+            ([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3]),
+            ([0.0, 2.0, 0.0], [1.0; 3]),
+        ] {
+            assert!(
+                wild_baby_candidates(min, max, 701, |_, _, _, _| {
+                    panic!("invalid bounds must not query")
+                })
+                .is_empty()
+            );
+        }
+    }
 }

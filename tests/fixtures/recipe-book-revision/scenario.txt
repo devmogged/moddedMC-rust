@@ -84,37 +84,37 @@ await 15 ^\[bot\] block ack 1$
 bot expect inventory-within 12 menu 38
 await 20 ^\[bot\] expect inventory ok menu 38$
 bot expect inventory-within 12 slot 29 minecraft:crying_obsidian 2
-await 20 ^\[bot\] expect inventory ok slot 29 minecraft:crying_obsidian 2$
+await 20 ^\[bot\] expect inventory ok slot 29 (?:minecraft:)?crying_obsidian 2$
 bot inventory-click 29 shift-left
 await 20 ^\[bot\] did: inventory-click 29 shift-left$
 bot expect inventory-within 12 slot 0 minecraft:crying_obsidian 2
-await 20 ^\[bot\] expect inventory ok slot 0 minecraft:crying_obsidian 2$
+await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?crying_obsidian 2$
 bot expect inventory-within 12 cursor minecraft:air 0
 await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
 bot stonecut minecraft:yellow_stained_glass 2
 await 20 ^\[bot\] did: stonecut minecraft:yellow_stained_glass 2$
 bot expect inventory-within 12 slot 1 minecraft:yellow_stained_glass 2
-await 20 ^\[bot\] expect inventory ok slot 1 minecraft:yellow_stained_glass 2$
+await 20 ^\[bot\] expect inventory ok slot 1 (?:minecraft:)?yellow_stained_glass 2$
 bot inventory-click 1 left
 await 20 ^\[bot\] did: inventory-click 1 left$
 bot expect inventory-within 12 cursor minecraft:yellow_stained_glass 2
-await 20 ^\[bot\] expect inventory ok cursor minecraft:yellow_stained_glass 2$
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?yellow_stained_glass 2$
 bot inventory-click 2 left
 await 20 ^\[bot\] did: inventory-click 2 left$
 bot expect inventory-within 12 slot 2 minecraft:yellow_stained_glass 2
-await 20 ^\[bot\] expect inventory ok slot 2 minecraft:yellow_stained_glass 2$
+await 20 ^\[bot\] expect inventory ok slot 2 (?:minecraft:)?yellow_stained_glass 2$
 bot expect inventory-within 12 cursor minecraft:air 0
 await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
 bot expect inventory-within 12 slot 0 minecraft:crying_obsidian 1
-await 20 ^\[bot\] expect inventory ok slot 0 minecraft:crying_obsidian 1$
+await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?crying_obsidian 1$
 bot inventory-click 0 left
 await 20 ^\[bot\] did: inventory-click 0 left$
 bot expect inventory-within 12 cursor minecraft:crying_obsidian 1
-await 20 ^\[bot\] expect inventory ok cursor minecraft:crying_obsidian 1$
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?crying_obsidian 1$
 bot inventory-click 29 left
 await 20 ^\[bot\] did: inventory-click 29 left$
 bot expect inventory-within 12 slot 29 minecraft:crying_obsidian 1
-await 20 ^\[bot\] expect inventory ok slot 29 minecraft:crying_obsidian 1$
+await 20 ^\[bot\] expect inventory ok slot 29 (?:minecraft:)?crying_obsidian 1$
 bot expect inventory-within 12 cursor minecraft:air 0
 await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
 bot expect inventory-within 12 slot 0 minecraft:air 0
@@ -132,9 +132,9 @@ await 15 ^\[bot\] block ack 2$
 bot expect inventory-within 12 menu 46
 await 20 ^\[bot\] expect inventory ok menu 46$
 bot expect inventory-within 12 slot 38 minecraft:amethyst_shard 2
-await 20 ^\[bot\] expect inventory ok slot 38 minecraft:amethyst_shard 2$
+await 20 ^\[bot\] expect inventory ok slot 38 (?:minecraft:)?amethyst_shard 2$
 bot expect inventory-within 12 slot 39 minecraft:clay_ball 2
-await 20 ^\[bot\] expect inventory ok slot 39 minecraft:clay_ball 2$
+await 20 ^\[bot\] expect inventory ok slot 39 (?:minecraft:)?clay_ball 2$
 bot expect inventory-within 12 slot 0 minecraft:air 0
 await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
 bot expect inventory-within 12 cursor minecraft:air 0
@@ -142,29 +142,29 @@ await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
 bot inventory-click 38 right
 await 20 ^\[bot\] did: inventory-click 38 right$
 bot expect inventory-within 12 cursor minecraft:amethyst_shard 1
-await 20 ^\[bot\] expect inventory ok cursor minecraft:amethyst_shard 1$
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?amethyst_shard 1$
 bot inventory-click 1 left
 await 20 ^\[bot\] did: inventory-click 1 left$
 bot expect inventory-within 12 slot 1 minecraft:amethyst_shard 1
-await 20 ^\[bot\] expect inventory ok slot 1 minecraft:amethyst_shard 1$
+await 20 ^\[bot\] expect inventory ok slot 1 (?:minecraft:)?amethyst_shard 1$
 bot expect inventory-within 12 cursor minecraft:air 0
 await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
 bot inventory-click 39 right
 await 20 ^\[bot\] did: inventory-click 39 right$
 bot expect inventory-within 12 cursor minecraft:clay_ball 1
-await 20 ^\[bot\] expect inventory ok cursor minecraft:clay_ball 1$
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?clay_ball 1$
 bot inventory-click 2 left
 await 20 ^\[bot\] did: inventory-click 2 left$
 bot expect inventory-within 12 slot 2 minecraft:clay_ball 1
-await 20 ^\[bot\] expect inventory ok slot 2 minecraft:clay_ball 1$
+await 20 ^\[bot\] expect inventory ok slot 2 (?:minecraft:)?clay_ball 1$
 bot expect inventory-within 12 cursor minecraft:air 0
 await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
 bot expect inventory-within 12 slot 0 minecraft:green_glazed_terracotta 2
-await 20 ^\[bot\] expect inventory ok slot 0 minecraft:green_glazed_terracotta 2$
+await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?green_glazed_terracotta 2$
 bot inventory-click 0 left
 await 20 ^\[bot\] did: inventory-click 0 left$
 bot expect inventory-within 12 cursor minecraft:green_glazed_terracotta 2
-await 20 ^\[bot\] expect inventory ok cursor minecraft:green_glazed_terracotta 2$
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?green_glazed_terracotta 2$
 bot expect inventory-within 12 slot 0 minecraft:air 0
 await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
 bot expect inventory-within 12 slot 1 minecraft:air 0
@@ -174,13 +174,13 @@ await 20 ^\[bot\] expect inventory ok slot 2 (?:minecraft:)?air 0$
 bot inventory-click 12 left
 await 20 ^\[bot\] did: inventory-click 12 left$
 bot expect inventory-within 12 slot 12 minecraft:green_glazed_terracotta 2
-await 20 ^\[bot\] expect inventory ok slot 12 minecraft:green_glazed_terracotta 2$
+await 20 ^\[bot\] expect inventory ok slot 12 (?:minecraft:)?green_glazed_terracotta 2$
 bot expect inventory-within 12 cursor minecraft:air 0
 await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
 bot expect inventory-within 12 slot 38 minecraft:amethyst_shard 1
-await 20 ^\[bot\] expect inventory ok slot 38 minecraft:amethyst_shard 1$
+await 20 ^\[bot\] expect inventory ok slot 38 (?:minecraft:)?amethyst_shard 1$
 bot expect inventory-within 12 slot 39 minecraft:clay_ball 1
-await 20 ^\[bot\] expect inventory ok slot 39 minecraft:clay_ball 1$
+await 20 ^\[bot\] expect inventory ok slot 39 (?:minecraft:)?clay_ball 1$
 bot inventory-close
 await 20 ^\[bot\] did: inventory-close$
 await-cmd 10 ^Found 1 matching item\(s\) on player revmain$ && clear revmain minecraft:amethyst_shard 0
@@ -242,25 +242,25 @@ await 15 ^\[bot\] block ack 3$
 bot expect inventory-within 12 menu 38
 await 20 ^\[bot\] expect inventory ok menu 38$
 bot expect inventory-within 12 slot 29 minecraft:crying_obsidian 1
-await 20 ^\[bot\] expect inventory ok slot 29 minecraft:crying_obsidian 1$
+await 20 ^\[bot\] expect inventory ok slot 29 (?:minecraft:)?crying_obsidian 1$
 bot inventory-click 29 shift-left
 await 20 ^\[bot\] did: inventory-click 29 shift-left$
 bot expect inventory-within 12 slot 0 minecraft:crying_obsidian 1
-await 20 ^\[bot\] expect inventory ok slot 0 minecraft:crying_obsidian 1$
+await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?crying_obsidian 1$
 bot expect inventory-within 12 cursor minecraft:air 0
 await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
 bot stonecut minecraft:cyan_stained_glass 3
 await 20 ^\[bot\] did: stonecut minecraft:cyan_stained_glass 3$
 bot expect inventory-within 12 slot 1 minecraft:cyan_stained_glass 3
-await 20 ^\[bot\] expect inventory ok slot 1 minecraft:cyan_stained_glass 3$
+await 20 ^\[bot\] expect inventory ok slot 1 (?:minecraft:)?cyan_stained_glass 3$
 bot inventory-click 1 left
 await 20 ^\[bot\] did: inventory-click 1 left$
 bot expect inventory-within 12 cursor minecraft:cyan_stained_glass 3
-await 20 ^\[bot\] expect inventory ok cursor minecraft:cyan_stained_glass 3$
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?cyan_stained_glass 3$
 bot inventory-click 3 left
 await 20 ^\[bot\] did: inventory-click 3 left$
 bot expect inventory-within 12 slot 3 minecraft:cyan_stained_glass 3
-await 20 ^\[bot\] expect inventory ok slot 3 minecraft:cyan_stained_glass 3$
+await 20 ^\[bot\] expect inventory ok slot 3 (?:minecraft:)?cyan_stained_glass 3$
 bot expect inventory-within 12 cursor minecraft:air 0
 await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
 bot expect inventory-within 12 slot 0 minecraft:air 0
@@ -278,9 +278,9 @@ await 15 ^\[bot\] block ack 4$
 bot expect inventory-within 12 menu 46
 await 20 ^\[bot\] expect inventory ok menu 46$
 bot expect inventory-within 12 slot 38 minecraft:amethyst_shard 1
-await 20 ^\[bot\] expect inventory ok slot 38 minecraft:amethyst_shard 1$
+await 20 ^\[bot\] expect inventory ok slot 38 (?:minecraft:)?amethyst_shard 1$
 bot expect inventory-within 12 slot 39 minecraft:clay_ball 1
-await 20 ^\[bot\] expect inventory ok slot 39 minecraft:clay_ball 1$
+await 20 ^\[bot\] expect inventory ok slot 39 (?:minecraft:)?clay_ball 1$
 bot expect inventory-within 12 slot 0 minecraft:air 0
 await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
 bot expect inventory-within 12 cursor minecraft:air 0
@@ -288,29 +288,29 @@ await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
 bot inventory-click 38 right
 await 20 ^\[bot\] did: inventory-click 38 right$
 bot expect inventory-within 12 cursor minecraft:amethyst_shard 1
-await 20 ^\[bot\] expect inventory ok cursor minecraft:amethyst_shard 1$
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?amethyst_shard 1$
 bot inventory-click 1 left
 await 20 ^\[bot\] did: inventory-click 1 left$
 bot expect inventory-within 12 slot 1 minecraft:amethyst_shard 1
-await 20 ^\[bot\] expect inventory ok slot 1 minecraft:amethyst_shard 1$
+await 20 ^\[bot\] expect inventory ok slot 1 (?:minecraft:)?amethyst_shard 1$
 bot expect inventory-within 12 cursor minecraft:air 0
 await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
 bot inventory-click 39 right
 await 20 ^\[bot\] did: inventory-click 39 right$
 bot expect inventory-within 12 cursor minecraft:clay_ball 1
-await 20 ^\[bot\] expect inventory ok cursor minecraft:clay_ball 1$
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?clay_ball 1$
 bot inventory-click 2 left
 await 20 ^\[bot\] did: inventory-click 2 left$
 bot expect inventory-within 12 slot 2 minecraft:clay_ball 1
-await 20 ^\[bot\] expect inventory ok slot 2 minecraft:clay_ball 1$
+await 20 ^\[bot\] expect inventory ok slot 2 (?:minecraft:)?clay_ball 1$
 bot expect inventory-within 12 cursor minecraft:air 0
 await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
 bot expect inventory-within 12 slot 0 minecraft:green_glazed_terracotta 2
-await 20 ^\[bot\] expect inventory ok slot 0 minecraft:green_glazed_terracotta 2$
+await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?green_glazed_terracotta 2$
 bot inventory-click 0 left
 await 20 ^\[bot\] did: inventory-click 0 left$
 bot expect inventory-within 12 cursor minecraft:green_glazed_terracotta 2
-await 20 ^\[bot\] expect inventory ok cursor minecraft:green_glazed_terracotta 2$
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?green_glazed_terracotta 2$
 bot expect inventory-within 12 slot 0 minecraft:air 0
 await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
 bot expect inventory-within 12 slot 1 minecraft:air 0
@@ -320,7 +320,7 @@ await 20 ^\[bot\] expect inventory ok slot 2 (?:minecraft:)?air 0$
 bot inventory-click 12 left
 await 20 ^\[bot\] did: inventory-click 12 left$
 bot expect inventory-within 12 slot 12 minecraft:green_glazed_terracotta 4
-await 20 ^\[bot\] expect inventory ok slot 12 minecraft:green_glazed_terracotta 4$
+await 20 ^\[bot\] expect inventory ok slot 12 (?:minecraft:)?green_glazed_terracotta 4$
 bot expect inventory-within 12 cursor minecraft:air 0
 await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
 bot expect inventory-within 12 slot 38 minecraft:air 0

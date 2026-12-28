@@ -842,13 +842,13 @@ fn automatic_single_output(
         if crate::infinity::has(inventory.entity_data()) {
             return Some(None);
         }
-        // The ordinary workstation layout has no portable-compression
-        // authority. An actual valid placed owner uses the existing physical
-        // drop path instead of creating a new unsupported portable bank.
+        // Ordinary auxiliary layouts have no portable-compression authority.
+        // An actual valid placed owner uses the existing physical drop path
+        // instead of creating a new unsupported portable bank.
         if crate::compression::has_mode(inventory.entity_data())
-            && crate::compression::has_workstation_upgrades(inventory.entity_data())
+            && crate::compression::has_placed_auxiliary_upgrades(inventory.entity_data())
         {
-            inventory.admit_ordinary_workstation_layout(storage, &clicked.nbt);
+            inventory.admit_ordinary_auxiliary_layout(storage, &clicked.nbt);
             return crate::compression::active_inventory(storage, &inventory).then_some(None);
         }
         if inventory.occupied().next().is_none()
