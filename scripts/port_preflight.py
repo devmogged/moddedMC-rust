@@ -310,6 +310,7 @@ _PUBLIC_SOURCE_PATH = re.compile(
     r"(?:mods/[a-z0-9_.-]+/src/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.rs"
     r"|tests/(?:scenarios|client)/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.txt"
     r"|tests/fixtures/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.(?:json|txt)"
+    r"|tests/fixtures/(?:[A-Za-z0-9_.-]+/)+pack\.mcmeta"
     r"|docs/MECHANICS\.md)"
 )
 
@@ -357,9 +358,11 @@ def _public_source_headers(root: Path, oids: list[str]) -> dict[str, tuple[str, 
         lines = result.stdout.splitlines()
         if (len(lines) > len(pending) or (result.stdout and not result.stdout.endswith(b"\n"))):
             raise ValueError("ambiguous selected public Git object headers")
+        missing_row = False
         for oid, line in zip(pending, lines):
             if line == (oid + " missing").encode("ascii"):
                 headers[oid] = None
+                missing_row = True
                 continue
             match = re.fullmatch(rb"([0-9a-f]{40}) (commit|tree|blob|tag) (0|[1-9][0-9]{0,19})", line)
             if not match or match[1].decode("ascii") != oid:
@@ -367,7 +370,14 @@ def _public_source_headers(root: Path, oids: list[str]) -> dict[str, tuple[str, 
             headers[oid] = (match[2].decode("ascii"), int(match[3]))
         pending = pending[len(lines):]
         if not result.returncode:
-            if pending or result.stderr:
+            # Git 2.43 can report an exact missing row with rc=0 and this
+            # one no-lazy warning, instead of the rc=128 suffix below.
+            # Accept only the complete canonical LF rows from this call;
+            # a warning without an actual missing row is still ambiguous.
+            no_lazy_missing = (missing_row and
+                result.stderr == b"warning: lazy fetching disabled; some objects may not be available\n" and
+                result.stdout == b"\n".join(lines) + b"\n")
+            if pending or (result.stderr and not no_lazy_missing):
                 raise ValueError("incomplete selected public Git object headers")
             break
         # Git's original no-lazy reader in a promisor store can return the
