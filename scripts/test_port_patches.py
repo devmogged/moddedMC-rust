@@ -289,6 +289,57 @@ class PatchImportTest(unittest.TestCase):
         self.assertEqual(extra.read_bytes(), unrelated)
         self.assertEqual(extra_biome.read_bytes(), before[extra_biome])
 
+    def test_expected_local_minecraft_alias_requires_review_without_rewriting(self):
+        minecraft_source = SOURCE.replace("demo/", "minecraft/", 1)
+        minecraft_placed = PLACED.replace("demo/", "minecraft/", 1)
+        minecraft_target = TARGET.replace("demo/", "minecraft/", 1)
+        self.source[minecraft_source] = self.source.pop(SOURCE)
+        self.source[minecraft_placed] = dict(self.source.pop(PLACED), feature="minecraft:patch")
+        self.source[BIOME] = dict(features=[[], ["minecraft:flowers", "minecraft:grass", "minecraft:stone"]])
+        self.policy["features"] = ["minecraft:flowers"]
+        self.rules.write_text(json.dumps(self.policy), encoding="utf-8")
+        previous = self.jar("before-expected-alias.jar")
+        self.run_import("--write")
+        qualified = self.biome.read_bytes()
+        self.patch["config"]["tries"] = 22
+        self.steps[0]["count"]["value"]["max_inclusive"] = 5
+        after = self.jar("changed-expected-alias.jar")
+        watched = (self.biome, self.data / minecraft_target, self.data / minecraft_placed)
+
+        for step in (0, 1):
+            with self.subTest(step=step):
+                local = json.loads(qualified)
+                if step == 0:
+                    # The qualified selected entry remains at the expected
+                    # step, but the bare alias creates an unnoticed extra one.
+                    local["features"][0].append("flowers")
+                else:
+                    # An equivalent literal spelling at the expected step
+                    # also needs review, not an automatic membership rewrite.
+                    local["features"][1] = [
+                        "flowers" if name == "minecraft:flowers" else name
+                        for name in local["features"][1]
+                    ]
+                self.biome.write_text(json.dumps(local), encoding="utf-8")
+                before = {path: path.read_bytes() for path in watched}
+                with redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit) as exit:
+                    port_patches.main([str(after), "--port", str(self.port),
+                                       "--against", str(previous), "--write"])
+                self.assertEqual(exit.exception.code, 2)
+                self.assertIn(f"review local patch membership alias at step {step}", errors.getvalue())
+                self.assertEqual({path: path.read_bytes() for path in watched}, before)
+
+        # Only the selected bare alias is in scope. A caller's unrelated bare
+        # entry survives, while the exact qualified membership permits updates.
+        local = json.loads(qualified)
+        local["features"][0].append("unrelated")
+        self.biome.write_text(json.dumps(local), encoding="utf-8")
+        unrelated = self.biome.read_bytes()
+        self.run_import("--against", str(previous), "--write")
+        self.assertEqual(json.loads((self.data / minecraft_target).read_text())["config"]["tries"], 22)
+        self.assertEqual(json.loads((self.data / minecraft_placed).read_text())["placement"][0]["count"]["max_inclusive"], 5)
+        self.assertEqual(self.biome.read_bytes(), unrelated)
+
     def test_generated_worldgen_json_byte_boundary_and_exact_existing_encoding(self):
         ordinary = {"text": "café 🌱", "numbers": [1, 2], "nested": {"enabled": True}}
         expected = (json.dumps(ordinary, ensure_ascii=False, indent=2) + "\n").encode("utf-8")

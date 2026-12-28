@@ -287,6 +287,12 @@ def attach(biome, features, selected, path):
     for index, step in enumerate(groups):
         if not all(isinstance(name, str) for name in step):
             raise ValueError(f"{path}: review inline feature")
+        # Native resolves bare feature IDs to minecraft. A selected strict
+        # ID may therefore already occur under another spelling or step.
+        # Require review rather than rewriting authored membership/order.
+        aliases = [name for name in step if ":" not in name and "minecraft:" + name in selected]
+        if aliases:
+            raise ValueError(f"{path}: review local patch membership alias at step {index}: {aliases}")
         original = features[index] if index < len(features) else []
         expected = [name for name in original if isinstance(name, str) and name in selected]
         current = [name for name in step if name in selected]
