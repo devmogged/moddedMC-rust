@@ -513,6 +513,27 @@ and waits only on its fresh scoped console cursor. It verifies the
 unchanged frozen raw game age before and after. Ordinary `expect` stays
 synchronous; there is no command reissue, implicit retry, sleep or game tick.
 
+For an ordinary one-tap paid Stock interaction whose authoritative post-state
+may arrive after the graphical key acknowledgement, use this explicit bounded
+read-only receipt immediately before its unchanged exact paid aggregate:
+
+    client use {"phase":"tap"}
+    await-state 5000
+    cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say ExactPaidMarker
+    expect \bExactPaidMarker$
+
+The original actual use (or existing one-tap client-step) and marker command
+are still executed exactly once. A single explicit existing closed-screen
+read after the tap is allowed. The receipt derives only the identical
+condition chain from the adjacent unique marker, checks a strict compact
+read-only entity/block/data/loaded grammar and waits on fresh uniquely fenced
+native console predicates within the stated absolute deadline (milliseconds,
+1–30000). Unsupported redirects, ambiguous replies and missing fences fail;
+the actual paid marker still must pass. No new game tick, repeated gesture,
+mutable command or generic ordinary expect retry. Both typed completed and
+raw frozen ages must agree before and after the receipt. Keep the preceding
+paid offer, actual physical target and all post-action/cold custody assertions.
+
 1280x720 framebuffer, render distance 6, 60 FPS default or uncapped, no shaders,
 no pause on lost focus. Do not bring the window to the foreground, move the
 owner's cursor, send global input, or manipulate the owner's launcher/profile.
