@@ -45,13 +45,81 @@ fn on_join(world: World<'_>, player: Player<'_>, uuid: [u8; 16]) {
         return;
     };
     let _lock = WRITE.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut shown: BTreeSet<[u8; 16]> = saves
-        .read(&world, *key)
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default();
-    if shown.insert(uuid)
-        && serde_json::to_vec(&shown).is_ok_and(|bytes| saves.write(&world, *key, &bytes))
-    {
+    let previous = saves.read(&world, *key);
+    if mark_shown_if_first(previous.as_deref(), uuid, |bytes| {
+        saves.write(&world, *key, bytes)
+    }) {
         lifecycle.send_component(player, WIKI_COMPONENT, false);
+    }
+}
+
+fn mark_shown_if_first(
+    previous: Option<&[u8]>,
+    uuid: [u8; 16],
+    write: impl FnOnce(&[u8]) -> bool,
+) -> bool {
+    // Missing is a new record; present invalid bytes must never become one.
+    let mut shown: BTreeSet<[u8; 16]> = match previous {
+        None => BTreeSet::new(),
+        Some(bytes) => {
+            let Ok(shown) = serde_json::from_slice(bytes) else {
+                return false;
+            };
+            shown
+        }
+    };
+    shown.insert(uuid) && serde_json::to_vec(&shown).is_ok_and(|bytes| write(&bytes))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_and_valid_reminders_keep_existing_admission_and_write_results() {
+        let first = [1; 16];
+        let second = [2; 16];
+        let mut saved = Vec::new();
+        assert!(mark_shown_if_first(None, first, |bytes| {
+            saved = bytes.to_vec();
+            true
+        }));
+        assert_eq!(
+            serde_json::from_slice::<BTreeSet<[u8; 16]>>(&saved).unwrap(),
+            BTreeSet::from([first])
+        );
+        assert!(!mark_shown_if_first(Some(&saved), first, |_| {
+            panic!("duplicate must not write")
+        }));
+        let mut written = Vec::new();
+        assert!(!mark_shown_if_first(Some(&saved), second, |bytes| {
+            written = bytes.to_vec();
+            false
+        }));
+        assert_eq!(
+            serde_json::from_slice::<BTreeSet<[u8; 16]>>(&written).unwrap(),
+            BTreeSet::from([first, second])
+        );
+        assert!(mark_shown_if_first(Some(&saved), second, |bytes| {
+            bytes == written
+        }));
+    }
+
+    #[test]
+    fn malformed_present_reminders_never_request_a_replacement() {
+        let first = [1; 16];
+        let short = [3; 15];
+        let partially_valid = serde_json::to_vec(&serde_json::json!([first, short])).unwrap();
+        for bytes in [
+            &b""[..],
+            &b"null"[..],
+            &b"{}"[..],
+            &b"["[..],
+            partially_valid.as_slice(),
+        ] {
+            assert!(!mark_shown_if_first(Some(bytes), [2; 16], |_| {
+                panic!("malformed present record must never write")
+            }));
+        }
     }
 }
