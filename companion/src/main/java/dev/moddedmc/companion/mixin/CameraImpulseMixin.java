@@ -36,6 +36,9 @@ abstract class CameraImpulseMixin {
     @Shadow public abstract Vec3 position();
     @Shadow protected abstract void setRotation(float yaw, float pitch);
     @Shadow public abstract boolean isDetached();
+    @Shadow private float getMaxZoom(float distance) {
+        throw new AssertionError();
+    }
     @Shadow public abstract float yRot();
     @Shadow public abstract float xRot();
     @Shadow @Final private Quaternionf rotation;
@@ -66,7 +69,7 @@ abstract class CameraImpulseMixin {
             target = "Lnet/minecraft/client/Camera;getMaxZoom(F)F"), index = 0)
     private float moddedmc$dragonZoom(float vanilla) {
         return moddedmc$cameraFrame.zoom() < 0
-                ? MountedCamera.distance(entity(), vanilla, isDetached()) : moddedmc$cameraFrame.zoom();
+                ? MountedCamera.distance(entity(), vanilla, isDetached()) : vanilla;
     }
 
     @Inject(method = "alignWithEntity", at = @At("TAIL"))
@@ -78,6 +81,9 @@ abstract class CameraImpulseMixin {
             return;
         }
         var frame = moddedmc$cameraFrame;
+        if (isDetached() && frame.zoom() > 0) {
+            move(-getMaxZoom(frame.zoom()), 0, 0);
+        }
         float recoil = entity() instanceof net.minecraft.world.entity.LivingEntity living
                 ? MusketPresentation.recoil(living, partial) : 0;
         if (frame.forward() != 0 || frame.height() != 0 || frame.lateral() != 0)

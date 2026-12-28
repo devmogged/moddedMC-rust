@@ -122,11 +122,20 @@ impl Cooldowns {
     }
 }
 
+// SylvestriaTargetingBehaviour uses lower numbers for stronger claims.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum TargetSource {
+    OwnerHurt = 0,
+    OwnerAttacked = 1,
+    Retaliation = 2,
+    Hunt = 7,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Target {
     id: i32,
     uuid: Uuid,
-    hunt: bool,
+    source: TargetSource,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -152,6 +161,38 @@ struct Retreat {
 }
 
 impl Brain {
+    fn poll_defense(
+        &mut self,
+        current: Option<Target>,
+        busy: bool,
+        now: i64,
+        events: [Option<(i32, i64)>; 3],
+        mut resolve: impl FnMut(i32, TargetSource) -> Option<Target>,
+    ) -> Option<Target> {
+        use TargetSource::{OwnerAttacked, OwnerHurt, Retaliation};
+
+        let sources = [OwnerHurt, OwnerAttacked, Retaliation];
+        for (slot, (event, source)) in events.into_iter().zip(sources).enumerate() {
+            let Some((id, stamp)) = event else { continue };
+            if self.last_events[slot] == event || !(0..=100).contains(&now.saturating_sub(stamp)) {
+                continue;
+            }
+            // Retaliation stays fresh until the current action or stronger
+            // engagement ends. Owner events are consumed when polled.
+            if source == Retaliation && current.is_some_and(|t| busy || t.source < source) {
+                return None;
+            }
+            if let Some(candidate) = resolve(id, source) {
+                self.last_events[slot] = event;
+                if current.is_some_and(|t| t.source < source) {
+                    return None;
+                }
+                return Some(candidate);
+            }
+        }
+        None
+    }
+
     fn engage(&mut self, target: Option<Target>) {
         if self.target.map(|t| t.uuid) != target.map(|t| t.uuid) {
             self.opened = false;
@@ -707,7 +748,7 @@ pub(crate) fn world_tick(world: World<'_>, now: u64) {
     }
 }
 
-fn target_at(world: World<'_>, mob: Entity<'_>, id: i32, hunt: bool) -> Option<Target> {
+fn target_at(world: World<'_>, mob: Entity<'_>, id: i32, source: TargetSource) -> Option<Target> {
     let (entities, mobs, origin) = (ENTITIES.get()?, MOBS.get()?, mob.view()?.position);
     let range = mob
         .attribute_value("minecraft:follow_range")
@@ -718,7 +759,7 @@ fn target_at(world: World<'_>, mob: Entity<'_>, id: i32, hunt: bool) -> Option<T
         if !enemy(world, mob, t)
             || tagged(t, THREATS)
             || t.is_attackable() != Some(true)
-            || (hunt && !valid_prey(world, mob, t))
+            || (source == TargetSource::Hunt && !valid_prey(world, mob, t))
             || length_squared(offset(t.view()?.position, origin)) > range * range
         {
             return None;
@@ -726,7 +767,7 @@ fn target_at(world: World<'_>, mob: Entity<'_>, id: i32, hunt: bool) -> Option<T
         Some(Target {
             id,
             uuid: mobs.uuid(t)?,
-            hunt,
+            source,
         })
     })?
 }
@@ -777,7 +818,7 @@ fn find_prey(world: World<'_>, mob: Entity<'_>, tame: bool) -> Option<Target> {
                     Target {
                         id,
                         uuid: *uuid,
-                        hunt: true,
+                        source: TargetSource::Hunt,
                     },
                 ))
             })?
@@ -786,7 +827,13 @@ fn find_prey(world: World<'_>, mob: Entity<'_>, tame: bool) -> Option<Target> {
         .map(|(_, target)| target)
 }
 
-fn defense(world: World<'_>, mob: Entity<'_>, b: &mut Brain) -> Option<Target> {
+fn defense(
+    world: World<'_>,
+    mob: Entity<'_>,
+    b: &mut Brain,
+    current: Option<Target>,
+    busy: bool,
+) -> Option<Target> {
     let (mobs, entities, now) = (MOBS.get()?, ENTITIES.get()?, world.game_time()?);
     let owner = crate::taming::owner(mob)?;
     if b.owner != Some(owner) {
@@ -814,24 +861,17 @@ fn defense(world: World<'_>, mob: Entity<'_>, b: &mut Brain) -> Option<Target> {
         events[1] = attack;
     }
 
-    for (slot, event) in events.into_iter().enumerate() {
-        let Some((id, stamp)) = event else { continue };
-        if b.last_events[slot] == event || !(0..=100).contains(&now.saturating_sub(stamp)) {
-            continue;
-        }
-        if let Some(target) = target_at(world, mob, id, false) {
-            b.last_events[slot] = event;
-            return Some(target);
-        }
-    }
-    None
+    b.poll_defense(current, busy, now, events, |id, source| {
+        target_at(world, mob, id, source)
+    })
 }
 
 fn acquire(world: World<'_>, mob: Entity<'_>, k: Key, now: u64) {
     let (Some(ai), Some(mobs), Some(entities)) = (MOB_AI.get(), MOBS.get(), ENTITIES.get()) else {
         return;
     };
-    let Some(mut b) = state(k, |s| s.brain) else {
+    let Some((mut b, busy)) = state(k, |s| (s.brain, s.action.is_some() || s.finished.is_some()))
+    else {
         return;
     };
     let tame = crate::taming::is_tamed(mob);
@@ -864,12 +904,12 @@ fn acquire(world: World<'_>, mob: Entity<'_>, k: Key, now: u64) {
     let hungry = crate::config::gameplay("hungerDecayEnabled") && crate::hunger::level(mob) < 100;
     let mut selected = b.target.filter(|t| {
         ai.target(mob) == Some(t.id)
-            && (!t.hunt || hungry)
-            && (t.hunt || tame)
-            && target_at(world, mob, t.id, t.hunt) == Some(*t)
+            && (t.source != TargetSource::Hunt || hungry)
+            && (t.source == TargetSource::Hunt || tame)
+            && target_at(world, mob, t.id, t.source) == Some(*t)
     });
     if let Some(target) = selected
-        && target.hunt
+        && target.source == TargetSource::Hunt
         && !tame
         && !b.rush
         && now.is_multiple_of(5)
@@ -883,7 +923,7 @@ fn acquire(world: World<'_>, mob: Entity<'_>, k: Key, now: u64) {
             selected = None;
         }
     }
-    if tame && let Some(target) = defense(world, mob, &mut b) {
+    if tame && let Some(target) = defense(world, mob, &mut b, selected, busy) {
         selected = Some(target);
     }
     if selected.is_none() && now >= b.next_hunt {
@@ -898,7 +938,7 @@ fn acquire(world: World<'_>, mob: Entity<'_>, k: Key, now: u64) {
             if crate::senses::set_combat_target(ai, world, mob, Some(target.id)) {
                 selected = ai
                     .target(mob)
-                    .and_then(|id| target_at(world, mob, id, target.hunt));
+                    .and_then(|id| target_at(world, mob, id, target.source));
             } else {
                 selected = None;
             }
@@ -1055,7 +1095,7 @@ pub(crate) fn fight(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let distance2 = length_squared(offset(at, v.position));
     let tame = crate::taming::is_tamed(mob);
     b.assess(now, tame, air, distance2);
-    let prey_only = target.hunt
+    let prey_only = target.source == TargetSource::Hunt
         && !mobs
             .last_hurt_by_mob(mob)
             .is_some_and(|(id, _)| id == target.id);
@@ -1266,13 +1306,101 @@ mod tests {
         assert!(reaches(origin, body, far, victim, true));
     }
 
+    fn defense_target(id: i32, source: TargetSource) -> Target {
+        Target {
+            id,
+            uuid: [id as u8; 16],
+            source,
+        }
+    }
+
+    #[test]
+    fn owner_defense_retains_priority_across_successive_polls() {
+        use TargetSource::{OwnerHurt, Retaliation};
+
+        let mut b = Brain::default();
+        let events = [Some((1, 50)), Some((2, 50)), Some((3, 50))];
+        let resolve = |id, source| Some(defense_target(id, source));
+        let first = b.poll_defense(None, false, 50, events, resolve);
+        assert_eq!(first, Some(defense_target(1, OwnerHurt)));
+        b.engage(first);
+        b.opened = true;
+
+        // The owner's attack is consumed but cannot replace their attacker.
+        let next = b.poll_defense(first, false, 51, events, resolve);
+        assert_eq!(next, None);
+        assert_eq!(b.last_events[1], events[1]);
+        b.engage(next.or(first));
+        assert!(b.opened);
+
+        // Retaliation remains pending while this target is valid.
+        assert_eq!(b.poll_defense(first, false, 52, events, resolve), None);
+        assert_eq!(b.last_events[2], None);
+        assert_eq!(
+            b.poll_defense(None, false, 53, events, resolve),
+            Some(defense_target(3, Retaliation))
+        );
+    }
+
+    #[test]
+    fn retaliation_waits_for_committed_attack_and_respects_expiry() {
+        use TargetSource::{Hunt, Retaliation};
+
+        let mut b = Brain::default();
+        let prey = Some(defense_target(4, Hunt));
+        let events = [None, None, Some((5, 20))];
+        let resolve = |id, source| Some(defense_target(id, source));
+        assert_eq!(b.poll_defense(prey, true, 30, events, resolve), None);
+        assert_eq!(b.last_events[2], None);
+        assert_eq!(
+            b.poll_defense(prey, false, 120, events, resolve),
+            Some(defense_target(5, Retaliation))
+        );
+        assert_eq!(b.poll_defense(None, false, 120, events, resolve), None);
+
+        let mut expired = Brain::default();
+        assert_eq!(expired.poll_defense(prey, true, 120, events, resolve), None);
+        assert_eq!(
+            expired.poll_defense(prey, false, 121, events, resolve),
+            None
+        );
+
+        let mut lost = Brain::default();
+        assert_eq!(
+            lost.poll_defense(None, true, 30, events, resolve),
+            Some(defense_target(5, Retaliation))
+        );
+    }
+
+    #[test]
+    fn owner_defense_promotes_same_target_without_reopening_flare() {
+        use TargetSource::{Hunt, OwnerAttacked, OwnerHurt};
+
+        let mut b = Brain::default();
+        let prey = Some(defense_target(6, Hunt));
+        b.engage(prey);
+        b.opened = true;
+        let resolve = |id, source| Some(defense_target(id, source));
+        let attack = [None, Some((6, 70)), None];
+        let promoted = b.poll_defense(prey, true, 70, attack, resolve);
+        assert_eq!(promoted, Some(defense_target(6, OwnerAttacked)));
+        b.engage(promoted);
+        assert!(b.opened);
+
+        let hurt = [Some((7, 71)), None, None];
+        let replacement = b.poll_defense(promoted, true, 71, hurt, resolve);
+        assert_eq!(replacement, Some(defense_target(7, OwnerHurt)));
+        b.engage(replacement);
+        assert!(!b.opened);
+    }
+
     #[test]
     fn wild_assessment_and_engagement_identity() {
         let mut b = Brain::default();
         let prey = Target {
             id: 8,
             uuid: [1; 16],
-            hunt: true,
+            source: TargetSource::Hunt,
         };
         b.engage(Some(prey));
         b.assess(100, false, false, 9.0);

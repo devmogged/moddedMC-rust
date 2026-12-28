@@ -12,10 +12,12 @@ import org.joml.Vector3f;
 
 /** Released rider camera distances and dive wobble, driven by the mounted rig. */
 public final class DragonCamera {
-    private record Profile(float ground, float air, float bank, float zoomRate,
+    record Profile(float ground, float air, float bank, float zoomRate,
                            float groundHeight, float airHeight, float airPitch) {}
-    private static Profile profile(String species) {
+    static Profile profile(String species) {
         return switch (species) {
+            case "sylvestria" -> new Profile(8, 12, 5.5f, .05f, 0, 0, 0);
+            case "hakuguma" -> new Profile(7, 7, 0, .05f, 0, 0, 0);
             case "raevyx" -> new Profile(15, 22, 5.5f, .075f, 1.55f, 8, 6);
             case "cindervane" -> new Profile(7, 25, 5.5f, .075f, 2.4f, 9, 10);
             case "ignivorus" -> new Profile(25, 30, 6.5f, .05f, 0, 10, 10);
@@ -58,6 +60,19 @@ public final class DragonCamera {
         }
     }
 
+    static boolean sylvestriaAirOrWater(String flightClip, boolean water) {
+        // Only the flight controller can request the aerial profile. Ground actions,
+        // including the landing recovery, are on the movement controller.
+        return water || switch (flightClip) {
+            case "animation.sylvestria.takeoff", "animation.sylvestria.fly_glide",
+                 "animation.sylvestria.landing", "animation.sylvestria.glide_down",
+                 "animation.sylvestria.fly_idle", "animation.sylvestria.flap",
+                 "animation.sylvestria.sprint_flap", "animation.sylvestria.clawing_air",
+                 "animation.sylvestria.feather_flare_air" -> true;
+            default -> false;
+        };
+    }
+
     private Entity active;
     private long lastFrame;
     private DetachedBlend detachedBlend;
@@ -78,6 +93,8 @@ public final class DragonCamera {
         boolean water = mount.isInWater();
         boolean flying = flyingSpecies && !mount.onGround() && !water;
         boolean airOrWater = rig.species().equals("nulljaw")
+                || (rig.species().equals("sylvestria")
+                    && sylvestriaAirOrWater(rig.clip(), water))
                 || (rig.species().equals("varasuchus") && water)
                 || (flyingSpecies && (flying || water));
 
