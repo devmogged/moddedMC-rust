@@ -527,13 +527,16 @@ pub fn trade_resume_tick(world: World<'_>) {
                             <= RADIUS * RADIUS
                     })
                 {
+                    let Some(memory) = checked_memory(world, viewer) else {
+                        return;
+                    };
                     show(
                         world,
                         viewer,
                         ivy,
                         &resume.path,
                         Some(&resume.node),
-                        memory(world, viewer),
+                        memory,
                     );
                 }
             });
@@ -574,23 +577,42 @@ pub fn register(items: ItemDefaults, reg: &mut Registry<'_>) -> Result<(), Regis
     )
 }
 
-fn memories(world: World<'_>) -> Option<Vec<PlayerMemory>> {
-    let (saves, key) = (SAVES.get()?, *MEMORY_KEY.get()?);
-    match saves.read(&world, key) {
-        Some(bytes) => serde_json::from_slice(&bytes).ok(),
+fn decode_memories(bytes: Option<&[u8]>) -> Option<Vec<PlayerMemory>> {
+    match bytes {
+        Some(bytes) => serde_json::from_slice(bytes).ok(),
         None => Some(Vec::new()),
     }
 }
 
+fn memories(world: World<'_>) -> Option<Vec<PlayerMemory>> {
+    let (saves, key) = (SAVES.get()?, *MEMORY_KEY.get()?);
+    decode_memories(saves.read(&world, key).as_deref())
+}
+
+fn select_memory(
+    id: Option<[u8; 16]>,
+    entries: impl FnOnce() -> Option<Vec<PlayerMemory>>,
+) -> Option<Memory> {
+    let id = id?;
+    Some(
+        entries()?
+            .into_iter()
+            .find(|entry| entry.player == id)
+            .map_or_else(Memory::default, |entry| entry.memory),
+    )
+}
+
+// A missing row in a valid archive is new-player memory. Present bytes that
+// cannot be decoded must not become an empty flag set at an effect boundary.
+fn checked_memory(world: World<'_>, player: Entity<'_>) -> Option<Memory> {
+    select_memory(MOBS.get().and_then(|mobs| mobs.uuid(player)), || {
+        memories(world)
+    })
+}
+
+// Keep the existing read-only fallback for chatter and plushie lookup.
 fn memory(world: World<'_>, player: Entity<'_>) -> Memory {
-    MOBS.get()
-        .and_then(|mobs| mobs.uuid(player))
-        .and_then(|id| {
-            memories(world)?
-                .into_iter()
-                .find(|entry| entry.player == id)
-        })
-        .map_or_else(Memory::default, |entry| entry.memory)
+    checked_memory(world, player).unwrap_or_default()
 }
 
 fn save_memory(world: World<'_>, player: Entity<'_>, memory: &Memory) {
@@ -616,6 +638,66 @@ fn save_memory(world: World<'_>, player: Entity<'_>, memory: &Memory) {
     }
     if let Ok(bytes) = serde_json::to_vec(&entries) {
         saves.write(&world, key, &bytes);
+    }
+}
+
+#[cfg(test)]
+mod memory_admission_tests {
+    use super::{Memory, PlayerMemory, decode_memories, select_memory};
+
+    #[test]
+    fn checked_memory_admits_absent_and_valid_missing_rows() {
+        let id = [1; 16];
+        for bytes in [None, Some(b"[]".as_slice())] {
+            let memory = select_memory(Some(id), || decode_memories(bytes));
+            assert!(memory == Some(Memory::default()));
+        }
+        let other = PlayerMemory {
+            player: [2; 16],
+            memory: Memory {
+                name: "other".to_owned(),
+                known: true,
+                ..Memory::default()
+            },
+        };
+        let bytes = serde_json::to_vec(&[other]).unwrap();
+        let memory = select_memory(Some(id), || decode_memories(Some(&bytes)));
+        assert!(memory == Some(Memory::default()));
+    }
+
+    #[test]
+    fn checked_memory_refuses_present_malformed_or_unavailable_identity() {
+        for malformed in [
+            b"".as_slice(),
+            b"{".as_slice(),
+            b"null".as_slice(),
+            b"{}".as_slice(),
+            b"[{\"player\":[1],\"memory\":{}}]".as_slice(),
+        ] {
+            assert!(select_memory(Some([1; 16]), || decode_memories(Some(malformed))).is_none());
+        }
+        assert!(select_memory(None, || panic!("unavailable identity must not load memory")).is_none());
+        assert!(select_memory(Some([1; 16]), || None).is_none());
+    }
+
+    #[test]
+    fn checked_memory_preserves_valid_saved_flags_and_identity() {
+        let id = [1; 16];
+        let mut saved = Memory {
+            name: "saved name".to_owned(),
+            impression: "known".to_owned(),
+            known: true,
+            recruited: Some([3; 16]),
+            ..Memory::default()
+        };
+        saved.flags.insert("ivy_plushie_received".to_owned());
+        let row = PlayerMemory {
+            player: id,
+            memory: saved.clone(),
+        };
+        let bytes = serde_json::to_vec(&[row]).unwrap();
+        let memory = select_memory(Some(id), || decode_memories(Some(&bytes)));
+        assert!(memory == Some(saved));
     }
 }
 
@@ -1037,7 +1119,9 @@ pub fn use_on_mob(click: &UseMob<'_>) -> UseResult {
         return UseResult::Consume;
     }
     crate::advancements::award(viewer, "meet_ivy", "meet_ivy");
-    let memory = memory(click.world, viewer);
+    let Some(memory) = checked_memory(click.world, viewer) else {
+        return UseResult::Fail;
+    };
     let path = if !memory.known && !taming::is_tamed(ivy) {
         "first_meeting"
     } else if taming::is_owner(ivy, viewer) {
@@ -1134,7 +1218,9 @@ pub fn click(player: &Player<'_>, action: &str) -> bool {
             {
                 return;
             }
-            let mut memory = memory(world, viewer);
+            let Some(mut memory) = checked_memory(world, viewer) else {
+                return;
+            };
             if session.name_input {
                 memory.name = chosen_name(typed.unwrap_or_default(), player.name());
                 memory.known = true;
