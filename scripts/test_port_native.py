@@ -634,6 +634,81 @@ class NativeTest(JavaFixture):
         self.assertIn("demo:stew", shadow["items"][1])
         self.assertNotIn("effect_providers", entry)
 
+    def test_known_food_field_owner_shadow_is_not_a_native_item_receipt(self):
+        food = "net/minecraft/world/food/FoodProperties"
+        sources = {key: SOURCES[key] for key in (ITEM, food, NEO, "net/minecraft/world/item/Rarity",
+                                                   "net/minecraft/core/registries/Registries")}
+        sources.update({
+            "demo/FoodFields": """import net.minecraft.world.food.FoodProperties;
+public class FoodFields {
+    static final FoodProperties MEAL = new FoodProperties.Builder().nutrition(3).saturationModifier(0.4f).build();
+}""",
+            "demo/OtherFields": """import net.minecraft.world.food.FoodProperties;
+public class OtherFields {
+    static final FoodProperties MEAL = new FoodProperties.Builder().nutrition(5).saturationModifier(0.4f).build();
+}""",
+            "demo/Unused": "class Unused {}",
+            "demo/ItemRegistry": """import net.minecraft.core.registries.Registries;
+import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.item.Item;
+import net.neoforged.neoforge.registries.DeferredRegister;
+public class ItemRegistry {
+    static final DeferredRegister ROOT = DeferredRegister.create(Registries.ITEM, "demo");
+    static {
+        ROOT.register("selected", () -> new Item(new Item.Properties().food(FoodFields.MEAL)));
+        ROOT.register("sibling", () -> new Item(new Item.Properties().food(OtherFields.MEAL)));
+        ROOT.register("inline", () -> new Item(new Item.Properties().food(
+            new FoodProperties.Builder().nutrition(2).saturationModifier(0.5f).build())));
+        ROOT.register("plain", () -> new Item(new Item.Properties()));
+        ROOT.register("unsupported", () -> new Item(new Item.Properties().food(FoodFields.MEAL).unknown()));
+        ROOT.register("missing", () -> new Item(new Item.Properties().food(FoodFields.MEAL)));
+    }
+}""",
+        })
+        self.compile_fixture(sources)
+        names = ("selected", "sibling", "inline", "plain", "unsupported", "missing")
+        requested = ["demo:" + name for name in names]
+        jar = self.root / "food-owner.jar"
+        with zipfile.ZipFile(jar, "w") as release:
+            for path in (self.root / "demo").glob("*.class"):
+                release.write(path, "demo/" + path.name)
+            release.writestr("assets/demo/lang/en_us.json", json.dumps({
+                f"item.demo.{name}": name for name in names if name != "missing"}))
+            for name in names:
+                release.writestr(f"assets/demo/models/item/{name}.json", "{}")
+
+        _, items, skipped = port_native.extract(jar, requested)
+        self.assertEqual(set(items), {"demo:selected", "demo:sibling", "demo:inline", "demo:plain"})
+        self.assertEqual(items["demo:selected"]["components"]["minecraft:food"]["nutrition"], 3)
+        self.assertEqual(items["demo:sibling"]["components"]["minecraft:food"]["nutrition"], 5)
+        self.assertEqual(items["demo:inline"]["components"]["minecraft:food"]["nutrition"], 2)
+        self.assertEqual(skipped, {"demo:unsupported": "custom property chain",
+                                   "demo:missing": "missing or invalid item label"})
+        previous = port_native.module({k: v for k, v in items.items() if k != "demo:selected"})
+
+        with zipfile.ZipFile(jar, "a") as release:
+            for version, name in (("21", "Unused"), ("review", "FoodFields"), ("21x", "OtherFields")):
+                release.write(self.root / f"demo/{name}.class", f"META-INF/versions/{version}/demo/{name}.class")
+        _, same, same_skipped = port_native.extract(jar, requested)
+        self.assertEqual((same, same_skipped), (items, skipped))
+
+        self.compile_fixture({"demo/FoodFields": "class FoodFields {}"})
+        with zipfile.ZipFile(jar, "a") as release:
+            release.write(self.root / "demo/FoodFields.class", "META-INF/versions/21/demo/FoodFields.class")
+        _, selected, review = port_native.extract(jar, requested)
+        self.assertEqual(selected, {k: v for k, v in items.items() if k != "demo:selected"})
+        self.assertEqual(review, skipped | {
+            "demo:selected": f"versioned shadow of direct food field: demo/FoodFields.MEAL:L{food};"})
+        self.assertEqual(port_native.module(selected), previous)
+
+        (_, _, report, _), = port_native.release_pairs([dict(jar=str(jar))], ("items",))
+        self.assertEqual(report["items"], (selected, review))
+        with zipfile.ZipFile(jar, "a") as release:
+            release.write(self.root / "demo/ItemRegistry.class", "META-INF/versions/21/demo/ItemRegistry.class")
+        _, _, both = port_native.extract(jar, requested)
+        self.assertIn("versioned shadow of direct item callable", both["demo:selected"])
+        self.assertEqual(both["demo:missing"], skipped["demo:missing"])
+
     def test_shared_meal_factories_return_the_right_container_twice(self):
         sources = dict(SOURCES)
         sources.update({

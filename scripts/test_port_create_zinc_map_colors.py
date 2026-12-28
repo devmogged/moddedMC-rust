@@ -34,28 +34,33 @@ def read_registry(name, limit):
 
 
 class CreateZincMapTests(unittest.TestCase):
-    def test_inherited_zinc_map_matches_released_color(self):
+    def test_registered_zinc_map_matches_released_color(self):
         # Released Create AllBlocks selects METAL/STONE/GLOW_LICHEN
         # for these exact four registered paths. Verify the live native
         # registration's physical donors and its single empty state.
         source = (ROOT / "mods" / "create" / "src" / "zinc.rs").read_text(
             encoding="utf-8"
         )
-        table = source.split("for (path, name, physical) in [", 1)[1].split(
-            "] {", 1
+        table = source.split("const BLOCKS:", 1)[1].split("= [", 1)[1].split(
+            "];", 1
         )[0]
         rows = {}
-        for path, donor in re.findall(
-            r'\(\s*"([^"]+)"\s*,\s*"[^"]+"\s*,\s*"minecraft:([^"]+)"\s*,?\s*\)',
+        for path, donor, color in re.findall(
+            r'\(\s*"([^"]+)"\s*,\s*"[^"]+"\s*,\s*"minecraft:([^"]+)"\s*,'
+            r'\s*"([^"]+)"\s*,?\s*\)',
             table,
         ):
             self.assertNotIn(path, rows)
-            rows[path] = donor
-        self.assertEqual(rows, {path: row[0] for path, row in TARGETS.items()})
+            rows[path] = (donor, color)
+        self.assertEqual(rows, TARGETS)
         self.assertEqual(source.count("states: &[State {"), 1)
         self.assertEqual(source.count('properties: "",'), 1)
         self.assertIn("physical,", source)
-        self.assertNotIn("set_state_map_color", source)
+        setter = "content.set_state_map_color(registry, &id, map_color)?;"
+        self.assertEqual(source.count(setter), 1)
+        registration = source.split("for (path, name, physical, map_color) in BLOCKS {", 1)[1]
+        self.assertLess(registration.index("content.add_block("), registration.index(setter))
+        self.assertLess(registration.index(setter), registration.index("content.skip_tick_events("))
 
         colors, colors_blob = read_registry("map_colors.json", 1024 * 1024)
         by_id, by_name = {}, {}
@@ -74,7 +79,7 @@ class CreateZincMapTests(unittest.TestCase):
 
         data, blocks_blob = read_registry("blocks.json", LIMIT)
         donors = {}
-        for donor in sorted(set(rows.values())):
+        for donor in sorted({row[0] for row in rows.values()}):
             matched = [block for block in data["blocks"] if block["name"] == donor]
             self.assertEqual(len(matched), 1, donor)
             block = matched[0]
@@ -86,7 +91,7 @@ class CreateZincMapTests(unittest.TestCase):
         for path, (donor, color) in TARGETS.items():
             selector = f"create:{path}"
             expected[selector] = by_name[color]
-            observed[selector] = donors[donor]
+            observed[selector] = by_name[rows[path][1]]
             evidence[path] = {
                 "donor": donor,
                 "actual": by_id[donors[donor]],
