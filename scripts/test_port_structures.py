@@ -2465,6 +2465,66 @@ class TestStructures(unittest.TestCase):
             for path in expected:
                 self.assertEqual(archive.read("data/" + path), files[path])
 
+    def test_structure_loot_reviews_unsupported_effective_native_entry_kinds(self):
+        path = "demo/loot_table/chests/inn.json"
+        linked = "demo/loot_table/linked.json"
+
+        def table(*values):
+            return {"pools": [{"entries": list(values)}]}
+
+        # Cover every actual native entry discriminator, its existing short
+        # spellings and explicit precedence, without validating leaf payloads.
+        valid = table(
+            {"type": "minecraft:item", "name": "minecraft:stone"},
+            {"type": "dynamic", "name": "minecraft:contents"},
+            {"type": "minecraft:empty", "function": "demo:unknown",
+             "opaque_payload": {"type": "demo:unknown"}},
+            {"type": "alternatives", "children": [{"type": "empty"}]},
+            {"type": "minecraft:group", "children": [{"type": "empty"}]},
+            {"type": "sequence", "children": [{"type": "empty"}]},
+            {"type": "minecraft:tag", "name": "minecraft:logs"},
+            {"type": "loot_table", "name": "demo:linked"},
+            {"function": "empty"},
+            {"function": "loot_table", "value": table({"type": "empty"})},
+        )
+        rows = data()
+        rows["loot_table/linked.json"] = {"pools": []}
+        raw = json.dumps(valid, indent=2).encode() + b"\n"
+        rows["loot_tables/chests/inn.json"] = raw
+        release = self.jar("native-loot-entry-kind.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        self.assertIn(linked, row["resources"])
+        output = self.root / "native-loot-entry-kind-valid.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(archive.read("data/" + path), raw)
+            self.assertEqual(archive.read("data/" + linked), files[linked])
+
+        for entry, kind in (
+                ({"type": "demo:custom_entry"}, "demo:custom_entry"),
+                ({"type": "minecraft:unknown"}, "unknown"),
+                ({}, ""),
+                ({"type": None, "function": "empty"}, ""),
+                ({"type": "demo:custom_entry", "function": "empty"}, "demo:custom_entry"),
+                ({"function": "demo:unknown"}, "demo:unknown"),
+                ({"type": "minecraft:alternatives", "children": [
+                    {"type": "empty"}, {"type": "demo:custom_entry"}]}, "demo:custom_entry"),
+                ({"type": "minecraft:loot_table",
+                  "value": table({"type": "demo:custom_entry"})}, "demo:custom_entry")):
+            with self.subTest(entry=entry):
+                rows = data()
+                rows["loot_tables/chests/inn.json"] = table({"type": "empty"}, entry)
+                release = self.jar("native-loot-entry-kind.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertEqual(row["review"][path], f"review unsupported native loot entry kind {kind!r}")
+                rejected = self.root / "native-loot-entry-kind-rejected.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(rejected, release, report, files)
+                self.assertFalse(rejected.exists())
+
     def test_structure_loot_reviews_implicit_named_entry_discriminators_only(self):
         path = "demo/loot_table/chests/inn.json"
         linked = "demo/loot_table/linked.json"

@@ -103,6 +103,11 @@ def loot_predicate_sites(table, *, receipt=None):
         yield from conditions(entry)
         yield from functions(entry)
         kind = loot_kind(entry)
+        # Native Parser::entry rejects an unrecognized effective kind and
+        # that failure propagates to the enclosing pool/table, not a skipped entry.
+        if kind not in ("item", "dynamic", "empty", "alternatives", "group",
+                        "sequence", "tag", "loot_table"):
+            raise ValueError(f"review unsupported native loot entry kind {kind!r}")
         if kind in ("alternatives", "group", "sequence"):
             for child in entries(entry.get("children", [])):
                 yield from visit_entry(child)
