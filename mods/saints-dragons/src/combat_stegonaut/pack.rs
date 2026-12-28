@@ -121,6 +121,27 @@ fn capacity(world: World<'_>, candidate: Entity<'_>, uuid: Uuid, stored: Option<
     )
 }
 
+// Ground-pack fallback considers the member's entire body, not a capped page.
+fn leader_candidates(
+    bounds: Option<([f64; 3], [f64; 3])>,
+    member_id: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    let Some((min, max)) = bounds else {
+        return Vec::new();
+    };
+    if min.into_iter().zip(max).any(|(lo, hi)| {
+        !lo.is_finite()
+            || !hi.is_finite()
+            || lo > hi
+            || !(lo - RADIUS).is_finite()
+            || !(hi + RADIUS).is_finite()
+    }) {
+        return Vec::new();
+    }
+    super::nearby_candidates(min, max, RADIUS, member_id, query)
+}
+
 fn resolve(world: World<'_>, mob: Entity<'_>, me: Member) -> Option<Uuid> {
     let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
         return None;
@@ -140,7 +161,14 @@ fn resolve(world: World<'_>, mob: Entity<'_>, me: Member) -> Option<Uuid> {
         .and_then(eligible)
         .or_else(|| {
             let mut best = (!me.female).then_some(me);
-            for candidate in nearby(world, mob, RADIUS).into_iter().filter_map(eligible) {
+            let candidates = leader_candidates(
+                mob.body().map(|body| (body.min, body.max)),
+                mob.id(),
+                |min, max, except, exclude| {
+                    entities.entities_matching(world, min, max, except, exclude)
+                },
+            );
+            for candidate in candidates.into_iter().filter_map(eligible) {
                 if best.is_none_or(|current| better(candidate, current)) {
                     best = Some(candidate);
                 }
