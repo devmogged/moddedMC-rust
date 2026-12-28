@@ -1,0 +1,27 @@
+# Opt-in synthetic wiki reminder receipt. No run has been observed.
+seed 5719
+area -4 145 -4 4 155 4
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file servercommon.toml saints-dragons/server/servercommon.toml
+start
+bot join WikiValid
+cmd execute if entity @a[name=WikiValid,nbt={UUID:[I;1214879793,-319670264,-1812204219,-885576897]}] run say WRM_VALID_FIRST_ID
+expect WRM_VALID_FIRST_ID$
+cmd tellraw WikiValid {"text":"WRM_VALID_FIRST_FENCE"}
+bot WikiValid physics manual
+restart
+bot join WikiValid
+cmd execute if entity @a[name=WikiValid,nbt={UUID:[I;1214879793,-319670264,-1812204219,-885576897]}] run say WRM_VALID_COLD_ID
+expect WRM_VALID_COLD_ID$
+cmd tellraw WikiValid {"text":"WRM_VALID_COLD_FENCE"}
+bot WikiValid physics manual
+bot join WikiOther
+cmd execute if entity @a[name=WikiOther,nbt={UUID:[I;-260820565,-1663683322,-1506270636,-744044611]}] run say WRM_VALID_OTHER_ID
+expect WRM_VALID_OTHER_ID$
+cmd tellraw WikiOther {"text":"WRM_VALID_OTHER_FENCE"}
+bot WikiOther physics manual
+# Terminal console check is deferred through normal peer/server drain.
+reject-log (?i)panicked|Unknown or incomplete command|Failed to load resource pack|\[bot\] error|Saint's Dragons: (invalid|cannot read).*servercommon\.toml
+stop

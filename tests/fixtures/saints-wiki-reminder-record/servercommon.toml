@@ -1,0 +1,3 @@
+# Explicit synthetic wiki reminder control; no external URL is opened.
+[gameplay]
+wikiReminderEnabled = true
