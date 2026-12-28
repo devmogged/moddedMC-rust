@@ -26,9 +26,9 @@ python scripts/port_batch.py cache/changed.json --methods
 
 ## Pipeline and verify
 
-- **Preflight (<2s)**: run `mmc_port.py preflight` / `checks` before heavy runs; `stock-inputs --auto-recover` on fresh VMs.
+- **Preflight**: `mmc_port.py preflight` / `checks` before builds. Stock: `# packages:`, not `mods`; use trusted `--harness`. Recover authorized private inputs only.
 - **Async 2-3 item pipeline**: never block on `queue wait`; submit -> switch worktree -> `queue pipeline --lane LANE --ack`.
-- **Warm + Modal routing**: Tier 1 warm pool (`--warm`/`queue pool`) stays free locally; heavy `build`/`stock` spill across Modal (`mmc_port.py modal status`), keeping laptops off heavy work. Tier 2 cold boot runs for strict qualification.
+- **Local-only**: `MMC_PORT_BACKEND=local` (default) beats job hints; no remote discovery/spillover or unapproved laptop heavy jobs. Authorize remote separately; warm isn't cold proof.
 - Use the [isolated client](../../../docs/PORT-IMPORT.md#run-a-batch-on-the-real-client) for stock qualification; never count native-only passes as stock-qualified. Report release, artifact, checks, failures and gaps.
 
 Adapted from [devmogged/moddedmc-port-skill](https://github.com/devmogged/moddedmc-port-skill/tree/0d7122bb2ca29559efbcfc4b8a43ae7aaa8fbc4c) ([Apache-2.0](LICENSE)).

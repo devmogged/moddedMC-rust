@@ -44,6 +44,11 @@ MAX_SET_WEIGHT = MAX_NATIVE_I32
 # importer review limit (not a claim about the current upstream codec).
 # Radius zero retains the previously admitted same-chunk native behavior.
 MAX_STRUCTURE_EXCLUSION_RADIUS = 16
+# The raw native loop visits every authored other_set selector independently,
+# even if the importer's dependency graph folds repeated canonical targets.
+# Bound one zone's selector count (not an upstream codec or total recursion
+# work guarantee) and require review for duplicate canonical selectors.
+MAX_STRUCTURE_EXCLUSION_SELECTORS = 16
 # The native gravity processor adds column height + offset + template block y
 # before its final height check. Use the existing conservative Jigsaw vertical
 # review reach for raw offsets, not a native codec limit or full geometry proof.
@@ -1962,9 +1967,17 @@ def children(kind, value, *, known_optional, aliases=None, predicate_receipt=Non
             other = zone.get("other_set")
             # The runtime HolderSet accepts one ID or a list of literal IDs.
             # It does not resolve structure-set exclusion tags yet.
-            for name in other if isinstance(other, list) else [other]:
+            selectors = other if isinstance(other, list) else [other]
+            if len(selectors) > MAX_STRUCTURE_EXCLUSION_SELECTORS:
+                raise ValueError("review structure exclusion selectors above bounded admission")
+            seen = set()
+            for name in selectors:
                 if isinstance(name, str) and name.startswith("#"):
                     raise ValueError("review structure-set exclusion tag " + name)
+                canonical_name = key(name)
+                if canonical_name in seen:
+                    raise ValueError("review duplicate structure exclusion selector " + canonical_name)
+                seen.add(canonical_name)
                 yield SET, name
     elif kind == STRUCTURE:
         generator = key(value.get("type"))

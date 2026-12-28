@@ -21,6 +21,117 @@ from port_test_fixture import executable_stub
 import port_trial
 
 
+class _TimedReplies:
+    """A deterministic console stream; no process, socket or wall-clock wait."""
+
+    def __init__(self):
+        self.now = 0.0
+        self.lines = []
+        self.pending = []
+
+    def clock(self):
+        return self.now
+
+    def schedule(self, delay, reply):
+        self.pending.append((self.now + delay, reply))
+        self.pending.sort()
+
+    def slice_from(self, cursor):
+        while self.pending and self.pending[0][0] <= self.now:
+            _, reply = self.pending.pop(0)
+            self.lines.append(reply)
+        return self.lines[cursor:]
+
+    def wait_for_update(self, known_count, timeout):
+        if len(self.slice_from(0)) > known_count:
+            return len(self.lines)
+        deadline = self.now + timeout
+        self.now = min(deadline, self.pending[0][0]) if self.pending else deadline
+        self.slice_from(0)
+        return len(self.lines)
+
+
+class TestAssertionPolling(unittest.TestCase):
+    def test_strict_cadence_does_not_retry_before_150ms_reply(self):
+        def first_query(strict):
+            stream = _TimedReplies()
+            sent = []
+            def send(command):
+                sent.append((command, stream.now))
+                stream.schedule(0.15, "Test passed" if command == "A" else "Test failed")
+
+            pattern = [re.compile(r"^Test passed$")]
+            fast_scenario._wait_assertion_window(
+                stream, 0, 0.50, pattern, "A", probe_interval_s=0.10,
+                strict_proof=strict, send_probe=send,
+                server_exited=lambda: False, clock=stream.clock,
+            )
+            self.assertEqual(stream.slice_from(0), ["Test passed"])
+            self.assertAlmostEqual(stream.now, 0.15)
+            return stream, sent, send, pattern
+
+        # At the exploratory cadence this latency sends A twice and leaves an
+        # unconsumed positive reply; the strict floor avoids that duplicate
+        # for this controlled timing. It cannot correlate arbitrary late replies.
+        fast, fast_sent, _, _ = first_query(False)
+        self.assertEqual([command for command, _ in fast_sent], ["A", "A"])
+        fast.wait_for_update(1, 0.20)
+        self.assertEqual(fast.slice_from(1), ["Test passed"])
+
+        strict, strict_sent, send, pattern = first_query(True)
+        self.assertEqual([command for command, _ in strict_sent], ["A"])
+        cursor = 1  # run_scenario consumes through the first matching reply.
+        fast_scenario._wait_assertion_window(
+            strict, cursor, 0.50, pattern, "B", probe_interval_s=0.10,
+            strict_proof=True, send_probe=send,
+            server_exited=lambda: False, clock=strict.clock,
+        )
+        replies = strict.slice_from(cursor)
+        self.assertTrue(replies)
+        self.assertTrue(all(reply == "Test failed" for reply in replies))
+        self.assertFalse(any(pattern[0].search(reply) for reply in replies))
+        self.assertAlmostEqual(strict.now, 0.65)
+
+    def test_assertion_window_preserves_match_deadline_and_server_exit(self):
+        def never_send(_):
+            self.fail("a non-command assertion must not send a probe")
+
+        # Both existing multi-pattern matches are immediately available.
+        ready = _TimedReplies()
+        ready.schedule(0, "alpha")
+        ready.schedule(0, "beta")
+        patterns = [re.compile("alpha"), re.compile("beta")]
+        fast_scenario._wait_assertion_window(
+            ready, 0, 2.0, patterns, None, probe_interval_s=0.10,
+            strict_proof=True, send_probe=never_send,
+            server_exited=lambda: False, clock=ready.clock,
+        )
+        self.assertEqual(ready.now, 0.0)
+
+        for dead, deadline in ((True, 0.0), (False, 0.30)):
+            with self.subTest(dead=dead):
+                empty = _TimedReplies()
+                fast_scenario._wait_assertion_window(
+                    empty, 0, 0.30, patterns, None, probe_interval_s=0.10,
+                    strict_proof=True, send_probe=never_send,
+                    server_exited=lambda: dead, clock=empty.clock,
+                )
+                self.assertAlmostEqual(empty.now, deadline)
+                self.assertEqual(empty.slice_from(0), [])
+
+    def test_explicit_slower_strict_probe_interval_is_preserved(self):
+        stream = _TimedReplies()
+        sent = []
+        fast_scenario._wait_assertion_window(
+            stream, 0, 0.80, [re.compile("reply")], "query",
+            probe_interval_s=0.50, strict_proof=True,
+            send_probe=lambda _: sent.append(stream.now),
+            server_exited=lambda: False, clock=stream.clock,
+        )
+        self.assertEqual(sent, [0.0, 0.50])
+        self.assertAlmostEqual(stream.now, 0.80)
+
+
 class TestFastScenario(unittest.TestCase):
     def setUp(self):
         # These existing process/custody tests must always execute, never use
@@ -1046,6 +1157,23 @@ class TestFastScenarioCacheAndShutdown(unittest.TestCase):
                     self.assertNotIn("normal-stop", exploratory_log.getvalue())
                     self.assertEqual(counter.read_text().splitlines(), ["1", "1", "1"])
                     self.assertEqual(finished.read_text().splitlines(), ["1", "1"])
+
+    def test_observed_replies_surfaces_moddedmc_errors_and_up_to_six_lines(self):
+        lines = [
+            "INFO server tick 1",
+            "WARN moddedmc: create failed to apply kinetic recipe",
+            "Alex has the following entity data: 17",
+            "INFO sound packet 1",
+            "INFO sound packet 2",
+            "INFO sound packet 3",
+            "INFO sound packet 4",
+            "[bot] error: click rejected",
+        ]
+        obs = fast_scenario.observed_replies(lines)
+        self.assertEqual(len(obs), 6)
+        self.assertEqual(obs[0], "[bot] error: click rejected")
+        self.assertEqual(obs[1], "WARN moddedmc: create failed to apply kinetic recipe")
+        self.assertEqual(obs[2], "Alex has the following entity data: 17")
 
 
 if __name__ == "__main__":
