@@ -107,7 +107,7 @@ class CreateMetalBarsDonorTests(unittest.TestCase):
             # wet bit. Native content then copies the donor's default tool bit
             # and explicitly clears random ticking for this registration.
             value = (block["block_flags"] | state["state_flags"]) & ~(
-                TOOL_REQUIRED | HAS_RANDOM_TICKS | IS_WATERLOGGED
+                TOOL_REQUIRED | HAS_RANDOM_TICKS
             )
             donor = default_state(block)
             value |= (block["block_flags"] | donor["state_flags"]) & TOOL_REQUIRED
