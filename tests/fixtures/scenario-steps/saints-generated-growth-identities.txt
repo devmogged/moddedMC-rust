@@ -1,0 +1,32 @@
+# Compare complete UUID arrays against the durable witnesses saved at birth,
+# including each generated juvenile’s own parent. Mere field presence is not equality.
+# Census all four logical Cindervanes in the same sealed arena on every identity check.
+await-cmd 15 ^Test passed\. Count: 4$ && execute if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1041,y=125,z=1041,dx=13,dy=13,dz=13]
+await-cmd 15 ^Test passed && execute if entity @e[tag=mother1,limit=1] if data entity @e[tag=mother1,limit=1] UUID
+await-cmd 15 ^Test passed && execute if data block 1043 125 1043 Items[0].components."minecraft:custom_data".mother1
+cmd data modify storage moddedmc_test:growth probe set from block 1043 125 1043 Items[0].components."minecraft:custom_data".mother1
+cmd data modify storage moddedmc_test:growth probe set from entity @e[tag=mother1,limit=1] UUID
+await 15 ^Nothing changed\. The specified properties already have these values\.?$
+await-cmd 15 ^Test passed && execute if entity @e[tag=subject,limit=1] if data entity @e[tag=subject,limit=1] UUID
+await-cmd 15 ^Test passed && execute if data block 1043 125 1043 Items[0].components."minecraft:custom_data".subject
+cmd data modify storage moddedmc_test:growth probe set from block 1043 125 1043 Items[0].components."minecraft:custom_data".subject
+cmd data modify storage moddedmc_test:growth probe set from entity @e[tag=subject,limit=1] UUID
+await 15 ^Nothing changed\. The specified properties already have these values\.?$
+await-cmd 15 ^Test passed && execute if entity @e[tag=mother2,limit=1] if data entity @e[tag=mother2,limit=1] UUID
+await-cmd 15 ^Test passed && execute if data block 1043 125 1043 Items[0].components."minecraft:custom_data".mother2
+cmd data modify storage moddedmc_test:growth probe set from block 1043 125 1043 Items[0].components."minecraft:custom_data".mother2
+cmd data modify storage moddedmc_test:growth probe set from entity @e[tag=mother2,limit=1] UUID
+await 15 ^Nothing changed\. The specified properties already have these values\.?$
+await-cmd 15 ^Test passed && execute if entity @e[tag=control,limit=1] if data entity @e[tag=control,limit=1] UUID
+await-cmd 15 ^Test passed && execute if data block 1043 125 1043 Items[0].components."minecraft:custom_data".control
+cmd data modify storage moddedmc_test:growth probe set from block 1043 125 1043 Items[0].components."minecraft:custom_data".control
+cmd data modify storage moddedmc_test:growth probe set from entity @e[tag=control,limit=1] UUID
+await 15 ^Nothing changed\. The specified properties already have these values\.?$
+await-cmd 15 ^Test passed && execute if data entity @e[tag=subject,limit=1] data."saintsdragons:parent".uuid
+cmd data modify storage moddedmc_test:growth probe set from block 1043 125 1043 Items[0].components."minecraft:custom_data".mother1
+cmd data modify storage moddedmc_test:growth probe set from entity @e[tag=subject,limit=1] data."saintsdragons:parent".uuid
+await 15 ^Nothing changed\. The specified properties already have these values\.?$
+await-cmd 15 ^Test passed && execute if data entity @e[tag=control,limit=1] data."saintsdragons:parent".uuid
+cmd data modify storage moddedmc_test:growth probe set from block 1043 125 1043 Items[0].components."minecraft:custom_data".mother2
+cmd data modify storage moddedmc_test:growth probe set from entity @e[tag=control,limit=1] data."saintsdragons:parent".uuid
+await 15 ^Nothing changed\. The specified properties already have these values\.?$

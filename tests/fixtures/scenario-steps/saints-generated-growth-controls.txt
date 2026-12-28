@@ -1,0 +1,6 @@
+# Unaltered adult baseline, customized logical adult, and vanilla-carrier exclusion.
+await-cmd 15 has no attribute Flying Speed && attribute @e[tag=vanillacarrier,limit=1] minecraft:flying_speed base get
+await-cmd 15 (?:^| )0\.60*$ && attribute @e[tag=mother1,limit=1] minecraft:flying_speed base get
+await-cmd 15 (?:^| )0\.750*$ && attribute @e[tag=mother2,limit=1] minecraft:flying_speed base get
+await-cmd 15 (?:^| )0\.1250*$ && attribute @e[tag=mother2,limit=1] minecraft:flying_speed modifier value get qa:growth_witness
+await-cmd 15 (?:^| )0\.8750*$ && attribute @e[tag=mother2,limit=1] minecraft:flying_speed get
