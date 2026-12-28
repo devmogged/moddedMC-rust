@@ -339,6 +339,63 @@ fn world_metrics_default_visitors_preserve_anvil_and_linear() -> TestResult<()> 
 }
 
 #[test]
+fn world_metrics_rejects_nonlist_sections_without_changing_valid_counts() -> TestResult<()> {
+    let region = Vector2::new(2, 2);
+    let mut base = NbtCompound::new();
+    base.put_int("DataVersion", WORLD_DATA_VERSION);
+    base.put_int("xPos", metrics_chunk_position(region, 0).x);
+    base.put_int("zPos", metrics_chunk_position(region, 0).y);
+    let observe = |root: NbtCompound| -> Result<WorldMetrics, String> {
+        let bytes = Nbt::new(String::new(), root).write();
+        let mut metrics = WorldMetrics::default();
+        inspect_decoded_record(0, region, "chunks", bytes.as_ref(), &mut metrics)?;
+        Ok(metrics)
+    };
+
+    let absent = observe(base.clone())?;
+    let mut empty = base.clone();
+    empty.put_list("sections", Vec::new());
+    let empty = observe(empty)?;
+    assert_eq!(absent.region_records, empty.region_records);
+    assert_eq!(absent.region_records.get("chunks"), Some(&1));
+    assert_eq!(absent.nbt_bytes_by_kind, empty.nbt_bytes_by_kind);
+
+    let mut root = base.clone();
+    let mut block_states = NbtCompound::new();
+    let mut entry = NbtCompound::new();
+    entry.put_string("id", "minecraft:stone".to_owned());
+    block_states.put_list("palette", vec![NbtTag::Compound(entry)]);
+    let mut section = NbtCompound::new();
+    section.put("block_states", NbtTag::Compound(block_states.clone()));
+    root.put_list("sections", vec![NbtTag::Compound(section)]);
+    let actual = observe(root)?;
+    let mut expected = absent;
+    count_tag(
+        "block_states",
+        NbtTag::Compound(block_states),
+        &mut expected,
+    )?;
+    assert_eq!(actual.region_records, expected.region_records);
+    assert_eq!(actual.nbt_bytes_by_kind, expected.nbt_bytes_by_kind);
+
+    for malformed in [NbtTag::Int(1), NbtTag::Compound(NbtCompound::new())] {
+        let mut root = base.clone();
+        root.put("sections", malformed);
+        assert_eq!(
+            observe(root).err().as_deref(),
+            Some("invalid chunk sections: expected a list")
+        );
+    }
+    let mut root = base;
+    root.put_list("sections", vec![NbtTag::Int(1)]);
+    assert_eq!(
+        observe(root).err().as_deref(),
+        Some("invalid chunk section")
+    );
+    Ok(())
+}
+
+#[test]
 fn world_metrics_visit_refuses_missing_duplicate_invalid_and_trailing() {
     let mut scan = ExactRegionScan::new();
     for index in (0..CHUNK_COUNT).rev() {
