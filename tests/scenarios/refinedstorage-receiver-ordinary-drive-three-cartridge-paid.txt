@@ -382,8 +382,18 @@ await-cmd 45 ^Completed overworld game time 16025: [0-9]+ tick\(s\)$ && tick que
 await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 bot expect inventory-within 10 menu-after 90
 await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
-bot expect inventory-within 10 slot 0 minecraft:diamond 18
-await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:diamond 18$
+bot expect inventory-within 10 slot 51 minecraft:hopper 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 51 minecraft:hopper 1$
+bot expect inventory-within 10 slot 52 minecraft:lime_dye 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:lime_dye 1$
+bot expect inventory-within 10 slot 0 minecraft:stone 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:stone 1$
+bot expect inventory-within 10 slot 1 minecraft:stone 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:stone 1$
+bot expect inventory-within 10 slot 2 minecraft:stone 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 2 minecraft:stone 1$
+bot expect inventory-within 10 slot 3 minecraft:diamond 18
+await 12 ^\[bot\] did: expect inventory-within 10 slot 3 minecraft:diamond 18$
 bot expect inventory-within 10 cursor minecraft:air 0
 await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
 cmd execute in minecraft:the_nether run setblock 1025 100 1025 minecraft:air
@@ -393,14 +403,14 @@ await-cmd 45 ^Completed overworld game time 16026: [0-9]+ tick\(s\)$ && tick que
 await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 bot menu-mark
 await-all 12 ^\[bot\] menu mark ok window [1-9][0-9]* generation [0-9]+$ && ^\[bot\] did: menu-mark$
-bot expect inventory-within 10 slot 0 minecraft:diamond 18
-await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:diamond 18$
+bot expect inventory-within 10 slot 3 minecraft:diamond 18
+await 12 ^\[bot\] did: expect inventory-within 10 slot 3 minecraft:diamond 18$
 bot expect inventory-within 10 cursor minecraft:air 0
 await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
-bot inventory-click 0 right
-await 12 ^\[bot\] did: inventory-click 0 right$
-bot expect inventory-within 10 slot 0 minecraft:diamond 18
-await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:diamond 18$
+bot inventory-click 3 right
+await 12 ^\[bot\] did: inventory-click 3 right$
+bot expect inventory-within 10 slot 3 minecraft:diamond 18
+await 12 ^\[bot\] did: expect inventory-within 10 slot 3 minecraft:diamond 18$
 bot expect inventory-within 10 cursor minecraft:air 0
 await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
 bot expect inventory-within 10 slot 81 minecraft:air 0
@@ -465,20 +475,30 @@ await-cmd 45 ^Completed overworld game time 16030: [0-9]+ tick\(s\)$ && tick que
 await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 bot expect inventory-within 10 menu-after 90
 await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
-bot expect inventory-within 10 slot 0 minecraft:diamond 18
-await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:diamond 18$
+bot expect inventory-within 10 slot 51 minecraft:hopper 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 51 minecraft:hopper 1$
+bot expect inventory-within 10 slot 52 minecraft:lime_dye 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:lime_dye 1$
+bot expect inventory-within 10 slot 0 minecraft:stone 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:stone 1$
+bot expect inventory-within 10 slot 1 minecraft:stone 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:stone 1$
+bot expect inventory-within 10 slot 2 minecraft:stone 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 2 minecraft:stone 1$
+bot expect inventory-within 10 slot 3 minecraft:diamond 18
+await 12 ^\[bot\] did: expect inventory-within 10 slot 3 minecraft:diamond 18$
 bot expect inventory-within 10 cursor minecraft:air 0
 await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
-bot inventory-click 0 right
-await 12 ^\[bot\] did: inventory-click 0 right$
+bot inventory-click 3 right
+await 12 ^\[bot\] did: inventory-click 3 right$
 cmd tick sprint 12t
 await 90 \[bot\].*commands.tick.sprint.report
 await-cmd 45 ^Completed overworld game time 16031: [0-9]+ tick\(s\)$ && tick query completed 16031
 await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 bot expect inventory-within 10 cursor minecraft:diamond 9
 await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:diamond 9$
-bot expect inventory-within 10 slot 0 minecraft:diamond 9
-await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:diamond 9$
+bot expect inventory-within 10 slot 3 minecraft:diamond 9
+await 12 ^\[bot\] did: expect inventory-within 10 slot 3 minecraft:diamond 9$
 bot inventory-click 81 left
 await 12 ^\[bot\] did: inventory-click 81 left$
 cmd tick sprint 12t
