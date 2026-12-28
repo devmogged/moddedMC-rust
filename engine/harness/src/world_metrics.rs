@@ -212,7 +212,10 @@ fn inspect_decoded_record(
 }
 
 fn inspect_terrain(mut nbt: NbtCompound, metrics: &mut WorldMetrics) -> Result<(), String> {
-    if let Some(NbtTag::List(sections)) = nbt.child_tags.remove("sections") {
+    if let Some(sections) = nbt.child_tags.remove("sections") {
+        let NbtTag::List(sections) = sections else {
+            return Err("invalid chunk sections: expected a list".into());
+        };
         for section in sections {
             let NbtTag::Compound(section) = section else {
                 return Err("invalid chunk section".into());
