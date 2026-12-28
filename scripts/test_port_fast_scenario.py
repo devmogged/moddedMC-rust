@@ -948,6 +948,40 @@ class TestFastScenario(unittest.TestCase):
                 self.assertEqual(parse(staged, "start", update, "stop"),
                                  [staged, "start", update, "stop"])
 
+    def test_strict_config_destinations_use_portable_plain_names(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td).resolve()
+            fixtures = root / "tests" / "fixtures"
+            fixtures.mkdir(parents=True)
+            fixture = fixtures / "settings.toml"
+            fixture.write_text("value = 1\n", encoding="utf-8")
+            scene = root / "tests" / "scenarios" / "config-paths.txt"
+            scene.parent.mkdir()
+
+            with patch.object(fast_scenario, "ROOT", root):
+                for dest in ("CON", "prn.toml", "dir/AuX.json", "nul.txt",
+                             "COM1", "dir/com9.toml", "Lpt1.json", "lpt9/file.toml",
+                             "settings.", "tree./leaf.toml", "nested/leaf."):
+                    with self.subTest(dest=dest):
+                        # Neither device names nor ambiguous trailing dots become
+                        # actual destination paths in this parser-only fixture.
+                        for verb in ("config-file", "config-update"):
+                            line = f"{verb} ../fixtures/settings.toml {dest}"
+                            setup = [line, "start", "stop"] if verb == "config-file" else [
+                                "config-file ../fixtures/settings.toml safe.toml",
+                                "start", line, "stop"]
+                            scene.write_text("\n".join(setup) + "\n", encoding="utf-8")
+                            with self.assertRaisesRegex(ValueError, "unsafe strict config fixture"):
+                                fast_scenario.read_strict_scenario(scene)
+
+                for dest in ("com0", "COM10.toml", "lpt0", "LPT10.json",
+                             "conifer/v1.2/settings.toml", "ordinary.name.json"):
+                    with self.subTest(dest=dest):
+                        steps = [f"config-file ../fixtures/settings.toml {dest}", "start",
+                                 f"config-update ../fixtures/settings.toml {dest}", "stop"]
+                        scene.write_text("\n".join(steps) + "\n", encoding="utf-8")
+                        self.assertEqual(fast_scenario.read_strict_scenario(scene)[0], steps)
+
     def test_authored_defaults_and_unsupported_scenario(self):
         with tempfile.TemporaryDirectory() as td:
             scene = Path(td) / "settings.txt"
