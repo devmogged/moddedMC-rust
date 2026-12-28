@@ -2,7 +2,7 @@ use std::sync::OnceLock;
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    abi::{CollisionBox, ContentEvent, NEIGHBOR_CHANGED},
+    abi::{CollisionBox, ContentEvent, NEIGHBOR_CHANGED, UNLOADED_STATE},
     block_fire,
     content::{Block, Content, Placement, State, World},
     fluid_world::{self, FluidWorld},
@@ -43,6 +43,7 @@ static HOST: OnceLock<Host> = OnceLock::new();
 
 struct States {
     air: u32,
+    other_air: [Option<u32>; 2],
     water: u32,
     plants: [Option<u32>; PLANTS.len()],
     rice: [[Option<u32>; 2]; 2],
@@ -67,6 +68,7 @@ fn states() -> Option<&'static States> {
     let content = crate::CONTENT.get()?;
     let states = States {
         air: content.state("minecraft:air")?,
+        other_air: ["minecraft:cave_air", "minecraft:void_air"].map(|id| content.state(id)),
         water: content.state("minecraft:water[level=0]")?,
         plants: PLANTS.map(|(id, _)| content.state(id)),
         rice: ["lower", "upper"].map(|half| {
@@ -275,9 +277,18 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
     }
 }
 
-fn valid_site(world: World<'_>, pos: Pos, air: u32, sandy: bool) -> bool {
-    at(world, pos) == Some(air)
-        && at(world, lower(pos)).is_some_and(|state| floor_supported(state, sandy))
+impl States {
+    fn can_spread_into(&self, state: u32, sandy: bool) -> bool {
+        // Ordinary wild crops accept built-in air variants; the sandy shrub's
+        // configured feature instead matches the literal minecraft:air.
+        state != UNLOADED_STATE
+            && (state == self.air || (!sandy && self.other_air.contains(&Some(state))))
+    }
+}
+
+fn spread_site(world: World<'_>, pos: Pos, ids: &States, sandy: bool) -> Option<u32> {
+    let previous = at(world, pos).filter(|&state| ids.can_spread_into(state, sandy))?;
+    floor_supported(at(world, lower(pos))?, sandy).then_some(previous)
 }
 
 pub(super) fn bonemeal(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
@@ -305,8 +316,8 @@ pub(super) fn bonemeal(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
             let dy = rng.random_range(0..4) - rng.random_range(0..4);
             let dz = rng.random_range(0..3) - rng.random_range(0..3);
             let candidate = offset(upper(pos), dx, dy, dz);
-            if valid_site(world, candidate, ids.air, true) {
-                world.compare_transition(update(candidate, state), ids.air, None);
+            if let Some(previous) = spread_site(world, candidate, ids, true) {
+                world.compare_transition(update(candidate, state), previous, None);
             }
         }
         return Some(true);
@@ -338,13 +349,45 @@ pub(super) fn bonemeal(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
     let mut origin = pos;
     let mut next = adjacent(origin, &mut rng);
     for _ in 0..4 {
-        if valid_site(world, next, ids.air, false) {
+        if spread_site(world, next, ids, false).is_some() {
             origin = next;
         }
         next = adjacent(origin, &mut rng);
     }
-    if valid_site(world, next, ids.air, false) {
-        world.compare_transition(update(next, state), ids.air, None);
+    if let Some(previous) = spread_site(world, next, ids, false) {
+        world.compare_transition(update(next, state), previous, None);
     }
     Some(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ordinary_wild_crops_accept_resolved_builtin_air_but_shrubs_require_normal_air() {
+        let ids = States {
+            air: 0,
+            other_air: [Some(17), Some(27)],
+            water: 60,
+            plants: [None; PLANTS.len()],
+            rice: [[None; 2]; 2],
+        };
+        for state in [0, 17, 27] {
+            assert!(ids.can_spread_into(state, false));
+            assert_eq!(ids.can_spread_into(state, true), state == 0);
+        }
+        for blocked in [8, ids.water, UNLOADED_STATE] {
+            assert!(!ids.can_spread_into(blocked, false));
+            assert!(!ids.can_spread_into(blocked, true));
+        }
+        let partial = States {
+            other_air: [None, Some(27)],
+            ..ids
+        };
+        assert!(!partial.can_spread_into(17, false));
+        assert!(partial.can_spread_into(27, false));
+        assert!(!partial.can_spread_into(27, true));
+        assert!(!partial.can_spread_into(UNLOADED_STATE, false));
+    }
 }
