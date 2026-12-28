@@ -248,7 +248,18 @@ def check_engine_filters(checkout):
 
 
 def checkout_engine(root):
-    checkout = (root / "engine" / "pumpkin").resolve(strict=True)
+    engine = root / "engine"
+    checkout = engine / "pumpkin"
+    # The caller's root is already canonical. Inspect each lexical directory
+    # before following it or asking Git to read another checkout.
+    for directory in (engine, checkout):
+        info = directory.lstat()
+        reparse = getattr(info, "st_file_attributes", 0) & getattr(
+            stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+        if reparse or not stat.S_ISDIR(info.st_mode):
+            raise ValueError(f"engine/pumpkin checkout location is redirected or not a plain directory: {directory}")
+    if checkout.resolve(strict=True) != checkout:
+        raise ValueError("engine/pumpkin checkout location is redirected")
     top = Path(git(checkout, "rev-parse", "--show-toplevel").strip()).resolve()
     if checkout != top:
         raise ValueError("engine/pumpkin is not its own initialized Git checkout")

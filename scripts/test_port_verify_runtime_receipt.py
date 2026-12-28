@@ -117,6 +117,47 @@ class ReceiptTest(unittest.TestCase):
               self.assertRaisesRegex(ValueError, "nested submodule needs review")):
             verifier.check_engine_index(Path("."))
 
+    def test_engine_checkout_refuses_redirected_directory_components_before_git(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve() / "checkout"
+            engine = root / "engine"
+            nested = engine / "pumpkin"
+            nested.mkdir(parents=True)
+            plain = SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=0)
+            reparse = 0x400
+            bad_metadata = (
+                SimpleNamespace(st_mode=stat.S_IFLNK, st_file_attributes=0),
+                SimpleNamespace(st_mode=stat.S_IFREG, st_file_attributes=0),
+                SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=reparse),
+            )
+            for bad_path in (engine, nested):
+                for bad_info in bad_metadata:
+                    paths = []
+
+                    def inspect(path):
+                        paths.append(path)
+                        if path == bad_path:
+                            return bad_info
+                        if path == engine:
+                            return plain
+                        raise AssertionError("redirected ancestor traversed")
+
+                    with (self.subTest(path=bad_path, metadata=bad_info),
+                          patch.object(stat, "FILE_ATTRIBUTE_REPARSE_POINT", reparse, create=True),
+                          patch.object(Path, "lstat", autospec=True, side_effect=inspect),
+                          patch.object(Path, "resolve", side_effect=AssertionError("redirect followed")),
+                          patch.object(verifier, "git") as calls,
+                          self.assertRaisesRegex(ValueError, "checkout location")):
+                        verifier.checkout_engine(root)
+                    calls.assert_not_called()
+                    self.assertEqual(paths, [engine] if bad_path == engine else [engine, nested])
+
+            with (patch.object(Path, "resolve", return_value=root / "elsewhere"),
+                  patch.object(verifier, "git") as calls,
+                  self.assertRaisesRegex(ValueError, "checkout location")):
+                verifier.checkout_engine(root)
+            calls.assert_not_called()
+
     def test_engine_checkout_cannot_hide_tracked_changes_or_run_configured_filters(self):
         from test_port_fast_tooling import PackModTests
 
