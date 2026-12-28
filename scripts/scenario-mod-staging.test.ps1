@@ -201,6 +201,63 @@ function Test-InitialConfigRedirects([string]$Folder) {
     }
 }
 
+# Use the real resolver only; invalid device/dot names never become actual paths.
+function Test-PortableConfigDestinations([string]$Folder) {
+    $tokens = $null
+    $errors = $null
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'scenario.ps1'), [ref]$tokens, [ref]$errors)
+    $functions = @($ast.FindAll({
+        param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Resolve-ConfigDestination'
+    }, $true))
+    if ($errors.Count -or $functions.Count -ne 1) { throw 'Expected one config destination resolver' }
+    . ([scriptblock]::Create($functions[0].Extent.Text))
+
+    $previous = Get-Variable -Name configRoot -Scope Script -ErrorAction SilentlyContinue
+    $hadPrevious = $null -ne $previous
+    $previousValue = if ($hadPrevious) { $previous.Value } else { $null }
+    $separator = [IO.Path]::DirectorySeparatorChar
+    $config = [IO.Path]::GetFullPath((Join-Path $Folder 'portable-config'))
+    $pathCmp = if ($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop') { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+    try {
+        $script:configRoot = $config.TrimEnd($separator) + $separator
+        foreach ($name in 'CON', 'prn.toml', 'dir/AuX.json', 'nul.txt', 'COM1', 'dir/com9.toml',
+            'Lpt1.json', 'lpt9/file.toml', 'settings.', 'tree./leaf.toml', 'nested/leaf.') {
+            $rejected = $false
+            try {
+                Resolve-ConfigDestination $name | Out-Null
+            } catch {
+                if ($_.Exception.Message -cne "config-file destination must use portable component names: $name") { throw }
+                $rejected = $true
+            }
+            if (-not $rejected) { throw "Resolver admitted nonportable config destination: $name" }
+        }
+        # Preserve the prior parser grammar rather than broadening path admission.
+        foreach ($name in '../escape.toml', '.hidden', 'name with space', 'dir\leaf.toml') {
+            $rejected = $false
+            try {
+                Resolve-ConfigDestination $name | Out-Null
+            } catch {
+                if ($_.Exception.Message -cne "config-file destination must be a relative slash-separated path: $name") { throw }
+                $rejected = $true
+            }
+            if (-not $rejected) { throw "Resolver admitted a path outside its original grammar: $name" }
+        }
+        foreach ($name in 'com0', 'COM10.toml', 'lpt0', 'LPT10.json', 'conifer/v1.2/settings.toml', 'ordinary.name.json') {
+            $actual = Resolve-ConfigDestination $name
+            $expected = [IO.Path]::GetFullPath((Join-Path $config $name))
+            if ($actual -cne $expected) { throw "Valid portable config path changed: $name" }
+        }
+        if (Test-Path -LiteralPath $config) { throw 'Pure config resolver staged an actual path' }
+    } finally {
+        if ($hadPrevious) {
+            Set-Variable -Name configRoot -Scope Script -Value $previousValue
+        } else {
+            Remove-Variable -Name configRoot -Scope Script -ErrorAction SilentlyContinue
+        }
+    }
+}
+
 function Test-FrozenConfig([string]$Folder) {
     $tokens = $null
     $errors = $null
@@ -428,6 +485,7 @@ try {
     New-Item -ItemType Directory -Path $explicit, $defaults -Force | Out-Null
     Test-ConfigDestinations $scratch
     Test-InitialConfigRedirects $scratch
+    Test-PortableConfigDestinations $scratch
     Test-FrozenConfig $scratch
     [IO.File]::WriteAllText((Join-Path $explicit 'sample.mmc'), 'explicit archive')
     [IO.File]::WriteAllText((Join-Path $defaults 'sample.mmc'), 'scenario archive')
