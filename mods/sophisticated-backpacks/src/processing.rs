@@ -5,7 +5,7 @@ use moddedmc_api::stacks::{self, ItemStacks};
 
 mod anvil;
 #[cfg(test)]
-use anvil::same_anvil_equipment;
+use anvil::{ANVIL_ID, same_anvil_equipment};
 pub use anvil::{Anvil, anvil_index, valid_anvil_name};
 pub(super) use anvil::{anvil_input, execute_anvil};
 mod compaction;

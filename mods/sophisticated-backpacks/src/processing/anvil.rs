@@ -5,7 +5,7 @@ use super::{
     upgrade,
 };
 
-const ANVIL_ID: &str = "sophisticatedbackpacks:anvil_upgrade";
+pub(super) const ANVIL_ID: &str = "sophisticatedbackpacks:anvil_upgrade";
 const ANVIL_DATA: &str = "sophisticatedbackpacks:anvil";
 
 pub fn anvil_index(page: u8) -> Option<usize> {
