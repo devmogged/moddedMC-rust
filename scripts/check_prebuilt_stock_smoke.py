@@ -200,14 +200,18 @@ def verify_epochs(log):
                      "verified_materializations": len(e["manifests"])} for e in epochs]
 
 
+def require_clean_native_stop(text):
+    # Mirror Server::finish_stop: a retained PASS report cannot override
+    # an explicit save/flush failure in a raw native boot log.
+    require(not any(marker in text for marker in (
+        "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
+    )), "Native boot log reports save or flush failure")
+
+
 def verify_server(logs, manifest, digest):
     packs, mods = [], []
     for text in logs:
-        # Mirror Server::finish_stop: a retained PASS report cannot override
-        # an explicit save/flush failure in either raw native boot log.
-        require(not any(marker in text for marker in (
-            "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
-        )), "Native boot log reports save or flush failure")
+        require_clean_native_stop(text)
         lines = normalized(text)
         ready = [i for i, line in enumerate(lines) if SERVER_READY.match(line)]
         offers = [(i, m) for i, line in enumerate(lines) if (m := SERVER_PACK.fullmatch(line))]
