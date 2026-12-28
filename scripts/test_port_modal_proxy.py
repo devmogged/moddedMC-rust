@@ -2033,6 +2033,82 @@ class ModalProxyAndRouterTests(unittest.TestCase):
                     router.choose("build", local_slots_free=True)
 
 
+    def test_prebuilt_delta_uses_real_producer_schema(self):
+        # Mirror pack_delta's exact v1 keys and bounded synthetic payloads;
+        # no Git checkout, provider or real command is needed.
+        def encoded(data):
+            return base64.b64encode(gzip.compress(data, compresslevel=6)).decode("ascii")
+
+        def diff_row(data):
+            return {
+                "diff_sha256": hashlib.sha256(data).hexdigest(),
+                "diff_bytes": len(data),
+                "diff_gz_b64": encoded(data) if data else "",
+            }
+
+        def entry(path, data):
+            return {
+                "path": path,
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "data_b64": encoded(data),
+            }
+
+        def payload(*, diff=b"", files=(), plans=(), subdiff=b""):
+            result = {
+                "schema": 1,
+                "base_commit": "a" * 40,
+                "input_sig": "b" * 24,
+                **diff_row(diff),
+                "untracked": [
+                    {**entry(path, data), "executable": False} for path, data in files
+                ],
+                "staged_plans": [entry(path, data) for path, data in plans],
+                "skipped_untracked_count": 0,
+                "submodules": {"engine/pumpkin": "c" * 40},
+                "submodule_diffs": {"engine/pumpkin": diff_row(subdiff)} if subdiff else {},
+                "uncompressed_bytes": len(diff) + len(subdiff)
+                    + sum(len(data) for _, data in (*files, *plans)),
+            }
+            result["wire_bytes"] = len(json.dumps(result, separators=(",", ":")).encode("utf-8"))
+            return result
+
+        clean = payload()
+        self.assertFalse(modal_worker.delta_touches_rust_sources(clean))
+        self.assertFalse(modal_worker.delta_touches_rust_sources(
+            payload(plans=[("cache/reviewed.json", b"{}")]),
+        ))
+        self.assertFalse(modal_worker.delta_touches_rust_sources(
+            {**clean, "skipped_untracked_count": 1},
+        ))
+
+        tracked_diff = (
+            b"diff --git a/src/lib.rs b/src/lib.rs\n"
+            b"--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -1 +1 @@\n-// old\n+// new\n"
+        )
+        self.assertFalse(modal_worker.delta_touches_rust_sources(
+            {**clean, "submodules": {}},
+        ))
+        for label, dirty in (
+            ("tracked", payload(diff=tracked_diff)),
+            ("untracked", payload(files=[("src/new.rs", b"// inert")])),
+            ("engine", payload(subdiff=tracked_diff)),
+            ("unknown-patch", payload(diff=tracked_diff.replace(b"src/lib.rs", b"docs/notes.txt"))),
+            ("absent", None),
+            ("legacy-fields", {"files": {"tests/example.txt": "x"}}),
+            ("wrong-schema", {**clean, "schema": 2}),
+            ("unknown-field", {**clean, "new_source_delta": []}),
+            ("missing-diff", {k: v for k, v in clean.items() if k != "diff_bytes"}),
+            ("missing-untracked", {k: v for k, v in clean.items() if k != "untracked"}),
+            ("missing-submodule-diffs", {k: v for k, v in clean.items() if k != "submodule_diffs"}),
+            ("inconsistent-compressed", {**clean, "diff_gz_b64": encoded(b"inert")}),
+            ("inconsistent-hash", {**clean, "diff_sha256": "d" * 64}),
+            ("malformed-count", {**clean, "diff_bytes": False}),
+            ("unknown-untracked", {**clean, "untracked": None}),
+            ("unknown-submodule-diffs", {**clean, "submodule_diffs": None}),
+        ):
+            with self.subTest(label=label):
+                self.assertTrue(modal_worker.delta_touches_rust_sources(dirty))
+
     def test_parallel_native_routing_warm_scaledown_and_prebuilt_binary_staging(self):
         self.assertEqual(modal_proxy.select_modal_function_name("stock"), "run_stock_job")
         self.assertEqual(modal_proxy.select_modal_function_name("native"), "run_native_job")
@@ -2047,8 +2123,6 @@ class ModalProxyAndRouterTests(unittest.TestCase):
 
         self.assertEqual(modal_worker.DEFAULT_NATIVE_MAX_CONTAINERS, 4)
         self.assertGreaterEqual(modal_worker.DEFAULT_BUILD_SCALEDOWN_S, 10)
-        self.assertTrue(modal_worker.delta_touches_rust_sources({"files": {"mods/create/src/lib.rs": "x"}}))
-        self.assertFalse(modal_worker.delta_touches_rust_sources({"files": {"tests/create/foo.txt": "x"}}))
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

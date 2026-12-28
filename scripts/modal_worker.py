@@ -207,26 +207,45 @@ def _sha256_file(path: Path) -> str:
 
 
 def delta_touches_rust_sources(delta: dict[str, Any] | None) -> bool:
-    """Return True if a worktree delta modifies Rust/Cargo sources that could invalidate prebuilt binaries."""
-    if not isinstance(delta, dict):
-        return False
-    paths: list[str] = []
-    for key in ("files", "deleted", "modified", "added"):
-        val = delta.get(key)
-        if isinstance(val, dict):
-            paths.extend(str(k) for k in val.keys())
-        elif isinstance(val, list):
-            for entry in val:
-                if isinstance(entry, str):
-                    paths.append(entry)
-                elif isinstance(entry, dict) and entry.get("path"):
-                    paths.append(str(entry["path"]))
-    for raw in paths:
-        norm = raw.replace("\\", "/").lstrip("./")
-        base = norm.rsplit("/", 1)[-1]
-        if norm.endswith(".rs") or base in ("Cargo.toml", "Cargo.lock") or norm.startswith("engine/pumpkin/"):
-            return True
-    return False
+    """Refuse prebuilt reuse unless the producer proves a source-clean v1 delta.
+
+    The actual wire format contains a compressed root diff, untracked rows and
+    per-submodule diffs, not a change-path list. Do not guess which nonempty
+    patches are harmless. Separately admitted staged cache plan JSON is not a
+    source edit; apply_delta validates those paths before this check runs.
+    """
+    fields = {
+        "schema", "base_commit", "input_sig", "diff_sha256", "diff_bytes",
+        "diff_gz_b64", "untracked", "staged_plans", "skipped_untracked_count",
+        "submodules", "submodule_diffs", "uncompressed_bytes", "wire_bytes",
+    }
+    if (not isinstance(delta, dict) or set(delta) != fields
+            or type(delta["schema"]) is not int or delta["schema"] != 1):
+        return True
+    if (not isinstance(delta["base_commit"], str)
+            or not re.fullmatch(r"[0-9a-f]{40}", delta["base_commit"])
+            or not isinstance(delta["input_sig"], str)
+            or not re.fullmatch(r"[0-9a-f]{24}", delta["input_sig"])):
+        return True
+    submodules = delta["submodules"]
+    if not isinstance(submodules, dict) or any(
+        not isinstance(path, str) or not path or not isinstance(commit, str)
+        or not re.fullmatch(r"[0-9a-f]{40}", commit)
+        for path, commit in submodules.items()
+    ):
+        return True
+    if (not isinstance(delta["staged_plans"], list)
+            or any(type(delta[key]) is not int or delta[key] < 0
+                   for key in ("skipped_untracked_count", "uncompressed_bytes", "wire_bytes"))):
+        return True
+    return (
+        type(delta["diff_bytes"]) is not int
+        or delta["diff_bytes"] != 0
+        or delta["diff_gz_b64"] != ""
+        or delta["diff_sha256"] != hashlib.sha256(b"").hexdigest()
+        or delta["untracked"] != []
+        or delta["submodule_diffs"] != {}
+    )
 
 
 def write_prebuilt_manifest(
