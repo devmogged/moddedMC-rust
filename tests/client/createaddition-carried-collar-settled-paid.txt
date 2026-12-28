@@ -1,0 +1,181 @@
+# packages: create.mmc createaddition.mmc
+# Same real finite FE dock through a Survival physical servo click; carried settled vs stationary powered models with exact frozen server positions and actual renderer witnesses.
+seed 20270113
+area -6 145 -6 8 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add -6 -6 8 6
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival TestClient
+cmd execute if loaded -1 149 -1 if loaded -1 149 0 if loaded 0 149 -1 if loaded 0 149 0
+expect ^Test passed$
+cmd fill -6 149 -6 8 149 6 minecraft:smooth_stone
+cmd fill -6 150 -6 8 155 6 minecraft:air
+cmd setblock 0 150 0 createaddition:servo_motor[facing=up,powered=false]
+cmd setblock 0 151 0 minecraft:slime_block
+cmd setblock 1 151 0 createaddition:modular_accumulator
+cmd data merge block 1 151 0 {EnergyContent:{energy:1900000}}
+cmd setblock 1 151 -1 minecraft:slime_block
+cmd setblock 2 151 -1 minecraft:slime_block
+cmd setblock 2 151 0 createaddition:portable_energy_interface[facing=east]
+cmd setblock 4 151 0 createaddition:portable_energy_interface[facing=west]
+cmd setblock 4 150 0 createaddition:modular_accumulator
+cmd data merge block 4 150 0 {EnergyContent:{energy:100000}}
+cmd setblock 0 150 -1 createaddition:creative_energy
+cmd item replace entity TestClient hotbar.8 with minecraft:stick[minecraft:custom_data={CollarPaid:9917}] 1
+expect Replaced a slot on TestClient with \[Stick\]$
+cmd tp TestClient 0.5 150.0 2.5 180 30
+client wait_position {"pos":[0.5,150,2.5],"tolerance":0.05}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[0\.5d,\s*150(?:\.0)?d,\s*2\.5d\]$
+client hotbar_select {"slot":0}
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CollarPaid:9917}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=14,dy=9,dz=12] if data block 0 150 0 {servo_active:1b,Running:0b,Angle:0.0f,TargetAngle:0.0f} if data block 1 151 0 {EnergyContent:{energy:1900000},EnergyCapacity:2000000} if data block 4 150 0 {EnergyContent:{energy:100000},EnergyCapacity:2000000} if block 2 151 0 createaddition:portable_energy_interface[facing=east] if block 4 151 0 createaddition:portable_energy_interface[facing=west] if entity @e[type=minecraft:item_display,x=2.875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if entity @e[type=minecraft:item_display,x=4.125,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] unless entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] run say PEICarriedPlacedFiniteReady
+expect \bPEICarriedPlacedFiniteReady$
+cmd execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}]
+expect ^Test passed\. Count: 2$
+client wait_ticks {"ticks":3}
+client assert_item_displays {"pos":[2,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle","count":1,"pose":true}
+client assert_item_displays {"pos":[4,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle","count":1,"pose":true}
+client assert_item_displays {"pos":[3,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered","count":0,"display_radius":3}
+client look_at {"pos":[0.5,150.5,0.999]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,150,0],"face":"south"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+tick 25
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CollarPaid:9917}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=14,dy=9,dz=12] if data block 0 150 0 {Running:1b,Angle:0.0f,TargetAngle:0.0f} if block 0 151 0 minecraft:air if block 1 151 0 minecraft:air if block 2 151 0 minecraft:air if block 4 151 0 createaddition:portable_energy_interface[facing=west] if data block 4 150 0 {EnergyContent:{energy:0}} if entity @e[type=minecraft:item_display,x=3.125,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] if entity @e[type=minecraft:item_display,x=3.875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] if entity @e[type=minecraft:item_display,x=3,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] if entity @e[type=minecraft:item_display,x=4,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] unless entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] run say PEICarriedFinitePaidConnected
+expect \bPEICarriedFinitePaidConnected$
+cmd execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}]
+expect ^Test passed\. Count: 2$
+client wait_ticks {"ticks":3}
+client assert_item_displays {"pos":[3,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered","count":2,"display_radius":1,"pose":true}
+client assert_item_displays {"pos":[3,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle","count":0,"display_radius":3}
+cmd data get block 4 150 0 EnergyContent.energy
+expect block data: 0$
+cmd setblock 4 152 0 minecraft:redstone_block
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CollarPaid:9917}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=14,dy=9,dz=12] if data block 0 150 0 {Running:1b,Angle:0.0f,TargetAngle:0.0f} if block 0 151 0 minecraft:air if block 1 151 0 minecraft:air if block 2 151 0 minecraft:air if block 4 151 0 createaddition:portable_energy_interface[facing=west] if data block 4 150 0 {EnergyContent:{energy:0}} if entity @e[type=minecraft:item_display,x=3,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if entity @e[type=minecraft:item_display,x=2.75,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] if entity @e[type=minecraft:item_display,x=3.984375,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if entity @e[type=minecraft:item_display,x=4.21875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] unless entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] run say PEICarriedReleaseMoving
+expect \bPEICarriedReleaseMoving$
+cmd execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}]
+expect ^Test passed\. Count: 2$
+client wait_ticks {"ticks":3}
+client assert_item_displays {"pos":[3,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle","count":2,"display_radius":2,"pose":true}
+client assert_item_displays {"pos":[3,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered","count":0,"display_radius":3}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CollarPaid:9917}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=14,dy=9,dz=12] if data block 0 150 0 {Running:1b,Angle:0.0f,TargetAngle:0.0f} if block 0 151 0 minecraft:air if block 1 151 0 minecraft:air if block 2 151 0 minecraft:air if block 4 151 0 createaddition:portable_energy_interface[facing=west] if data block 4 150 0 {EnergyContent:{energy:0}} if entity @e[type=minecraft:item_display,x=2.875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if entity @e[type=minecraft:item_display,x=2.5,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] if entity @e[type=minecraft:item_display,x=4.0625,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if entity @e[type=minecraft:item_display,x=4.375,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] unless entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] run say PEICarriedArrivalStillUnsettled
+expect \bPEICarriedArrivalStillUnsettled$
+cmd execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}]
+expect ^Test passed\. Count: 2$
+client wait_ticks {"ticks":3}
+client assert_item_displays {"pos":[2,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle","count":1,"pose":true}
+client assert_item_displays {"pos":[4,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle","count":1,"pose":true}
+client assert_item_displays {"pos":[3,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered","count":0,"display_radius":3}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CollarPaid:9917}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=14,dy=9,dz=12] if data block 0 150 0 {Running:1b,Angle:0.0f,TargetAngle:0.0f} if block 0 151 0 minecraft:air if block 1 151 0 minecraft:air if block 2 151 0 minecraft:air if block 4 151 0 createaddition:portable_energy_interface[facing=west] if data block 4 150 0 {EnergyContent:{energy:0}} if entity @e[type=minecraft:item_display,x=2.875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] unless entity @e[type=minecraft:item_display,x=2.875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if entity @e[type=minecraft:item_display,x=2.5,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] if entity @e[type=minecraft:item_display,x=4.109375,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if entity @e[type=minecraft:item_display,x=4.46875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] unless entity @e[type=minecraft:item_display,x=4.109375,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] run say PEICarriedSettledRetractedPowered
+expect \bPEICarriedSettledRetractedPowered$
+cmd execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}]
+expect ^Test passed\. Count: 1$
+client wait_ticks {"ticks":3}
+client assert_item_displays {"pos":[2,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered","count":1,"pose":true}
+client assert_item_displays {"pos":[2,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle","count":0}
+client assert_item_displays {"pos":[4,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered","count":0}
+client assert_item_displays {"pos":[4,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle","count":1,"pose":true}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CollarPaid:9917}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=14,dy=9,dz=12] if data block 0 150 0 {Running:1b,Angle:0.0f,TargetAngle:0.0f} if block 0 151 0 minecraft:air if block 1 151 0 minecraft:air if block 2 151 0 minecraft:air if block 4 151 0 createaddition:portable_energy_interface[facing=west] if data block 4 150 0 {EnergyContent:{energy:0}} if entity @e[type=minecraft:item_display,x=2.875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] if entity @e[type=minecraft:item_display,x=2.5,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] if entity @e[type=minecraft:item_display,x=4.125,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if entity @e[type=minecraft:item_display,x=4.5,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] unless entity @e[type=minecraft:item_display,x=4.125,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] run say PEICarriedStationaryRetractedUnpowered
+expect \bPEICarriedStationaryRetractedUnpowered$
+cmd execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}]
+expect ^Test passed\. Count: 1$
+client wait_ticks {"ticks":3}
+client assert_item_displays {"pos":[2,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered","count":1,"pose":true}
+client assert_item_displays {"pos":[4,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle","count":1,"pose":true}
+client look_at {"pos":[0.5,150.5,0.999]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,150,0],"face":"south"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+tick 3
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CollarPaid:9917}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=14,dy=9,dz=12] if data block 0 150 0 {Running:0b,Angle:0.0f,TargetAngle:0.0f} if block 0 151 0 minecraft:slime_block if block 1 151 0 createaddition:modular_accumulator if data block 1 151 0 {EnergyContent:{energy:2000000},EnergyCapacity:2000000} if block 2 151 0 createaddition:portable_energy_interface[facing=east] if block 4 151 0 createaddition:portable_energy_interface[facing=west] if data block 4 150 0 {EnergyContent:{energy:0}} if block 1 151 -1 minecraft:slime_block if block 2 151 -1 minecraft:slime_block if entity @e[type=minecraft:item_display,x=2.875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if entity @e[type=minecraft:item_display,x=4.125,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] unless entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] run say PEICarriedDisassembledFinitePaid
+expect \bPEICarriedDisassembledFinitePaid$
+cmd execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}]
+expect ^Test passed\. Count: 2$
+client wait_ticks {"ticks":3}
+client assert_item_displays {"pos":[2,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle","count":1,"pose":true}
+client assert_item_displays {"pos":[4,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle","count":1,"pose":true}
+client assert_item_displays {"pos":[3,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered","count":0,"display_radius":3}
+cmd data get block 1 151 0 EnergyContent.energy
+expect block data: 2000000$
+cmd data get block 4 150 0 EnergyContent.energy
+expect block data: 0$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add -6 -6 8 6
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[0\.5d,\s*150(?:\.0)?d,\s*2\.5d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CollarPaid:9917}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=14,dy=9,dz=12] if data block 0 150 0 {Running:0b,Angle:0.0f,TargetAngle:0.0f} if block 0 151 0 minecraft:slime_block if block 1 151 0 createaddition:modular_accumulator if data block 1 151 0 {EnergyContent:{energy:2000000},EnergyCapacity:2000000} if block 2 151 0 createaddition:portable_energy_interface[facing=east] if block 4 151 0 createaddition:portable_energy_interface[facing=west] if data block 4 150 0 {EnergyContent:{energy:0}} if block 1 151 -1 minecraft:slime_block if block 2 151 -1 minecraft:slime_block run say PEICarriedColdFiniteCustody
+expect \bPEICarriedColdFiniteCustody$
+cmd data get block 1 151 0 EnergyContent.energy
+expect block data: 2000000$
+cmd data get block 4 150 0 EnergyContent.energy
+expect block data: 0$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CollarPaid:9917}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=14,dy=9,dz=12] if data block 0 150 0 {Running:0b,Angle:0.0f,TargetAngle:0.0f} if block 0 151 0 minecraft:slime_block if block 1 151 0 createaddition:modular_accumulator if data block 1 151 0 {EnergyContent:{energy:2000000},EnergyCapacity:2000000} if block 2 151 0 createaddition:portable_energy_interface[facing=east] if block 4 151 0 createaddition:portable_energy_interface[facing=west] if data block 4 150 0 {EnergyContent:{energy:0}} if block 1 151 -1 minecraft:slime_block if block 2 151 -1 minecraft:slime_block if entity @e[type=minecraft:item_display,x=2.875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if entity @e[type=minecraft:item_display,x=4.125,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] unless entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] run say PEICarriedColdBothPlacedModels
+expect \bPEICarriedColdBothPlacedModels$
+cmd execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}]
+expect ^Test passed\. Count: 2$
+client wait_ticks {"ticks":3}
+client assert_item_displays {"pos":[2,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle","count":1,"pose":true}
+client assert_item_displays {"pos":[4,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle","count":1,"pose":true}
+client assert_item_displays {"pos":[3,151,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered","count":0,"display_radius":3}
+client assert_no_render_errors
+stop
