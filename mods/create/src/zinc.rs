@@ -81,7 +81,11 @@ mod tests {
             BLOCKS.map(|(path, _, physical, color)| (path, physical, color)),
             [
                 ("zinc_ore", "minecraft:gold_ore", "metal"),
-                ("deepslate_zinc_ore", "minecraft:deepslate_gold_ore", "stone"),
+                (
+                    "deepslate_zinc_ore",
+                    "minecraft:deepslate_gold_ore",
+                    "stone"
+                ),
                 ("raw_zinc_block", "minecraft:raw_gold_block", "glow_lichen"),
                 ("zinc_block", "minecraft:iron_block", "glow_lichen"),
             ]
