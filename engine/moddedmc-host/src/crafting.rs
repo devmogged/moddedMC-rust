@@ -2,11 +2,11 @@
 
 mod catalog;
 mod native_serializers;
+pub use native_serializers::{NativeRegistration, register_native_serializers};
 use native_serializers::{
     install_native_matcher, register_fallback_serializer, register_native_serializer,
     register_native_serializer_exact, regular_serializer_registered,
 };
-pub use native_serializers::{NativeRegistration, register_native_serializers};
 mod paid;
 pub use paid::{PaidRegistration, register_paid_recipes};
 pub mod machine_recipe_view;
