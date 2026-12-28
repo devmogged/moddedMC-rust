@@ -1164,7 +1164,7 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
 
         let accepted = match fuel {
             None => {
-                next.cooler.apply_creative_fuel();
+                next.cooler.apply_creative_fuel(heat);
                 true
             }
             Some(fuel) => next.cooler.refuel(

@@ -143,9 +143,10 @@ impl Cooler {
     }
 
     /// `applyCreativeFuel` cycles idle -> cooling -> freezing -> idle;
-    /// it skips fading and disables fuel countdown as in the original.
-    pub fn apply_creative_fuel(&mut self) {
-        let next = match self.heat() {
+    /// it skips fading and disables fuel countdown as in the original. The
+    /// cycle uses the recognized block state, not the fuel-derived projection.
+    pub fn apply_creative_fuel(&mut self, block_heat: Heat) {
+        let next = match block_heat {
             Heat::Idle | Heat::Fading => Heat::Cooling,
             Heat::Cooling => Heat::Freezing,
             Heat::Freezing => Heat::Idle,
@@ -154,5 +155,35 @@ impl Cooler {
         self.remaining = 0;
         self.creative = true;
         self.creative_heat = next;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn creative_cake_cycles_from_the_recognized_block_heat_not_saved_fuel() {
+        let saved = [
+            Cooler::default(),
+            Cooler::restore(1, 100, false, Heat::Idle),
+            Cooler::restore(1, 1600, false, Heat::Idle),
+            Cooler::restore(2, 3200, false, Heat::Idle),
+            Cooler::restore(0, 0, true, Heat::Cooling),
+        ];
+        for (block_heat, expected) in [
+            (Heat::Idle, Heat::Cooling),
+            (Heat::Fading, Heat::Cooling),
+            (Heat::Cooling, Heat::Freezing),
+            (Heat::Freezing, Heat::Idle),
+        ] {
+            for mut cooler in saved {
+                cooler.apply_creative_fuel(block_heat);
+                assert_eq!(cooler.heat(), expected);
+                assert_eq!(cooler.fuel, Fuel::None);
+                assert_eq!(cooler.remaining, 0);
+                assert!(cooler.creative);
+            }
+        }
     }
 }
