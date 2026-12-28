@@ -1,7 +1,8 @@
 //! Graphical scenario execution against a native subject or a Java oracle.
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
+    io::{BufRead, BufReader},
     path::{Path, PathBuf},
     process::Command,
     thread,
@@ -26,10 +27,11 @@ use crate::{
     oracle,
     process::{Server, ServerProgram},
     runner::{Bot, expect, rejection},
-    scenario::{self, Action, ClientAction, Fixture, Scenario},
+    scenario::{self, Action, ClientAction, Fixture, LogRejection, Scenario},
 };
 
 const USERNAME: &str = "TestClient";
+const PENDING_LOG_REJECTION: &str = "pending complete owned server console assertion";
 
 pub struct Options {
     pub subject: ServerProgram,
@@ -343,6 +345,31 @@ impl Run<'_> {
                 Some(json!({"line":found}))
             }
             Action::ExpectStartup(regex) => return self.startup_receipt(regex),
+            Action::QueuedGoals { command, kind, timeout_ms } => {
+                if self.live.is_some() || !matches!(self.options.subject, ServerProgram::Pumpkin(_)) {
+                    return Err("await-console requires a frozen native goals query".into());
+                }
+                let server = self.server.as_mut().ok_or("server is not running")?;
+                let age = server.verify_queued_goals_clock(self.elapsed)?;
+                let fence = server.queue_goals_observation(command, kind, *timeout_ms)?;
+                Some(json!({"command_sent":true,"queued_console_fence":fence,"frozen_game_time":age}))
+            }
+            Action::AwaitConsole(regex) => {
+                let server = self.server.as_mut().ok_or("server is not running")?;
+                let line = server.await_goals_observation(regex)?;
+                let age = server.verify_queued_goals_clock(self.elapsed)?;
+                Some(json!({"line":line,"frozen_game_time":age}))
+            }
+            Action::RejectLog(_) => {
+                // Do not claim success from a live partial console or history.
+                // Keep executing through the authored normal disconnect/stop.
+                return Ok((Status::NotRun, None, Some(PENDING_LOG_REJECTION.into())));
+            }
+            Action::SaveCheckpoint => {
+                let server = self.server.as_mut().ok_or("server is not running")?;
+                server.flush()?;
+                Some(json!({"saved": true}))
+            }
             Action::CompletedClock => Some(self.completed_clock()?),
             Action::Tick(count) => {
                 let server = self.server.as_mut().ok_or("server is not running")?;
@@ -1225,6 +1252,191 @@ fn finish_run(
     )
 }
 
+fn reject_complete_console(
+    directory: &Path,
+    restarts: usize,
+    rejection: &LogRejection,
+) -> Result<Vec<String>, String> {
+    let server = directory.join("server");
+    if !fs::symlink_metadata(&server).map_err(|error| error.to_string())?.is_dir() {
+        return Err("missing or linked owned server console directory".into());
+    }
+    let names: Vec<_> = (1..=restarts)
+        .map(|index| format!("console-{index}.log"))
+        .chain(std::iter::once("console.log".into()))
+        .collect();
+    let expected: BTreeSet<_> = names.iter().cloned().collect();
+    let mut actual = BTreeSet::new();
+    for entry in fs::read_dir(&server).map_err(|error| error.to_string())? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name == "console.log" || (name.starts_with("console-") && name.ends_with(".log")) {
+            actual.insert(name.into_owned());
+        }
+    }
+    if actual != expected {
+        return Err("incomplete or unexpected owned per-boot server console logs".into());
+    }
+    for name in &names {
+        let path = server.join(name);
+        if !fs::symlink_metadata(&path).map_err(|error| error.to_string())?.is_file() {
+            return Err(format!("missing or linked owned server console: {name}"));
+        }
+        let file = fs::File::open(&path).map_err(|error| format!("reading {name}: {error}"))?;
+        let mut nonempty = false;
+        for (index, line) in BufReader::new(file).lines().enumerate() {
+            let line = line.map_err(|error| format!("reading {name}: {error}"))?;
+            nonempty = true;
+            if rejection.rejects(&line) {
+                return Err(format!(
+                    "{name}:{} matched rejected server console pattern {}",
+                    index + 1,
+                    rejection.pattern()
+                ));
+            }
+        }
+        if !nonempty {
+            return Err(format!("empty owned server console: {name}"));
+        }
+    }
+    Ok(names)
+}
+
+fn finalize_log_rejections(scenario: &Scenario, report: &mut ClientReport, restarts: usize) {
+    if !scenario.steps.iter().any(|step| matches!(step.action, Action::RejectLog(_))) {
+        return;
+    }
+    if report.steps.len() != scenario.steps.len() {
+        append_cleanup_error(report, "incomplete terminal console assertion steps".into());
+        return;
+    }
+    let stopped = scenario.steps.iter().zip(&report.steps).all(|(authored, observed)| {
+        authored.line == observed.line &&
+            (!matches!(authored.action, Action::Start | Action::Restart | Action::Stop)
+                || observed.status == Status::Pass)
+    });
+    for (authored, observed) in scenario.steps.iter().zip(&mut report.steps) {
+        let Action::RejectLog(rejection) = &authored.action else { continue };
+        if observed.status == Status::NotRun && observed.detail.is_none() {
+            continue; // An earlier failure truly skipped this authored step.
+        }
+        let start = Instant::now();
+        let checked = if observed.status == Status::NotRun &&
+            observed.detail.as_deref() == Some(PENDING_LOG_REJECTION) && stopped {
+            reject_complete_console(&report.directory, restarts, rejection)
+        } else {
+            Err("terminal console assertion requires all authored normal stops".into())
+        };
+        match checked {
+            Ok(logs) => {
+                observed.status = Status::Pass;
+                observed.detail = None;
+                observed.result = Some(json!({"checked_server_console_logs": logs}));
+            }
+            Err(error) => {
+                observed.status = Status::Fail;
+                observed.detail = Some(error);
+                observed.result = None;
+            }
+        }
+        observed.elapsed_ms += start.elapsed().as_millis() as u64;
+    }
+}
+
+#[test]
+fn reached_stock_log_rejection_checks_all_complete_boot_logs_before_report_pass()
+-> Result<(), Box<dyn std::error::Error>> {
+    let source = concat!(
+        "area 0 0 0 1 1 1\nstart\nexpect ordinary\nrestart\n",
+        r#"reject-log {"pattern":"(?i)panicked|trapped|carrier slots exhausted","ignore_registered_info":["moddedmc: registered content block quark:trapped_acacia_chest (24 states)"]}"#,
+        "\nstop"
+    );
+    let scenario = scenario::parse_client(source)?;
+    let temp = tempfile::tempdir()?;
+    let server = temp.path().join("server");
+    fs::create_dir(&server)?;
+    let first = server.join("console-1.log");
+    let last = server.join("console.log");
+    let make_report = || {
+        let mut report = ClientReport::new(PathBuf::from("fixture.txt"), temp.path().to_path_buf());
+        for authored in &scenario.steps {
+            let pending = matches!(authored.action, Action::RejectLog(_));
+            report.steps.push(StepReport {
+                line: authored.line,
+                step: source.lines().nth(authored.line - 1).unwrap_or_default().into(),
+                status: if pending { Status::NotRun } else { Status::Pass },
+                detail: pending.then(|| PENDING_LOG_REJECTION.into()),
+                elapsed_ms: 0,
+                result: None,
+                artifacts: Vec::new(),
+            });
+        }
+        report
+    };
+    fs::write(&first, "20:26:25  INFO moddedmc: registered content block quark:trapped_acacia_chest (24 states)\nordinary first boot\n")?;
+    fs::write(&last, "ordinary final stop\n")?;
+    let mut report = make_report();
+    report.finalize();
+    assert_eq!(report.status, Status::NotRun);
+    finalize_log_rejections(&scenario, &mut report, 1);
+    report.finalize();
+    assert_eq!(report.status, Status::Pass);
+    assert_eq!(report.steps[3].result, Some(json!({
+        "checked_server_console_logs": ["console-1.log", "console.log"]
+    })));
+    for (path, bytes) in [
+        (&first, b"native hook trapped\n".as_slice()),
+        (&last, b"ordinary\ncarrier slots exhausted\n".as_slice()),
+        (&last, b"20:26:25 ERROR moddedmc: registered content block quark:trapped_acacia_chest (24 states)\n".as_slice()),
+        (&last, b"".as_slice()),
+        (&last, b"\xff\n".as_slice()),
+    ] {
+        fs::write(path, bytes)?;
+        let mut report = make_report();
+        finalize_log_rejections(&scenario, &mut report, 1);
+        report.finalize();
+        assert_eq!(report.status, Status::Fail);
+        assert_eq!(report.steps[3].status, Status::Fail);
+        fs::write(path, "ordinary\n")?;
+    }
+    fs::remove_file(&first)?;
+    let mut missing = make_report();
+    finalize_log_rejections(&scenario, &mut missing, 1);
+    missing.finalize();
+    assert_eq!(missing.status, Status::Fail);
+    fs::write(&first, "ordinary\n")?;
+    let extra = server.join("console-2.log");
+    fs::write(&extra, "ordinary\n")?;
+    let mut extra_report = make_report();
+    finalize_log_rejections(&scenario, &mut extra_report, 1);
+    extra_report.finalize();
+    assert_eq!(extra_report.status, Status::Fail);
+    fs::remove_file(extra)?;
+    #[cfg(unix)]
+    {
+        fs::remove_file(&first)?;
+        std::os::unix::fs::symlink(&last, &first)?;
+        let mut linked = make_report();
+        finalize_log_rejections(&scenario, &mut linked, 1);
+        linked.finalize();
+        assert_eq!(linked.status, Status::Fail);
+        fs::remove_file(&first)?;
+        fs::write(&first, "ordinary\n")?;
+    }
+    let mut no_stop = make_report();
+    no_stop.steps[4].status = Status::NotRun;
+    finalize_log_rejections(&scenario, &mut no_stop, 1);
+    no_stop.finalize();
+    assert_eq!(no_stop.status, Status::Fail);
+    let mut skipped = make_report();
+    skipped.steps[3].detail = None;
+    finalize_log_rejections(&scenario, &mut skipped, 1);
+    skipped.finalize();
+    assert_eq!(skipped.status, Status::NotRun);
+    Ok(())
+}
+
 fn append_cleanup_error(report: &mut ClientReport, error: String) {
     if let Some(previous) = report.error.as_mut() {
         previous.push_str("; cleanup: ");
@@ -1298,6 +1510,9 @@ fn finish_run_with_client_dir(
             report.artifacts.push(path);
         }
     }
+    // Stop/restart joined the raw console writers; scan before any success,
+    // evidence publication, cleanup or warm-client reuse can be authorized.
+    finalize_log_rejections(state.scenario, report, state.restarts);
     report.finalize();
     report.save()?;
     // Preserve source evidence until the report is finalized and saved successfully.
