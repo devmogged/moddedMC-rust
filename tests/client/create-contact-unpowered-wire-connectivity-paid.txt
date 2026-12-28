@@ -358,7 +358,7 @@ expect following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*1\.75d\]$
 client hotbar_select {"slot":0}
 cmd execute if data entity TestClient {SelectedItemSlot:0}
 expect ^Test passed$
-client look_at {"pos":[8.5,149.999,4.5]}
+client look_at {"pos":[8.75,149.999,4.125]}
 client assert_pick {"expected":{"type":"block","block_pos":[8,149,4],"face":"up"}}
 client use {"phase":"tap"}
 client read_screen {"expected_class":null}
