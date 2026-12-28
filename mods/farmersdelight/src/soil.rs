@@ -53,6 +53,7 @@ pub(super) fn start(content: Content) -> Result<(), InterfaceUnavailable> {
         WorldExtension::RawBrightness,
         WorldExtension::FaceSturdy,
         WorldExtension::BlockSolid,
+        WorldExtension::SolidRender,
         WorldExtension::FluidId,
         WorldExtension::WeatherState,
         WorldExtension::Surface,
@@ -247,6 +248,16 @@ pub(super) fn moisture(state: u32) -> Option<usize> {
     states()?.farmland.iter().position(|&id| id == Some(state))
 }
 
+// MushroomColonyBlock's default soil decision uses isSolidRender, not face support.
+fn colony_root_supported(
+    tagged: bool,
+    light: impl FnOnce() -> Option<u8>,
+    solid_render: impl FnOnce() -> Option<bool>,
+) -> bool {
+    tagged
+        || light().is_some_and(|light| light < GROW_LIGHT_LIMIT) && solid_render() == Some(true)
+}
+
 fn root_support(world: World<'_>, pos: Pos) -> bool {
     let Some(host) = HOST.get() else { return false };
     let floor = below(pos);
@@ -254,11 +265,11 @@ fn root_support(world: World<'_>, pos: Pos) -> bool {
         host.tags
             .contains("block", "minecraft:mushroom_grow_block", &id)
     });
-    native
-        || world
-            .raw_brightness(pos, 0)
-            .is_some_and(|light| light < GROW_LIGHT_LIMIT)
-            && world.face_sturdy(floor, 1)
+    colony_root_supported(
+        native,
+        || world.raw_brightness(pos, 0),
+        || world.block_solid_render(floor),
+    )
 }
 
 fn farmland_survives(world: World<'_>, pos: Pos) -> bool {
@@ -621,6 +632,45 @@ mod tests {
                 expected
             );
             assert_eq!(calls, before + 1);
+        }
+    }
+}
+
+#[cfg(test)]
+mod colony_support_tests {
+    use super::colony_root_supported;
+
+    #[test]
+    fn colony_soil_tag_bypasses_light_and_render_checks() {
+        assert!(colony_root_supported(
+            true,
+            || panic!("tagged soil queried light"),
+            || panic!("tagged soil queried rendering")
+        ));
+    }
+
+    #[test]
+    fn colony_default_soil_requires_low_light_and_solid_render() {
+        for (light, solid, expected) in [
+            (Some(0), Some(true), true),
+            (Some(12), Some(true), true),
+            (Some(12), Some(false), false),
+            (Some(12), None, false),
+            (Some(13), Some(true), false),
+            (Some(15), Some(true), false),
+            (None, Some(true), false),
+        ] {
+            assert_eq!(
+                colony_root_supported(false, || light, || solid),
+                expected
+            );
+        }
+        for light in [None, Some(13), Some(15)] {
+            assert!(!colony_root_supported(
+                false,
+                || light,
+                || panic!("unavailable or bright site queried soil rendering")
+            ));
         }
     }
 }
