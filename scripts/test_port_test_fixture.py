@@ -3,6 +3,7 @@
 import hashlib
 import stat
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -20,8 +21,8 @@ CLASS_BYTES = b"synthetic class bytes"
 MARKER_BYTES = hashlib.sha256(CLASS_BYTES).hexdigest().encode("ascii") + b"\n"
 
 
-def node(mode, *, uid=UID, links=1, size=0, mtime=1):
-    return SimpleNamespace(st_mode=mode, st_uid=uid, st_nlink=links, st_size=size, st_mtime_ns=mtime)
+def node(mode, *, uid=UID, links=1, size=0, mtime=1, dev=1, ino=1, attributes=0):
+    return SimpleNamespace(st_mode=mode, st_uid=uid, st_nlink=links, st_size=size, st_mtime_ns=mtime,\n                           st_dev=dev, st_ino=ino, st_file_attributes=attributes)
 
 
 def missing_unless_known(nodes):
@@ -305,77 +306,208 @@ class WarmDaemonCacheTrust(unittest.TestCase):
                     helper.cleanup.assert_called_once_with()
 
 
+class FakeClassTree:
+    """Pure scandir/lstat model; denial occurs while opening a nested directory."""
+
+    def __init__(self, roots, files=None):
+        self.roots = set(roots)
+        self.files = dict(files or {})
+        self.denied = set()
+        self.overrides = {}
+        self.inodes = {}
+
+    def _inode(self, path):
+        return self.inodes.setdefault(path, len(self.inodes) + 1)
+
+    def lstat(self, path):
+        if path in self.overrides:
+            return self.overrides[path]
+        if path in self.files:
+            return node(stat.S_IFREG | 0o600, size=len(self.files[path]), ino=self._inode(path))
+        if path in self.roots or any(file.is_relative_to(path) for file in self.files):
+            return node(stat.S_IFDIR | 0o700, ino=self._inode(path))
+        raise FileNotFoundError(str(path))
+
+    def scandir(self, directory):
+        if directory in self.denied:
+            raise PermissionError(str(directory))
+        children = {
+            path.relative_to(directory).parts[0]
+            for path in (*self.files, *self.overrides)
+            if path != directory and path.is_relative_to(directory)
+        }
+        return nullcontext(iter(SimpleNamespace(name=name) for name in sorted(children)))
+
+    def read(self, path):
+        return self.files[path]
+
+    def write(self, path, raw):
+        self.files[path] = raw
+        return len(raw)
+
+
 class WarmFixtureClassContext(unittest.TestCase):
     def test_reused_root_never_seeds_or_consumes_a_fresh_class_cache_entry(self):
         pool = fixture._WarmJavacPool()
         first, fresh, hit, reused = (Path("fixture") / name for name in ("first", "fresh", "hit", "reused"))
+        roots = (first, fresh, hit, reused)
         noise, target = "demo/Noise.class", "demo/Target.class"
         target_bytes = b"synthetic target"
         noise_bytes = b"synthetic unrelated class"
-        files = {first / noise: noise_bytes, reused / noise: noise_bytes}
+        tree = FakeClassTree(roots, {
+            **{root / "demo/Target.java": b"source" for root in roots},
+            first / noise: noise_bytes,
+            reused / noise: noise_bytes,
+        })
         compiled = iter((first, fresh, reused))
 
-        def list_classes(root, pattern):
-            self.assertEqual(pattern, "*.class")
-            return iter(path for path in files if path.is_relative_to(root))
-
         def compile_reply():
-            files[next(compiled) / target] = target_bytes
+            tree.files[next(compiled) / target] = target_bytes
             return "0\t\n"
-
-        def write(path, raw):
-            files[path] = raw
-            return len(raw)
 
         proc = SimpleNamespace(stdin=mock.Mock(), stdout=mock.Mock())
         proc.stdout.readline.side_effect = compile_reply
         classes = {"demo/Target": "class Target {}"}
 
-        with mock.patch.object(Path, "rglob", autospec=True, side_effect=list_classes), \
-                mock.patch.object(Path, "read_bytes", autospec=True, side_effect=files.__getitem__) as read, \
-                mock.patch.object(Path, "write_bytes", autospec=True, side_effect=write), \
+        with mock.patch.object(fixture.os, "scandir", side_effect=tree.scandir), \
+                mock.patch.object(Path, "lstat", autospec=True, side_effect=tree.lstat), \
+                mock.patch.object(Path, "read_bytes", autospec=True, side_effect=tree.read) as read, \
+                mock.patch.object(Path, "write_bytes", autospec=True, side_effect=tree.write), \
                 mock.patch.object(Path, "mkdir"), \
                 mock.patch.object(pool, "_ensure_started", return_value=proc) as compile, \
                 mock.patch.object(fixture.subprocess, "run") as direct:
             pool.compile(first, classes, [first / "demo/Target.java"])
             self.assertEqual(pool._class_cache, {})
-            self.assertEqual(files[first / noise], noise_bytes)
-            self.assertEqual(files[first / target], target_bytes)
+            self.assertEqual(tree.files[first / noise], noise_bytes)
+            self.assertEqual(tree.files[first / target], target_bytes)
 
             pool.compile(fresh, classes, [fresh / "demo/Target.java"])
             self.assertEqual(compile.call_count, 2)
-            self.assertNotIn(fresh / noise, files)
-            self.assertEqual(files[fresh / target], target_bytes)
+            self.assertNotIn(fresh / noise, tree.files)
+            self.assertEqual(tree.files[fresh / target], target_bytes)
             self.assertEqual(list(pool._class_cache.values()), [[(target, target_bytes)]])
 
             pool.compile(hit, classes, [hit / "demo/Target.java"])
             self.assertEqual(compile.call_count, 2)
-            self.assertNotIn(hit / noise, files)
-            self.assertEqual(files[hit / target], target_bytes)
+            self.assertNotIn(hit / noise, tree.files)
+            self.assertEqual(tree.files[hit / target], target_bytes)
 
             pool.compile(reused, classes, [reused / "demo/Target.java"])
             self.assertEqual(compile.call_count, 3)
-            self.assertEqual(files[reused / noise], noise_bytes)
-            self.assertEqual(files[reused / target], target_bytes)
+            self.assertEqual(tree.files[reused / noise], noise_bytes)
+            self.assertEqual(tree.files[reused / target], target_bytes)
             self.assertEqual(list(pool._class_cache.values()), [[(target, target_bytes)]])
             read.assert_called_once_with(fresh / target)
             direct.assert_not_called()
 
-    def test_unobservable_initial_class_state_compiles_without_publishing(self):
+    def test_nested_denial_cannot_consume_an_existing_cache_key(self):
         pool = fixture._WarmJavacPool()
-        root = Path("fixture") / "unobservable"
+        clean, denied = Path("fixture/clean"), Path("fixture/denied")
+        hidden = denied / "nested" / "denied"
+        target = "demo/Target.class"
+        tree = FakeClassTree((clean, denied), {
+            clean / "demo/Target.java": b"source",
+            denied / "demo/Target.java": b"source",
+            hidden / "Noise.class": b"unobservable previous class",
+        })
+        tree.denied.add(hidden)
+        classes = {"demo/Target": "class Target {}"}
+        compiled = iter((clean, denied))
+
+        def compile_reply():
+            tree.files[next(compiled) / target] = b"target"
+            return "0\t\n"
+
         proc = SimpleNamespace(stdin=mock.Mock(), stdout=mock.Mock())
-        proc.stdout.readline.return_value = "0\t\n"
-        with mock.patch.object(Path, "rglob", side_effect=PermissionError) as list_classes, \
-                mock.patch.object(Path, "read_bytes") as read, \
+        proc.stdout.readline.side_effect = compile_reply
+        with mock.patch.object(fixture.os, "scandir", side_effect=tree.scandir) as scan, \
+                mock.patch.object(Path, "lstat", autospec=True, side_effect=tree.lstat), \
+                mock.patch.object(Path, "read_bytes", autospec=True, side_effect=tree.read) as read, \
+                mock.patch.object(Path, "write_bytes", autospec=True, side_effect=tree.write) as copy, \
+                mock.patch.object(Path, "mkdir"), \
                 mock.patch.object(pool, "_ensure_started", return_value=proc) as compile, \
                 mock.patch.object(fixture.subprocess, "run") as direct:
-            pool.compile(root, {"demo/Target": "class Target {}"}, [root / "demo/Target.java"])
-            self.assertEqual(pool._class_cache, {})
-            compile.assert_called_once_with()
-            list_classes.assert_called_once_with("*.class")
-            read.assert_not_called()
+            pool.compile(clean, classes, [clean / "demo/Target.java"])
+            original = pool._class_cache.copy()
+            self.assertEqual(len(original), 1)
+            pool.compile(denied, classes, [denied / "demo/Target.java"])
+            self.assertEqual(compile.call_count, 2)
+            self.assertIn(mock.call(hidden), scan.call_args_list)
+            self.assertEqual(pool._class_cache, original)
+            read.assert_called_once_with(clean / target)
+            copy.assert_not_called()
             direct.assert_not_called()
+
+    def test_incomplete_postcompile_inventory_or_read_never_publishes(self):
+        for inaccessible in (True, False):
+            with self.subTest(inaccessible=inaccessible):
+                pool = fixture._WarmJavacPool()
+                root = Path("fixture/post")
+                hidden = root / "nested" / "denied"
+                source = root / "demo/Target.java"
+                target = root / "demo/Target.class"
+                tree = FakeClassTree((root,), {source: b"source"})
+
+                def compile_reply():
+                    tree.files[target] = b"target"
+                    if inaccessible:
+                        tree.files[hidden / "Other.class"] = b"unobservable output"
+                        tree.denied.add(hidden)
+                    return "0\t\n"
+
+                def read(path):
+                    self.assertFalse(inaccessible, "incomplete inventory must not be read")
+                    raise PermissionError(str(path))
+
+                proc = SimpleNamespace(stdin=mock.Mock(), stdout=mock.Mock())
+                proc.stdout.readline.side_effect = compile_reply
+                with mock.patch.object(fixture.os, "scandir", side_effect=tree.scandir) as scan, \
+                        mock.patch.object(Path, "lstat", autospec=True, side_effect=tree.lstat), \
+                        mock.patch.object(Path, "read_bytes", autospec=True, side_effect=read) as read_bytes, \
+                        mock.patch.object(pool, "_ensure_started", return_value=proc) as compile, \
+                        mock.patch.object(fixture.subprocess, "run") as direct:
+                    pool.compile(root, {"demo/Target": "class Target {}"}, [source])
+                    self.assertEqual(pool._class_cache, {})
+                    compile.assert_called_once_with()
+                    direct.assert_not_called()
+                    if inaccessible:
+                        self.assertIn(mock.call(hidden), scan.call_args_list)
+                        read_bytes.assert_not_called()
+                    else:
+                        read_bytes.assert_called_once_with(target)
+
+    def test_inventory_rejects_aliases_and_scan_bounds_without_traversing_them(self):
+        root = Path("fixture/alias")
+        alias = root / "unknown"
+        for metadata in (
+            node(stat.S_IFLNK | 0o777),
+            node(stat.S_IFREG | 0o600, links=2),
+            node(stat.S_IFDIR | 0o700, dev=2),
+            node(stat.S_IFDIR | 0o700, ino=1),
+            node(stat.S_IFREG | 0o600, ino=0),
+            node(stat.S_IFIFO | 0o600),
+            *([node(stat.S_IFDIR | 0o700, ino=2, attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)]
+              if getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0) else []),
+        ):
+            with self.subTest(metadata=metadata):
+                tree = FakeClassTree((root,), {root / "known.java": b"source"})
+                tree.overrides[alias] = metadata
+                with mock.patch.object(fixture.os, "scandir", side_effect=tree.scandir) as scan, \
+                        mock.patch.object(Path, "lstat", autospec=True, side_effect=tree.lstat):
+                    self.assertIsNone(fixture._fixture_class_outputs(root))
+                    self.assertNotIn(mock.call(alias), scan.call_args_list)
+
+        tree = FakeClassTree((root,), {root / "one.java": b"1", root / "two.java": b"2"})
+        with mock.patch.object(fixture, "_MAX_FIXTURE_SCAN_ENTRIES", 1), \
+                mock.patch.object(fixture.os, "scandir", side_effect=tree.scandir), \
+                mock.patch.object(Path, "lstat", autospec=True, side_effect=tree.lstat):
+            self.assertIsNone(fixture._fixture_class_outputs(root))
+        tree = FakeClassTree((root,), {root / "nested" / "source.java": b"source"})
+        with mock.patch.object(fixture, "_MAX_FIXTURE_SCAN_DEPTH", 0), \
+                mock.patch.object(fixture.os, "scandir", side_effect=tree.scandir) as scan, \
+                mock.patch.object(Path, "lstat", autospec=True, side_effect=tree.lstat):
+            self.assertIsNone(fixture._fixture_class_outputs(root))
+            self.assertNotIn(mock.call(root / "nested"), scan.call_args_list)
 
 
 if __name__ == "__main__":
