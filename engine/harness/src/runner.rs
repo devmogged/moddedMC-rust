@@ -289,6 +289,9 @@ impl Pair {
             Action::Snapshot { packets, .. } => self.capture(check, last, perturb, *packets),
             Action::Client(_)
             | Action::ExpectStartup(_)
+            | Action::RejectLog(_)
+            | Action::QueuedGoals { .. }
+            | Action::AwaitConsole(_)
             | Action::CompletedClock
             | Action::Live(_)
             | Action::Freeze

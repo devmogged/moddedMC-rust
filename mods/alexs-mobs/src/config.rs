@@ -564,6 +564,7 @@ fn spawn_rolls(settings: &Settings, kind: &str) -> u32 {
             super::skreecher::KIND => 1,
             super::jerboa::JERBOA => 2,
             super::pack5::SERPENT => 40,
+            super::pack6a::ORCA | super::pack6a::SUNBIRD => 6,
             _ => 0,
         })
 }
@@ -704,5 +705,44 @@ mod spawn_roll_tests {
             6
         }));
         assert_eq!(spawn_rolls(&settings, crate::jerboa::JERBOA), 2);
+    }
+
+    #[test]
+    fn orca_and_sunbird_defaults_and_overrides_use_one_configured_roll() {
+        use crate::pack6a::{ORCA, SHARK, SUNBIRD};
+        for (kind, other) in [(ORCA, SUNBIRD), (SUNBIRD, ORCA)] {
+            let mut settings = Settings::default();
+            let rolls = spawn_rolls(&settings, kind);
+            assert_eq!(rolls, 6);
+            assert!(spawn_roll_allowed(rolls, |bound| {
+                assert_eq!(bound, 6);
+                0
+            }));
+            assert!(!spawn_roll_allowed(rolls, |bound| {
+                assert_eq!(bound, 6);
+                5
+            }));
+            for value in [0, 1] {
+                settings.spawn_rolls.insert(kind.into(), value);
+                let rolls = spawn_rolls(&settings, kind);
+                assert_eq!(rolls, value);
+                assert!(spawn_roll_allowed(rolls, |_| panic!("unexpected draw")));
+            }
+            settings.spawn_rolls.insert(kind.into(), 7);
+            let rolls = spawn_rolls(&settings, kind);
+            assert_eq!(rolls, 7);
+            assert!(spawn_roll_allowed(rolls, |bound| {
+                assert_eq!(bound, 7);
+                0
+            }));
+            assert!(!spawn_roll_allowed(rolls, |bound| {
+                assert_eq!(bound, 7);
+                6
+            }));
+            assert_eq!(spawn_rolls(&settings, other), 6);
+            assert_eq!(spawn_rolls(&settings, SHARK), 0);
+            assert_eq!(spawn_rolls(&settings, crate::jerboa::JERBOA), 2);
+            assert_eq!(spawn_rolls(&settings, crate::pack5::SERPENT), 40);
+        }
     }
 }

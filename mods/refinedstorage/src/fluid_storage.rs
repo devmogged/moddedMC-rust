@@ -2,7 +2,7 @@
 //! measured in mB (one Fabric bucket = 1000 mB after native conversion).
 use crate::{
     Runtime, Stack, blocks, decorated,
-    disk::{Disk, Drive, Tier},
+    disk::Tier,
     grid_preferences,
     grid_search::{
         self,
@@ -34,12 +34,23 @@ use moddedmc_api::{
 };
 use std::{borrow::Cow, cmp::Reverse};
 
+mod catalogue_queries;
 mod charged_bucket;
 pub(crate) mod combined_banks;
+mod disk_records;
+pub(super) use catalogue_queries::pattern_fluids;
+use catalogue_queries::{
+    aggregate_linked_catalogue, aggregate_network, aggregate_targets, linked_tanks,
+    pattern_fluid_outputs,
+};
+pub(crate) use catalogue_queries::{network_amount, prepare_records};
 pub(crate) use charged_bucket::can_open as charged_receiver_available;
+pub use disk_records::{
+    change_disk, change_drive, decode_history, decode_records, encode_history, encode_records,
+    track, valid_records,
+};
 
 pub const BUCKET: u64 = 1000;
-const MAX_TYPES: usize = 1024;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Resource {
@@ -103,239 +114,6 @@ pub struct Tracked {
     pub resource: Resource,
     pub time: u64,
     pub actor: String,
-}
-
-pub fn track(disk: &mut Disk, resource: &Resource, actor: &str, time: u64) {
-    if !disk.tier.fluid()
-        || !resource.valid()
-        || actor.is_empty()
-        || actor.len() > 256
-        || time > i64::MAX as u64
-    {
-        return;
-    }
-    let history = &mut disk.fluid_tracked;
-    if let Some(existing) = history.iter_mut().find(|entry| entry.resource == *resource) {
-        existing.actor = actor.into();
-        existing.time = time;
-        return;
-    }
-    if history.len() == MAX_TYPES
-        && let Some((index, _)) = history.iter().enumerate().min_by_key(|(_, e)| e.time)
-    {
-        history.remove(index);
-    }
-    history.push(Tracked {
-        resource: resource.clone(),
-        time,
-        actor: actor.into(),
-    });
-}
-
-pub fn encode_history(history: &[Tracked], mut budget: usize) -> Value {
-    let mut newest: Vec<_> = history.iter().collect();
-    newest.sort_by_key(|entry| std::cmp::Reverse(entry.time));
-    Value::List(
-        newest
-            .into_iter()
-            .filter_map(|entry| {
-                let fields = Compound::from([
-                    ("id".into(), Value::String(entry.resource.id.clone())),
-                    (
-                        "components".into(),
-                        Value::Compound(entry.resource.components.clone()),
-                    ),
-                    ("actor".into(), Value::String(entry.actor.clone())),
-                    ("time".into(), Value::Long(i64::try_from(entry.time).ok()?)),
-                ]);
-                let size = fastnbt::to_bytes(&fields).ok()?.len();
-                if size > budget {
-                    return None;
-                }
-                budget -= size;
-                Some(Value::Compound(fields))
-            })
-            .collect(),
-    )
-}
-
-pub fn decode_history(value: &Value) -> Option<Vec<Tracked>> {
-    let Value::List(entries) = value else {
-        return None;
-    };
-    if entries.len() > MAX_TYPES {
-        return None;
-    }
-    let mut history: Vec<Tracked> = Vec::new();
-    for entry in entries {
-        let Value::Compound(fields) = entry else {
-            return None;
-        };
-        let (
-            Some(Value::String(id)),
-            Some(Value::Compound(components)),
-            Some(Value::String(actor)),
-            Some(Value::Long(time)),
-        ) = (
-            fields.get("id"),
-            fields.get("components"),
-            fields.get("actor"),
-            fields.get("time"),
-        )
-        else {
-            return None;
-        };
-        let resource = Resource {
-            id: id.clone(),
-            components: components.clone(),
-        };
-        if !resource.valid()
-            || actor.is_empty()
-            || actor.len() > 256
-            || history.iter().any(|entry| entry.resource == resource)
-        {
-            return None;
-        }
-        history.push(Tracked {
-            resource,
-            time: u64::try_from(*time).ok()?,
-            actor: actor.clone(),
-        });
-    }
-    Some(history)
-}
-
-pub fn valid_records(records: &[Record], capacity: u64) -> bool {
-    records.len() <= MAX_TYPES
-        && records.iter().enumerate().all(|(i, record)| {
-            record.amount > 0
-                && record.amount <= i64::MAX as u64
-                && record.resource.valid()
-                && !records[..i]
-                    .iter()
-                    .any(|previous| previous.resource == record.resource)
-        })
-        && records
-            .iter()
-            .try_fold(0u64, |sum, entry| sum.checked_add(entry.amount))
-            .is_some_and(|sum| sum <= capacity)
-}
-
-pub fn encode_records(records: &[Record]) -> Value {
-    Value::List(
-        records
-            .iter()
-            .map(|entry| {
-                let mut fields = Compound::from([
-                    ("id".into(), Value::String(entry.resource.id.clone())),
-                    ("amount".into(), Value::Long(entry.amount as i64)),
-                ]);
-                if !entry.resource.components.is_empty() {
-                    fields.insert(
-                        "components".into(),
-                        Value::Compound(entry.resource.components.clone()),
-                    );
-                }
-                Value::Compound(fields)
-            })
-            .collect(),
-    )
-}
-
-pub fn decode_records(value: &Value) -> Option<Vec<Record>> {
-    let Value::List(entries) = value else {
-        return None;
-    };
-    if entries.len() > MAX_TYPES {
-        return None;
-    }
-    let records: Vec<_> = entries
-        .iter()
-        .map(|value| {
-            let Value::Compound(fields) = value else {
-                return None;
-            };
-            let (Some(Value::String(id)), Some(Value::Long(amount))) =
-                (fields.get("id"), fields.get("amount"))
-            else {
-                return None;
-            };
-            let components = match fields.get("components") {
-                None => Compound::new(),
-                Some(Value::Compound(components)) => components.clone(),
-                _ => return None,
-            };
-            Some(Record {
-                resource: Resource {
-                    id: id.clone(),
-                    components,
-                },
-                amount: u64::try_from(*amount).ok()?,
-            })
-        })
-        .collect::<Option<_>>()?;
-    valid_records(&records, u64::MAX).then_some(records)
-}
-
-pub fn change_disk(disk: &mut Disk, resource: &Resource, amount: u64, insert: bool) -> u64 {
-    if !disk.tier.fluid() || !resource.valid() || amount == 0 {
-        return 0;
-    }
-    let index = disk
-        .fluids
-        .iter()
-        .position(|entry| &entry.resource == resource);
-    if insert {
-        let accepted = amount.min(disk.remaining());
-        if let Some(index) = index {
-            let entry = &mut disk.fluids[index];
-            let accepted = accepted.min((i64::MAX as u64).saturating_sub(entry.amount));
-            entry.amount += accepted;
-            accepted
-        } else if accepted > 0 && disk.fluids.len() < MAX_TYPES {
-            let accepted = accepted.min(i64::MAX as u64);
-            disk.fluids.push(Record {
-                resource: resource.clone(),
-                amount: accepted,
-            });
-            accepted
-        } else {
-            0
-        }
-    } else {
-        let Some(index) = index else {
-            return 0;
-        };
-        let accepted = amount.min(disk.fluids[index].amount);
-        disk.fluids[index].amount -= accepted;
-        if disk.fluids[index].amount == 0 {
-            disk.fluids.remove(index);
-        }
-        accepted
-    }
-}
-
-pub fn change_drive(
-    drive: &mut Drive,
-    resource: &Resource,
-    amount: u64,
-    insert: bool,
-    actor: Option<(&str, u64)>,
-) -> u64 {
-    let mut moved = 0;
-    for disk in drive.disks.iter_mut().flatten() {
-        let accepted = change_disk(disk, resource, amount - moved, insert);
-        if accepted > 0
-            && let Some((name, time)) = actor
-        {
-            track(disk, resource, name, time);
-        }
-        moved += accepted;
-        if moved == amount {
-            break;
-        }
-    }
-    moved
 }
 
 pub const OPEN: u64 = 1900;
@@ -1352,182 +1130,6 @@ pub(crate) struct Grid {
     wired: Option<crate::bridge::WiredGrid>,
     records: Vec<Record>,
     pub(super) preview_rows: u64,
-}
-
-/// Actual installed processing outputs; buckets stay distinct item outputs.
-pub(super) fn pattern_fluids(api: Runtime, world: World<'_>, net: &Network) -> Vec<Resource> {
-    pattern_fluid_outputs(crate::patterns(api, world, net, false))
-}
-
-fn pattern_fluid_outputs(repository: crate::Patterns<'_>) -> Vec<Resource> {
-    let mut resources = Vec::new();
-    for layout in repository.layouts {
-        for (key, _) in layout.outputs {
-            if let crate::autocrafting::Resource::Fluid(fluid) = key
-                && !resources.contains(&fluid)
-            {
-                resources.push(fluid);
-            }
-        }
-    }
-    resources
-}
-
-fn aggregate_network(
-    api: Runtime,
-    world: World<'_>,
-    net: &crate::network::Network,
-) -> Option<Vec<Record>> {
-    aggregate_targets(world, BucketTargets::network(api, world, net, false)?)
-}
-
-fn linked_tanks(world: World<'_>, at: Endpoint) -> Option<Vec<item_fluid::Tank>> {
-    fluid_handlers::require()
-        .ok()?
-        .resources(world, at.pos, at.face)
-}
-
-fn aggregate_targets(world: World<'_>, targets: BucketTargets) -> Option<Vec<Record>> {
-    aggregate_sided_targets(world, targets, false, false)
-}
-
-fn aggregate_linked_catalogue(
-    api: Runtime,
-    world: World<'_>,
-    net: &Network,
-) -> Option<Vec<Record>> {
-    let live = containers::require_linked_catalogue_fluid_provider().ok();
-    let targets = BucketTargets::linked_catalogue(api, world, net, false, live)?;
-    aggregate_sided_targets(
-        world,
-        targets,
-        true,
-        containers::require_linked_catalogue_bucket_provider().is_ok(),
-    )
-}
-
-fn aggregate_sided_targets(
-    world: World<'_>,
-    targets: BucketTargets,
-    linked: bool,
-    include_plain: bool,
-) -> Option<Vec<Record>> {
-    let mut records: Vec<Record> = Vec::new();
-    let mut add = |record: Record| {
-        if let Some(existing) = records
-            .iter_mut()
-            .find(|entry| entry.resource == record.resource)
-        {
-            existing.amount = existing.amount.saturating_add(record.amount);
-        } else {
-            records.push(record);
-        }
-    };
-    for target in targets.digital {
-        for record in target.fluid_records(world)? {
-            add(record);
-        }
-    }
-    // Root visibility is independent of the connected External's insertion
-    // filter and extraction access. The actual payer is separately quoted.
-    for (endpoint, _) in targets.external {
-        if world.entity_snapshot(endpoint.pos).is_none() {
-            continue;
-        }
-        let tanks = if linked {
-            linked_tanks(world, endpoint)
-        } else {
-            external_tanks(world, endpoint)
-        };
-        for tank in tanks.unwrap_or_default() {
-            let Some(fluid) = tank.fluid else {
-                continue;
-            };
-            let components = if fluid.components.is_empty() {
-                Compound::new()
-            } else {
-                fastnbt::from_bytes(&fluid.components).ok()?
-            };
-            let resource = Resource {
-                id: fluid.id,
-                components,
-            };
-            if resource.valid()
-                && (!linked
-                    || !resource.components.is_empty()
-                    || !resource.id.starts_with("minecraft:")
-                    || (include_plain && resource.plain_bucket_fluid()))
-            {
-                add(Record {
-                    resource,
-                    amount: u64::from(tank.amount),
-                });
-            }
-        }
-    }
-    records.sort_by(|a, b| a.resource.id.cmp(&b.resource.id));
-    Some(records)
-}
-
-pub(crate) fn prepare_records(
-    api: Runtime,
-    records: &mut Vec<Record>,
-    prefs: grid_preferences::Preferences,
-    history: &[Tracked],
-    query: &str,
-    craftable: &[Resource],
-) {
-    records.retain(|r| prefs.view.accepts(craftable.contains(&r.resource)));
-    grid_search::filter_fluids(api, records, query);
-    let (sort, direction) = (prefs.sort, prefs.direction);
-    let key = |record: &Record| {
-        let primary = match sort {
-            Sort::Quantity => record.amount,
-            Sort::LastModified => history
-                .iter()
-                .filter(|entry| entry.resource == record.resource)
-                .map(|entry| entry.time)
-                .max()
-                .unwrap_or(0),
-            Sort::Id => api
-                .fluid_registry
-                .registry_id(&record.resource.id)
-                .map_or(0, |id| u64::from(id) + 1),
-            Sort::Name => 0,
-        };
-        (
-            primary,
-            record.resource.name(api),
-            record.resource.id.clone(),
-        )
-    };
-    match direction {
-        Direction::Ascending => records.sort_by_cached_key(key),
-        Direction::Descending => {
-            records.sort_by_cached_key(|record| std::cmp::Reverse(key(record)))
-        }
-    }
-}
-
-pub(crate) fn network_amount(
-    api: Runtime,
-    world: World<'_>,
-    net: &crate::network::Network,
-    resource: &Resource,
-    fuzzy: bool,
-) -> Option<u64> {
-    Some(
-        aggregate_network(api, world, net)?
-            .iter()
-            .filter(|entry| {
-                if fuzzy {
-                    entry.resource.id == resource.id
-                } else {
-                    entry.resource == *resource
-                }
-            })
-            .fold(0u64, |sum, entry| sum.saturating_add(entry.amount)),
-    )
 }
 
 /// A front strike has no inventory menu. Never replay a refused payment as

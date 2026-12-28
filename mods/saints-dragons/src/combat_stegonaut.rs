@@ -212,15 +212,32 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
         .sqrt()
 }
 
-fn nearby(world: World<'_>, mob: Entity<'_>, radius: f64) -> Vec<i32> {
+// Complete typed Stegonaut census before each caller's own eligibility rules.
+fn nearby_candidates(
+    min: [f64; 3],
+    max: [f64; 3],
+    radius: f64,
+    source: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    query(
+        min.map(|v| v - radius),
+        max.map(|v| v + radius),
+        source,
+        moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
+    )
+}
+
+fn complete_nearby(world: World<'_>, mob: Entity<'_>, radius: f64) -> Vec<i32> {
     let (Some(entities), Some(body)) = (ENTITIES.get(), mob.body()) else {
         return Vec::new();
     };
-    entities.entities_in(
-        world,
-        body.min.map(|v| v - radius),
-        body.max.map(|v| v + radius),
+    nearby_candidates(
+        body.min,
+        body.max,
+        radius,
         mob.id(),
+        |min, max, except, exclude| entities.entities_matching(world, min, max, except, exclude),
     )
 }
 
@@ -275,7 +292,7 @@ fn baby_threat(world: World<'_>, mob: Entity<'_>) -> (bool, Option<i32>) {
     };
     let mut protecting = false;
     let mut newest: Option<(i32, i64)> = None;
-    for id in nearby(world, mob, 16.0) {
+    for id in complete_nearby(world, mob, 16.0) {
         let result = entities
             .with_entity(world, id, |baby| {
                 (stegonaut(baby)
@@ -296,6 +313,21 @@ fn baby_threat(world: World<'_>, mob: Entity<'_>) -> (bool, Option<i32>) {
         }
     }
     (protecting, newest.map(|(id, _)| id))
+}
+
+// The original chooses the first usable target, not just the first present
+// one. It applies the pack-assist distance only after that selection.
+fn first_usable_pack_target(
+    target: Option<i32>,
+    attacker: Option<i32>,
+    mut valid: impl FnMut(i32) -> bool,
+    in_range: impl FnOnce(i32) -> bool,
+) -> Option<i32> {
+    let selected = [target, attacker]
+        .into_iter()
+        .flatten()
+        .find(|&id| valid(id))?;
+    in_range(selected).then_some(selected)
 }
 
 /// Retaliation, owner defense, baby protection and compatible packmates' combat targets.
@@ -346,29 +378,28 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         state.poll = 20 + crate::ai::random(20) as i32;
         if pack::participates(mob) {
             let leader = pack::leader(mob).and_then(|uuid| MOBS.get()?.by_uuid(world, &uuid));
-            let candidates = leader.into_iter().chain(nearby(world, mob, 48.0));
+            let candidates = leader.into_iter().chain(complete_nearby(world, mob, 48.0));
             for other_id in candidates {
-                let threat = entities
+                let pair = entities
                     .with_entity(world, other_id, |other| {
                         if !pack::participates(other) || other.id() == mob.id() {
                             return None;
                         }
-                        ai.target(other)
-                            .or_else(|| ai.last_hurt_by(other).map(|(id, _)| id))
+                        Some((ai.target(other), ai.last_hurt_by(other).map(|(id, _)| id)))
                     })
                     .flatten();
-                if let Some(id) = threat
-                    && usable(
-                        world,
-                        mob,
-                        id,
-                        if Some(other_id) == leader {
-                            f64::INFINITY
-                        } else {
-                            36.0
-                        },
-                    )
-                {
+                let Some((target, attacker)) = pair else {
+                    continue;
+                };
+                let range = if Some(other_id) == leader {
+                    f64::INFINITY
+                } else {
+                    36.0
+                };
+                let threat = first_usable_pack_target(target, attacker, valid, |id| {
+                    usable(world, mob, id, range)
+                });
+                if let Some(id) = threat {
                     chosen = Some((id, 3, false));
                     break;
                 }
@@ -1936,5 +1967,100 @@ mod mounted_sweep_query_tests {
             ids.clone()
         });
         assert_eq!(actual, ids);
+    }
+}
+
+#[cfg(test)]
+mod nearby_query_tests {
+    use super::nearby_candidates;
+
+    #[test]
+    fn baby_and_pack_queries_keep_exact_bounds_and_complete_candidate_order() {
+        let ids: Vec<_> = (1000..1300).rev().collect();
+        for (radius, want_min, want_max) in [
+            (16.0, [-17.0, 54.0, -17.0], [18.0, 89.0, 17.0]),
+            (48.0, [-49.0, 22.0, -49.0], [50.0, 121.0, 49.0]),
+        ] {
+            let actual = nearby_candidates(
+                [-1.0, 70.0, -1.0],
+                [2.0, 73.0, 1.0],
+                radius,
+                42,
+                |min, max, except, exclude| {
+                    assert_eq!(min, want_min);
+                    assert_eq!(max, want_max);
+                    assert_eq!(except, 42);
+                    assert_eq!(
+                        exclude,
+                        moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER
+                    );
+                    ids.clone()
+                },
+            );
+            assert_eq!(actual, ids);
+        }
+    }
+}
+
+#[cfg(test)]
+mod pack_target_tests {
+    use super::first_usable_pack_target;
+
+    #[test]
+    fn unusable_current_target_falls_back_to_the_attacker() {
+        let mut checked = Vec::new();
+        let chosen = first_usable_pack_target(
+            Some(10),
+            Some(20),
+            |id| {
+                checked.push(id);
+                id == 20
+            },
+            |id| {
+                assert_eq!(id, 20);
+                true
+            },
+        );
+        assert_eq!(chosen, Some(20));
+        assert_eq!(checked, vec![10, 20]);
+    }
+
+    #[test]
+    fn first_usable_target_wins_before_the_range_recheck() {
+        for in_range in [true, false] {
+            let chosen = first_usable_pack_target(
+                Some(10),
+                Some(20),
+                |id| {
+                    assert_eq!(id, 10);
+                    true
+                },
+                |id| {
+                    assert_eq!(id, 10);
+                    in_range
+                },
+            );
+            // A generally valid target outside the assist range rejects this
+            // packmate; the original does not try the second target then.
+            assert_eq!(chosen, in_range.then_some(10));
+        }
+    }
+
+    #[test]
+    fn absent_or_unusable_targets_do_not_run_a_range_check() {
+        let never_pick = |_: i32| -> bool { panic!("no target") };
+        let never_range = |_: i32| -> bool { panic!("no range") };
+        assert_eq!(
+            first_usable_pack_target(None, None, never_pick, never_range),
+            None
+        );
+        assert_eq!(
+            first_usable_pack_target(Some(10), Some(20), |_| false, never_range),
+            None
+        );
+        assert_eq!(
+            first_usable_pack_target(None, Some(20), |_| true, |_| true),
+            Some(20)
+        );
     }
 }

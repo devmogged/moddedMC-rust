@@ -273,3 +273,44 @@ fn assign(candidates: &[u8], used: u8) -> bool {
     }
     false
 }
+
+#[cfg(test)]
+mod recipe_match_tests {
+    use super::CookingRecipe;
+
+    #[test]
+    fn vegetable_noodles_does_not_double_spend_overlapping_ingredients() {
+        let recipe = CookingRecipe::read(include_bytes!(
+            "../resources/data/farmersdelight/recipe/cooking/vegetable_noodles.json"
+        ))
+        .expect("shipped vegetable noodles recipe");
+        let has_tag = |item: &str, tag: &str| match tag {
+            "c:crops/carrot" => item == "minecraft:carrot",
+            "c:mushrooms" => item == "minecraft:brown_mushroom",
+            "c:foods/pasta" => item == "farmersdelight:raw_pasta",
+            "c:foods/leafy_green" => matches!(item, "demo:both_tags" | "demo:leaf_only"),
+            "c:foods/vegetable" => matches!(item, "demo:both_tags" | "minecraft:melon_slice"),
+            _ => false,
+        };
+        let attempt = |first, second| {
+            recipe.matches(
+                &[
+                    first,
+                    second,
+                    "minecraft:carrot",
+                    "minecraft:brown_mushroom",
+                    "farmersdelight:raw_pasta",
+                ],
+                |ingredient, item| ingredient.matches(item, &has_tag, &|_, _| false),
+            )
+        };
+
+        // The first slot can satisfy either tag; reserve it for the vegetable.
+        assert!(attempt("demo:both_tags", "demo:leaf_only"));
+        assert!(attempt("demo:leaf_only", "demo:both_tags"));
+        assert!(!attempt("demo:both_tags", "minecraft:stone"));
+        assert!(!attempt("minecraft:melon_slice", "demo:leaf_only"));
+        assert_eq!(recipe.result.id, "farmersdelight:vegetable_noodles");
+        assert_eq!(recipe.result.count, 1);
+    }
+}

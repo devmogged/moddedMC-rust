@@ -11,7 +11,7 @@ use std::{
 
 use crate::{
     oracle::{self, Oracle},
-    scenario::Scenario,
+    scenario::{Scenario, queued_goals_kind, stock_info_payload},
 };
 
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(45);
@@ -295,6 +295,12 @@ enum PackFixture {
     RefusedLoopback,
 }
 
+struct QueuedGoalsObservation {
+    start: usize,
+    kind: String,
+    deadline: Instant,
+}
+
 pub struct Server {
     boot_timeout: Duration,
     pack_fixture: PackFixture,
@@ -310,6 +316,7 @@ pub struct Server {
     pub expect_cursor: usize,
     startup_end: usize,
     startup_expect_cursor: usize,
+    queued_goals: Option<QueuedGoalsObservation>,
 }
 
 impl Server {
@@ -497,6 +504,7 @@ impl Server {
             expect_cursor: 0,
             startup_end: 0,
             startup_expect_cursor: 0,
+            queued_goals: None,
         };
         server.history = wait_for_server_ready(
             &server.process.events,
@@ -630,6 +638,117 @@ impl Server {
             self.history.push(line);
         }
         Ok(output)
+    }
+
+    /// Verify that the exact authored frozen age is still the real native
+    /// clock. This adds only read-only queries, never a world tick or sleep.
+    pub fn verify_queued_goals_clock(&mut self, elapsed: u64) -> Result<u64, String> {
+        if self.vanilla
+            || !self
+                .command("tick query")?
+                .iter()
+                .any(|line| line == "The game is frozen")
+        {
+            return Err("await-console requires the frozen native server".into());
+        }
+        let age = self
+            .origin
+            .checked_add(elapsed)
+            .ok_or("game clock overflow")?;
+        self.verify_clock(elapsed)?;
+        Ok(age)
+    }
+
+    fn wait_scoped_console(
+        &mut self,
+        start: usize,
+        deadline: Instant,
+        label: &str,
+        mut accepts: impl FnMut(&str) -> bool,
+    ) -> Result<(usize, String), String> {
+        console_remaining(deadline)?;
+        if start > self.history.len() {
+            return Err("invalid queued console cursor".into());
+        }
+        if let Some(found) = scoped_console_line(&self.history, start, &mut accepts) {
+            return Ok(found);
+        }
+        let (raw, line) = capture_console_line(
+            &self.process.events,
+            &self.process.log,
+            label,
+            deadline,
+            accepts,
+        )?;
+        self.history.extend(raw);
+        let index = self.history.len();
+        self.history.push(line.clone());
+        Ok((index, line))
+    }
+
+    /// The Host's existing goals queue is FIFO at `ServerTickStart`, even while
+    /// frozen. An exact fresh unknown-kind sentinel drains all older requests;
+    /// a synchronous vanilla command fence alone cannot establish this scope.
+    pub fn queue_goals_observation(
+        &mut self,
+        command: &str,
+        kind: &str,
+        timeout_ms: u64,
+    ) -> Result<String, String> {
+        if self.queued_goals.is_some()
+            || self.vanilla
+            || queued_goals_kind(command) != Some(kind)
+            || !(1..=30000).contains(&timeout_ms)
+        {
+            return Err("invalid or pending queued native goals observation".into());
+        }
+        let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+        self.fence = self
+            .fence
+            .checked_add(1)
+            .ok_or("queued console fence overflow")?;
+        let marker = format!("moddedmc_harness:console_fence_{}", self.fence);
+        let receipt = format!("goals {marker} no loaded mobs");
+        let before = self.history.len();
+        console_remaining(deadline)?;
+        self.process.send(&format!("moddedmc goals {marker}"))?;
+        let (index, _) =
+            self.wait_scoped_console(before, deadline, "queued goals fence", |line| {
+                stock_info_payload(line) == Some(receipt.as_str())
+            })?;
+        // The actual sentinel stays in the raw log but must not satisfy a
+        // later authored history pattern. All prior queue output is behind it.
+        self.history.remove(index);
+        self.expect_cursor = self.history.len();
+        let start = self.history.len();
+        console_remaining(deadline)?;
+        // The authored query itself is issued exactly once. Its asynchronous
+        // result, not an empty synchronous feedback list, is the next proof.
+        self.process.send(command)?;
+        self.queued_goals = Some(QueuedGoalsObservation {
+            start,
+            kind: kind.into(),
+            deadline,
+        });
+        Ok(marker)
+    }
+
+    /// Observe only this one already-issued request's actual INFO output. No
+    /// reissue, implicit retry, arbitrary command, or stale previous cursor.
+    pub fn await_goals_observation(&mut self, regex: &regex::Regex) -> Result<String, String> {
+        let pending = self
+            .queued_goals
+            .take()
+            .ok_or("no queued goals observation")?;
+        let prefix = format!("goals {} ", pending.kind);
+        let (index, line) = self.wait_scoped_console(
+            pending.start,
+            pending.deadline,
+            "queued goals observation",
+            |line| matches_goal_info(line, &prefix, regex),
+        )?;
+        self.expect_cursor = index + 1;
+        Ok(line)
     }
 
     /// Observe the actual selected slot for this run's authenticated stock
@@ -922,6 +1041,59 @@ fn consume_startup(
 
 // 26.1 uses modern command names but still prints command replies directly
 // through MinecraftServer, without the newer "System chat: " prefix.
+fn console_remaining(deadline: Instant) -> Result<Duration, String> {
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+        return Err("queued console observation deadline exceeded".into());
+    }
+    Ok(remaining)
+}
+
+fn scoped_console_line(
+    history: &[String],
+    start: usize,
+    mut accepts: impl FnMut(&str) -> bool,
+) -> Option<(usize, String)> {
+    history
+        .iter()
+        .enumerate()
+        .skip(start)
+        .find(|(_, line)| accepts(line))
+        .map(|(index, line)| (index, line.clone()))
+}
+
+fn matches_goal_info(line: &str, prefix: &str, regex: &regex::Regex) -> bool {
+    stock_info_payload(line).is_some_and(|payload| payload.starts_with(prefix))
+        && regex.is_match(line)
+}
+
+fn capture_console_line(
+    events: &Receiver<String>,
+    log: &Path,
+    label: &str,
+    deadline: Instant,
+    mut accepts: impl FnMut(&str) -> bool,
+) -> Result<(Vec<String>, String), String> {
+    let mut found = None;
+    let remaining = console_remaining(deadline)?;
+    let raw = until_log(events, log, label, remaining, |line| {
+        // A continuously populated event channel must not extend the explicit
+        // wait. Stop even if an apparently matching line arrives after expiry.
+        if Instant::now() >= deadline {
+            true
+        } else if accepts(line) {
+            found = Some(line.to_owned());
+            true
+        } else {
+            false
+        }
+    })?;
+    Ok((
+        raw,
+        found.ok_or("queued console observation deadline exceeded")?,
+    ))
+}
+
 fn uses_legacy_console(version: &str) -> bool {
     version.starts_with("1.") || version == "26.1" || version.starts_with("26.1.")
 }
@@ -1096,11 +1268,106 @@ fn upper_first(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        CompletedClockResponse, completed_clock_response, consume_startup, feedback,
-        hide_owned_slot_feedback, selected_hotbar_response, until_log, uses_legacy_console,
+        CompletedClockResponse, capture_console_line, completed_clock_response, consume_startup,
+        feedback, hide_owned_slot_feedback, matches_goal_info, scoped_console_line,
+        selected_hotbar_response, stock_info_payload, until_log, uses_legacy_console,
         wait_for_server_ready,
     };
-    use std::{path::Path, sync::mpsc, time::Duration};
+    use std::{
+        path::Path,
+        sync::mpsc,
+        time::{Duration, Instant},
+    };
+
+    #[test]
+    fn queued_console_fence_and_observer_refuse_stale_or_wrong_kind_info() -> Result<(), String> {
+        let marker = "goals moddedmc_harness:console_fence_610 no loaded mobs";
+        let sentinel = format!("00:50:52  INFO {marker}");
+        // Near/far are the exact late current Stock Fall logger replies.
+        // Stale and wrong-kind controls are synthetic one-field variants.
+        let stale = "00:50:51  INFO goals alexscaves:grottoceratops id=234 at=1071,150,1033 last=0,0,0 wanted=false running=[] grounded=false navigating=false destination=none";
+        let near = "00:50:52  INFO goals alexscaves:grottoceratops id=235 at=1071,150,1033 last=0,0,0 wanted=false running=[] grounded=false navigating=false destination=none";
+        let far = "00:50:52  INFO goals alexscaves:grottoceratops id=237 at=1115,150,1033 last=0,0,0 wanted=false running=[] grounded=false navigating=false destination=none";
+        let wrong = "00:50:52  INFO goals alexscaves:vallumraptor id=235 at=1071,150,1033 last=0,0,0 wanted=false running=[] grounded=false navigating=false destination=none";
+        let regex = regex::Regex::new(r"goals alexscaves:grottoceratops id=\d+ at=(?:106[89]|107[0-4]),150,(?:102[89]|103[0-6]) last=-?[0-9.eE+]+,-?[0-9.eE+]+,-?[0-9.eE+]+ wanted=(?:true|false) running=\[(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236)(?:,(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236))*)?\] grounded=(?:true|false) navigating=(?:true|false) destination=(?:none|-?\d+,-?\d+,-?\d+)$")
+            .map_err(|error| error.to_string())?;
+        let prefix = "goals alexscaves:grottoceratops ";
+        let accepts = |line: &str| matches_goal_info(line, prefix, &regex);
+        let mut history = vec![stale.to_owned(), "The game time is 16 tick(s)".into()];
+        let start = history.len();
+        assert!(scoped_console_line(&history, start, accepts).is_none());
+        history.extend([far.to_owned(), near.to_owned()]);
+        assert_eq!(
+            scoped_console_line(&history, start, accepts),
+            Some((start + 1, near.into()))
+        );
+        assert!(!accepts(wrong));
+        let permissive = regex::Regex::new("id=23[0-9]").map_err(|error| error.to_string())?;
+        assert!(permissive.is_match(wrong));
+        assert!(!matches_goal_info(wrong, prefix, &permissive));
+        assert!(!accepts(&near.replace("  INFO ", " ERROR ")));
+        assert!(!accepts(&near.replace("00:50:52", "99:50:52")));
+        let (send, events) = mpsc::channel();
+        for line in [stale, sentinel.as_str(), wrong, far, near] {
+            send.send(line.to_owned())
+                .map_err(|error| error.to_string())?;
+        }
+        drop(send);
+        let (older, observed) = capture_console_line(
+            &events,
+            Path::new("console.log"),
+            "queued fence",
+            Instant::now() + Duration::from_secs(1),
+            |line| stock_info_payload(line) == Some(marker),
+        )?;
+        assert_eq!(older, vec![stale.to_owned()]);
+        assert_eq!(observed, sentinel);
+        let (skipped, observed) = capture_console_line(
+            &events,
+            Path::new("console.log"),
+            "queued goals",
+            Instant::now() + Duration::from_secs(1),
+            accepts,
+        )?;
+        assert_eq!(skipped, vec![wrong.to_owned(), far.to_owned()]);
+        assert_eq!(observed, near);
+        let (send, events) = mpsc::channel();
+        send.send(stale.to_owned())
+            .map_err(|error| error.to_string())?;
+        send.send(sentinel).map_err(|error| error.to_string())?;
+        drop(send);
+        capture_console_line(
+            &events,
+            Path::new("console.log"),
+            "queued fence",
+            Instant::now() + Duration::from_secs(1),
+            |line| stock_info_payload(line) == Some(marker),
+        )?;
+        assert!(
+            capture_console_line(
+                &events,
+                Path::new("console.log"),
+                "queued goals",
+                Instant::now() + Duration::from_secs(1),
+                accepts
+            )
+            .is_err()
+        );
+        let (send, events) = mpsc::channel();
+        send.send(near.to_owned())
+            .map_err(|error| error.to_string())?;
+        assert!(
+            capture_console_line(
+                &events,
+                Path::new("console.log"),
+                "expired queued goals",
+                Instant::now(),
+                accepts
+            )
+            .is_err()
+        );
+        Ok(())
+    }
 
     #[test]
     fn completed_clock_reply_checks_exact_request_and_age() {

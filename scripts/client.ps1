@@ -231,6 +231,13 @@ namespace ModdedMc {
             }
         }
 
+        public static bool CanOpenDisplay() {
+            var display = XOpenDisplay(IntPtr.Zero);
+            if (display == IntPtr.Zero) return false;
+            XCloseDisplay(display);
+            return true;
+        }
+
         public static bool HasSupportingWindow() {
             var display = XOpenDisplay(IntPtr.Zero);
             if (display == IntPtr.Zero) return false;
@@ -248,6 +255,14 @@ namespace ModdedMc {
     }
 }
 '@
+}
+function Wait-StockAuthenticatedDisplay {
+    $until = [Diagnostics.Stopwatch]::StartNew()
+    while ($until.Elapsed.TotalSeconds -lt 5) {
+        if ([ModdedMc.LinuxWindowManager]::CanOpenDisplay()) { return }
+        Start-Sleep -Milliseconds 40
+    }
+    throw 'Owned Xvfb did not establish an authenticated display before starting Openbox.'
 }
 function Start-StockWindowManager {
     $private = Join-Path $RunDir 'x11'
@@ -277,6 +292,7 @@ function Start-StockWindowManager {
         throw 'Linux stock clients need Openbox; provide the isolated tool root or the installed runtime.'
     }
     Initialize-StockWindowManagerCheck
+    Wait-StockAuthenticatedDisplay
     $wmEnv.XDG_CONFIG_DIRS = $config
     $info = New-StockProcessInfo $openbox @('--sm-disable', '--config-file', $rc) $wmEnv
     $wm = [Diagnostics.Process]::Start($info)

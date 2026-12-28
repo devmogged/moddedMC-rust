@@ -2,7 +2,7 @@ use std::sync::OnceLock;
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    abi::{CollisionBox, ContentEvent, NEIGHBOR_CHANGED},
+    abi::{CollisionBox, ContentEvent, NEIGHBOR_CHANGED, UNLOADED_STATE},
     block_fire,
     content::{Block, Content, Placement, State, World},
     fluid_world::{self, FluidWorld},
@@ -43,6 +43,7 @@ static HOST: OnceLock<Host> = OnceLock::new();
 
 struct States {
     air: u32,
+    other_air: [Option<u32>; 2],
     water: u32,
     plants: [Option<u32>; PLANTS.len()],
     rice: [[Option<u32>; 2]; 2],
@@ -67,6 +68,7 @@ fn states() -> Option<&'static States> {
     let content = crate::CONTENT.get()?;
     let states = States {
         air: content.state("minecraft:air")?,
+        other_air: ["minecraft:cave_air", "minecraft:void_air"].map(|id| content.state(id)),
         water: content.state("minecraft:water[level=0]")?,
         plants: PLANTS.map(|(id, _)| content.state(id)),
         rice: ["lower", "upper"].map(|half| {
@@ -191,7 +193,9 @@ pub(super) fn place_rice(context: Placement<'_>) -> Option<u32> {
         .inspect(context.world, context.position)?;
     if source.source
         && source.fluid.as_deref() == Some("minecraft:water")
-        && at(context.world, upper(context.position)) == Some(ids.air)
+        && ids
+            .rice_upper_air(at(context.world, upper(context.position)))
+            .is_some()
     {
         return ids.rice[0][1];
     }
@@ -208,8 +212,7 @@ pub(super) fn can_survive(world: World<'_>, pos: Pos, state: u32) -> Option<bool
     }
     if ids.rice[0].contains(&Some(state)) {
         let below = at(world, lower(pos)).is_some_and(|base| floor_supported(base, false));
-        let upper_fits = at(world, upper(pos))
-            .is_some_and(|top| top == ids.air || ids.rice[1].contains(&Some(top)));
+        let upper_fits = at(world, upper(pos)).is_some_and(|top| ids.rice_upper_fits(top));
         let water =
             HOST.get()?.fluids.inspect(world, pos).is_some_and(|fluid| {
                 fluid.source && fluid.fluid.as_deref() == Some("minecraft:water")
@@ -229,13 +232,12 @@ pub(super) fn placed(context: &BlockItemPlaced<'_>) -> Option<()> {
     if !ids.rice[0].contains(&Some(context.state)) {
         return None;
     }
+    let upper_state = ids.rice[1][0]?;
+    let top = upper(context.position);
+    let previous = ids.rice_upper_air(at(context.world, top))?;
     context
         .world
-        .compare_transition(
-            update(upper(context.position), ids.rice[1][0]?),
-            ids.air,
-            None,
-        )
+        .compare_transition(update(top, upper_state), previous, None)
         .then_some(())
 }
 
@@ -275,9 +277,34 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
     }
 }
 
-fn valid_site(world: World<'_>, pos: Pos, air: u32, sandy: bool) -> bool {
-    at(world, pos) == Some(air)
-        && at(world, lower(pos)).is_some_and(|state| floor_supported(state, sandy))
+impl States {
+    fn is_builtin_air(&self, state: u32) -> bool {
+        state != UNLOADED_STATE && (state == self.air || self.other_air.contains(&Some(state)))
+    }
+
+    fn rice_upper_air(&self, state: Option<u32>) -> Option<u32> {
+        state.filter(|&id| self.is_builtin_air(id))
+    }
+
+    fn rice_upper_fits(&self, state: u32) -> bool {
+        state != UNLOADED_STATE
+            && (self.is_builtin_air(state) || self.rice[1].contains(&Some(state)))
+    }
+
+    fn can_spread_into(&self, state: u32, sandy: bool) -> bool {
+        // Ordinary wild crops accept built-in air variants; the sandy shrub's
+        // configured feature instead matches the literal minecraft:air.
+        if sandy {
+            state != UNLOADED_STATE && state == self.air
+        } else {
+            self.is_builtin_air(state)
+        }
+    }
+}
+
+fn spread_site(world: World<'_>, pos: Pos, ids: &States, sandy: bool) -> Option<u32> {
+    let previous = at(world, pos).filter(|&state| ids.can_spread_into(state, sandy))?;
+    floor_supported(at(world, lower(pos))?, sandy).then_some(previous)
 }
 
 pub(super) fn bonemeal(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
@@ -305,8 +332,8 @@ pub(super) fn bonemeal(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
             let dy = rng.random_range(0..4) - rng.random_range(0..4);
             let dz = rng.random_range(0..3) - rng.random_range(0..3);
             let candidate = offset(upper(pos), dx, dy, dz);
-            if valid_site(world, candidate, ids.air, true) {
-                world.compare_transition(update(candidate, state), ids.air, None);
+            if let Some(previous) = spread_site(world, candidate, ids, true) {
+                world.compare_transition(update(candidate, state), previous, None);
             }
         }
         return Some(true);
@@ -338,13 +365,76 @@ pub(super) fn bonemeal(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
     let mut origin = pos;
     let mut next = adjacent(origin, &mut rng);
     for _ in 0..4 {
-        if valid_site(world, next, ids.air, false) {
+        if spread_site(world, next, ids, false).is_some() {
             origin = next;
         }
         next = adjacent(origin, &mut rng);
     }
-    if valid_site(world, next, ids.air, false) {
-        world.compare_transition(update(next, state), ids.air, None);
+    if let Some(previous) = spread_site(world, next, ids, false) {
+        world.compare_transition(update(next, state), previous, None);
     }
     Some(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ordinary_wild_crops_accept_resolved_builtin_air_but_shrubs_require_normal_air() {
+        let ids = States {
+            air: 0,
+            other_air: [Some(17), Some(27)],
+            water: 60,
+            plants: [None; PLANTS.len()],
+            rice: [[None; 2]; 2],
+        };
+        for state in [0, 17, 27] {
+            assert!(ids.can_spread_into(state, false));
+            assert_eq!(ids.can_spread_into(state, true), state == 0);
+        }
+        for blocked in [8, ids.water, UNLOADED_STATE] {
+            assert!(!ids.can_spread_into(blocked, false));
+            assert!(!ids.can_spread_into(blocked, true));
+        }
+        let partial = States {
+            other_air: [None, Some(27)],
+            ..ids
+        };
+        assert!(!partial.can_spread_into(17, false));
+        assert!(partial.can_spread_into(27, false));
+        assert!(!partial.can_spread_into(27, true));
+        assert!(!partial.can_spread_into(UNLOADED_STATE, false));
+    }
+
+    #[test]
+    fn wild_rice_upper_target_preserves_exact_air_and_existing_upper_partner() {
+        let ids = States {
+            air: 0,
+            other_air: [Some(17), Some(27)],
+            water: 60,
+            plants: [None; PLANTS.len()],
+            rice: [[Some(40), Some(41)], [Some(42), Some(43)]],
+        };
+        for air in [0, 17, 27] {
+            assert_eq!(ids.rice_upper_air(Some(air)), Some(air));
+            assert!(ids.rice_upper_fits(air));
+        }
+        for upper in [42, 43] {
+            assert_eq!(ids.rice_upper_air(Some(upper)), None);
+            assert!(ids.rice_upper_fits(upper));
+        }
+        for blocked in [8, 40, 41, ids.water, UNLOADED_STATE] {
+            assert_eq!(ids.rice_upper_air(Some(blocked)), None);
+            assert!(!ids.rice_upper_fits(blocked));
+        }
+        assert_eq!(ids.rice_upper_air(None), None);
+        let partial = States {
+            other_air: [None, Some(27)],
+            ..ids
+        };
+        assert_eq!(partial.rice_upper_air(Some(17)), None);
+        assert!(!partial.rice_upper_fits(17));
+        assert_eq!(partial.rice_upper_air(Some(27)), Some(27));
+    }
 }
