@@ -105,6 +105,16 @@ class FactoryStrength(JavaFixture):
         self.assertEqual(skipped.keys(), checks.keys() | review.keys())
 
     def test_locked_literal_strength_arguments_and_initial_generation(self):
+        from unittest.mock import patch
+        from test_port_fast_tooling import PackModTests
+
+        def exercise(root):
+            with patch.object(self, "root", root):
+                self._exercise_locked_literal_strength_arguments_and_initial_generation()
+
+        PackModTests()._with_isolated_git_fixture(exercise)
+
+    def _exercise_locked_literal_strength_arguments_and_initial_generation(self):
         import hashlib
         import subprocess
         from contextlib import redirect_stdout

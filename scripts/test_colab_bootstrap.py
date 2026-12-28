@@ -157,6 +157,12 @@ class DriveFreeModalStockRecoveryTests(unittest.TestCase):
             self.assertEqual(res2["modal_toml_source"], "secret_b64")
 
     def test_prune_stale_worktrees_keeps_dirty_recent_and_queue_worktrees(self):
+        # The body creates its own disposable pilot; keep prune and Git operations inside the cleaned environment.
+        from test_port_fast_tooling import PackModTests
+
+        PackModTests()._with_isolated_git_fixture(lambda _root: self._exercise_prune_stale_worktrees_keeps_dirty_recent_and_queue_worktrees())
+
+    def _exercise_prune_stale_worktrees_keeps_dirty_recent_and_queue_worktrees(self):
         with tempfile.TemporaryDirectory() as tmp:
             pilot = Path(tmp) / "pilot"
             pilot.mkdir()

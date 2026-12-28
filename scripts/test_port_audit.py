@@ -391,6 +391,12 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(audit.failure_group("FAIL: expect inventory 4", "failed"), "inventory")
 
     def test_dispatch_records_blocked_tasks_and_protects_original_claim(self):
+        # The setup already owns and binds self.root; keep that fixture under the cleaned Git environment.
+        from test_port_fast_tooling import PackModTests
+
+        PackModTests()._with_isolated_git_fixture(lambda _root: self._exercise_dispatch_records_blocked_tasks_and_protects_original_claim())
+
+    def _exercise_dispatch_records_blocked_tasks_and_protects_original_claim(self):
         import native_batch
 
         subprocess.run(["git", "init", "-q", str(self.root)], check=True)

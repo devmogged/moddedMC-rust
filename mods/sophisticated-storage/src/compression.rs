@@ -4,6 +4,7 @@ use std::{collections::BTreeMap, sync::OnceLock};
 
 pub(super) mod floor;
 mod partitions;
+pub(crate) mod passive_shulker;
 
 use fastnbt::Value;
 use moddedmc_api::{
@@ -423,9 +424,9 @@ pub(crate) fn paid_auxiliary_slots(data: &Compound, bound: usize) -> bool {
 // portable carriers. A provisional menu route still needs the live cell check.
 pub(crate) fn accepts_placed_auxiliary(view: crate::View, stack: &Compound) -> bool {
     view.compression
-        && view.kind == crate::upgrade_limits::Kind::Barrel
         && view.partner == 0
-        && placed_auxiliary_upgrade(stack)
+        && (view.kind == crate::upgrade_limits::Kind::Barrel && placed_auxiliary_upgrade(stack)
+            || passive_shulker::provisional_menu(view, stack))
 }
 
 // This predicate describes a live, ordinary cell's data, not authorization to
@@ -449,6 +450,9 @@ pub(crate) fn ordinary_auxiliary_slot_bound(
     storage: &crate::blocks::Storage,
     data: &Compound,
 ) -> Option<usize> {
+    if passive_shulker::is_holder(storage) {
+        return passive_shulker::slot_bound(storage, data);
+    }
     if storage.family != crate::blocks::Family::Barrel
         || storage.is_limited()
         || !ordinary_auxiliary_data(data)
@@ -469,6 +473,15 @@ pub(crate) fn ordinary_auxiliaries(container: &crate::double_chests::Container) 
         && !container.storage.is_limited()
         && container.other.is_none()
         && container.shared_bank_id().is_none()
+}
+
+// Passive Iron Shulker custody gets only compression layout authority. The
+// existing Barrel-specific workstation and ticking upgrade admission stays unchanged.
+pub(crate) fn ordinary_layout_authority(container: &crate::double_chests::Container) -> bool {
+    ordinary_auxiliaries(container)
+        || passive_shulker::is_holder(container.storage)
+            && container.other.is_none()
+            && container.shared_bank_id().is_none()
 }
 
 /// A live ordinary placed holder with the exact bounded two-wrapper
@@ -506,6 +519,14 @@ fn prepare(
         .then(|| inventory.ordinary_auxiliary_slots())
         .flatten();
     let allow_auxiliaries = auxiliary_slots.is_some();
+    if passive_shulker::is_holder(storage)
+        && after.iter().flatten().any(placed_auxiliary_upgrade)
+        && (!allow_auxiliaries
+            || !passive_shulker::allows_slots(after.iter().flatten())
+            || !had_mode && config().width != DEFAULT_MAX)
+    {
+        return None;
+    }
     let invalid_auxiliary = |(index, slot): (usize, &Option<Compound>)| {
         slot.as_ref().is_some_and(|s| {
             placed_auxiliary_upgrade(s)
@@ -679,7 +700,7 @@ pub(crate) fn admits_view(
     admits_view_in(
         container,
         inventory,
-        ordinary_auxiliaries(container) && inventory.ordinary_auxiliary_layout(),
+        ordinary_layout_authority(container) && inventory.ordinary_auxiliary_layout(),
     )
 }
 
@@ -729,7 +750,7 @@ pub(crate) fn install_menu(
         inventory,
         before,
         after,
-        ordinary_auxiliaries(container),
+        ordinary_layout_authority(container),
     )?;
     if container.other.is_some() && container.shared_bank().is_none() {
         mark_joined(inventory.entity_data_mut(), container.slots());
@@ -905,7 +926,7 @@ pub(crate) fn change(
             &mut inventory,
             &saved,
             &after,
-            ordinary_auxiliaries(container),
+            ordinary_layout_authority(container),
         )?;
         change.view = view.base_limit != limit
             || old.0.iter().any(|p| saved[p.owner] != after[p.owner])

@@ -4870,6 +4870,8 @@ class ModuleUpdates(unittest.TestCase):
 
 
 class BatchRegistrationProcessProof(JavaFixture):
+    REUSE_READER_PROCESS = False
+
     def class_frames(self):
         self.compile_fixture({
             "trial/Owner": """

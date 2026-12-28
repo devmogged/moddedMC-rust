@@ -16,6 +16,7 @@ mod energy;
 mod export_status;
 mod fluid_processing;
 mod fluid_storage;
+mod grid_network_access;
 mod grid_preferences;
 mod grid_search;
 mod grid_transfer;
@@ -64,6 +65,7 @@ mod security_manager;
 mod settings;
 mod special;
 mod stack;
+mod storage_menu_controls;
 mod storage_monitor;
 mod storage_policy;
 
@@ -74,6 +76,10 @@ mod wireless;
 mod wireless_energy;
 mod wrench;
 
+use grid_network_access::{
+    current_wireless_site, resolve_wireless_site, secured_monitor_permissions, wireless_access,
+    with_grid_network, with_item_grid_network,
+};
 use grid_view::{ViewMode, show, show_view, show_view_scoped};
 use menu_actions::{action, apply_action};
 use moddedmc_api::{
@@ -117,6 +123,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
     },
 };
+use storage_menu_controls::{storage_action, storage_controls};
 
 const MENU_SLOTS: usize = 54;
 const PER_PAGE: usize = 45;
@@ -532,195 +539,6 @@ fn indicator(id: &str) -> Option<Vec<u8>> {
     .ok()
 }
 
-fn storage_controls(
-    world: World<'_>,
-    site: Pos,
-    slots: &mut [Option<Vec<u8>>],
-    controls: &mut Vec<Control>,
-) -> bool {
-    use storage_policy::{Access, Redstone};
-    let Some(policy) = storage_policy::load(world, site) else {
-        return false;
-    };
-    for (index, filter) in policy.filters.iter().enumerate() {
-        slots[9 + index] = if let Some(fluid) = &policy.fluid_filters[index] {
-            let label = format!("Fluid: {}", fluid.id);
-            Stack::of(
-                fluid_storage::bucket_item(fluid)
-                    .as_deref()
-                    .unwrap_or("minecraft:bucket"),
-            )
-            .and_then(|item| decorated(&item, Some(&label), &[], false))
-        } else if policy.legacy_bucket(index) {
-            filter.as_ref().and_then(|item| {
-                decorated(
-                    item,
-                    Some("Legacy item/fluid bucket ghost (edit to select one type)"),
-                    &[],
-                    false,
-                )
-            })
-        } else {
-            filter.as_ref().map(|filter| filter.raw.clone())
-        };
-        controls.push(Control {
-            slot: (9 + index) as u8,
-            tag: STORAGE_REMOVE + index as u64,
-        });
-    }
-    let buttons = [
-        (
-            36,
-            STORAGE_INSERT_UP,
-            "minecraft:gold_nugget",
-            format!("Insert priority + ({})", policy.insert_priority),
-        ),
-        (
-            37,
-            STORAGE_INSERT_DOWN,
-            "minecraft:iron_nugget",
-            format!("Insert priority - ({})", policy.insert_priority),
-        ),
-        (
-            38,
-            STORAGE_EXTRACT_UP,
-            "minecraft:gold_nugget",
-            format!("Extract priority + ({})", policy.extract_priority),
-        ),
-        (
-            39,
-            STORAGE_EXTRACT_DOWN,
-            "minecraft:iron_nugget",
-            format!("Extract priority - ({})", policy.extract_priority),
-        ),
-        (
-            45,
-            STORAGE_FILTER,
-            if policy.allowlist {
-                "minecraft:lime_dye"
-            } else {
-                "minecraft:red_dye"
-            },
-            if policy.allowlist {
-                "Allow list"
-            } else {
-                "Block list"
-            }
-            .into(),
-        ),
-        (
-            46,
-            STORAGE_ACCESS,
-            match policy.access {
-                Access::Both => "minecraft:chest",
-                Access::Insert => "minecraft:hopper",
-                Access::Extract => "minecraft:dropper",
-            },
-            policy.access.name().into(),
-        ),
-        (
-            47,
-            STORAGE_FUZZY,
-            if policy.fuzzy {
-                "minecraft:lime_dye"
-            } else {
-                "minecraft:gray_dye"
-            },
-            format!("Fuzzy mode: {}", if policy.fuzzy { "On" } else { "Off" }),
-        ),
-        (
-            48,
-            STORAGE_VOID,
-            if policy.void_excess && policy.allowlist {
-                "minecraft:lava_bucket"
-            } else {
-                "minecraft:bucket"
-            },
-            format!(
-                "Void excess: {}",
-                if policy.void_excess && policy.allowlist {
-                    "On (allowed items)"
-                } else {
-                    "Off"
-                }
-            ),
-        ),
-        (
-            49,
-            STORAGE_REDSTONE,
-            match policy.redstone {
-                Redstone::Ignore => "minecraft:lever",
-                Redstone::High => "minecraft:redstone_torch",
-                Redstone::Low => "minecraft:redstone",
-            },
-            policy.redstone.name().into(),
-        ),
-        (
-            50,
-            STORAGE_RESOURCE,
-            "minecraft:bucket",
-            if policy.fluid_edit {
-                "Ghost input: fluid alternative"
-            } else {
-                "Ghost input: item"
-            }
-            .into(),
-        ),
-        (
-            53,
-            STORAGE_CLEAR,
-            "minecraft:barrier",
-            "Clear filters".into(),
-        ),
-    ];
-    for (slot, tag, icon, label) in buttons {
-        slots[slot] = Stack::of(icon).and_then(|icon| decorated(&icon, Some(&label), &[], false));
-        controls.push(Control {
-            slot: slot as u8,
-            tag,
-        });
-    }
-    true
-}
-
-fn storage_action(api: Runtime, ctx: &Action<'_>, site: Pos) -> bool {
-    let tag = ctx.tag;
-    if !(STORAGE_ACCESS..=STORAGE_RESOURCE).contains(&tag) {
-        return false;
-    }
-    if (STORAGE_REMOVE..STORAGE_REMOVE + storage_policy::SLOTS as u64).contains(&tag) {
-        let index = (tag - STORAGE_REMOVE) as usize;
-        return cursor_ghost(&api, ctx).is_some_and(|held| {
-            storage_policy::update(ctx.world, site, |policy| {
-                policy.set_filter(index, held.as_ref())
-            })
-        });
-    }
-    storage_policy::update(ctx.world, site, |policy| {
-        match tag {
-            STORAGE_ACCESS => policy.access = policy.access.next(),
-            STORAGE_FILTER => policy.allowlist = !policy.allowlist,
-            STORAGE_FUZZY => policy.fuzzy = !policy.fuzzy,
-            STORAGE_VOID => policy.void_excess = !policy.void_excess,
-            STORAGE_REDSTONE => policy.redstone = policy.redstone.next(),
-            STORAGE_INSERT_UP => policy.insert_priority = policy.insert_priority.saturating_add(1),
-            STORAGE_INSERT_DOWN => {
-                policy.insert_priority = policy.insert_priority.saturating_sub(1)
-            }
-            STORAGE_EXTRACT_UP => {
-                policy.extract_priority = policy.extract_priority.saturating_add(1)
-            }
-            STORAGE_EXTRACT_DOWN => {
-                policy.extract_priority = policy.extract_priority.saturating_sub(1)
-            }
-            STORAGE_CLEAR => return policy.clear_filters(),
-            STORAGE_RESOURCE => policy.fluid_edit = !policy.fluid_edit,
-            _ => return false,
-        }
-        true
-    })
-}
-
 /// Whether the block still matches what its menu showed. A running Autocrafter
 /// rewrites its tasks and lock state every tick, so only its settings count;
 /// other menus need the exact NBT.
@@ -815,192 +633,6 @@ struct WirelessSite {
     wired: Option<bridge::WiredGrid>,
 }
 
-/// Refined 3.2.1 resolves the item's saved network device in its own world,
-/// then requires one live transmitter on that network near the user.
-fn wireless_site(
-    api: Runtime,
-    world: World<'_>,
-    player: &Player<'_>,
-    anchor: Pos,
-    foreign: Option<bridge::WorldKey>,
-) -> Option<WirelessSite> {
-    if world.dimension_id() != Some(player.dimension()) {
-        return None;
-    }
-    let network = if let Some(foreign) = foreign {
-        bridge::local_access_network(api, world, foreign, anchor)
-    } else {
-        let snapshot = world.entity_snapshot(anchor)?;
-        blocks::node(api.content, snapshot.state)?;
-        let net = raw_graph(api, world, anchor).ok()?;
-        let controller = net.controller;
-        energy::usable(api, world, net, controller).ok()
-    };
-    let player = player.position();
-    let player = [player.x, player.y, player.z];
-    if let Some(net) = network
-        && net.transmitters.into_iter().any(|at| {
-            wireless::load(world, at)
-                .is_some_and(|transmitter| transmitter.allows_player(world, at, player))
-        })
-    {
-        return Some(WirelessSite {
-            site: net.controller,
-            wired: None,
-        });
-    }
-    let (site, link) = bridge::receiver_wireless(api, world, foreign?, anchor, player)?;
-    Some(WirelessSite {
-        site,
-        wired: Some(link),
-    })
-}
-
-/// Keep a recognized but unavailable protected Monitor distinct from an
-/// ordinary missing transmitter: only the latter may open an inactive menu.
-fn resolve_wireless_site(
-    api: Runtime,
-    world: World<'_>,
-    player: &Player<'_>,
-    anchor: Pos,
-    foreign: Option<bridge::WorldKey>,
-    opened: Opened,
-) -> Result<Option<WirelessSite>, ()> {
-    if matches!(opened, Opened::WirelessMonitor(_))
-        && world.dimension_id() == Some(player.dimension())
-        && let Some(foreign) = foreign
-    {
-        let position = player.position();
-        match bridge::secured_monitor_wireless(
-            api,
-            world,
-            foreign,
-            anchor,
-            [position.x, position.y, position.z],
-        ) {
-            bridge::SecuredMonitorAccess::Available(site, link) => {
-                let access = WirelessSite {
-                    site,
-                    wired: Some(link),
-                };
-                return receiver_wireless_item(api, world, access, opened)
-                    .then_some(Some(access))
-                    .ok_or(());
-            }
-            bridge::SecuredMonitorAccess::Refused => return Err(()),
-            bridge::SecuredMonitorAccess::Missing => {}
-        }
-    }
-    Ok(wireless_site(api, world, player, anchor, foreign)
-        .filter(|access| receiver_wireless_item(api, world, *access, opened)))
-}
-
-fn current_wireless_site(
-    api: Runtime,
-    world: World<'_>,
-    player: &Player<'_>,
-    opened: Opened,
-) -> Option<WirelessSite> {
-    let (remote, _) = opened.remote()?;
-    resolve_wireless_site(api, world, player, remote.anchor?, remote.foreign, opened)
-        .ok()
-        .flatten()
-}
-
-fn receiver_wireless_item(
-    api: Runtime,
-    world: World<'_>,
-    access: WirelessSite,
-    opened: Opened,
-) -> bool {
-    access.wired.is_none_or(|wired| match opened {
-        Opened::WirelessMonitor(_) => {
-            monitor::receiver_cancel_supported(wired)
-                && monitor::with_receiver(api, world, access.site, wired, |_, _, _| Some(()))
-                    .is_some()
-        }
-        Opened::CreativeWirelessMonitor(_) => false,
-        _ => !wired.secured() || matches!(opened, Opened::WirelessGrid(_)),
-    })
-}
-
-/// Visit the network in its authoritative world without changing the world
-/// that owns the player's screen and local Grid block.
-fn with_grid_network<R>(
-    api: Runtime,
-    local: World<'_>,
-    site: Pos,
-    wired: Option<bridge::WiredGrid>,
-    visit: impl FnOnce(World<'_>, &Network) -> Option<R>,
-) -> Option<R> {
-    match wired {
-        Some(link) if link.wireless() => bridge::with_receiver_device(
-            api,
-            local,
-            site,
-            Role::Wireless,
-            Some(link),
-            |world, net, _| visit(world, net),
-        ),
-        Some(link) => bridge::with_wired_grid(api, local, site, Some(link), |world, net, _| {
-            visit(world, net)
-        }),
-        None => {
-            let net = graph(api, local, site).ok()?;
-            visit(local, &net)
-        }
-    }
-}
-
-fn with_item_grid_network<R>(
-    api: Runtime,
-    local: World<'_>,
-    site: Pos,
-    wired: Option<bridge::WiredGrid>,
-    relayed: Option<bridge::relayed::Route>,
-    visit: impl FnOnce(World<'_>, &Network) -> Option<R>,
-) -> Option<R> {
-    if let Some(route) = relayed {
-        let (net, _) = bridge::relayed::resolve(api, local, site, Some(route))?;
-        visit(local, &net)
-    } else {
-        with_grid_network(api, local, site, wired, visit)
-    }
-}
-
-fn secured_monitor_permissions(
-    api: Runtime,
-    world: World<'_>,
-    player: &Player<'_>,
-    wired: Option<bridge::WiredGrid>,
-) -> Option<bool> {
-    let link = wired.filter(|link| link.secured_monitor())?;
-    Some(
-        link.security_witness(api, world, player, &monitor::SECURED_PERMISSIONS)
-            .is_some(),
-    )
-}
-
-fn wireless_access(
-    api: Runtime,
-    world: World<'_>,
-    player: &Player<'_>,
-    root: Pos,
-    opened: Opened,
-) -> bool {
-    current_wireless_site(api, world, player, opened).is_some_and(|access| {
-        access.site == root
-            && secured_monitor_permissions(api, world, player, access.wired).unwrap_or_else(|| {
-                security_manager::allowed(
-                    api,
-                    world,
-                    root,
-                    player,
-                    security_manager::Permission::Open,
-                )
-            })
-    })
-}
 /// Match each physical container at most once, even if two external storage
 /// interfaces face the same barrel.
 fn storage_block_tier(api: Runtime, world: World<'_>, at: Pos) -> Option<disk::Tier> {
