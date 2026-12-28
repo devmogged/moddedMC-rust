@@ -23,8 +23,8 @@ pub(crate) struct Inventory {
     entity: Compound,
     slots: Vec<Option<Compound>>,
     // Non-persistent authority: only the real unpaired, unlinked placed
-    // Barrel caller may decode its paid ordinary workstation layout.
-    ordinary_workstation_slots: Option<usize>,
+    // Barrel caller may decode its paid ordinary auxiliary layout.
+    ordinary_auxiliary_slots: Option<usize>,
 }
 
 impl Inventory {
@@ -50,29 +50,29 @@ impl Inventory {
         Some(Self {
             entity,
             slots,
-            ordinary_workstation_slots: None,
+            ordinary_auxiliary_slots: None,
         })
     }
 
     /// The caller must already hold the actual ordinary block image. Read
     /// the observed slot declaration before Inventory's legacy recovery ever
     /// expands it, and never grant this authority to a portable or archive.
-    pub(crate) fn admit_ordinary_workstation_layout(&mut self, storage: &Storage, observed: &[u8]) {
-        self.ordinary_workstation_slots = fastnbt::from_bytes::<Compound>(observed)
+    pub(crate) fn admit_ordinary_auxiliary_layout(&mut self, storage: &Storage, observed: &[u8]) {
+        self.ordinary_auxiliary_slots = fastnbt::from_bytes::<Compound>(observed)
             .ok()
-            .and_then(|data| crate::compression::ordinary_workstation_slot_bound(storage, &data));
+            .and_then(|data| crate::compression::ordinary_auxiliary_slot_bound(storage, &data));
     }
 
-    pub(crate) fn ordinary_workstation_slots(&self) -> Option<usize> {
-        self.ordinary_workstation_slots.filter(|&bound| {
-            crate::compression::ordinary_workstation_data(&self.entity)
-                && crate::compression::paid_workstation_slots(&self.entity, bound)
+    pub(crate) fn ordinary_auxiliary_slots(&self) -> Option<usize> {
+        self.ordinary_auxiliary_slots.filter(|&bound| {
+            crate::compression::ordinary_auxiliary_data(&self.entity)
+                && crate::compression::paid_auxiliary_slots(&self.entity, bound)
                 && crate::stack_upgrades::read_slots(&self.entity, bound).is_some()
         })
     }
 
-    pub(crate) fn ordinary_workstation_layout(&self) -> bool {
-        self.ordinary_workstation_slots().is_some()
+    pub(crate) fn ordinary_auxiliary_layout(&self) -> bool {
+        self.ordinary_auxiliary_slots().is_some()
     }
 
     /// A wide bank is two bounded byte-indexed lists, not one physical cell
@@ -201,7 +201,7 @@ impl Inventory {
 
     pub(crate) fn append(&mut self, other: Self) {
         // Pair formation never inherits ordinary-cell decode authority.
-        self.ordinary_workstation_slots = None;
+        self.ordinary_auxiliary_slots = None;
         crate::memory::append(&mut self.entity, &other.entity, self.slots.len());
         crate::memory::append_no_sort(&mut self.entity, &other.entity, self.slots.len());
         self.slots.extend(other.slots);
