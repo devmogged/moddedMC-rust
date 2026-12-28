@@ -7153,6 +7153,49 @@ const _: () = {
     assert!(size_of::<LinkedItemTransferV1>() == 2 * word);
 };
 
+/// One changed content endpoint and its immutable route witnesses.
+#[repr(C)]
+pub struct LinkedContentSide {
+    pub endpoint: ContentEntityEdit,
+    pub guards: *const OutputCellGuard,
+    pub guard_count: usize,
+}
+
+/// A content-to-content move with exact loaded route preimages on both sides.
+/// One endpoint belongs to the currently executing owning world tick. The
+/// caller owns the route policy and exact opaque debit and credit.
+#[repr(C)]
+pub struct LinkedItemTransferV2 {
+    pub base: LinkedItemTransferV1,
+    pub compare_guarded_content: unsafe extern "C" fn(
+        source: WorldRef,
+        debit: *const LinkedContentSide,
+        destination: WorldRef,
+        credit: *const LinkedContentSide,
+        moved: Str,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(LinkedContentSide, endpoint) == 0);
+    assert!(std::mem::offset_of!(LinkedContentSide, guards) == size_of::<ContentEntityEdit>());
+    assert!(
+        std::mem::offset_of!(LinkedContentSide, guard_count)
+            == size_of::<ContentEntityEdit>() + size_of::<usize>()
+    );
+    assert!(
+        size_of::<LinkedContentSide>() == size_of::<ContentEntityEdit>() + 2 * size_of::<usize>()
+    );
+    assert!(std::mem::offset_of!(LinkedItemTransferV2, base) == 0);
+    assert!(
+        std::mem::offset_of!(LinkedItemTransferV2, compare_guarded_content)
+            == size_of::<LinkedItemTransferV1>()
+    );
+    assert!(
+        size_of::<LinkedItemTransferV2>() == size_of::<LinkedItemTransferV1>() + size_of::<usize>()
+    );
+};
+
 pub const LINKED_ITEM_ACTIONS: &str = "moddedmc:linked_item_actions";
 
 /// Join one linked storage edit to a player placement or live pickup.
