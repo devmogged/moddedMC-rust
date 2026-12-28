@@ -192,7 +192,12 @@ class WarmPoolTests(unittest.TestCase):
             root = Path(tmp)
             script = root / "fake_server.py"
             script.write_text(FAKE_SERVER_SCRIPT, encoding="utf-8")
-            pool = wp.WarmServerPool(root / "pool", max_servers=2, watchdog_interval_s=0.2, hang_timeout_s=2.0)
+            # This test owns recovery through the next acquire. The watchdog
+            # can independently restart the same key before that acquire.
+            pool = wp.WarmServerPool(
+                root / "pool", max_servers=2, watchdog_interval_s=0.2,
+                hang_timeout_s=2.0, enable_watchdog=False,
+            )
             try:
                 spec_v1 = {"kind": "custom", "command": [sys.executable, "-u", str(script), "0.05", "0"]}
                 srv1, hit1 = pool._acquire_server("key-v1", spec_v1)
@@ -219,8 +224,10 @@ class WarmPoolTests(unittest.TestCase):
                 deadline = time.monotonic() + 5.0
                 while srv2.is_alive() and time.monotonic() < deadline:
                     time.sleep(0.05)
+                self.assertFalse(srv2.is_alive())
                 srv3, hit3 = pool._acquire_server("key-v1", spec_v1)
                 self.assertFalse(hit3)
+                self.assertIsNot(srv3, srv2)
                 self.assertGreaterEqual(srv3.restarts, 1)
                 self.assertTrue(srv3.is_alive())
 
@@ -360,6 +367,56 @@ class WarmLeaseUnitTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "stale"):
             with pool._lease_server(srv):
                 self.fail("retired generation acquired lease")
+
+    def test_watchdog_crash_restart_is_a_healthy_hit_for_the_next_acquire(self):
+        # Drive exactly one watchdog iteration on synthetic generations. No
+        # thread, process, socket or real retirement/spawn is used.
+        pool = self.pool()
+        pool.idle_ttl_s = 600
+        pool.min_tps = 5.0
+        dead = self.server()
+        dead.last_used_at = 100.0
+        dead.is_alive.return_value = False
+        dead.health_check = mock.Mock(return_value=(False, 0.0, 0.0, "exited"))
+        fresh = self.server(pid=102, started_at=101.0, directory="owned-a-next")
+        fresh.health_check = mock.Mock(return_value=(True, 1.0, 20.0, "ok"))
+        spec = {"kind": "native"}
+        pool._servers["a"] = dead
+        pool._specs["a"] = spec
+
+        def retire(key, *, reason):
+            self.assertIs(pool._servers.pop(key), dead)
+
+        def spawn(key, supplied_spec, *, restarts=0):
+            self.assertEqual(key, "a")
+            self.assertIs(supplied_spec, spec)
+            self.assertNotIn(key, pool._servers)
+            fresh.restarts = restarts
+            pool._servers[key] = fresh
+            return fresh
+
+        pool._retire_server = mock.Mock(side_effect=retire)
+        pool._spawn_from_spec = mock.Mock(side_effect=spawn)
+        pool._stop = mock.Mock()
+        pool._stop.wait.side_effect = [False, True]
+        pool._stop.is_set.return_value = False
+
+        with mock.patch.object(wp.time, "time", return_value=101.0):
+            pool._watchdog_loop()
+            self.assertFalse(dead.is_alive())
+            self.assertIs(pool._servers["a"], fresh)
+            acquired, hit = pool._acquire_server("a", spec)
+
+        self.assertTrue(hit)
+        self.assertIs(acquired, fresh)
+        self.assertIsNot(acquired, dead)
+        self.assertTrue(fresh.is_alive())
+        self.assertEqual(fresh.restarts, 1)
+        dead.health_check.assert_called_once()
+        fresh.health_check.assert_called_once()
+        pool._retire_server.assert_called_once_with("a", reason="watchdog_restart: exited")
+        pool._spawn_from_spec.assert_called_once_with("a", spec, restarts=1)
+        pool._record_server.assert_called_once_with(fresh, "ready")
 
     def test_lru_chooses_idle_not_the_older_active_server(self):
         pool = self.pool()

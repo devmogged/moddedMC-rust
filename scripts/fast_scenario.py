@@ -819,6 +819,38 @@ class LineStream:
             return len(self._lines)
 
 
+def _wait_assertion_window(
+    stream: LineStream, cursor: int, seconds: float, compiled: list[re.Pattern[str]],
+    probe_cmd: str | None, *, probe_interval_s: float, strict_proof: bool,
+    send_probe, server_exited, clock=None,
+) -> None:
+    # Preserve the reviewed strict polling cadence. Generic console replies
+    # are not command-correlated; faster retries can leave a successful reply
+    # from the preceding query in the next assertion's window. This floor
+    # mitigates the newly shortened interval, not arbitrary delayed replies.
+    interval = max(0.25, probe_interval_s) if strict_proof else probe_interval_s
+    clock = time.monotonic if clock is None else clock
+    deadline = clock() + seconds
+    next_probe = clock()
+    while True:
+        now = clock()
+        if probe_cmd is not None and now >= next_probe:
+            send_probe(probe_cmd)
+            next_probe = now + interval
+        new_lines = stream.slice_from(cursor)
+        if all(any(rx.search(l) for l in new_lines) for rx in compiled):
+            break
+        if server_exited():
+            break
+        now = clock()
+        if now >= deadline:
+            break
+        wait_s = deadline - now
+        if probe_cmd is not None:
+            wait_s = min(wait_s, max(0.005, next_probe - now))
+        stream.wait_for_update(cursor + len(new_lines), wait_s)
+
+
 def observed_replies(lines: list[str], *, limit: int = 6) -> list[str]:
     """Keep distinct replies from the assertion window, surfacing bot/mod errors and data replies first."""
     recent, relevant, errors = [], [], []
@@ -1291,27 +1323,17 @@ def run_scenario(
             elif verb in ("expect", "expect-all", "await", "await-all", "await-cmd"):
                 waiting, seconds, probe_cmd, raw_patterns, compiled = parse_assertion(verb, arg)
                 if waiting:
-                    deadline = time.monotonic() + seconds
-                    next_probe = time.monotonic()
-                    while True:
-                        now = time.monotonic()
-                        if probe_cmd is not None and now >= next_probe:
-                            assert server_proc is not None and server_proc.stdin is not None
-                            server_proc.stdin.write(probe_cmd + "\n")
-                            server_proc.stdin.flush()
-                            next_probe = now + probe_interval_s
-                        new_lines = stream.slice_from(cursor)
-                        if all(any(rx.search(l) for l in new_lines) for rx in compiled):
-                            break
-                        if server_proc is not None and server_proc.poll() is not None:
-                            break
-                        now = time.monotonic()
-                        if now >= deadline:
-                            break
-                        wait_s = deadline - now
-                        if probe_cmd is not None:
-                            wait_s = min(wait_s, max(0.005, next_probe - now))
-                        stream.wait_for_update(cursor + len(new_lines), wait_s)
+                    def send_probe(command):
+                        assert server_proc is not None and server_proc.stdin is not None
+                        server_proc.stdin.write(command + "\n")
+                        server_proc.stdin.flush()
+
+                    _wait_assertion_window(
+                        stream, cursor, seconds, compiled, probe_cmd,
+                        probe_interval_s=probe_interval_s, strict_proof=strict_proof,
+                        send_probe=send_probe,
+                        server_exited=lambda: server_proc is not None and server_proc.poll() is not None,
+                    )
                 new_lines = stream.slice_from(cursor)
                 consumed = 0
                 step_failed = False
