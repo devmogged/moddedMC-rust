@@ -12,7 +12,8 @@ import port_worldgen
 
 
 NATIVE_STORAGE_REJECT = (r"reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)"
-                         r"|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file)")
+                         r"|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file"
+                         r"|Failed to join map save task during shutdown)")
 
 
 class WorldgenColdReceiptTests(unittest.TestCase):
@@ -155,6 +156,7 @@ class WorldgenColdReceiptTests(unittest.TestCase):
         for line in (
             "Failed to save dimension during shutdown: error",
             "Failed to save maps during shutdown: error",
+            "Failed to join map save task during shutdown: error",
             "Failed to save level.dat: error",
             "Failed flushing chunk data: error",
             "Failed flushing entity data: error",

@@ -143,7 +143,8 @@ def scenario(name, reports, count, support=(), *, steps=None, reject_native_stop
         # Check both boots after the normal stop has drained server output. These
         # are native storage diagnostics, not network packet/flush errors.
         lines.append(r"reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)"
-                     r"|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file)")
+                     r"|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file"
+                     r"|Failed to join map save task during shutdown)")
     return "\n".join(lines) + "\n"
 
 
