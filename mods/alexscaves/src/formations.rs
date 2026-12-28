@@ -339,6 +339,25 @@ fn property<'a>(properties: &'a str, name: &str) -> Option<&'a str> {
         .find_map(|(key, value)| (key == name).then_some(value))
 }
 
+// The released vanilla blocksMotion predicate excludes air and the two
+// explicitly excepted force-solid blocks. The ordinary released torch has
+// no collision and no force-solid flag. Do not substitute the current owner
+// is_solid bit (ordinary smooth stone does not carry it in 26.4.1), or claim
+// arbitrary newer/custom caps match the released legacy solidity calculation.
+fn known_open_vanilla_cap(cap: &str) -> bool {
+    matches!(
+        cap,
+        "minecraft:air"
+            | "minecraft:cave_air"
+            | "minecraft:void_air"
+            | "minecraft:water"
+            | "minecraft:lava"
+            | "minecraft:torch"
+            | "minecraft:cobweb"
+            | "minecraft:bamboo_sapling"
+    )
+}
+
 fn vent_state(
     content: Content,
     world: World<'_>,
@@ -387,16 +406,9 @@ fn vent_state(
     let cap = above_state
         .split_once('[')
         .map_or(above_state.as_str(), |(id, _)| id);
-    // A waterlogged solid still caps the vent. Compare the actual block to
-    // the registered fluid block rather than accepting any fluid-bearing state.
-    let open = matches!(
-        cap,
-        "minecraft:air"
-            | "minecraft:cave_air"
-            | "minecraft:void_air"
-            | "minecraft:water"
-            | "minecraft:lava"
-    ) || world.fluid_id(above).is_some_and(|fluid| {
+    // Preserve the existing registered-fluid identity check: waterlogged
+    // solids and unresolved/custom nonfluid caps are not newly admitted.
+    let open = known_open_vanilla_cap(cap) || world.fluid_id(above).is_some_and(|fluid| {
         fluid_world::require_placement()
             .ok()
             .and_then(|registry| registry.definition(&fluid))
@@ -406,4 +418,34 @@ fn vent_state(
     content.state(&format!(
         "{id}[smoke_type={smoke},spawning_particles={open}{waterlogged}]"
     ))
+}
+
+#[cfg(test)]
+mod vent_tests {
+    use super::known_open_vanilla_cap;
+
+    #[test]
+    fn released_known_vanilla_vent_caps_do_not_confuse_solid_with_air() {
+        for cap in [
+            "minecraft:air",
+            "minecraft:cave_air",
+            "minecraft:void_air",
+            "minecraft:water",
+            "minecraft:lava",
+            "minecraft:torch",
+            "minecraft:cobweb",
+            "minecraft:bamboo_sapling",
+        ] {
+            assert!(known_open_vanilla_cap(cap));
+        }
+        for cap in [
+            "minecraft:smooth_stone",
+            "minecraft:stone",
+            "minecraft:oak_fence",
+            "alexscaves:geothermal_vent_thin",
+            "alexscaves:some_other_block",
+        ] {
+            assert!(!known_open_vanilla_cap(cap));
+        }
+    }
 }
