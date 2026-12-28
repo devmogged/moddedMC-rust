@@ -93,7 +93,7 @@ expect \bRAY_RECAPTURE_B_INITIAL_REAL_DOSE$
 cmd execute if data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier run say RAY_RECAPTURE_LEVEL0_B_INITIAL
 expect \bRAY_RECAPTURE_LEVEL0_B_INITIAL$
 cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
-expect Raycat Probe B has the following entity data: 7[0-9]{2}$
+expect Raycat Probe B has the following entity data: (?:77[3-9]|7[89][0-9]|800)$
 cmd data get entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data".ChargeUsed
 expect TestClient has the following entity data: (?:[1-9][0-9]?|[1-9][0-9]{2}|1000)$
 cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] Health
@@ -114,7 +114,7 @@ expect \bRAY_RECAPTURE_A_INITIAL_REAL_DOSE$
 cmd execute if data entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier run say RAY_RECAPTURE_LEVEL0_A_INITIAL
 expect \bRAY_RECAPTURE_LEVEL0_A_INITIAL$
 cmd data get entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
-expect Raycat Bucket A has the following entity data: 7[0-9]{2}$
+expect Raycat Bucket A has the following entity data: (?:77[3-9]|7[89][0-9]|800)$
 cmd data get entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data".ChargeUsed
 expect TestClient has the following entity data: (?:[1-9][0-9]?|[1-9][0-9]{2}|1000)$
 cmd data get entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] Health
@@ -176,7 +176,7 @@ expect \bRAY_RECAPTURE_B_REFRESH_BEFORE_CUE$
 cmd execute if data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier run say RAY_RECAPTURE_LEVEL0_B_REFRESH
 expect \bRAY_RECAPTURE_LEVEL0_B_REFRESH$
 cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
-expect Raycat Probe B has the following entity data: 7[0-9]{2}$
+expect Raycat Probe B has the following entity data: (?:77[3-9]|7[89][0-9]|800)$
 cmd data get entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data".ChargeUsed
 expect TestClient has the following entity data: (?:[1-9][0-9]?|[1-9][0-9]{2}|1000)$
 cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] Health
@@ -321,7 +321,7 @@ expect \bRAY_RECAPTURE_B_REAL_REFRESH_POST_REMOVAL$
 cmd execute if data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier run say RAY_RECAPTURE_LEVEL0_B_POST_REMOVAL
 expect \bRAY_RECAPTURE_LEVEL0_B_POST_REMOVAL$
 cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
-expect Raycat Probe B has the following entity data: 7[0-9]{2}$
+expect Raycat Probe B has the following entity data: (?:77[3-9]|7[89][0-9]|800)$
 cmd data get entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data".ChargeUsed
 expect TestClient has the following entity data: (?:[1-9][0-9]?|[1-9][0-9]{2}|1000)$
 cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] Health
@@ -335,7 +335,10 @@ expect Raycat Probe B has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?d, -
 cmd execute if data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier run say RAY_RECAPTURE_LEVEL0_B_DOSE_RETAINED
 expect \bRAY_RECAPTURE_LEVEL0_B_DOSE_RETAINED$
 cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
-expect Raycat Probe B has the following entity data: 7[0-9]{2}$
+expect Raycat Probe B has the following entity data: (?:77[3-9]|7[89][0-9]|800)$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
 cmd data get entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] UUID
 expect Raycat Patient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
 cmd data get entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] Pos
