@@ -8,12 +8,26 @@ use moddedmc_api::{
     content::{Block, Content, State, WorldExtension},
     effects::{self, SOUND_BLOCKS},
     interaction::PreUseRay,
-    items, tags, worldgen_lookup,
+    items, resources, tags, worldgen_lookup,
 };
 
 use crate::{CONTENT, IDENTITY, exchange, module_enabled};
 
 static DROP_DOWN: OnceLock<()> = OnceLock::new();
+
+const INDUSTRIAL_CONFIG: &str = "industrial-palette.json";
+const IRON_LADDER_RECIPE: [&str; 2] = [
+    "quark:recipe/building/crafting/iron_ladder.json",
+    "quark:advancement/recipes/building_blocks/building/crafting/iron_ladder.json",
+];
+
+fn iron_ladder_recipe_enabled(module_enabled: bool, options: &serde_json::Value) -> bool {
+    module_enabled
+        && options
+            .get("enableIronLadder")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(true)
+}
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     let config = std::fs::read(moddedmc_api::data_dir().join("enhanced-ladders.json"))
@@ -174,6 +188,17 @@ pub(crate) fn register(
         }
     }
 
+    let industrial = std::fs::read_to_string(moddedmc_api::data_dir().join(INDUSTRIAL_CONFIG))
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .unwrap_or_default();
+    if !iron_ladder_recipe_enabled(module_enabled(INDUSTRIAL_CONFIG), &industrial) {
+        let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        for file in IRON_LADDER_RECIPE {
+            resources.disable_pack_resource(registry, file)?;
+        }
+    }
+    // Keep the registered block for existing worlds; only its recipe pair is gated here.
     const IRON_LADDER: &str = "quark:iron_ladder";
     register_block(content, registry, "iron", "Iron Ladder")?;
     physics.set(registry, IRON_LADDER, 0.8, 0.8, false, "minecraft:ladder")?;
@@ -222,4 +247,47 @@ pub(crate) fn register_wood(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    #[test]
+    fn industrial_ladder_recipe_requires_module_and_its_individual_option() {
+        for value in [
+            json!(null),
+            json!({}),
+            json!({"enableIronLadder": true}),
+            json!({"enableIronLadder": "false"}),
+            json!({"enableIronPlates": false}),
+        ] {
+            assert!(iron_ladder_recipe_enabled(true, &value));
+            assert!(!iron_ladder_recipe_enabled(false, &value));
+        }
+        let disabled = json!({"enableIronLadder": false, "enableIronPlates": true});
+        assert!(!iron_ladder_recipe_enabled(true, &disabled));
+        assert!(!iron_ladder_recipe_enabled(false, &disabled));
+    }
+
+    #[test]
+    fn iron_ladder_recipe_and_unlock_share_the_exact_released_flag() {
+        let recipe: Value = serde_json::from_str(include_str!(
+            "../resources/data/quark/recipe/building/crafting/iron_ladder.json"
+        ))
+        .unwrap();
+        let advance: Value = serde_json::from_str(include_str!(
+            "../resources/data/quark/advancement/recipes/building_blocks/building/crafting/iron_ladder.json"
+        ))
+        .unwrap();
+        let conditions = json!([{"type": "zeta:flag", "flag": "iron_ladder"}]);
+        assert_eq!(recipe["neoforge:conditions"], conditions);
+        assert_eq!(advance["neoforge:conditions"], conditions);
+        assert_eq!(recipe["result"], json!({"id": "quark:iron_ladder", "count": 3}));
+        assert_eq!(
+            advance["rewards"]["recipes"],
+            json!(["quark:building/crafting/iron_ladder"])
+        );
+    }
 }
