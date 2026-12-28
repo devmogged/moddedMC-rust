@@ -98,6 +98,38 @@ class NativeMapCanvasTest {
     }
 
     @Test
+    void doubleAccessorRetainsExactNumericVersionMeaning() {
+        var tag = new CompoundTag();
+        assertEquals(0.0, tag.getDoubleOr("version", 0.0));
+        tag.putString("version", "1");
+        assertEquals(0.0, tag.getDoubleOr("version", 0.0));
+
+        tag.putByte("version", (byte) 1);
+        assertEquals(1.0, tag.getDoubleOr("version", 0.0));
+        tag.putShort("version", (short) 1);
+        assertEquals(1.0, tag.getDoubleOr("version", 0.0));
+        tag.putInt("version", 1);
+        assertEquals(1.0, tag.getDoubleOr("version", 0.0));
+        tag.putLong("version", 1L);
+        assertEquals(1.0, tag.getDoubleOr("version", 0.0));
+        tag.putFloat("version", 1.0f);
+        assertEquals(1.0, tag.getDoubleOr("version", 0.0));
+        tag.putDouble("version", 1.0);
+        assertEquals(1.0, tag.getDoubleOr("version", 0.0));
+
+        tag.putLong("version", 4_294_967_297L);
+        assertEquals(4_294_967_297.0, tag.getDoubleOr("version", 0.0));
+        tag.putDouble("version", 1.5);
+        assertEquals(1.5, tag.getDoubleOr("version", 0.0));
+        tag.putDouble("version", Math.nextUp(1.0));
+        assertEquals(Math.nextUp(1.0), tag.getDoubleOr("version", 0.0));
+        tag.putDouble("version", Double.NaN);
+        assertTrue(Double.isNaN(tag.getDoubleOr("version", 0.0)));
+        tag.putDouble("version", Double.POSITIVE_INFINITY);
+        assertEquals(Double.POSITIVE_INFINITY, tag.getDoubleOr("version", 0.0));
+    }
+
+    @Test
     void paletteAndPixelCountsMustMatchExistingBounds() {
         for (int count : new int[]{0, 257}) {
             assertNull(NativeMapCanvas.readRaster(data(root(1, new int[count], new byte[PIXELS]))));
