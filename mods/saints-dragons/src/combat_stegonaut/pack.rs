@@ -302,3 +302,44 @@ mod capacity_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod leader_candidate_tests {
+    use super::leader_candidates;
+
+    #[test]
+    fn fallback_preserves_every_candidate_and_query_order() {
+        let ids: Vec<_> = (1000..1300).rev().collect();
+        let result = leader_candidates(
+            Some(([47.5, 80.0, -0.5], [48.5, 83.0, 0.5])),
+            42,
+            |min, max, except, exclude| {
+                assert_eq!(min, [-0.5, 32.0, -48.5]);
+                assert_eq!(max, [96.5, 131.0, 48.5]);
+                assert_eq!(except, 42);
+                assert_eq!(
+                    exclude,
+                    moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER
+                );
+                ids.clone()
+            },
+        );
+        assert_eq!(result.len(), 300);
+        assert_eq!(result.last(), Some(&1000));
+        assert_eq!(result, ids);
+    }
+
+    #[test]
+    fn malformed_member_body_has_no_fallback_candidates_or_query() {
+        for bounds in [
+            None,
+            Some(([0.0, f64::NAN, 0.0], [1.0; 3])),
+            Some(([0.0; 3], [1.0, f64::INFINITY, 1.0])),
+            Some(([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3])),
+            Some(([2.0, 0.0, 0.0], [1.0; 3])),
+        ] {
+            let candidates = leader_candidates(bounds, 42, |_, _, _, _| panic!("invalid bounds"));
+            assert!(candidates.is_empty());
+        }
+    }
+}
