@@ -694,6 +694,42 @@ impl Inventory {
             .collect::<Option<Vec<_>>>()?;
         sorted.sort_by(|a, b| a.0.cmp(&b.0));
 
+        // Empty remembered slots may accept actual matching stock before
+        // ordinary packing. Keep occupied memory, locks and no-sort intact.
+        let empty_memory: Vec<_> = self
+            .slots
+            .iter()
+            .enumerate()
+            .filter_map(|(index, slot)| {
+                (slot.is_none()
+                    && locking::reserved(&self.entity, index).is_none()
+                    && !no_sort.contains(&index)
+                    && crate::memory::reserved(&self.entity, index))
+                .then_some(index)
+            })
+            .collect();
+        let mut refills = vec![None; empty_memory.len()];
+        for (_, limit, group) in &mut sorted {
+            if *limit == 0 {
+                return None;
+            }
+            for (&index, planned) in empty_memory.iter().zip(&mut refills) {
+                if group.total == 0 {
+                    break;
+                }
+                if planned.is_some()
+                    || !crate::memory::allows(&self.entity, index, &group.template)
+                {
+                    continue;
+                }
+                let count = group.total.min(*limit);
+                let mut stack = group.template.clone();
+                stack.insert("count".into(), Value::Int(count as i32));
+                *planned = Some(stack);
+                group.total -= count;
+            }
+        }
+
         let available = (0..self.slots.len())
             .filter(|&index| sortable(index))
             .count();
@@ -723,6 +759,13 @@ impl Inventory {
         for (index, slot) in self.slots.iter_mut().enumerate() {
             if sortable(index) {
                 *slot = ordered.next();
+            }
+        }
+        // Both plans are complete and capacity-checked before either is
+        // installed. Unsatisfied or invalid remembered slots stay empty.
+        for (index, stack) in empty_memory.into_iter().zip(refills) {
+            if let Some(stack) = stack {
+                self.slots[index] = Some(stack);
             }
         }
         Some(())
@@ -1011,6 +1054,116 @@ mod atomic_pages {
             Value::Int(cap as i32 + 1),
         );
         assert!(Inventory::read_bank(&wire(&data), chest).is_none());
+    }
+
+    #[test]
+    fn sort_refills_only_empty_matching_memory_from_actual_stock() {
+        let item = |id: &str, count| {
+            Compound::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(count)),
+            ])
+        };
+        let cobble = |count| item("minecraft:cobblestone", count);
+        let diamond = |count, marker| {
+            let mut stack = item("minecraft:diamond", count);
+            stack.insert(
+                "components".into(),
+                fastnbt::nbt!({"minecraft:custom_data":{"Mark":marker}}),
+            );
+            stack
+        };
+        let data = Compound::from([
+            (
+                "sophisticatedstorage:memorySlots".into(),
+                Value::Compound(Compound::from([
+                    ("0".into(), Value::String("minecraft:cobblestone".into())),
+                    ("1".into(), Value::Compound(diamond(1, 7))),
+                    ("2".into(), Value::Compound(diamond(1, 8))),
+                    ("3".into(), Value::Int(99)),
+                    ("4".into(), Value::String("minecraft:cobblestone".into())),
+                    ("5".into(), Value::String("minecraft:cobblestone".into())),
+                    ("6".into(), Value::String("minecraft:cobblestone".into())),
+                    ("7".into(), Value::String("minecraft:cobblestone".into())),
+                    ("13".into(), Value::String("minecraft:redstone".into())),
+                    ("99".into(), Value::String("minecraft:cobblestone".into())),
+                ])),
+            ),
+            (
+                "sophisticatedstorage:noSortSlots".into(),
+                Value::IntArray(fastnbt::IntArray::new(vec![4])),
+            ),
+            ("locked".into(), Value::Byte(1)),
+            (
+                "lockedSlots".into(),
+                fastnbt::nbt!({"5":"minecraft:cobblestone"}),
+            ),
+        ]);
+        let mut inv = Inventory::from_entity(data, 14).unwrap();
+        let iron = item("minecraft:iron_ingot", 5);
+        let gold = item("minecraft:gold_ingot", 1);
+        inv.slots[6] = Some(iron.clone());
+        inv.slots[7] = Some(cobble(2));
+        inv.slots[8] = Some(cobble(60));
+        inv.slots[9] = Some(diamond(3, 8));
+        inv.slots[10] = Some(diamond(4, 7));
+        inv.slots[11] = Some(cobble(20));
+        inv.slots[12] = Some(gold.clone());
+        let before = inv.entity.clone();
+        inv.sort(|id, _, _| Some((id.to_owned(), 64))).unwrap();
+        assert_eq!(
+            inv.slots,
+            vec![
+                Some(cobble(64)),
+                Some(diamond(4, 7)),
+                Some(diamond(3, 8)),
+                None,
+                None,
+                None,
+                Some(iron),
+                Some(cobble(2)),
+                Some(cobble(16)),
+                Some(gold),
+                None,
+                None,
+                None,
+                None,
+            ]
+        );
+        assert_eq!(inv.entity, before);
+    }
+
+    #[test]
+    fn impossible_ordinary_sort_does_not_install_planned_memory_refills() {
+        let item = |id: &str, count| {
+            Compound::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(count)),
+            ])
+        };
+        let data = Compound::from([
+            (
+                "sophisticatedstorage:memorySlots".into(),
+                fastnbt::nbt!({"2":"minecraft:cobblestone"}),
+            ),
+            (
+                "sophisticatedstorage:noSortSlots".into(),
+                Value::IntArray(fastnbt::IntArray::new(vec![3])),
+            ),
+        ]);
+        let mut inv = Inventory::from_entity(data, 4).unwrap();
+        // Existing wide stacks can require repacking under a lower current
+        // limit. A matching refill alone cannot make the whole plan fit.
+        inv.slots[0] = Some(item("minecraft:cobblestone", 65));
+        inv.slots[1] = Some(item("minecraft:diamond", 65));
+        inv.slots[3] = Some(item("minecraft:stick", 1));
+        let before = inv.clone();
+        assert!(inv.sort(|id, _, _| Some((id.to_owned(), 64))).is_none());
+        assert_eq!(inv.slots, before.slots);
+        assert_eq!(inv.entity, before.entity);
+        assert!(inv.sort(|id, _, _| Some((id.to_owned(), 0))).is_none());
+        assert_eq!(inv.slots, before.slots);
+        assert_eq!(inv.entity, before.entity);
     }
 
     #[test]
