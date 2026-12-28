@@ -22,6 +22,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 from zipfile import BadZipFile, ZipFile
@@ -44,7 +45,7 @@ AUDITED_AUXILIARY_PATHS = {
 }
 
 
-def git(root, *args):
+def git_environment():
     # A digest receipt must read this checkout's actual Git objects, not
     # ambient repository/config overrides or a local replacement view.
     env = {key: value for key, value in os.environ.items()
@@ -53,8 +54,12 @@ def git(root, *args):
                GIT_NO_REPLACE_OBJECTS="1", GIT_NO_LAZY_FETCH="1",
                GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0",
                GIT_ALLOW_PROTOCOL="")
+    return env
+
+
+def git(root, *args):
     return subprocess.check_output(["git", "--no-replace-objects", *args],
-                                   cwd=root, env=env).decode("utf-8")
+                                   cwd=root, env=git_environment()).decode("utf-8")
 
 
 def note_changes(paths, *, host):
@@ -77,6 +82,17 @@ def note_changes(paths, *, host):
             "package_or_fixture_outputs": sorted(outputs)}
 
 
+def plain_artifact(path):
+    # Stable local path custody before a read, not a concurrent replacement
+    # guarantee. A path-only approval cannot distinguish an extra hardlink.
+    info = path.lstat()
+    reparse = getattr(info, "st_file_attributes", 0) & getattr(
+        stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+    if reparse or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise ValueError(f"artifact must be a regular single-link file: {path}")
+    return path
+
+
 def artifact_path(root, rel, *, host):
     posix = Path(rel)
     parts = posix.parts
@@ -88,7 +104,7 @@ def artifact_path(root, rel, *, host):
     candidate = root / posix
     if candidate.resolve(strict=True) != candidate:
         raise ValueError(f"redirected artifact location: {rel}")
-    return candidate
+    return plain_artifact(candidate)
 
 
 def digest(root, path, expected, *, host):
@@ -143,7 +159,7 @@ def package_path(root, name, approved):
         canonical = path.resolve(strict=True)
         if path != canonical or canonical not in approved or path.suffix != ".mmc":
             raise ValueError(f"unapproved or redirected package: {name}")
-        return canonical
+        return plain_artifact(canonical)
     return artifact_path(root, name, host=False)
 
 
@@ -191,6 +207,38 @@ def expect_engine(root, ref, value):
         raise ValueError(f"engine/pumpkin gitlink mismatch for {ref}: {actual}")
 
 
+def check_engine_index(checkout):
+    # A clean status alone can hide assume-unchanged, skip-worktree or
+    # unresolved index entries. Require the ordinary visible tracked index.
+    index = git(checkout, "-c", "core.fsmonitor=false", "ls-files", "-v", "--stage", "-z")
+    if len(index) > 8 << 20 or (index and not index.endswith("\0")):
+        raise ValueError("engine/pumpkin index cannot be safely reviewed")
+    for record in index.split("\0")[:-1]:
+        metadata, sep, name = record.partition("\t")
+        fields = metadata.split(" ")
+        if (not sep or not name or len(fields) != 4 or fields[0] != "H" or fields[3] != "0"
+                or fields[1] not in ("100644", "100755", "120000", "160000")):
+            raise ValueError("engine/pumpkin index has hidden or unresolved tracked paths")
+        # The pinned engine has no nested gitlinks. A nested checkout would
+        # have its own effective filter config; do not let status traverse it.
+        if fields[1] == "160000":
+            raise ValueError("engine/pumpkin nested submodule needs review")
+
+
+def check_engine_filters(checkout):
+    # Index refresh during status can execute a local clean/process filter.
+    # Check the effective local/worktree config first; only a clean no-match
+    # result is accepted. This assumes a stable, trusted checkout, not an
+    # arbitrary repository configuration sandbox.
+    filters = subprocess.run(
+        ["git", "--no-replace-objects", "-c", "core.fsmonitor=false",
+         "config", "--includes", "--get-regexp", r"^filter\..*\.(clean|process)$"],
+        cwd=checkout, env=git_environment(), capture_output=True,
+    )
+    if filters.returncode != 1 or filters.stdout or filters.stderr:
+        raise ValueError("engine/pumpkin clean/process filters need review")
+
+
 def checkout_engine(root):
     checkout = (root / "engine" / "pumpkin").resolve(strict=True)
     top = Path(git(checkout, "rev-parse", "--show-toplevel").strip()).resolve()
@@ -199,7 +247,9 @@ def checkout_engine(root):
     actual = object_id(checkout, "HEAD")
     head = object_id(root, "HEAD")
     expect_engine(root, head, actual)
-    if git(checkout, "status", "--porcelain", "--untracked-files=normal"):
+    check_engine_filters(checkout)
+    check_engine_index(checkout)
+    if git(checkout, "-c", "core.fsmonitor=false", "status", "--porcelain", "--untracked-files=normal"):
         raise ValueError("engine/pumpkin checkout is dirty")
     return {"root_head": head, "nested_head": actual}
 

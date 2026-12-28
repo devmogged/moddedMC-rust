@@ -25,12 +25,19 @@ const LOVE_HEARTS: u8 = 18;
 struct Config {
     range: f64,
     cooldown: u64,
-    max_animals: usize,
+    max_animals: i32,
     love_chance: f64,
     look_chance: f64,
 }
 
 impl Config {
+    fn max_animals(value: &serde_json::Value) -> i32 {
+        value
+            .as_i64()
+            .and_then(|n| i32::try_from(n).ok())
+            .unwrap_or(32)
+    }
+
     fn load() -> Self {
         let json = std::fs::read_to_string(moddedmc_api::data_dir().join("feeding-trough.json"))
             .ok()
@@ -42,10 +49,7 @@ impl Config {
                 .filter(|r| r.is_finite() && *r >= 0.)
                 .unwrap_or(10.),
             cooldown: json["cooldown"].as_u64().filter(|t| *t >= 1).unwrap_or(30),
-            max_animals: json["maxAnimals"]
-                .as_u64()
-                .and_then(|n| usize::try_from(n).ok())
-                .unwrap_or(32),
+            max_animals: Self::max_animals(&json["maxAnimals"]),
             love_chance: json["loveChance"]
                 .as_f64()
                 .filter(|p| *p > 0. && *p <= 1.)
@@ -381,9 +385,13 @@ fn crowd_bounds(pos: Pos, range: f64) -> Option<([f64; 3], [f64; 3])> {
 
 fn within_animal_limit(
     candidates: impl IntoIterator<Item = i32>,
-    limit: usize,
+    limit: i32,
     mut is_animal: impl FnMut(i32) -> bool,
 ) -> bool {
+    let Ok(limit) = usize::try_from(limit) else {
+        // The original unrestricted signed threshold rejects even an empty census.
+        return false;
+    };
     let mut animals = 0;
     for id in candidates {
         if is_animal(id) {
@@ -484,4 +492,32 @@ fn trough_crowd_bounds_keep_the_inflated_cell_and_reject_invalid_range() {
     for invalid in [f64::NAN, f64::INFINITY, -1.] {
         assert!(crowd_bounds(pos, invalid).is_none());
     }
+}
+
+#[test]
+fn trough_accepts_signed_released_animal_limit_and_preserves_invalid_default() {
+    use serde_json::json;
+    for value in [-1, i32::MIN, 0, 31, i32::MAX] {
+        assert_eq!(Config::max_animals(&json!(value)), value);
+    }
+    for invalid in [
+        json!(null),
+        json!("-1"),
+        json!(2.5),
+        json!(i64::from(i32::MAX) + 1),
+        json!(i64::from(i32::MIN) - 1),
+    ] {
+        assert_eq!(Config::max_animals(&invalid), 32);
+    }
+}
+
+#[test]
+fn trough_negative_crowd_limit_never_enters_love_even_with_empty_census() {
+    for limit in [-1, i32::MIN] {
+        assert!(!within_animal_limit(std::iter::empty(), limit, |_| false));
+        assert!(!within_animal_limit(0..300, limit, |_| true));
+    }
+    assert!(within_animal_limit(std::iter::empty(), 0, |_| false));
+    assert!(!within_animal_limit(0..1, 0, |_| true));
+    assert!(within_animal_limit(0..32, 32, |_| true));
 }

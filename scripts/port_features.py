@@ -6,6 +6,7 @@ import re
 import zipfile
 from pathlib import Path
 
+from port_classfile import class_members
 from port_conditions import MOD_ID, predicate
 from port_crafting import (TYPES, crafting_steps, ingredient, item, opening, recipe,
                            simple_result, smithing_steps, tag_examples)
@@ -18,9 +19,12 @@ BASE = "plus/dragons/createdragonsplus/config/FeaturesConfig"
 TYPE = f"L{BASE}$ConfigFeature;"
 
 
-def declarations(methods):
+def declarations(methods, *, hashes=None):
     """Recognize a literal feature(boolean, path, comments) stored directly in a field."""
     result = {}
+    # Registrations intentionally reads base classes only. Retain the decoded
+    # declaration, but mark a direct owner whose versioned body is unknown.
+    shadowed = class_members(hashes).numeric_shadows if hashes is not None else ()
     for (owner, name, desc), code in methods.items():
         if (name != "<init>" or desc != "()V" or len(code) < 5
                 or code[:2] != [("INSTANCE",), ("LOAD", "0")] or code[2][0] != "STRING"
@@ -52,6 +56,8 @@ def declarations(methods):
                     or code.count(code[j]) != 1 or key in result):
                 raise ValueError(f"{key}: missing or ambiguous feature field")
             result[key] = dict(field=f"{owner}#{code[j][2]}", default=code[start - 2][1] == "1", aliases=aliases)
+            if owner in shadowed:
+                result[key]["versioned_owner"] = owner
     return result
 
 
@@ -61,7 +67,7 @@ def inspect(jar, expected=None):
     release = Release(jar, reg, normalize=False)
     if expected and release.sha256 != expected:
         raise ValueError("release changed during feature analysis")
-    return declarations(next(method_groups([reg], "--tables")))
+    return declarations(next(method_groups([reg], "--tables")), hashes=release.hashes)
 
 
 def metadata(jar, *, optional=False):
@@ -107,6 +113,8 @@ def bindings(release, port, peers=None):
         if (not row or not isinstance(rule, dict) or row["field"] != rule.get("field")
                 or row["default"] is not rule.get("default") or key in local):
             raise ValueError(f"{key}: review changed feature, default or override")
+        if row.get("versioned_owner") == row["field"].split("#", 1)[0]:
+            raise ValueError(f"{key}: review versioned feature declaration owner {row['versioned_owner']}")
         extra = rule.keys() - {"field", "default"}
         if (extra == {"config"} and not row["default"] and isinstance(rule["config"], str)
                 and re.fullmatch("[a-z][a-z0-9_]*", rule["config"])):

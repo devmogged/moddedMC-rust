@@ -1,9 +1,13 @@
 """Deterministic tests; no build, service, or real artifact is needed."""
+import errno
 import hashlib
 from io import BytesIO
 import os
 from pathlib import Path
+import stat
 import subprocess
+import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 import warnings
@@ -100,6 +104,88 @@ class ReceiptTest(unittest.TestCase):
         self.assertEqual(raw_git("diff", "--name-only", before, after, "--"), "")
         self.assertEqual(verifier.scope(root, before, after, host=True), expected_pin)
 
+    def test_engine_index_rejects_incomplete_or_unmerged_entries(self):
+        normal = f"H 100644 {'a' * 40} 0\tsource.txt\0"
+        with patch.object(verifier, "git", return_value=normal):
+            verifier.check_engine_index(Path("."))
+        for raw in (normal[:-1], normal.replace(" 0\t", " 2\t")):
+            with (self.subTest(index=raw),
+                  patch.object(verifier, "git", return_value=raw),
+                  self.assertRaisesRegex(ValueError, "index")):
+                verifier.check_engine_index(Path("."))
+        with (patch.object(verifier, "git", return_value=normal.replace("100644", "160000")),
+              self.assertRaisesRegex(ValueError, "nested submodule needs review")):
+            verifier.check_engine_index(Path("."))
+
+    def test_engine_checkout_cannot_hide_tracked_changes_or_run_configured_filters(self):
+        from test_port_fast_tooling import PackModTests
+
+        PackModTests()._with_isolated_git_fixture(self._exercise_engine_checkout)
+
+    def _exercise_engine_checkout(self, root):
+        def raw_git(repo, *args):
+            return subprocess.check_output(["git", *args], cwd=repo).decode("utf-8").strip()
+
+        def init(repo):
+            raw_git(repo, "init")
+            raw_git(repo, "config", "user.name", "Fixture Test")
+            raw_git(repo, "config", "user.email", "fixture@example.invalid")
+            raw_git(repo, "config", "core.autocrlf", "false")
+
+        init(root)
+        nested = root / "engine" / "pumpkin"
+        nested.mkdir(parents=True)
+        init(nested)
+        source = nested / "source.txt"
+        pristine = b"owned engine fixture\n"
+        source.write_bytes(pristine)
+        raw_git(nested, "add", "source.txt")
+        raw_git(nested, "commit", "-m", "owned engine fixture")
+        pin = raw_git(nested, "rev-parse", "HEAD")
+        raw_git(root, "update-index", "--add", "--cacheinfo", f"160000,{pin},engine/pumpkin")
+        raw_git(root, "commit", "-m", "owned root gitlink")
+        expected = {"root_head": raw_git(root, "rev-parse", "HEAD"), "nested_head": pin}
+        with patch.object(verifier, "git", wraps=verifier.git) as calls:
+            self.assertEqual(verifier.checkout_engine(root), expected)
+        self.assertIn(
+            (nested, "-c", "core.fsmonitor=false", "status", "--porcelain", "--untracked-files=normal"),
+            [call.args for call in calls.call_args_list],
+        )
+
+        source.write_bytes(b"changed ordinary fixture\n")
+        with self.assertRaisesRegex(ValueError, "checkout is dirty"):
+            verifier.checkout_engine(root)
+        source.write_bytes(pristine)
+        self.assertEqual(verifier.checkout_engine(root), expected)
+
+        for flag in ("assume-unchanged", "skip-worktree"):
+            with self.subTest(flag=flag):
+                raw_git(nested, "update-index", "--" + flag, "source.txt")
+                source.write_bytes(b"changed hidden fixture\n")
+                self.assertEqual(raw_git(nested, "status", "--porcelain", "--untracked-files=normal"), "")
+                with self.assertRaisesRegex(ValueError, "index has hidden or unresolved"):
+                    verifier.checkout_engine(root)
+                source.write_bytes(pristine)
+                raw_git(nested, "update-index", "--no-" + flag, "source.txt")
+                self.assertEqual(verifier.checkout_engine(root), expected)
+
+        real_git = verifier.git
+
+        def no_status(repo, *args):
+            if "status" in args:
+                raise AssertionError("status must not run with a configured filter")
+            return real_git(repo, *args)
+
+        for kind in ("clean", "process"):
+            with self.subTest(filter=kind):
+                key = "filter.synthetic." + kind
+                raw_git(nested, "config", key, "inert-receipt-filter-never-run")
+                with (patch.object(verifier, "git", side_effect=no_status),
+                      self.assertRaisesRegex(ValueError, "clean/process filters need review")):
+                    verifier.checkout_engine(root)
+                raw_git(nested, "config", "--unset", key)
+                self.assertEqual(verifier.checkout_engine(root), expected)
+
     def test_docs_only_vs_known_and_unclassified_input(self):
         self.assertEqual(verifier.note_changes(
             ["README.md", "docs/changes.md"], host=True)["runtime_or_unclassified"], [])
@@ -121,10 +207,91 @@ class ReceiptTest(unittest.TestCase):
         with patch.object(Path, "resolve", return_value=root / "redirected"):
             with self.assertRaisesRegex(ValueError, "redirected"):
                 verifier.artifact_path(root, "target/host-abcdefab/pack-dev.exe", host=True)
-        with patch.object(Path, "resolve", autospec=True, side_effect=lambda p, **_: p):
+        with (patch.object(Path, "resolve", autospec=True, side_effect=lambda p, **_: p),
+              patch.object(Path, "lstat", return_value=SimpleNamespace(st_mode=stat.S_IFREG, st_nlink=1))):
             for path, host in (("target/host-history-aabbccdd/pack-dev.exe", True),
                                ("target/mods-example/example.mmc", False)):
                 self.assertEqual(verifier.artifact_path(root, path, host=host), root / path)
+
+    def test_stable_artifact_selection_accepts_regular_owned_and_approved_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary).resolve()
+            root = base / "checkout"
+            host = root / "target/host-abcdefab/pack-dev.exe"
+            package = root / "target/mods-example/example.mmc"
+            external = base / "approved.mmc"
+            for path in (host, package, external):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"inert fixture")
+            self.assertEqual(verifier.artifact_path(root, host.relative_to(root).as_posix(), host=True), host)
+            expected = hashlib.sha256(b"inert fixture").hexdigest()
+            self.assertEqual(verifier.digest(root, host.relative_to(root).as_posix(), expected, host=True), expected)
+            self.assertEqual(verifier.package_path(root, package.relative_to(root).as_posix(), ()), package)
+            self.assertEqual(verifier.package_path(root, str(external), (external,)), external)
+
+            for path in (host, package, external):
+                path.unlink()
+                path.mkdir()
+            with patch.object(Path, "open", side_effect=AssertionError("nonregular artifact opened")):
+                with self.assertRaisesRegex(ValueError, "regular single-link"):
+                    verifier.digest(root, host.relative_to(root).as_posix(), "0" * 64, host=True)
+                with self.assertRaisesRegex(ValueError, "regular single-link"):
+                    verifier.package_path(root, package.relative_to(root).as_posix(), ())
+                with self.assertRaisesRegex(ValueError, "regular single-link"):
+                    verifier.package_path(root, str(external), (external,))
+
+    def test_stable_artifact_selection_refuses_hardlinks(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary).resolve()
+            root = base / "checkout"
+            host = root / "target/host-abcdefab/pack-dev.exe"
+            package = root / "target/mods-example/example.mmc"
+            external = base / "approved.mmc"
+            external.write_bytes(b"inert fixture")
+            try:
+                for path in (host, package):
+                    path.parent.mkdir(parents=True)
+                    os.link(external, path)
+            except NotImplementedError:
+                self.skipTest("hard links unavailable")
+            except OSError as error:
+                if error.errno not in (errno.EACCES, errno.EPERM, errno.ENOSYS, errno.ENOTSUP):
+                    raise
+                self.skipTest("hard links unavailable on fixture filesystem")
+            self.assertEqual(external.stat().st_nlink, 3)
+            with patch.object(Path, "open", side_effect=AssertionError("hardlinked artifact opened")):
+                with self.assertRaisesRegex(ValueError, "regular single-link"):
+                    verifier.digest(root, host.relative_to(root).as_posix(), "0" * 64, host=True)
+                with self.assertRaisesRegex(ValueError, "regular single-link"):
+                    verifier.package_path(root, package.relative_to(root).as_posix(), ())
+                with self.assertRaisesRegex(ValueError, "regular single-link"):
+                    verifier.package_path(root, str(external), (external,))
+            host.unlink()
+            package.unlink()
+            self.assertEqual(verifier.package_path(root, str(external), (external,)), external)
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO creation unavailable")
+    def test_stable_artifact_selection_refuses_fifo_without_opening(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary).resolve()
+            root = base / "checkout"
+            host = root / "target/host-abcdefab/pack-dev.exe"
+            external = base / "approved.mmc"
+            host.parent.mkdir(parents=True)
+            try:
+                os.mkfifo(host)
+                os.mkfifo(external)
+            except NotImplementedError:
+                self.skipTest("FIFO creation unavailable")
+            except OSError as error:
+                if error.errno not in (errno.EACCES, errno.EPERM, errno.ENOSYS, errno.ENOTSUP):
+                    raise
+                self.skipTest("FIFO creation unavailable on fixture filesystem")
+            with patch.object(Path, "open", side_effect=AssertionError("FIFO opened")):
+                with self.assertRaisesRegex(ValueError, "regular single-link"):
+                    verifier.digest(root, host.relative_to(root).as_posix(), "0" * 64, host=True)
+                with self.assertRaisesRegex(ValueError, "regular single-link"):
+                    verifier.package_path(root, str(external), (external,))
 
     def test_digest_match_and_mismatch(self):
         expected = hashlib.sha256(b"accepted bytes").hexdigest()
@@ -226,7 +393,8 @@ class ReceiptTest(unittest.TestCase):
     def test_external_package_requires_exact_canonical_file(self):
         root = Path.cwd().resolve()
         path = root / "example.mmc"
-        with patch.object(Path, "resolve", autospec=True, side_effect=lambda p, **_: p):
+        with (patch.object(Path, "resolve", autospec=True, side_effect=lambda p, **_: p),
+              patch.object(Path, "lstat", return_value=SimpleNamespace(st_mode=stat.S_IFREG, st_nlink=1))):
             with self.assertRaisesRegex(ValueError, "unapproved"):
                 verifier.package_path(root, str(path), (root,))
             self.assertEqual(verifier.package_path(root, str(path), (path,)), path)
@@ -281,6 +449,7 @@ class ReceiptTest(unittest.TestCase):
         root = Path.cwd().resolve()
         path = root / "example.mmc"
         with (patch.object(Path, "resolve", autospec=True, side_effect=lambda p, **_: p),
+              patch.object(Path, "lstat", return_value=SimpleNamespace(st_mode=stat.S_IFREG, st_nlink=1)),
               patch.object(Path, "open", side_effect=lambda *_: BytesIO(changed))):
             approved = verifier.package_path(root, str(path), (path,))
             with self.assertRaisesRegex(ValueError, "package SHA-256 mismatch"):

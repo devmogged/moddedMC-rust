@@ -1,4 +1,4 @@
-"""Diagnose inherited full-palette hardness against Create's released override.
+"""Guard released full-palette hardness and retained physical-donor fields.
 
 Only checked-in block metadata from the exact engine submodule is read.
 This is a source/metadata regression, not a packaged or in-world mining test.
@@ -27,16 +27,16 @@ FAMILY_DONORS = {
 
 
 class CreateFullPaletteHardnessTests(unittest.TestCase):
-    def test_inherited_full_palette_hardness_matches_released_override(self):
+    def test_full_palette_hardness_preserves_exact_physical_donor_fields(self):
         # Released AllPaletteStoneTypes applies destroyTime(1.25f) to these
         # five base families, and PalettesVariantEntry copies that property
         # into the full block patterns. Current full/pillar registration uses
-        # the following physical donors, without a hardness override.
+        # the following physical donors with the explicit released override.
         source = (ROOT / "mods" / "create" / "src" / "decor_data.rs").read_text(
             encoding="utf-8"
         )
         rows = {}
-        for table, next_table in (("BLOCKS", "PILLARS"), ("PILLARS", "PANES")):
+        for table, next_table in (("BLOCKS", "PILLARS"), ("PILLARS", "ITEMS")):
             section = source.split(f"pub const {table}", 1)[1].split(
                 f"pub const {next_table}", 1
             )[0]
@@ -105,16 +105,47 @@ class CreateFullPaletteHardnessTests(unittest.TestCase):
                 },
             }
 
-        # Compare the actual inherited values to the released requirement.
-        # A mismatch is a real source/data failure. Its bounded detail gives
-        # the exact current donor facts needed to preserve unrelated physics.
-        # Do not change this diagnostic solely to obtain a green run.
-        observed = {name: row["hardness"] for name, row in evidence.items()}
-        expected = dict.fromkeys(evidence, RELEASE_HARDNESS)
+        # The initial test (ee005b27, Scripts job 161651793788) genuinely
+        # failed: the pinned donors inherit 0.75/3.0/0.8/1.5, not the
+        # released hardness 1.25. Preserve that immutable receipt. The product
+        # now overrides only hardness; compare its preserved donor fields to
+        # the actual raw metadata rather than asserting inherited hardness.
+        product = (ROOT / "mods" / "create" / "src" / "decor.rs").read_text(
+            encoding="utf-8"
+        )
+        material = product.split("fn stone_material(", 1)[1].split(
+            "fn full_palette_family(", 1
+        )[0]
+        authored_targets = {}
+        for family, donor, hardness in re.findall(
+            r'"([^"]+)"\s*=>\s*\("minecraft:([^"]+)",\s*Some\(([0-9.]+)\),',
+            material,
+        ):
+            if family in FAMILY_DONORS:
+                self.assertNotIn(family, authored_targets)
+                authored_targets[family] = (donor, float(hardness))
+        self.assertEqual(
+            authored_targets,
+            {family: (donor, RELEASE_HARDNESS) for family, donor in FAMILY_DONORS.items()},
+        )
+
+        donor_physics = product.split("const FULL_PALETTE_DONOR_PHYSICS", 1)[1].split(
+            "];", 1
+        )[0]
+        authored = {}
+        for donor, blast, tool in re.findall(
+            r'\("minecraft:([^"]+)",\s*([0-9.]+),\s*(true|false)\)', donor_physics
+        ):
+            self.assertNotIn(donor, authored)
+            authored[donor] = (float(blast), tool == "true")
+        observed = {
+            name: (facts["blast_resistance"], facts["tool_required"])
+            for name, facts in evidence.items()
+        }
         self.maxDiff = 8000
         self.assertEqual(
-            observed, expected,
-            f"pinned blocks.json blob={blob}; full palette target hardness=1.25; "
+            authored, observed,
+            f"pinned blocks.json blob={blob}; full palette target hardness={RELEASE_HARDNESS}; "
             f"actual donor facts={json.dumps(evidence, sort_keys=True)}",
         )
 

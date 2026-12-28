@@ -138,9 +138,10 @@ fn stone_material(path: &str) -> Option<BlockMaterial<'static>> {
 }
 
 // The released natural stones and exactly their six full-block patterns copy
-// these seven base map colors. Do not infer palette material from an arbitrary
-// name token: partials and other decorative registrations keep their own policy.
-fn full_palette_map_color(path: &str) -> Option<&'static str> {
+// these seven base map colors; five also have an explicit hardness override.
+// Do not infer palette material from an arbitrary name token: partials and
+// other decorative registrations keep their own policy.
+fn full_palette_family(path: &str) -> Option<&str> {
     let family = if let Some(family) = path.strip_prefix("polished_cut_") {
         family
     } else if let Some(family) = path.strip_prefix("cut_") {
@@ -163,7 +164,66 @@ fn full_palette_map_color(path: &str) -> Option<&'static str> {
     ) {
         return None;
     }
-    stone_material(family)?.map_color
+    Some(family)
+}
+
+fn full_palette_map_color(path: &str) -> Option<&'static str> {
+    stone_material(full_palette_family(path)?)?.map_color
+}
+
+// The pinned physical donors' default blast resistance and tool requirement.
+// Use the original physical donor for its exact sound profile; no material
+// delegation, mining tag, map color or carrier shape is changed by this policy.
+// The ordinary metadata regression verifies these values against the engine.
+const FULL_PALETTE_DONOR_PHYSICS: [(&str, f32, bool); 4] = [
+    ("minecraft:calcite", 0.75, true),
+    ("minecraft:deepslate", 6.0, true),
+    ("minecraft:sandstone", 0.8, true),
+    ("minecraft:tuff", 6.0, true),
+];
+
+fn full_palette_hardness_override(
+    path: &str,
+    physical: &str,
+) -> Result<Option<(f32, f32, bool)>, RegistrationError> {
+    let Some(family) = full_palette_family(path) else {
+        return Ok(None);
+    };
+    let material = stone_material(family).ok_or(RegistrationError::InvalidDefinition)?;
+    let Some(hardness) = material.hardness else {
+        return Ok(None);
+    };
+    if material.template != physical {
+        return Err(RegistrationError::InvalidDefinition);
+    }
+    let (_, blast_resistance, tool_required) = FULL_PALETTE_DONOR_PHYSICS
+        .iter()
+        .copied()
+        .find(|(donor, ..)| *donor == physical)
+        .ok_or(RegistrationError::InvalidDefinition)?;
+    Ok(Some((hardness, blast_resistance, tool_required)))
+}
+
+fn set_full_palette_hardness(
+    registry: &mut Registry<'_>,
+    path: &str,
+    physical: &str,
+    id: &str,
+) -> Result<(), RegistrationError> {
+    let Some((hardness, blast_resistance, tool_required)) =
+        full_palette_hardness_override(path, physical)?
+    else {
+        return Ok(());
+    };
+    let physics = PHYSICS.get().ok_or(RegistrationError::InvalidDefinition)?;
+    physics.set(
+        registry,
+        id,
+        hardness,
+        blast_resistance,
+        tool_required,
+        physical,
+    )
 }
 
 fn full_palette_map_overrides<'a>(
@@ -223,6 +283,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             None,
         )?;
         set_full_palette_map_colors(content, registry, path, &states)?;
+        set_full_palette_hardness(registry, path, physical, &id)?;
         content.skip_tick_events(registry, &id)?;
     }
     for &(path, name, physical, vertical, horizontal) in data::PILLARS {
@@ -244,6 +305,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             Some(crate::placed_state),
         )?;
         set_full_palette_map_colors(content, registry, path, &states)?;
+        set_full_palette_hardness(registry, path, physical, &id)?;
         content.skip_tick_events(registry, &id)?;
     }
     for &(path, name, physical, double) in slab_data::SLABS {
@@ -887,5 +949,99 @@ mod palette_map_tests {
         ] {
             assert!(full_palette_map_overrides(path, [""]).is_empty(), "{path}");
         }
+    }
+}
+
+#[cfg(test)]
+mod palette_hardness_tests {
+    use super::{AXIS_PROPERTIES, data, full_palette_hardness_override};
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn all_released_full_palette_hardness_overrides_preserve_donor_fields() {
+        let mut expected = BTreeMap::new();
+        for (family, blast_resistance) in [
+            ("asurine", 6.0),
+            ("crimsite", 6.0),
+            ("limestone", 0.8),
+            ("ochrum", 0.75),
+            ("veridium", 6.0),
+        ] {
+            for path in [
+                family.to_owned(),
+                format!("cut_{family}"),
+                format!("polished_cut_{family}"),
+                format!("cut_{family}_bricks"),
+                format!("small_{family}_bricks"),
+                format!("layered_{family}"),
+            ] {
+                assert!(
+                    expected
+                        .insert(format!("create:{path}"), (1.25, blast_resistance, true))
+                        .is_none()
+                );
+            }
+            for property in AXIS_PROPERTIES {
+                assert!(
+                    expected
+                        .insert(
+                            format!("create:{family}_pillar[{property}]"),
+                            (1.25, blast_resistance, true),
+                        )
+                        .is_none()
+                );
+            }
+        }
+        let mut actual = BTreeMap::new();
+        let mut blocks = 0;
+        for &(path, _, physical, _) in data::BLOCKS {
+            if let Some(properties) = full_palette_hardness_override(path, physical).unwrap() {
+                blocks += 1;
+                assert!(actual.insert(format!("create:{path}"), properties).is_none());
+            }
+        }
+        for &(path, _, physical, ..) in data::PILLARS {
+            if let Some(properties) = full_palette_hardness_override(path, physical).unwrap() {
+                blocks += 1;
+                for property in AXIS_PROPERTIES {
+                    assert!(
+                        actual
+                            .insert(format!("create:{path}[{property}]"), properties)
+                            .is_none()
+                    );
+                }
+            }
+        }
+        assert_eq!(blocks, 35);
+        assert_eq!(actual.len(), 45);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn unrelated_palette_paths_do_not_override_hardness_and_wrong_donors_refuse() {
+        for path in [
+            "scoria",
+            "scorchia_pillar",
+            "calcite",
+            "andesite_casing",
+            "rose_quartz_block",
+            "asurine_stairs",
+            "cut_asurine_slab",
+            "cut_asurine_brick_wall",
+            "asurine_casing",
+            "small_asurine",
+            "cut_cut_asurine",
+            "polished_cut_asurine_bricks",
+            "create:asurine",
+        ] {
+            assert!(
+                full_palette_hardness_override(path, "minecraft:deepslate")
+                    .unwrap()
+                    .is_none(),
+                "{path}"
+            );
+        }
+        assert!(full_palette_hardness_override("asurine", "minecraft:calcite").is_err());
+        assert!(full_palette_hardness_override("ochrum_pillar", "minecraft:stone").is_err());
     }
 }
