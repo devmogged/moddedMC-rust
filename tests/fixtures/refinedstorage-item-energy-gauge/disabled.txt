@@ -18,13 +18,15 @@ cmd item replace entity TestClient hotbar.1 with refinedstorage:wireless_autocra
 client-step 10 wait_ticks {"ticks":10}
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":4500000000L,Marker:207501}}}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":4611686018427387904L,Marker:207502}}}] run say RSG_DISABLED_HALF
 expect RSG_DISABLED_HALF$
-client read_screen {"tooltip_slot":36,"bar_slot":36}
-client assert_result {"pointer":"/slots/36/item","equals":"refinedstorage:wireless_grid"}
+client read_screen {"tooltip_slot":36,"bar_slot":36,"include_item_properties":true}
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/36/properties/model","equals":"refinedstorage:wireless_grid"}
 client assert_result {"pointer":"/slots/36/count","equals":1}
 client assert_result {"pointer":"/slots/36/bar/visible","equals":false}
 client assert_result {"pointer":"/slots/36/tooltip","equals":["Wireless Grid"]}
-client read_screen {"tooltip_slot":37,"bar_slot":37}
-client assert_result {"pointer":"/slots/37/item","equals":"refinedstorage:wireless_autocrafting_monitor"}
+client read_screen {"tooltip_slot":37,"bar_slot":37,"include_item_properties":true}
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:compass"}
+client assert_result {"pointer":"/slots/37/properties/model","equals":"refinedstorage:wireless_autocrafting_monitor"}
 client assert_result {"pointer":"/slots/37/count","equals":1}
 client assert_result {"pointer":"/slots/37/bar/visible","equals":false}
 client assert_result {"pointer":"/slots/37/tooltip","equals":["Wireless Autocrafting Monitor"]}

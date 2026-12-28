@@ -41,9 +41,9 @@ def observed(lines):
             continue
         screen = json.loads(line.removeprefix("client read_screen "))
         slot = screen["bar_slot"]
-        assert screen == {"bar_slot": slot, "tooltip_slot": slot}
-        following = lines[index + 1:index + 5]
-        assert len(following) == 4
+        assert screen == {"bar_slot": slot, "tooltip_slot": slot, "include_item_properties": True}
+        following = lines[index + 1:index + 6]
+        assert len(following) == 5
         assert all(value.startswith("client assert_result ") for value in following)
         yield slot, [json.loads(value.removeprefix("client assert_result ")) for value in following]
 
@@ -53,7 +53,8 @@ def expected_observation(item, profile):
     text, bar = profile
     base = f"/slots/{slot}/"
     return slot, [
-        {"pointer": base + "item", "equals": key},
+        {"pointer": base + "item", "equals": "minecraft:compass"},
+        {"pointer": base + "properties/model", "equals": key},
         {"pointer": base + "count", "equals": 1},
         {"pointer": base + ("bar/visible" if bar is False else "bar"), "equals": bar},
         {"pointer": base + "tooltip", "equals": [name] if text is None else [name, text]},
@@ -97,8 +98,8 @@ class RefinedStorageEnergyGaugeFixture(unittest.TestCase):
             expected_enabled += [expected_observation(item, profile)
                                  for item, profile in zip(pair, profiles)]
         self.assertEqual(list(observed(enabled)), expected_enabled)
-        self.assertEqual(sum(line.startswith("client assert_result ") for line in enabled), 64)
-        self.assertEqual(sum(line.startswith("client assert_result ") for line in disabled), 8)
+        self.assertEqual(sum(line.startswith("client assert_result ") for line in enabled), 80)
+        self.assertEqual(sum(line.startswith("client assert_result ") for line in disabled), 10)
         self.assertEqual(list(observed(disabled)), [
             expected_observation(item, profile) for item, profile in zip(ORDINARY, HIDDEN)
         ])

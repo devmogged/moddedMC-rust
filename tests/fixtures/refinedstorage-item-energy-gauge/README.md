@@ -39,9 +39,14 @@ catalog do not qualify.
   observation. The separate creative items have valid marked Long preimages
   but no gauge registration. No actual item energy is paid or charged by these
   synthetic inputs.
-- Actual `read_screen` on the stock inventory must return the exact logical
-  item, count one, visible/width/color, and complete plain tooltip string
-  list. The current testkit calls the actual `ItemStack` gauge getters and
+- Actual `read_screen` on the stock inventory must return its actual vanilla
+  Compass carrier and the exact logical item model, count one,
+  visible/width/color, and complete plain tooltip string list. The stock
+  wire projects the native item to its carrier and preserves its registry
+  key in `ITEM_MODEL` (pinned engine `23a80e12`, `vanilla_stack`); the actual
+  Testkit `include_item_properties` returns that model and the Companion
+  gauge selector reads it. The preceding server predicates still require
+  the actual logical item ID. The current testkit calls the actual `ItemStack` gauge getters and
   `Screen.getTooltipFromItem`; the existing generic
   `tests/client/host-item-energy-gauge.txt` (`9201c712`) exercises this exact
   assertion grammar. Zero is red and visible, half is yellow width seven,
