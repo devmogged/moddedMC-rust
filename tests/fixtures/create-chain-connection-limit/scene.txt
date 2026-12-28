@@ -1,0 +1,167 @@
+# Opt-in startup connection-limit discriminator; original chain-cost scene stays unchanged.
+# Requires the matched packaged-only native host/bot and actual harness block ACKs.
+mods target/mods/create.mmc
+config-file limit-one.toml create/server.toml
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3094.5 104 3094.5
+await 15 \[bot\] teleported to .*3094\.5.*3094\.5
+await-cmd 30 ^Test passed$ && execute if loaded 3086 99 3086 if loaded 3086 99 3104 if loaded 3104 99 3086 if loaded 3104 99 3104 if loaded 3094 99 3094
+cmd fill 3086 97 3086 3104 110 3104 minecraft:air
+cmd fill 3086 99 3086 3104 99 3104 minecraft:stone
+cmd setblock 3090 100 3090 create:chain_conveyor
+cmd setblock 3098 100 3090 create:chain_conveyor
+cmd setblock 3098 100 3098 create:chain_conveyor
+cmd gamemode survival tester
+cmd tp tester 3090.5 100 3092.5 180 0
+await 15 \[bot\] teleported to .*3090\.5.*3092\.5
+await-cmd 12 ^Test passed$ && execute unless data entity tester Inventory[0]
+cmd item replace entity tester hotbar.0 with minecraft:iron_chain[minecraft:custom_data={ChainLimitProof:61}] 12
+bot hotbar 0
+await-cmd 12 \b(?-i:CHAIN_LIMIT_READY)$ && execute if entity @a[name=tester,x=3090.5,y=100,z=3092.5,distance=..0.1] if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:iron_chain",count:12,components:{"minecraft:custom_data":{ChainLimitProof:61}}}]} unless data entity tester Inventory[1] if loaded 3090 100 3090 if block 3090 100 3090 create:chain_conveyor if data block 3090 100 3090 {Connections:[]} unless data block 3090 100 3090 Connections[0] if block 3090 100 3091 minecraft:air if loaded 3098 100 3090 if block 3098 100 3090 create:chain_conveyor if data block 3098 100 3090 {Connections:[]} unless data block 3098 100 3090 Connections[0] if block 3098 100 3091 minecraft:air if loaded 3098 100 3098 if block 3098 100 3098 create:chain_conveyor if data block 3098 100 3098 {Connections:[]} unless data block 3098 100 3098 Connections[0] if block 3098 100 3099 minecraft:air run say CHAIN_LIMIT_READY
+await-cmd 8 entity data: \[3090\.5d, 100d, 3092\.5d\]$ && data get entity tester Pos
+await-cmd 8 entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 (?-i:entity data: \[\{.*ChainLimitProof: 61.*\}\]$) && data get entity tester Inventory
+await-cmd 8 ^Found 12 matching item(?:s|\(s\))? on player tester$ && clear tester minecraft:iron_chain 0
+await-cmd 8 (?-i:block data: \[\]$) && data get block 3090 100 3090 Connections
+await-cmd 8 (?-i:block data: \[\]$) && data get block 3098 100 3090 Connections
+await-cmd 8 (?-i:block data: \[\]$) && data get block 3098 100 3098 Connections
+# First exact eight-block link pays three, with no other inventory stack.
+bot use 3090 100 3090 south main 0.5 0.5 1
+await-all 12 (?-i:\[bot\] chat: .*Chain Conveyor selected) && ^\[bot\] block ack 1$
+cmd tp tester 3098.5 100 3092.5 180 0
+await 15 \[bot\] teleported to .*3098\.5.*3092\.5
+bot use 3098 100 3090 south main 0.5 0.5 1
+await-all 12 (?-i:\[bot\] chat: .*Chain Conveyors connected) && ^\[bot\] block ack 2$
+await-cmd 12 \b(?-i:CHAIN_LIMIT_AB_PAID)$ && execute if entity @a[name=tester,x=3098.5,y=100,z=3092.5,distance=..0.1] if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:iron_chain",count:9,components:{"minecraft:custom_data":{ChainLimitProof:61}}}]} unless data entity tester Inventory[1] if loaded 3090 100 3090 if block 3090 100 3090 create:chain_conveyor if data block 3090 100 3090 {Connections:[[I;8,0,0]]} unless data block 3090 100 3090 Connections[1] if block 3090 100 3091 minecraft:air if loaded 3098 100 3090 if block 3098 100 3090 create:chain_conveyor if data block 3098 100 3090 {Connections:[[I;-8,0,0]]} unless data block 3098 100 3090 Connections[1] if block 3098 100 3091 minecraft:air if loaded 3098 100 3098 if block 3098 100 3098 create:chain_conveyor if data block 3098 100 3098 {Connections:[]} unless data block 3098 100 3098 Connections[0] if block 3098 100 3099 minecraft:air run say CHAIN_LIMIT_AB_PAID
+await-cmd 8 entity data: \[3098\.5d, 100d, 3092\.5d\]$ && data get entity tester Pos
+await-cmd 8 entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 (?-i:entity data: \[\{.*ChainLimitProof: 61.*\}\]$) && data get entity tester Inventory
+await-cmd 8 ^Found 9 matching item(?:s|\(s\))? on player tester$ && clear tester minecraft:iron_chain 0
+await-cmd 8 (?-i:block data: \[\[I; 8, 0, 0\]\]$) && data get block 3090 100 3090 Connections
+await-cmd 8 (?-i:block data: \[\[I; -8, 0, 0\]\]$) && data get block 3098 100 3090 Connections
+await-cmd 8 (?-i:block data: \[\]$) && data get block 3098 100 3098 Connections
+# A valid new link with enough chains is refused with full source B.
+bot use 3098 100 3090 south main 0.5 0.5 1
+await-all 12 (?-i:\[bot\] chat: .*Chain Conveyor selected) && ^\[bot\] block ack 3$
+cmd tp tester 3098.5 100 3100.5 180 0
+await 15 \[bot\] teleported to .*3098\.5.*3100\.5
+bot use 3098 100 3098 south main 0.5 0.5 1
+await-all 12 (?-i:\[bot\] chat: .*Invalid Chain Conveyor connection) && ^\[bot\] block ack 4$
+await-cmd 12 \b(?-i:CHAIN_LIMIT_SOURCE_FULL)$ && execute if entity @a[name=tester,x=3098.5,y=100,z=3100.5,distance=..0.1] if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:iron_chain",count:9,components:{"minecraft:custom_data":{ChainLimitProof:61}}}]} unless data entity tester Inventory[1] if loaded 3090 100 3090 if block 3090 100 3090 create:chain_conveyor if data block 3090 100 3090 {Connections:[[I;8,0,0]]} unless data block 3090 100 3090 Connections[1] if block 3090 100 3091 minecraft:air if loaded 3098 100 3090 if block 3098 100 3090 create:chain_conveyor if data block 3098 100 3090 {Connections:[[I;-8,0,0]]} unless data block 3098 100 3090 Connections[1] if block 3098 100 3091 minecraft:air if loaded 3098 100 3098 if block 3098 100 3098 create:chain_conveyor if data block 3098 100 3098 {Connections:[]} unless data block 3098 100 3098 Connections[0] if block 3098 100 3099 minecraft:air run say CHAIN_LIMIT_SOURCE_FULL
+await-cmd 8 entity data: \[3098\.5d, 100d, 3100\.5d\]$ && data get entity tester Pos
+await-cmd 8 entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 (?-i:entity data: \[\{.*ChainLimitProof: 61.*\}\]$) && data get entity tester Inventory
+await-cmd 8 ^Found 9 matching item(?:s|\(s\))? on player tester$ && clear tester minecraft:iron_chain 0
+await-cmd 8 (?-i:block data: \[\[I; 8, 0, 0\]\]$) && data get block 3090 100 3090 Connections
+await-cmd 8 (?-i:block data: \[\[I; -8, 0, 0\]\]$) && data get block 3098 100 3090 Connections
+await-cmd 8 (?-i:block data: \[\]$) && data get block 3098 100 3098 Connections
+# Reverse the same valid new link: the target B is now full.
+bot use 3098 100 3098 south main 0.5 0.5 1
+await-all 12 (?-i:\[bot\] chat: .*Chain Conveyor selected) && ^\[bot\] block ack 5$
+cmd tp tester 3098.5 100 3092.5 180 0
+await 15 \[bot\] teleported to .*3098\.5.*3092\.5
+bot use 3098 100 3090 south main 0.5 0.5 1
+await-all 12 (?-i:\[bot\] chat: .*Invalid Chain Conveyor connection) && ^\[bot\] block ack 6$
+await-cmd 12 \b(?-i:CHAIN_LIMIT_TARGET_FULL)$ && execute if entity @a[name=tester,x=3098.5,y=100,z=3092.5,distance=..0.1] if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:iron_chain",count:9,components:{"minecraft:custom_data":{ChainLimitProof:61}}}]} unless data entity tester Inventory[1] if loaded 3090 100 3090 if block 3090 100 3090 create:chain_conveyor if data block 3090 100 3090 {Connections:[[I;8,0,0]]} unless data block 3090 100 3090 Connections[1] if block 3090 100 3091 minecraft:air if loaded 3098 100 3090 if block 3098 100 3090 create:chain_conveyor if data block 3098 100 3090 {Connections:[[I;-8,0,0]]} unless data block 3098 100 3090 Connections[1] if block 3098 100 3091 minecraft:air if loaded 3098 100 3098 if block 3098 100 3098 create:chain_conveyor if data block 3098 100 3098 {Connections:[]} unless data block 3098 100 3098 Connections[0] if block 3098 100 3099 minecraft:air run say CHAIN_LIMIT_TARGET_FULL
+await-cmd 8 entity data: \[3098\.5d, 100d, 3092\.5d\]$ && data get entity tester Pos
+await-cmd 8 entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 (?-i:entity data: \[\{.*ChainLimitProof: 61.*\}\]$) && data get entity tester Inventory
+await-cmd 8 ^Found 9 matching item(?:s|\(s\))? on player tester$ && clear tester minecraft:iron_chain 0
+await-cmd 8 (?-i:block data: \[\[I; 8, 0, 0\]\]$) && data get block 3090 100 3090 Connections
+await-cmd 8 (?-i:block data: \[\[I; -8, 0, 0\]\]$) && data get block 3098 100 3090 Connections
+await-cmd 8 (?-i:block data: \[\]$) && data get block 3098 100 3098 Connections
+# Updating the staged file while this server runs must not change its startup limit.
+config-update limit-two.toml create/server.toml
+bot use 3098 100 3090 south main 0.5 0.5 1
+await-all 12 (?-i:\[bot\] chat: .*Chain Conveyor selected) && ^\[bot\] block ack 7$
+cmd tp tester 3098.5 100 3100.5 180 0
+await 15 \[bot\] teleported to .*3098\.5.*3100\.5
+bot use 3098 100 3098 south main 0.5 0.5 1
+await-all 12 (?-i:\[bot\] chat: .*Invalid Chain Conveyor connection) && ^\[bot\] block ack 8$
+await-cmd 12 \b(?-i:CHAIN_LIMIT_UPDATED_STILL_FULL)$ && execute if entity @a[name=tester,x=3098.5,y=100,z=3100.5,distance=..0.1] if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:iron_chain",count:9,components:{"minecraft:custom_data":{ChainLimitProof:61}}}]} unless data entity tester Inventory[1] if loaded 3090 100 3090 if block 3090 100 3090 create:chain_conveyor if data block 3090 100 3090 {Connections:[[I;8,0,0]]} unless data block 3090 100 3090 Connections[1] if block 3090 100 3091 minecraft:air if loaded 3098 100 3090 if block 3098 100 3090 create:chain_conveyor if data block 3098 100 3090 {Connections:[[I;-8,0,0]]} unless data block 3098 100 3090 Connections[1] if block 3098 100 3091 minecraft:air if loaded 3098 100 3098 if block 3098 100 3098 create:chain_conveyor if data block 3098 100 3098 {Connections:[]} unless data block 3098 100 3098 Connections[0] if block 3098 100 3099 minecraft:air run say CHAIN_LIMIT_UPDATED_STILL_FULL
+await-cmd 8 entity data: \[3098\.5d, 100d, 3100\.5d\]$ && data get entity tester Pos
+await-cmd 8 entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 (?-i:entity data: \[\{.*ChainLimitProof: 61.*\}\]$) && data get entity tester Inventory
+await-cmd 8 ^Found 9 matching item(?:s|\(s\))? on player tester$ && clear tester minecraft:iron_chain 0
+await-cmd 8 (?-i:block data: \[\[I; 8, 0, 0\]\]$) && data get block 3090 100 3090 Connections
+await-cmd 8 (?-i:block data: \[\[I; -8, 0, 0\]\]$) && data get block 3098 100 3090 Connections
+await-cmd 8 (?-i:block data: \[\]$) && data get block 3098 100 3098 Connections
+cmd save-all flush
+await 30 \b(?-i:Saved the game)$
+bot quit
+stop
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+# Cold limit 2: check exact prior actor, inventory and links before any use or teleport.
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 12 \b(?-i:CHAIN_LIMIT_TWO_COLD)$ && execute if entity @a[name=tester,x=3098.5,y=100,z=3100.5,distance=..0.1] if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:iron_chain",count:9,components:{"minecraft:custom_data":{ChainLimitProof:61}}}]} unless data entity tester Inventory[1] if loaded 3090 100 3090 if block 3090 100 3090 create:chain_conveyor if data block 3090 100 3090 {Connections:[[I;8,0,0]]} unless data block 3090 100 3090 Connections[1] if block 3090 100 3091 minecraft:air if loaded 3098 100 3090 if block 3098 100 3090 create:chain_conveyor if data block 3098 100 3090 {Connections:[[I;-8,0,0]]} unless data block 3098 100 3090 Connections[1] if block 3098 100 3091 minecraft:air if loaded 3098 100 3098 if block 3098 100 3098 create:chain_conveyor if data block 3098 100 3098 {Connections:[]} unless data block 3098 100 3098 Connections[0] if block 3098 100 3099 minecraft:air run say CHAIN_LIMIT_TWO_COLD
+await-cmd 8 entity data: \[3098\.5d, 100d, 3100\.5d\]$ && data get entity tester Pos
+await-cmd 8 entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 (?-i:entity data: \[\{.*ChainLimitProof: 61.*\}\]$) && data get entity tester Inventory
+await-cmd 8 ^Found 9 matching item(?:s|\(s\))? on player tester$ && clear tester minecraft:iron_chain 0
+await-cmd 8 (?-i:block data: \[\[I; 8, 0, 0\]\]$) && data get block 3090 100 3090 Connections
+await-cmd 8 (?-i:block data: \[\[I; -8, 0, 0\]\]$) && data get block 3098 100 3090 Connections
+await-cmd 8 (?-i:block data: \[\]$) && data get block 3098 100 3098 Connections
+cmd tp tester 3098.5 100 3092.5 180 0
+await 15 \[bot\] teleported to .*3098\.5.*3092\.5
+bot use 3098 100 3090 south main 0.5 0.5 1
+await-all 12 (?-i:\[bot\] chat: .*Chain Conveyor selected) && ^\[bot\] block ack 1$
+cmd tp tester 3098.5 100 3100.5 180 0
+await 15 \[bot\] teleported to .*3098\.5.*3100\.5
+bot use 3098 100 3098 south main 0.5 0.5 1
+await-all 12 (?-i:\[bot\] chat: .*Chain Conveyors connected) && ^\[bot\] block ack 2$
+await-cmd 12 \b(?-i:CHAIN_LIMIT_BC_PAID)$ && execute if entity @a[name=tester,x=3098.5,y=100,z=3100.5,distance=..0.1] if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:iron_chain",count:6,components:{"minecraft:custom_data":{ChainLimitProof:61}}}]} unless data entity tester Inventory[1] if loaded 3090 100 3090 if block 3090 100 3090 create:chain_conveyor if data block 3090 100 3090 {Connections:[[I;8,0,0]]} unless data block 3090 100 3090 Connections[1] if block 3090 100 3091 minecraft:air if loaded 3098 100 3090 if block 3098 100 3090 create:chain_conveyor if data block 3098 100 3090 {Connections:[[I;-8,0,0],[I;0,0,8]]} unless data block 3098 100 3090 Connections[2] if block 3098 100 3091 minecraft:air if loaded 3098 100 3098 if block 3098 100 3098 create:chain_conveyor if data block 3098 100 3098 {Connections:[[I;0,0,-8]]} unless data block 3098 100 3098 Connections[1] if block 3098 100 3099 minecraft:air run say CHAIN_LIMIT_BC_PAID
+await-cmd 8 entity data: \[3098\.5d, 100d, 3100\.5d\]$ && data get entity tester Pos
+await-cmd 8 entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 (?-i:entity data: \[\{.*ChainLimitProof: 61.*\}\]$) && data get entity tester Inventory
+await-cmd 8 ^Found 6 matching item(?:s|\(s\))? on player tester$ && clear tester minecraft:iron_chain 0
+await-cmd 8 (?-i:block data: \[\[I; 8, 0, 0\]\]$) && data get block 3090 100 3090 Connections
+await-cmd 8 (?-i:block data: \[\[I; -8, 0, 0\], \[I; 0, 0, 8\]\]$) && data get block 3098 100 3090 Connections
+await-cmd 8 (?-i:block data: \[\[I; 0, 0, -8\]\]$) && data get block 3098 100 3098 Connections
+# Lower the startup limit to 1 for the next process; do not delete the paid edges.
+config-update limit-one.toml create/server.toml
+cmd save-all flush
+await 30 \b(?-i:Saved the game)$
+bot quit
+stop
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+# Cold limit 1: B already has two retained links; the existing graph is not truncated.
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 12 \b(?-i:CHAIN_LIMIT_LOWERED_COLD)$ && execute if entity @a[name=tester,x=3098.5,y=100,z=3100.5,distance=..0.1] if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:iron_chain",count:6,components:{"minecraft:custom_data":{ChainLimitProof:61}}}]} unless data entity tester Inventory[1] if loaded 3090 100 3090 if block 3090 100 3090 create:chain_conveyor if data block 3090 100 3090 {Connections:[[I;8,0,0]]} unless data block 3090 100 3090 Connections[1] if block 3090 100 3091 minecraft:air if loaded 3098 100 3090 if block 3098 100 3090 create:chain_conveyor if data block 3098 100 3090 {Connections:[[I;-8,0,0],[I;0,0,8]]} unless data block 3098 100 3090 Connections[2] if block 3098 100 3091 minecraft:air if loaded 3098 100 3098 if block 3098 100 3098 create:chain_conveyor if data block 3098 100 3098 {Connections:[[I;0,0,-8]]} unless data block 3098 100 3098 Connections[1] if block 3098 100 3099 minecraft:air run say CHAIN_LIMIT_LOWERED_COLD
+await-cmd 8 entity data: \[3098\.5d, 100d, 3100\.5d\]$ && data get entity tester Pos
+await-cmd 8 entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 (?-i:entity data: \[\{.*ChainLimitProof: 61.*\}\]$) && data get entity tester Inventory
+await-cmd 8 ^Found 6 matching item(?:s|\(s\))? on player tester$ && clear tester minecraft:iron_chain 0
+await-cmd 8 (?-i:block data: \[\[I; 8, 0, 0\]\]$) && data get block 3090 100 3090 Connections
+await-cmd 8 (?-i:block data: \[\[I; -8, 0, 0\], \[I; 0, 0, 8\]\]$) && data get block 3098 100 3090 Connections
+await-cmd 8 (?-i:block data: \[\[I; 0, 0, -8\]\]$) && data get block 3098 100 3098 Connections
+# A-C is a valid unconnected diagonal costing five, with six available. Refuse new link.
+cmd tp tester 3090.5 100 3092.5 180 0
+await 15 \[bot\] teleported to .*3090\.5.*3092\.5
+bot use 3090 100 3090 south main 0.5 0.5 1
+await-all 12 (?-i:\[bot\] chat: .*Chain Conveyor selected) && ^\[bot\] block ack 1$
+cmd tp tester 3098.5 100 3100.5 180 0
+await 15 \[bot\] teleported to .*3098\.5.*3100\.5
+bot use 3098 100 3098 south main 0.5 0.5 1
+await-all 12 (?-i:\[bot\] chat: .*Invalid Chain Conveyor connection) && ^\[bot\] block ack 2$
+await-cmd 12 \b(?-i:CHAIN_LIMIT_DIAGONAL_REFUSED)$ && execute if entity @a[name=tester,x=3098.5,y=100,z=3100.5,distance=..0.1] if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:iron_chain",count:6,components:{"minecraft:custom_data":{ChainLimitProof:61}}}]} unless data entity tester Inventory[1] if loaded 3090 100 3090 if block 3090 100 3090 create:chain_conveyor if data block 3090 100 3090 {Connections:[[I;8,0,0]]} unless data block 3090 100 3090 Connections[1] if block 3090 100 3091 minecraft:air if loaded 3098 100 3090 if block 3098 100 3090 create:chain_conveyor if data block 3098 100 3090 {Connections:[[I;-8,0,0],[I;0,0,8]]} unless data block 3098 100 3090 Connections[2] if block 3098 100 3091 minecraft:air if loaded 3098 100 3098 if block 3098 100 3098 create:chain_conveyor if data block 3098 100 3098 {Connections:[[I;0,0,-8]]} unless data block 3098 100 3098 Connections[1] if block 3098 100 3099 minecraft:air run say CHAIN_LIMIT_DIAGONAL_REFUSED
+await-cmd 8 entity data: \[3098\.5d, 100d, 3100\.5d\]$ && data get entity tester Pos
+await-cmd 8 entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 (?-i:entity data: \[\{.*ChainLimitProof: 61.*\}\]$) && data get entity tester Inventory
+await-cmd 8 ^Found 6 matching item(?:s|\(s\))? on player tester$ && clear tester minecraft:iron_chain 0
+await-cmd 8 (?-i:block data: \[\[I; 8, 0, 0\]\]$) && data get block 3090 100 3090 Connections
+await-cmd 8 (?-i:block data: \[\[I; -8, 0, 0\], \[I; 0, 0, 8\]\]$) && data get block 3098 100 3090 Connections
+await-cmd 8 (?-i:block data: \[\[I; 0, 0, -8\]\]$) && data get block 3098 100 3098 Connections
+cmd save-all flush
+await 30 \b(?-i:Saved the game)$
+bot quit
+stop
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+reject-log (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error|moddedmc: (?:using local |cannot read local asset JAR)
