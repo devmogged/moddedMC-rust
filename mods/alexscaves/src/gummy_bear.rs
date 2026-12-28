@@ -300,6 +300,7 @@ struct Site {
 
 type ReadyScratch = BTreeMap<(&'static str, [u8; 16]), Site>;
 static READY: Mutex<ReadyScratch> = Mutex::new(BTreeMap::new());
+static HAS_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn ready(world: World<'_>, mob: Entity<'_>, site: Site) {
     let (Some(dimension), Some(uuid)) = (
@@ -312,11 +313,15 @@ fn ready(world: World<'_>, mob: Entity<'_>, site: Site) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .insert((dimension, uuid), site);
+    HAS_READY.store(true, std::sync::atomic::Ordering::Release);
 }
 
 // The ordinary mob goal owns a shared entity-tick fence. The serial world
 // callback can take the exclusive checkpoint for the same, still-loaded bear.
 pub(crate) fn publish_ready(world: World<'_>) {
+    if !HAS_READY.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
     let Some(dimension) = world.dimension_id() else {
         return;
     };
@@ -331,6 +336,9 @@ pub(crate) fn publish_ready(world: World<'_>) {
                 true
             }
         });
+        if queued.is_empty() {
+            HAS_READY.store(false, std::sync::atomic::Ordering::Release);
+        }
         ready
     };
     if ready.is_empty() {

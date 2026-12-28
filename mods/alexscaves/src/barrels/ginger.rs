@@ -37,6 +37,7 @@ enum Delivery {
 
 type Ready = BTreeMap<(&'static str, [u8; 16]), Delivery>;
 static READY: Mutex<Ready> = Mutex::new(BTreeMap::new());
+static HAS_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn queue(world: World<'_>, mob: Entity<'_>, delivery: Delivery) {
     let (Some(dimension), Some(uuid)) = (
@@ -48,12 +49,16 @@ fn queue(world: World<'_>, mob: Entity<'_>, delivery: Delivery) {
     let mut ready = READY.lock().unwrap_or_else(PoisonError::into_inner);
     if ready.len() < 512 {
         ready.insert((dimension, uuid), delivery);
+        HAS_READY.store(true, std::sync::atomic::Ordering::Release);
     }
 }
 
 // Like the bear's paid result, this runs outside the native goal's shared
 // entity fence, so the checked pickup/deposit can own an exclusive mutation.
 pub(crate) fn publish_ready(world: World<'_>) {
+    if !HAS_READY.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
     let Some(dimension) = world.dimension_id() else {
         return;
     };
@@ -68,6 +73,9 @@ pub(crate) fn publish_ready(world: World<'_>) {
                 true
             }
         });
+        if queue.is_empty() {
+            HAS_READY.store(false, std::sync::atomic::Ordering::Release);
+        }
         ready
     };
     if ready.is_empty() {

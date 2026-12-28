@@ -24,7 +24,7 @@ const MUSHROOMS: [&str; 4] = [
     "minecraft:warped_fungus",
 ];
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct State {
     mushroom: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -57,10 +57,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        crate::save_mob_state(mob, self)
+        crate::save_mob_state_cached(mob, self)
     }
     fn mushroom_name(&self) -> Option<&str> {
         self.custom_mushroom

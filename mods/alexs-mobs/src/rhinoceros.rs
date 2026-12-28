@@ -59,14 +59,14 @@ impl Animation {
         }
     }
 }
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Potion {
     id: String,
     duration: i32,
     amplifier: u8,
     hits: u8,
 }
-#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 struct State {
     trusted: [Option<[u8; 16]>; 2],
@@ -79,10 +79,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        crate::save_mob_state(mob, self)
+        crate::save_mob_state_cached(mob, self)
     }
     fn trusts(&self, uuid: [u8; 16]) -> bool {
         self.trusted.contains(&Some(uuid))
