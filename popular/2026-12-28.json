@@ -1,0 +1,86 @@
+{
+ "paths": [
+  {
+   "count": 197,
+   "path": "/devmogged/moddedMC-rust/pulls",
+   "title": "/pulls",
+   "uniques": 4
+  },
+  {
+   "count": 142,
+   "path": "/devmogged/moddedMC-rust",
+   "title": "Overview",
+   "uniques": 29
+  },
+  {
+   "count": 24,
+   "path": "/devmogged/moddedMC-rust/issues",
+   "title": "/issues",
+   "uniques": 4
+  },
+  {
+   "count": 22,
+   "path": "/devmogged/moddedMC-rust/commits/main",
+   "title": "/commits/main",
+   "uniques": 1
+  },
+  {
+   "count": 17,
+   "path": "/devmogged/moddedMC-rust/actions",
+   "title": "/actions",
+   "uniques": 2
+  },
+  {
+   "count": 15,
+   "path": "/devmogged/moddedMC-rust/pull/3783",
+   "title": "/pull/3783",
+   "uniques": 1
+  },
+  {
+   "count": 13,
+   "path": "/devmogged/moddedMC-rust/actions/metrics/usage",
+   "title": "/actions/metrics/usage",
+   "uniques": 2
+  },
+  {
+   "count": 12,
+   "path": "/devmogged/moddedMC-rust/pull/3778",
+   "title": "/pull/3778",
+   "uniques": 2
+  },
+  {
+   "count": 10,
+   "path": "/devmogged/moddedMC-rust/graphs/contributors",
+   "title": "/graphs/contributors",
+   "uniques": 3
+  },
+  {
+   "count": 9,
+   "path": "/devmogged/moddedMC-rust/pull/4386",
+   "title": "/pull/4386",
+   "uniques": 1
+  }
+ ],
+ "referrers": [
+  {
+   "count": 55,
+   "referrer": "github.com",
+   "uniques": 14
+  },
+  {
+   "count": 10,
+   "referrer": "devmogged.github.io",
+   "uniques": 1
+  },
+  {
+   "count": 8,
+   "referrer": "up-for-grabs.net",
+   "uniques": 4
+  },
+  {
+   "count": 3,
+   "referrer": "Google",
+   "uniques": 3
+  }
+ ]
+}
