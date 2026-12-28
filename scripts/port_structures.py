@@ -57,6 +57,9 @@ MAX_STRUCTURE_EXCLUSION_SELECTORS = 16
 # before its final height check. Use the existing conservative Jigsaw vertical
 # review reach for raw offsets, not a native codec limit or full geometry proof.
 MAX_STRUCTURE_GRAVITY_OFFSET = 4064
+# Runtime worldgen_overrides::read_json rejects structure and structure-set
+# source JSON above 8 MiB on both file and packaged-byte paths.
+MAX_NATIVE_STRUCTURE_JSON = 8 * 1024 * 1024
 VANILLA = ASSETS / "datapack/data"
 PROCESSORS = {"rule", "block_rot", "block_age", "block_ignore", "gravity", "protected_blocks", "blackstone_replace",
               "jigsaw_replacement", "lava_submerged_block", "capped", "nop"}
@@ -88,6 +91,14 @@ def key(value):
 def resource(kind, name):
     ns, path = key(name).split(":")
     return canonical(f"{ns}/{kind}/{path}" + (".nbt" if kind == TEMPLATE else ".json"))
+
+
+def structure_json_size(path, raw):
+    # Other definition kinds use different native readers; preserve their
+    # existing admission policy here.
+    if (path.partition("/")[2].startswith((SET + "/", STRUCTURE + "/"))
+            and len(raw) > MAX_NATIVE_STRUCTURE_JSON):
+        raise ValueError("structure JSON exceeds native 8 MiB size limit")
 
 
 def native_entity_registry():
@@ -2205,6 +2216,7 @@ def inspect(release, *, port=None, patterns=(), package=None):
                         else:
                             value, raw = release.data[path]
                             digest = release.hashes["data", path]
+                        structure_json_size(path, raw)
                         values[path] = value
                         files[path] = raw
                         json_raw_hashes[path] = hashlib.sha256(raw).hexdigest()
@@ -2522,6 +2534,7 @@ def stage(target, release, report, files):
         # the exact JSON bytes inspected, including local-port formatting.
         if not isinstance(raw, bytes) or hashlib.sha256(raw).hexdigest() != raw_hashes[path]:
             raise ValueError(f"structure JSON changed before staging {path}")
+        structure_json_size(path, raw)
         _, digest = decode(raw, path)
         if digest != report["hashes"][path]:
             raise ValueError(f"structure JSON digest differs {path}")

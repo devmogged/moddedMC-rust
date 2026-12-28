@@ -1716,6 +1716,62 @@ class TestStructures(unittest.TestCase):
         row, = report["sets"]
         self.assertNotIn("review", row)
 
+    def test_native_structure_json_size_boundary_and_stage_receipts(self):
+        limit = structures.MAX_NATIVE_STRUCTURE_JSON
+        for kind in (structures.SET, structures.STRUCTURE):
+            name = kind + "/town.json"
+            path = "demo/" + name
+            with self.subTest(kind=kind):
+                rows = data()
+                raw = json.dumps(rows[name]).encode()
+                self.assertLess(len(raw), limit)
+                raw += b" " * (limit - len(raw))
+                rows[name] = raw
+                accepted = self.jar("size-boundary.jar", rows)
+                report, files = structures.inspect(accepted)
+                self.assertNotIn("review", report["sets"][0])
+                output = self.root / (kind.split("/")[-1] + "-size-boundary.zip")
+                structures.stage(output, accepted, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/" + path), raw)
+
+                # The local port inspection sees the same runtime byte limit.
+                port = self.root / ("port-" + kind.split("/")[-1])
+                for member, (_, value) in accepted.data.items():
+                    dest = port / "resources/data" / member
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes(value)
+                local, local_files = structures.inspect(accepted, port=port)
+                self.assertNotIn("review", local["sets"][0])
+                self.assertEqual(local_files[path], raw)
+
+                too_large = raw + b" "
+                self.assertEqual(len(too_large), limit + 1)
+                rows[name] = too_large
+                rejected = self.jar("size-overflow.jar", rows)
+                diagnostic = "structure JSON exceeds native 8 MiB size limit"
+                unresolved, rejected_files = structures.inspect(rejected)
+                self.assertIn(diagnostic, unresolved["sets"][0]["review"][path])
+                refused_output = self.root / "oversized-structure.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(refused_output, rejected, unresolved, rejected_files)
+                self.assertFalse(refused_output.exists())
+
+                (port / "resources/data" / path).write_bytes(too_large)
+                local, _ = structures.inspect(accepted, port=port)
+                self.assertIn(diagnostic, local["sets"][0]["review"][path])
+
+                # The semantic hash is unchanged by whitespace, so an
+                # otherwise coherent forged/old report must still refuse raw
+                # publication even when its exact bytes match the new release.
+                self.assertEqual(accepted.hashes["data", path], rejected.hashes["data", path])
+                report["sha256"] = rejected.sha256
+                report["json_raw_hashes"][path] = hashlib.sha256(too_large).hexdigest()
+                files[path] = too_large
+                with self.assertRaisesRegex(ValueError, diagnostic):
+                    structures.stage(refused_output, rejected, report, files)
+                self.assertFalse(refused_output.exists())
+
     def test_jigsaw_shared_optional_types_keep_exact_raw_absent_null_and_values(self):
         path = "demo/worldgen/structure/town.json"
         for i, values in enumerate((
