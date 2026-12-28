@@ -1,0 +1,1338 @@
+# packages: refinedstorage.mmc
+# Loaded disconnected Autocrafter: real paid four water measures, Pulse/High/Low local lock history, physical Cauldron receipts and cold same-world custody.
+seed 46
+area 1020 149 1020 1036 155 1036
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+completed-clock
+cmd forceload add 1020 1020 1036 1036
+tick 40
+completed-clock
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 run say RF_OFFLINE_LOCK_LOADED_1
+expect \bRF_OFFLINE_LOCK_LOADED_1$
+cmd difficulty peaceful
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:block_drops true
+cmd fill 1020 149 1020 1036 149 1036 minecraft:stone
+cmd fill 1020 150 1020 1036 155 1036 minecraft:air
+cmd setblock 1025 150 1025 refinedstorage:creative_controller
+cmd setblock 1024 150 1025 refinedstorage:64b_fluid_storage_block
+cmd setblock 1025 150 1024 refinedstorage:1k_storage_block
+cmd setblock 1024 150 1024 refinedstorage:grid[facing=west]
+cmd setblock 1025 150 1026 refinedstorage:pattern_grid[facing=south]
+cmd setblock 1026 150 1025 refinedstorage:cable
+cmd setblock 1027 150 1025 refinedstorage:autocrafter[facing=east]
+cmd setblock 1028 150 1025 minecraft:cauldron
+cmd setblock 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false]
+cmd setblock 1025 150 1022 refinedstorage:importer[facing=north]
+cmd setblock 1025 150 1021 minecraft:barrel
+live 120000
+client join {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+completed-clock
+cmd gamemode survival TestClient
+cmd tp TestClient 1022.5 150 1030.5 180 20
+expect Teleported TestClient
+client wait_position {"pos":[1022.5,150,1030.5],"tolerance":0.35}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if block 1024 150 1024 refinedstorage:grid[facing=west] run say RF_OFFLINE_LOCK_GRID_PREIMAGE
+cmd execute if block 1024 150 1024 refinedstorage:grid[direction=west] run say RF_OFFLINE_LOCK_GRID_PREIMAGE
+expect \bRF_OFFLINE_LOCK_GRID_PREIMAGE$
+cmd execute if block 1025 150 1026 refinedstorage:pattern_grid[facing=south] run say RF_OFFLINE_LOCK_PATTERN_PREIMAGE
+cmd execute if block 1025 150 1026 refinedstorage:pattern_grid[direction=south] run say RF_OFFLINE_LOCK_PATTERN_PREIMAGE
+expect \bRF_OFFLINE_LOCK_PATTERN_PREIMAGE$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_EXACT_EMPTY_NETWORK
+expect \bRF_OFFLINE_LOCK_EXACT_EMPTY_NETWORK$
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern[minecraft:custom_data={OfflineLockCard:9131}] 1
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket 1
+cmd item replace entity TestClient hotbar.2 with minecraft:water_bucket 1
+cmd item replace entity TestClient hotbar.3 with minecraft:water_bucket 1
+cmd item replace entity TestClient hotbar.4 with minecraft:water_bucket 1
+cmd item replace entity TestClient hotbar.5 with minecraft:water_bucket 1
+cmd item replace entity TestClient hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={OfflineLockActor:9130}] 1
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PHYSICAL_OFFERS
+expect \bRF_OFFLINE_LOCK_PHYSICAL_OFFERS$
+cmd tp TestClient 1021.9 150 1024.5 -90 25
+expect Teleported TestClient
+client wait_position {"pos":[1021.9,150,1024.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_1
+expect \bRF_OFFLINE_LOCK_SELECT_8_1$
+client look_at {"pos":[1024.05,150.55,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,150,1024]}
+client assert_result {"pointer":"/target/face","equals":"west"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_WATER_MEASURE_2
+expect \bRF_OFFLINE_LOCK_WATER_MEASURE_2$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_WATER_MEASURE_3
+expect \bRF_OFFLINE_LOCK_WATER_MEASURE_3$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client-step 12 slot_click {"slot":85,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_WATER_MEASURE_4
+expect \bRF_OFFLINE_LOCK_WATER_MEASURE_4$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/86/count","equals":1}
+client-step 12 slot_click {"slot":86,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/86/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:4000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_WATER_MEASURE_5
+expect \bRF_OFFLINE_LOCK_WATER_MEASURE_5$
+client-step 10 close_screen
+completed-clock
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+cmd execute if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:4000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_FOUR_REAL_WATER_PAID
+expect \bRF_OFFLINE_LOCK_FOUR_REAL_WATER_PAID$
+cmd tp TestClient 1025.5 150 1028.9 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1025.5,150,1028.9],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_2
+expect \bRF_OFFLINE_LOCK_SELECT_8_2$
+client look_at {"pos":[1025.5,150.55,1026.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:hopper"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/44/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/44/count","equals":1}
+client-step 12 slot_click {"slot":44,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/44/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/44/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 slot_click {"slot":44,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/44/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/44/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":9,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd data get block 1025 150 1026 refinedstorage_processing_editor.inputs[0]
+expect ^.*1025, 150, 1026 has the following block data: \{amount: 81000L, resource: \{components: \{\}, fluid: "minecraft:water", type: "refinedstorage:fluid"\}\}\s*$
+cmd data get block 1025 150 1026 refinedstorage_processing_editor.outputs[0]
+expect ^.*1025, 150, 1026 has the following block data: \{count: 1, id: "minecraft:water_bucket"\}\s*$
+cmd execute if data block 1025 150 1026 refinedstorage_processing_editor{enabled:1b,sampleFluid:0b} unless data block 1025 150 1026 refinedstorage_processing_editor.inputs[1].resource unless data block 1025 150 1026 refinedstorage_processing_editor.inputs[1].id unless data block 1025 150 1026 refinedstorage_processing_editor.outputs[1].id unless data block 1025 150 1026 refinedstorage_processing_editor.outputs[1].resource unless data block 1025 150 1026 refinedstorage_processing_editor.alternatives[0][0] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:4000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] run say RF_OFFLINE_LOCK_GHOST_SAMPLE_RETAINED
+expect \bRF_OFFLINE_LOCK_GHOST_SAMPLE_RETAINED$
+client-step 10 close_screen
+completed-clock
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+cmd tp TestClient 1025.5 150 1028.9 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1025.5,150,1028.9],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0} run say RF_OFFLINE_LOCK_SELECT_0_3
+expect \bRF_OFFLINE_LOCK_SELECT_0_3$
+client look_at {"pos":[1025.5,150.55,1026.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:4000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] run say RF_OFFLINE_LOCK_PAID_ENCODED_CARD
+expect \bRF_OFFLINE_LOCK_PAID_ENCODED_CARD$
+cmd tp TestClient 1027.5 150 1027.9 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,150,1027.9],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0} run say RF_OFFLINE_LOCK_SELECT_0_4
+expect \bRF_OFFLINE_LOCK_SELECT_0_4$
+client look_at {"pos":[1027.5,150.55,1025.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:4000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:0,locked:0b,wp:0b} run say RF_OFFLINE_LOCK_PAID_CARD_INSTALLED
+expect \bRF_OFFLINE_LOCK_PAID_CARD_INSTALLED$
+# Pulse: two paid iterations, first fill accepted and next reservation locked, then observe a full local pulse while the only Controller cable is cut.
+cmd tp TestClient 1027.5 150 1027.9 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,150,1027.9],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_5
+expect \bRF_OFFLINE_LOCK_SELECT_8_5$
+client look_at {"pos":[1027.5,150.55,1025.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:tripwire_hook"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:repeater"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 10 close_screen
+completed-clock
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:0b,wp:0b} unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:4000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] run say RF_OFFLINE_LOCK_PULSE_READY
+expect \bRF_OFFLINE_LOCK_PULSE_READY$
+cmd tp TestClient 1021.9 150 1024.5 -90 25
+expect Teleported TestClient
+client wait_position {"pos":[1021.9,150,1024.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_6
+expect \bRF_OFFLINE_LOCK_SELECT_8_6$
+client look_at {"pos":[1024.05,150.55,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,150,1024]}
+client assert_result {"pointer":"/target/face","equals":"west"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:lime_stained_glass_pane"}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+client-step 12 slot_click {"slot":6,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/4/count","equals":2}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:0b,wp:0b} if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:4000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PULSE_PREVIEW_NO_DEBIT
+expect \bRF_OFFLINE_LOCK_PULSE_PREVIEW_NO_DEBIT$
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+client-step 10 close_screen
+completed-clock
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+tick 40
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:water_cauldron[level=3] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:1b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:2L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:2L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:2L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PULSE_ONE_SENT
+expect \bRF_OFFLINE_LOCK_PULSE_ONE_SENT$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+expect ^.*1027, 150, 1025 has the following block data: \{\}\s*$
+cmd tp TestClient 1030.5 150 1025.5 90 35
+expect Teleported TestClient
+client wait_position {"pos":[1030.5,150,1025.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2} run say RF_OFFLINE_LOCK_SELECT_2_7
+expect \bRF_OFFLINE_LOCK_SELECT_2_7$
+client look_at {"pos":[1028.92,150.45,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1028 150 1025 minecraft:cauldron if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PULSE_FIRST_REAL_SCOOP
+expect \bRF_OFFLINE_LOCK_PULSE_FIRST_REAL_SCOOP$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:1b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:2L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:2L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:2L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PULSE_EMPTY_STILL_LOCKED
+expect \bRF_OFFLINE_LOCK_PULSE_EMPTY_STILL_LOCKED$
+cmd setblock 1026 150 1025 minecraft:air
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:1b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:2L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:2L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:2L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] run say RF_OFFLINE_LOCK_PULSE_CUT_LOW
+expect \bRF_OFFLINE_LOCK_PULSE_CUT_LOW$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+expect ^.*1027, 150, 1025 has the following block data: \{\}\s*$
+cmd tp TestClient 1027.5 150 1022.4 0 35
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,150,1022.4],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_8
+expect \bRF_OFFLINE_LOCK_SELECT_8_8$
+client look_at {"pos":[1027.5,150.23,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1024]}
+client-step 12 use {"ticks":1}
+completed-clock
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] run say RF_OFFLINE_LOCK_LEVER_PULSE_HIGH
+expect \bRF_OFFLINE_LOCK_LEVER_PULSE_HIGH$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:1b,wp:1b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:2L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:2L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:2L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] run say RF_OFFLINE_LOCK_PULSE_CUT_HIGH
+expect \bRF_OFFLINE_LOCK_PULSE_CUT_HIGH$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+expect ^.*1027, 150, 1025 has the following block data: \{\}\s*$
+# Owned normal stop and same world cold boot; no task work is authorized by loading.
+client disconnect
+restart
+completed-clock
+cmd forceload add 1020 1020 1036 1036
+tick 40
+completed-clock
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 run say RF_OFFLINE_LOCK_LOADED_PULSE_HIGH
+expect \bRF_OFFLINE_LOCK_LOADED_PULSE_HIGH$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:1b,wp:1b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:2L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:2L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:2L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PULSE_COLD_HIGH_BLOCK
+expect \bRF_OFFLINE_LOCK_PULSE_COLD_HIGH_BLOCK$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+expect ^.*1027, 150, 1025 has the following block data: \{\}\s*$
+live 120000
+client join {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+completed-clock
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:1b,wp:1b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:2L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:2L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:2L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] run say RF_OFFLINE_LOCK_PULSE_COLD_HIGH_PAYER
+expect \bRF_OFFLINE_LOCK_PULSE_COLD_HIGH_PAYER$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+expect ^.*1027, 150, 1025 has the following block data: \{\}\s*$
+cmd tp TestClient 1027.5 150 1022.4 0 35
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,150,1022.4],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_9
+expect \bRF_OFFLINE_LOCK_SELECT_8_9$
+client look_at {"pos":[1027.5,150.23,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1024]}
+client-step 12 use {"ticks":1}
+completed-clock
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] run say RF_OFFLINE_LOCK_LEVER_PULSE_FALL
+expect \bRF_OFFLINE_LOCK_LEVER_PULSE_FALL$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:0b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:2L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:2L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:2L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] run say RF_OFFLINE_LOCK_PULSE_CUT_FALL_UNLOCKS
+expect \bRF_OFFLINE_LOCK_PULSE_CUT_FALL_UNLOCKS$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+expect ^.*1027, 150, 1025 has the following block data: \{\}\s*$
+cmd setblock 1026 150 1025 refinedstorage:cable
+tick 40
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:water_cauldron[level=3] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:1b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:2L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:2L,toSend:0L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:2L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PULSE_REPAIRED_SECOND_SENT
+expect \bRF_OFFLINE_LOCK_PULSE_REPAIRED_SECOND_SENT$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd tp TestClient 1030.5 150 1025.5 90 35
+expect Teleported TestClient
+client wait_position {"pos":[1030.5,150,1025.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient {SelectedItemSlot:3} run say RF_OFFLINE_LOCK_SELECT_3_10
+expect \bRF_OFFLINE_LOCK_SELECT_3_10$
+client look_at {"pos":[1028.92,150.45,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1028 150 1025 minecraft:cauldron if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PULSE_SECOND_REAL_SCOOP
+expect \bRF_OFFLINE_LOCK_PULSE_SECOND_REAL_SCOOP$
+cmd tp TestClient 1027.9 150 1021.5 90 25
+expect Teleported TestClient
+client wait_position {"pos":[1027.9,150,1021.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_11
+expect \bRF_OFFLINE_LOCK_SELECT_8_11$
+client look_at {"pos":[1025.95,150.55,1021.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1021]}
+client assert_result {"pointer":"/target/face","equals":"east"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/62/index","equals":62}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/56/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 12 slot_click {"slot":56,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/56/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/57/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 12 slot_click {"slot":57,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/57/count","equals":0}
+client-step 10 close_screen
+completed-clock
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1028 150 1025 minecraft:cauldron if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:1b,wp:0b} if data block 1025 150 1021 Items[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data block 1025 150 1021 Items[{Slot:1b,id:"minecraft:water_bucket",count:1}] unless data block 1025 150 1021 Items[2] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:2L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:2L,toSend:0L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:2L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PULSE_REAL_RETURN_IN_ISOLATED_BARREL
+expect \bRF_OFFLINE_LOCK_PULSE_REAL_RETURN_IN_ISOLATED_BARREL$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd setblock 1025 150 1023 refinedstorage:cable
+tick 80
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1025 150 1023 refinedstorage:cable if block 1028 150 1025 minecraft:cauldron if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:1b,wp:0b} unless data block 1025 150 1021 Items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1025 150 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:water_bucket"},amount:2L}] unless data block 1025 150 1024 refinedstorage_storage_block.items[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PULSE_ACTUAL_RECEIPTS_CLEAR_TASK
+expect \bRF_OFFLINE_LOCK_PULSE_ACTUAL_RECEIPTS_CLEAR_TASK$
+cmd setblock 1025 150 1023 minecraft:air
+cmd tp TestClient 1021.9 150 1024.5 -90 25
+expect Teleported TestClient
+client wait_position {"pos":[1021.9,150,1024.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_12
+expect \bRF_OFFLINE_LOCK_SELECT_8_12$
+client look_at {"pos":[1024.05,150.55,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,150,1024]}
+client assert_result {"pointer":"/target/face","equals":"west"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data block 1025 150 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:water_bucket"},amount:1L}] unless data block 1025 150 1024 refinedstorage_storage_block.items[1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PULSE_COLLECT_1
+expect \bRF_OFFLINE_LOCK_PULSE_COLLECT_1$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/84/count","equals":0}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PULSE_COLLECT_2
+expect \bRF_OFFLINE_LOCK_PULSE_COLLECT_2$
+client-step 10 close_screen
+completed-clock
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1028 150 1025 minecraft:cauldron if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:1b,wp:0b} unless data block 1025 150 1021 Items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PULSE_COLLECTED_ONCE
+expect \bRF_OFFLINE_LOCK_PULSE_COLLECTED_ONCE$
+# High signal: one separately paid order waits while low, then tracks both edges locally during the cut; only repaired high admits a fill.
+cmd tp TestClient 1027.5 150 1027.9 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,150,1027.9],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_13
+expect \bRF_OFFLINE_LOCK_SELECT_8_13$
+client look_at {"pos":[1027.5,150.55,1025.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:repeater"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:hopper"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:hopper"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:redstone_block"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 10 close_screen
+completed-clock
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:1b,wp:0b} unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] run say RF_OFFLINE_LOCK_HIGH_LOW_LOCKS
+expect \bRF_OFFLINE_LOCK_HIGH_LOW_LOCKS$
+cmd tp TestClient 1021.9 150 1024.5 -90 25
+expect Teleported TestClient
+client wait_position {"pos":[1021.9,150,1024.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_14
+expect \bRF_OFFLINE_LOCK_SELECT_8_14$
+client look_at {"pos":[1024.05,150.55,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,150,1024]}
+client assert_result {"pointer":"/target/face","equals":"west"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:1b,wp:0b} if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_HIGH_PREVIEW_NO_DEBIT
+expect \bRF_OFFLINE_LOCK_HIGH_PREVIEW_NO_DEBIT$
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+client-step 10 close_screen
+completed-clock
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+tick 40
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:1b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_HIGH_PAID_LOCKED
+expect \bRF_OFFLINE_LOCK_HIGH_PAID_LOCKED$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+expect ^.*1027, 150, 1025 has the following block data: \{\}\s*$
+cmd setblock 1026 150 1025 minecraft:air
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:1b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] run say RF_OFFLINE_LOCK_HIGH_CUT_LOW
+expect \bRF_OFFLINE_LOCK_HIGH_CUT_LOW$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+expect ^.*1027, 150, 1025 has the following block data: \{\}\s*$
+cmd tp TestClient 1027.5 150 1022.4 0 35
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,150,1022.4],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_15
+expect \bRF_OFFLINE_LOCK_SELECT_8_15$
+client look_at {"pos":[1027.5,150.23,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1024]}
+client-step 12 use {"ticks":1}
+completed-clock
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] run say RF_OFFLINE_LOCK_LEVER_HIGH_FIRST_HIGH
+expect \bRF_OFFLINE_LOCK_LEVER_HIGH_FIRST_HIGH$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:0b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] run say RF_OFFLINE_LOCK_HIGH_CUT_HIGH_UNLOCKS
+expect \bRF_OFFLINE_LOCK_HIGH_CUT_HIGH_UNLOCKS$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+expect ^.*1027, 150, 1025 has the following block data: \{\}\s*$
+cmd tp TestClient 1027.5 150 1022.4 0 35
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,150,1022.4],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_16
+expect \bRF_OFFLINE_LOCK_SELECT_8_16$
+client look_at {"pos":[1027.5,150.23,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1024]}
+client-step 12 use {"ticks":1}
+completed-clock
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] run say RF_OFFLINE_LOCK_LEVER_HIGH_LOW_AGAIN
+expect \bRF_OFFLINE_LOCK_LEVER_HIGH_LOW_AGAIN$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:1b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] run say RF_OFFLINE_LOCK_HIGH_CUT_LOW_RELOCKS
+expect \bRF_OFFLINE_LOCK_HIGH_CUT_LOW_RELOCKS$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+expect ^.*1027, 150, 1025 has the following block data: \{\}\s*$
+cmd tp TestClient 1027.5 150 1022.4 0 35
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,150,1022.4],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_17
+expect \bRF_OFFLINE_LOCK_SELECT_8_17$
+client look_at {"pos":[1027.5,150.23,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1024]}
+client-step 12 use {"ticks":1}
+completed-clock
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] run say RF_OFFLINE_LOCK_LEVER_HIGH_FINAL_HIGH
+expect \bRF_OFFLINE_LOCK_LEVER_HIGH_FINAL_HIGH$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:0b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] run say RF_OFFLINE_LOCK_HIGH_CUT_HIGH_AGAIN
+expect \bRF_OFFLINE_LOCK_HIGH_CUT_HIGH_AGAIN$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+expect ^.*1027, 150, 1025 has the following block data: \{\}\s*$
+# Owned normal stop and same world cold boot; no task work is authorized by loading.
+client disconnect
+restart
+completed-clock
+cmd forceload add 1020 1020 1036 1036
+tick 40
+completed-clock
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 run say RF_OFFLINE_LOCK_LOADED_HIGH
+expect \bRF_OFFLINE_LOCK_LOADED_HIGH$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:0b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_HIGH_COLD_BLOCK
+expect \bRF_OFFLINE_LOCK_HIGH_COLD_BLOCK$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+expect ^.*1027, 150, 1025 has the following block data: \{\}\s*$
+live 120000
+client join {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+completed-clock
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:0b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] run say RF_OFFLINE_LOCK_HIGH_COLD_PAYER
+expect \bRF_OFFLINE_LOCK_HIGH_COLD_PAYER$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+expect ^.*1027, 150, 1025 has the following block data: \{\}\s*$
+cmd setblock 1026 150 1025 refinedstorage:cable
+tick 40
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if block 1028 150 1025 minecraft:water_cauldron[level=3] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:0b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:0L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_HIGH_REPAIRED_ONCE
+expect \bRF_OFFLINE_LOCK_HIGH_REPAIRED_ONCE$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd tp TestClient 1030.5 150 1025.5 90 35
+expect Teleported TestClient
+client wait_position {"pos":[1030.5,150,1025.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":4}
+cmd execute if data entity TestClient {SelectedItemSlot:4} run say RF_OFFLINE_LOCK_SELECT_4_18
+expect \bRF_OFFLINE_LOCK_SELECT_4_18$
+client look_at {"pos":[1028.92,150.45,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1028 150 1025 minecraft:cauldron if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_HIGH_REAL_SCOOP
+expect \bRF_OFFLINE_LOCK_HIGH_REAL_SCOOP$
+cmd tp TestClient 1027.9 150 1021.5 90 25
+expect Teleported TestClient
+client wait_position {"pos":[1027.9,150,1021.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_19
+expect \bRF_OFFLINE_LOCK_SELECT_8_19$
+client look_at {"pos":[1025.95,150.55,1021.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1021]}
+client assert_result {"pointer":"/target/face","equals":"east"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/62/index","equals":62}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/58/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 12 slot_click {"slot":58,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/58/count","equals":0}
+client-step 10 close_screen
+completed-clock
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1028 150 1025 minecraft:cauldron if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:0b,wp:0b} if data block 1025 150 1021 Items[{Slot:0b,id:"minecraft:water_bucket",count:1}] unless data block 1025 150 1021 Items[1] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:0L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_HIGH_REAL_RETURN_IN_ISOLATED_BARREL
+expect \bRF_OFFLINE_LOCK_HIGH_REAL_RETURN_IN_ISOLATED_BARREL$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd setblock 1025 150 1023 refinedstorage:cable
+tick 80
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1025 150 1023 refinedstorage:cable if block 1028 150 1025 minecraft:cauldron if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:0b,wp:0b} unless data block 1025 150 1021 Items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1025 150 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:water_bucket"},amount:1L}] unless data block 1025 150 1024 refinedstorage_storage_block.items[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_HIGH_ACTUAL_RECEIPTS_CLEAR_TASK
+expect \bRF_OFFLINE_LOCK_HIGH_ACTUAL_RECEIPTS_CLEAR_TASK$
+cmd setblock 1025 150 1023 minecraft:air
+cmd tp TestClient 1021.9 150 1024.5 -90 25
+expect Teleported TestClient
+client wait_position {"pos":[1021.9,150,1024.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_20
+expect \bRF_OFFLINE_LOCK_SELECT_8_20$
+client look_at {"pos":[1024.05,150.55,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,150,1024]}
+client assert_result {"pointer":"/target/face","equals":"west"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/85/count","equals":0}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":85,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_HIGH_COLLECT_1
+expect \bRF_OFFLINE_LOCK_HIGH_COLLECT_1$
+client-step 10 close_screen
+completed-clock
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1028 150 1025 minecraft:cauldron if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:0b,wp:0b} unless data block 1025 150 1021 Items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_HIGH_COLLECTED_ONCE
+expect \bRF_OFFLINE_LOCK_HIGH_COLLECTED_ONCE$
+# Low signal: final separately paid order waits while high, observes both edges and persists its final low permission while cut.
+cmd tp TestClient 1027.5 150 1027.9 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,150,1027.9],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_21
+expect \bRF_OFFLINE_LOCK_SELECT_8_21$
+client look_at {"pos":[1027.5,150.55,1025.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:redstone_block"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 10 close_screen
+completed-clock
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:1b,wp:0b} unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] run say RF_OFFLINE_LOCK_LOW_HIGH_LOCKS
+expect \bRF_OFFLINE_LOCK_LOW_HIGH_LOCKS$
+cmd tp TestClient 1021.9 150 1024.5 -90 25
+expect Teleported TestClient
+client wait_position {"pos":[1021.9,150,1024.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_22
+expect \bRF_OFFLINE_LOCK_SELECT_8_22$
+client look_at {"pos":[1024.05,150.55,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,150,1024]}
+client assert_result {"pointer":"/target/face","equals":"west"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:1b,wp:0b} if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_LOW_PREVIEW_NO_DEBIT
+expect \bRF_OFFLINE_LOCK_LOW_PREVIEW_NO_DEBIT$
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+client-step 10 close_screen
+completed-clock
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+tick 40
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:1b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_LOW_PAID_LOCKED
+expect \bRF_OFFLINE_LOCK_LOW_PAID_LOCKED$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+expect ^.*1027, 150, 1025 has the following block data: \{\}\s*$
+cmd setblock 1026 150 1025 minecraft:air
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:1b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] run say RF_OFFLINE_LOCK_LOW_CUT_HIGH
+expect \bRF_OFFLINE_LOCK_LOW_CUT_HIGH$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+expect ^.*1027, 150, 1025 has the following block data: \{\}\s*$
+cmd tp TestClient 1027.5 150 1022.4 0 35
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,150,1022.4],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_23
+expect \bRF_OFFLINE_LOCK_SELECT_8_23$
+client look_at {"pos":[1027.5,150.23,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1024]}
+client-step 12 use {"ticks":1}
+completed-clock
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] run say RF_OFFLINE_LOCK_LEVER_LOW_FIRST_LOW
+expect \bRF_OFFLINE_LOCK_LEVER_LOW_FIRST_LOW$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:0b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] run say RF_OFFLINE_LOCK_LOW_CUT_LOW_UNLOCKS
+expect \bRF_OFFLINE_LOCK_LOW_CUT_LOW_UNLOCKS$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+expect ^.*1027, 150, 1025 has the following block data: \{\}\s*$
+cmd tp TestClient 1027.5 150 1022.4 0 35
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,150,1022.4],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_24
+expect \bRF_OFFLINE_LOCK_SELECT_8_24$
+client look_at {"pos":[1027.5,150.23,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1024]}
+client-step 12 use {"ticks":1}
+completed-clock
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] run say RF_OFFLINE_LOCK_LEVER_LOW_HIGH_AGAIN
+expect \bRF_OFFLINE_LOCK_LEVER_LOW_HIGH_AGAIN$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:1b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] run say RF_OFFLINE_LOCK_LOW_CUT_HIGH_RELOCKS
+expect \bRF_OFFLINE_LOCK_LOW_CUT_HIGH_RELOCKS$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+expect ^.*1027, 150, 1025 has the following block data: \{\}\s*$
+cmd tp TestClient 1027.5 150 1022.4 0 35
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,150,1022.4],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_25
+expect \bRF_OFFLINE_LOCK_SELECT_8_25$
+client look_at {"pos":[1027.5,150.23,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1024]}
+client-step 12 use {"ticks":1}
+completed-clock
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] run say RF_OFFLINE_LOCK_LEVER_LOW_FINAL_LOW
+expect \bRF_OFFLINE_LOCK_LEVER_LOW_FINAL_LOW$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:0b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] run say RF_OFFLINE_LOCK_LOW_CUT_LOW_AGAIN
+expect \bRF_OFFLINE_LOCK_LOW_CUT_LOW_AGAIN$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+expect ^.*1027, 150, 1025 has the following block data: \{\}\s*$
+# Owned normal stop and same world cold boot; no task work is authorized by loading.
+client disconnect
+restart
+completed-clock
+cmd forceload add 1020 1020 1036 1036
+tick 40
+completed-clock
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 run say RF_OFFLINE_LOCK_LOADED_LOW
+expect \bRF_OFFLINE_LOCK_LOADED_LOW$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:0b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_LOW_COLD_BLOCK
+expect \bRF_OFFLINE_LOCK_LOW_COLD_BLOCK$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+expect ^.*1027, 150, 1025 has the following block data: \{\}\s*$
+live 120000
+client join {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+completed-clock
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:0b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] run say RF_OFFLINE_LOCK_LOW_COLD_PAYER
+expect \bRF_OFFLINE_LOCK_LOW_COLD_PAYER$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+expect ^.*1027, 150, 1025 has the following block data: \{\}\s*$
+cmd setblock 1026 150 1025 refinedstorage:cable
+tick 40
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:water_cauldron[level=3] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:0b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:0L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_LOW_REPAIRED_ONCE
+expect \bRF_OFFLINE_LOCK_LOW_REPAIRED_ONCE$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd tp TestClient 1030.5 150 1025.5 90 35
+expect Teleported TestClient
+client wait_position {"pos":[1030.5,150,1025.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":5}
+cmd execute if data entity TestClient {SelectedItemSlot:5} run say RF_OFFLINE_LOCK_SELECT_5_26
+expect \bRF_OFFLINE_LOCK_SELECT_5_26$
+client look_at {"pos":[1028.92,150.45,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1028 150 1025 minecraft:cauldron if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_LOW_REAL_SCOOP
+expect \bRF_OFFLINE_LOCK_LOW_REAL_SCOOP$
+cmd tp TestClient 1027.9 150 1021.5 90 25
+expect Teleported TestClient
+client wait_position {"pos":[1027.9,150,1021.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_27
+expect \bRF_OFFLINE_LOCK_SELECT_8_27$
+client look_at {"pos":[1025.95,150.55,1021.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1021]}
+client assert_result {"pointer":"/target/face","equals":"east"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/62/index","equals":62}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/59/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/59/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 12 slot_click {"slot":59,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/59/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/59/count","equals":0}
+client-step 10 close_screen
+completed-clock
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1028 150 1025 minecraft:cauldron if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:0b,wp:0b} if data block 1025 150 1021 Items[{Slot:0b,id:"minecraft:water_bucket",count:1}] unless data block 1025 150 1021 Items[1] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:0L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_LOW_REAL_RETURN_IN_ISOLATED_BARREL
+expect \bRF_OFFLINE_LOCK_LOW_REAL_RETURN_IN_ISOLATED_BARREL$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$
+cmd setblock 1025 150 1023 refinedstorage:cable
+tick 80
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1025 150 1023 refinedstorage:cable if block 1028 150 1025 minecraft:cauldron if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:0b,wp:0b} unless data block 1025 150 1021 Items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1025 150 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:water_bucket"},amount:1L}] unless data block 1025 150 1024 refinedstorage_storage_block.items[1] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_LOW_ACTUAL_RECEIPTS_CLEAR_TASK
+expect \bRF_OFFLINE_LOCK_LOW_ACTUAL_RECEIPTS_CLEAR_TASK$
+cmd setblock 1025 150 1023 minecraft:air
+cmd tp TestClient 1021.9 150 1024.5 -90 25
+expect Teleported TestClient
+client wait_position {"pos":[1021.9,150,1024.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_28
+expect \bRF_OFFLINE_LOCK_SELECT_8_28$
+client look_at {"pos":[1024.05,150.55,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,150,1024]}
+client assert_result {"pointer":"/target/face","equals":"west"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/86/count","equals":0}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":86,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/86/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_LOW_COLLECT_1
+expect \bRF_OFFLINE_LOCK_LOW_COLLECT_1$
+client-step 10 close_screen
+completed-clock
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1028 150 1025 minecraft:cauldron if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:0b,wp:0b} unless data block 1025 150 1021 Items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_LOW_COLLECTED_ONCE
+expect \bRF_OFFLINE_LOCK_LOW_COLLECTED_ONCE$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:0b,wp:0b} unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless data entity TestClient Inventory[6] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] run say RF_OFFLINE_LOCK_FINAL_WARM_ALL_FOUR_REAL_OUTPUTS
+expect \bRF_OFFLINE_LOCK_FINAL_WARM_ALL_FOUR_REAL_OUTPUTS$
+# Owned normal stop and same world cold boot; no task work is authorized by loading.
+client disconnect
+restart
+completed-clock
+cmd forceload add 1020 1020 1036 1036
+tick 40
+completed-clock
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 run say RF_OFFLINE_LOCK_LOADED_FINAL
+expect \bRF_OFFLINE_LOCK_LOADED_FINAL$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:0b,wp:0b} unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_FINAL_COLD_BLOCK
+expect \bRF_OFFLINE_LOCK_FINAL_COLD_BLOCK$
+live 120000
+client join {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+completed-clock
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:0b,wp:0b} unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless data entity TestClient Inventory[6] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] run say RF_OFFLINE_LOCK_FINAL_COLD_ALL_FOUR_NO_COPY
+expect \bRF_OFFLINE_LOCK_FINAL_COLD_ALL_FOUR_NO_COPY$
+cmd clear TestClient minecraft:water_bucket 0
+expect ^Found 5 matching item\(s\) on player TestClient$
+client assert_no_render_errors
+client disconnect
+stop

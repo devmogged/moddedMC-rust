@@ -549,6 +549,10 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                     }
                     continue;
                 }
+                Err(network::Error::MissingController) if definition.role == Role::Autocrafter => {
+                    update_disconnected_autocrafter_lock(world, site, state[0], None);
+                    continue;
+                }
                 Err(network::Error::MissingController) if definition.role == Role::Constructor => {
                     if let Some(config) = constructor {
                         constructor::work_linked(api, world, site, face, config, now);

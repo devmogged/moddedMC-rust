@@ -1563,6 +1563,25 @@ fn save_lock(world: World<'_>, site: Pos, state: &autocrafting::Autocrafter) {
     }
 }
 
+/// A fully loaded but disconnected Autocrafter still has its own local signal
+/// history. Use the existing exact entity checkpoint, not a network or task
+/// step. The current provider callback also witnesses the block incarnation.
+fn update_disconnected_autocrafter_lock(
+    world: World<'_>,
+    site: Pos,
+    block: u32,
+    incarnation: Option<u64>,
+) {
+    let powered = world.has_neighbor_signal(site);
+    let Some((before, bytes)) = autocrafting::prepare_disconnected_signal_lock(world, site, powered)
+    else {
+        return;
+    };
+    if before.state == block && incarnation.is_none_or(|id| before.incarnation == id) {
+        let _ = world.compare_entity(site, &before, &bytes);
+    }
+}
+
 /// Every resource the network's patterns output, once each.
 fn craftable(api: Runtime, world: World<'_>, net: &Network) -> Vec<Stack> {
     craftable_patterns(patterns(api, world, net, true))

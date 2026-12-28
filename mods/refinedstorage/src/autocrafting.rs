@@ -737,6 +737,16 @@ impl LockMode {
     pub fn toggle(self) -> Self {
         Self::ALL[(self.id() + 1) % Self::ALL.len()]
     }
+    /// These locks depend only on the loaded block's local signal, not a network
+    /// or a readable sink. Keep the other disconnected modes unchanged.
+    pub(crate) fn observes_disconnected_signal(self) -> bool {
+        matches!(
+            self,
+            Self::UntilRedstonePulseReceived
+                | Self::UntilHighRedstoneSignal
+                | Self::UntilLowRedstoneSignal
+        )
+    }
     pub fn name(self) -> &'static str {
         match self {
             Self::Never => "Never",
@@ -850,6 +860,11 @@ impl Autocrafter {
             LockMode::UntilLowRedstoneSignal => powered,
         };
         before != (self.locked, self.was_powered)
+    }
+    /// The released block ticker still observes these local lock inputs when
+    /// its node has no network; this is not permission to step a paid task.
+    pub(crate) fn update_disconnected_signal_lock(&mut self, powered: bool) -> bool {
+        self.lock_mode.observes_disconnected_signal() && self.update_locked(powered, || None)
     }
     /// `updateLockedAfterAccept`, after a real insert into the sink was accepted.
     pub fn accepted(&mut self, machine_empty: impl FnOnce() -> Option<bool>) -> bool {
@@ -1556,4 +1571,213 @@ pub fn prepare_update<T>(
     autocrafter.encode(&mut root)?;
     let bytes = fastnbt::to_bytes(&root).ok()?;
     Some((snapshot, bytes, out))
+}
+
+/// Updating a disconnected local signal must not re-encode the saved task,
+/// pattern mappings, optional legacy fields or extensions. Decode only to
+/// validate the observed state and calculate the existing signal transition.
+fn disconnected_signal_lock_replacement(raw: &[u8], powered: bool) -> Option<Vec<u8>> {
+    let mut root: Compound = fastnbt::from_bytes(raw).ok()?;
+    let mut state = Autocrafter::decode(&root)?;
+    let before = (state.locked, state.was_powered);
+    if !state.update_disconnected_signal_lock(powered) {
+        return None;
+    }
+    let Value::Compound(saved) = root.get_mut(KEY)? else {
+        return None;
+    };
+    if state.locked != before.0 {
+        saved.insert("locked".into(), Value::Byte(i8::from(state.locked)));
+    }
+    if state.was_powered != before.1 {
+        saved.insert("wp".into(), Value::Byte(i8::from(state.was_powered)));
+    }
+    fastnbt::to_bytes(&root).ok()
+}
+
+pub(crate) fn prepare_disconnected_signal_lock(
+    world: World<'_>,
+    site: Pos,
+    powered: bool,
+) -> Option<(EntitySnapshot, Vec<u8>)> {
+    let snapshot = world.entity_snapshot(site)?;
+    let bytes = disconnected_signal_lock_replacement(&snapshot.nbt, powered)?;
+    Some((snapshot, bytes))
+}
+
+#[cfg(test)]
+mod disconnected_signal_lock_tests {
+    use super::*;
+
+    #[test]
+    fn disconnected_pulse_tracks_the_high_then_persisted_falling_edge() {
+        let mut state = Autocrafter {
+            lock_mode: LockMode::UntilRedstonePulseReceived,
+            locked: true,
+            ..Default::default()
+        };
+        assert!(!state.update_disconnected_signal_lock(false));
+        assert!(state.update_disconnected_signal_lock(true));
+        assert!(state.locked && state.was_powered);
+        assert!(!state.update_disconnected_signal_lock(true));
+
+        let mut root = Compound::new();
+        state.encode(&mut root).unwrap();
+        let mut cold = Autocrafter::decode(&root).unwrap();
+        assert!(cold.locked && cold.was_powered);
+        assert!(cold.update_disconnected_signal_lock(false));
+        assert!(!cold.locked && !cold.was_powered);
+        assert!(!cold.update_disconnected_signal_lock(false));
+        assert!(cold.accepted(|| None));
+        assert!(cold.locked && !cold.was_powered);
+    }
+
+    #[test]
+    fn disconnected_level_locks_follow_both_signal_directions() {
+        let mut high = Autocrafter {
+            lock_mode: LockMode::UntilHighRedstoneSignal,
+            ..Default::default()
+        };
+        assert!(high.update_disconnected_signal_lock(false));
+        assert!(high.locked);
+        assert!(high.update_disconnected_signal_lock(true));
+        assert!(!high.locked && !high.was_powered);
+        assert!(!high.update_disconnected_signal_lock(true));
+
+        let mut low = Autocrafter {
+            lock_mode: LockMode::UntilLowRedstoneSignal,
+            ..Default::default()
+        };
+        assert!(low.update_disconnected_signal_lock(true));
+        assert!(low.locked);
+        assert!(low.update_disconnected_signal_lock(false));
+        assert!(!low.locked && !low.was_powered);
+        assert!(!low.update_disconnected_signal_lock(false));
+    }
+
+    #[test]
+    fn disconnected_signal_patch_preserves_raw_paid_task_and_extensions() {
+        fn saved(root: &mut Compound) -> &mut Compound {
+            let Some(Value::Compound(saved)) = root.get_mut(KEY) else {
+                panic!("missing Autocrafter state");
+            };
+            saved
+        }
+        let water = Resource::Fluid(crate::fluid_storage::Resource::vanilla("minecraft:water"));
+        let result = Resource::Item(Stack::of("minecraft:water_bucket").unwrap());
+        let mut reserved = List::default();
+        reserved.add(&water, 1000);
+        let mut expected = List::default();
+        expected.add(&result, 2);
+        let task = Task {
+            resource: result.clone(),
+            amount: 2,
+            id: 9131,
+            started: 9132,
+            completed_weight: 0,
+            initial_requirements: List::default(),
+            internal: reserved.clone(),
+            state: TaskState::Running,
+            cancelled: false,
+            measured_chain: false,
+            guarded_items: false,
+            patterns: vec![TaskPattern {
+                mapping: Some([-17, 1, 2, 3]),
+                layout: Layout {
+                    ingredients: vec![Ingredient {
+                        amount: 1000,
+                        inputs: vec![water],
+                    }],
+                    outputs: vec![(result, 1)],
+                    byproducts: Vec::new(),
+                    external: true,
+                },
+                root: true,
+                ingredients: [(0, reserved.clone())].into_iter().collect(),
+                progress: Progress::External(External {
+                    expected_outputs: expected,
+                    original_iterations: 2,
+                    iterations_to_send: 1,
+                    iterations_received: 0,
+                    intercepted_anything: false,
+                    intercepted_iteration: false,
+                    last_sink_result: Some(SinkResult::Accepted),
+                    last_sink_details: None,
+                    pending_sinks: std::collections::VecDeque::from([7]),
+                    sink_index: 0,
+                    simulated_inputs: reserved,
+                }),
+            }],
+        };
+        let state = Autocrafter {
+            lock_mode: LockMode::UntilRedstonePulseReceived,
+            locked: true,
+            tasks: vec![task],
+            ..Default::default()
+        };
+        let mut raw = Compound::new();
+        state.encode(&mut raw).unwrap();
+        raw.insert("other_block_field".into(), Value::Long(987));
+        let fields = saved(&mut raw);
+        fields.insert("future_extension".into(), Value::String("keep".into()));
+        let Some(Value::List(tasks)) = fields.get_mut("tasks") else {
+            panic!("missing paid task");
+        };
+        let Value::Compound(task) = &mut tasks[0] else {
+            panic!("missing paid task fields");
+        };
+        task.insert("opaque_receipt".into(), Value::Long(-73));
+        let Some(Value::List(patterns)) = task.get_mut("patterns") else {
+            panic!("missing paid pattern");
+        };
+        let Value::Compound(pattern) = &mut patterns[0] else {
+            panic!("missing paid pattern fields");
+        };
+        let Some(Value::Compound(progress)) = pattern.get_mut("progress") else {
+            panic!("missing paid progress");
+        };
+        // An admitted legacy representation derives this value when decoded,
+        // but observing a signal must not add it to the raw saved task.
+        assert!(progress.remove("simulated").is_some());
+        progress.insert("opaque_progress".into(), Value::Byte(42));
+        let bytes = fastnbt::to_bytes(&raw).unwrap();
+        let high = disconnected_signal_lock_replacement(&bytes, true).unwrap();
+        let mut expected = raw.clone();
+        saved(&mut expected).insert("wp".into(), Value::Byte(1));
+        assert_eq!(fastnbt::from_bytes::<Compound>(&high).unwrap(), expected);
+        assert!(disconnected_signal_lock_replacement(&high, true).is_none());
+
+        let falling = disconnected_signal_lock_replacement(&high, false).unwrap();
+        saved(&mut expected).insert("locked".into(), Value::Byte(0));
+        saved(&mut expected).insert("wp".into(), Value::Byte(0));
+        assert_eq!(fastnbt::from_bytes::<Compound>(&falling).unwrap(), expected);
+
+        // A missing, unchanged optional flag must not be materialized either.
+        let fields = saved(&mut expected);
+        fields.insert("lm".into(), Value::Int(4));
+        fields.remove("wp");
+        let high_mode = fastnbt::to_bytes(&expected).unwrap();
+        let locked = disconnected_signal_lock_replacement(&high_mode, false).unwrap();
+        saved(&mut expected).insert("locked".into(), Value::Byte(1));
+        assert_eq!(fastnbt::from_bytes::<Compound>(&locked).unwrap(), expected);
+    }
+
+    #[test]
+    fn disconnected_signal_update_does_not_change_other_modes() {
+        for lock_mode in [
+            LockMode::Never,
+            LockMode::UntilConnectedMachineIsEmpty,
+            LockMode::UntilAllOutputsAreReceived,
+        ] {
+            let mut state = Autocrafter {
+                lock_mode,
+                locked: true,
+                was_powered: true,
+                ..Default::default()
+            };
+            assert!(!state.update_disconnected_signal_lock(false));
+            assert!(!state.update_disconnected_signal_lock(true));
+            assert!(state.locked && state.was_powered);
+        }
+    }
 }

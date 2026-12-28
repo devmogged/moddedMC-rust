@@ -1,0 +1,1045 @@
+# -Seed 46
+# Loaded disconnected Autocrafter: real paid four water measures, Pulse/High/Low local lock history, physical Cauldron receipts and cold same-world custody.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1036 1036
+await-cmd 35 \bRF_OFFLINE_LOCK_LOADED_1$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 run say RF_OFFLINE_LOCK_LOADED_1
+cmd difficulty peaceful
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:block_drops true
+cmd fill 1020 149 1020 1036 149 1036 minecraft:stone
+cmd fill 1020 150 1020 1036 155 1036 minecraft:air
+cmd setblock 1025 150 1025 refinedstorage:creative_controller
+cmd setblock 1024 150 1025 refinedstorage:64b_fluid_storage_block
+cmd setblock 1025 150 1024 refinedstorage:1k_storage_block
+cmd setblock 1024 150 1024 refinedstorage:grid[facing=west]
+cmd setblock 1025 150 1026 refinedstorage:pattern_grid[facing=south]
+cmd setblock 1026 150 1025 refinedstorage:cable
+cmd setblock 1027 150 1025 refinedstorage:autocrafter[facing=east]
+cmd setblock 1028 150 1025 minecraft:cauldron
+cmd setblock 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false]
+cmd setblock 1025 150 1022 refinedstorage:importer[facing=north]
+cmd setblock 1025 150 1021 minecraft:barrel
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tick freeze
+await 8 The game is frozen
+cmd tp tester 1022.5 150 1030.5 180 20
+await-all 12 Teleported tester && \[bot\] teleported to
+await-cmd 45 ^Completed overworld game time 22001: [0-9]+ tick\(s\)$ && tick query completed 22001
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+cmd execute if block 1024 150 1024 refinedstorage:grid[facing=west] run say RF_OFFLINE_LOCK_GRID_PREIMAGE
+cmd execute if block 1024 150 1024 refinedstorage:grid[direction=west] run say RF_OFFLINE_LOCK_GRID_PREIMAGE
+await 12 \bRF_OFFLINE_LOCK_GRID_PREIMAGE$
+cmd execute if block 1025 150 1026 refinedstorage:pattern_grid[facing=south] run say RF_OFFLINE_LOCK_PATTERN_PREIMAGE
+cmd execute if block 1025 150 1026 refinedstorage:pattern_grid[direction=south] run say RF_OFFLINE_LOCK_PATTERN_PREIMAGE
+await 12 \bRF_OFFLINE_LOCK_PATTERN_PREIMAGE$
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22002: [0-9]+ tick\(s\)$ && tick query completed 22002
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_EXACT_EMPTY_NETWORK$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_EXACT_EMPTY_NETWORK
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern[minecraft:custom_data={OfflineLockCard:9131}] 1
+cmd item replace entity tester hotbar.1 with minecraft:water_bucket 1
+cmd item replace entity tester hotbar.2 with minecraft:water_bucket 1
+cmd item replace entity tester hotbar.3 with minecraft:water_bucket 1
+cmd item replace entity tester hotbar.4 with minecraft:water_bucket 1
+cmd item replace entity tester hotbar.5 with minecraft:water_bucket 1
+cmd item replace entity tester hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={OfflineLockActor:9130}] 1
+await-cmd 35 \bRF_OFFLINE_LOCK_PHYSICAL_OFFERS$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PHYSICAL_OFFERS
+cmd tp tester 1021.9 150 1024.5 -90 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_8_1$ && execute if data entity tester {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_1
+bot look-at 1024.05 150.55 1024.5
+await 12 ^\[bot\] did: look-at 1024\.05 150\.55 1024\.5$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1024 150 1024 west
+await 12 ^\[bot\] did: use 1024 150 1024 west$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 48 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 48 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 48 minecraft:water_bucket 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 48 left
+await 12 ^\[bot\] did: inventory-click 48 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 49 minecraft:chest 1
+await-all 12 ^\[bot\] expect inventory ok slot 49 (?:minecraft:)?chest 1$ && ^\[bot\] did: expect inventory-within 10 slot 49 minecraft:chest 1$
+bot expect inventory-within 10 slot 83 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 83 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 83 minecraft:water_bucket 1$
+bot inventory-click 83 shift-left
+await 12 ^\[bot\] did: inventory-click 83 shift-left$
+bot expect inventory-within 10 slot 83 minecraft:bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 83 (?:minecraft:)?bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 83 minecraft:bucket 1$
+await-cmd 35 \bRF_OFFLINE_LOCK_WATER_MEASURE_2$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_WATER_MEASURE_2
+bot expect inventory-within 10 slot 84 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 84 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 84 minecraft:water_bucket 1$
+bot inventory-click 84 shift-left
+await 12 ^\[bot\] did: inventory-click 84 shift-left$
+bot expect inventory-within 10 slot 84 minecraft:bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 84 (?:minecraft:)?bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 84 minecraft:bucket 1$
+await-cmd 35 \bRF_OFFLINE_LOCK_WATER_MEASURE_3$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_WATER_MEASURE_3
+bot expect inventory-within 10 slot 85 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 85 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 85 minecraft:water_bucket 1$
+bot inventory-click 85 shift-left
+await 12 ^\[bot\] did: inventory-click 85 shift-left$
+bot expect inventory-within 10 slot 85 minecraft:bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 85 (?:minecraft:)?bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 85 minecraft:bucket 1$
+await-cmd 35 \bRF_OFFLINE_LOCK_WATER_MEASURE_4$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_WATER_MEASURE_4
+bot expect inventory-within 10 slot 86 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 86 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 86 minecraft:water_bucket 1$
+bot inventory-click 86 shift-left
+await 12 ^\[bot\] did: inventory-click 86 shift-left$
+bot expect inventory-within 10 slot 86 minecraft:bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 86 (?:minecraft:)?bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 86 minecraft:bucket 1$
+await-cmd 35 \bRF_OFFLINE_LOCK_WATER_MEASURE_5$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:4000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_WATER_MEASURE_5
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_OFFLINE_LOCK_FOUR_REAL_WATER_PAID$ && execute if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:4000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_FOUR_REAL_WATER_PAID
+cmd tp tester 1025.5 150 1028.9 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_8_2$ && execute if data entity tester {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_2
+bot look-at 1025.5 150.55 1026.95
+await 12 ^\[bot\] did: look-at 1025\.5 150\.55 1026\.95$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1025 150 1026 south
+await 12 ^\[bot\] did: use 1025 150 1026 south$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 48 minecraft:hopper 1
+await-all 12 ^\[bot\] expect inventory ok slot 48 (?:minecraft:)?hopper 1$ && ^\[bot\] did: expect inventory-within 10 slot 48 minecraft:hopper 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 48 left
+await 12 ^\[bot\] did: inventory-click 48 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 44 minecraft:bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 44 (?:minecraft:)?bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 44 minecraft:bucket 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 44 left
+await 12 ^\[bot\] did: inventory-click 44 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 44 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 44 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 44 minecraft:water_bucket 1$
+bot expect inventory-within 10 slot 82 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 82 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:water_bucket 1$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:water_bucket 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:water_bucket 1$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 44 left
+await 12 ^\[bot\] did: inventory-click 44 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 44 minecraft:bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 44 (?:minecraft:)?bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 44 minecraft:bucket 1$
+bot expect inventory-within 10 slot 82 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 82 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:water_bucket 1$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:water_bucket 1$
+bot inventory-click 9 left
+await 12 ^\[bot\] did: inventory-click 9 left$
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:water_bucket 1$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+await-cmd 35 ^.*1025, 150, 1026 has the following block data: \{amount: 81000L, resource: \{components: \{\}, fluid: "minecraft:water", type: "refinedstorage:fluid"\}\}\s*$ && data get block 1025 150 1026 refinedstorage_processing_editor.inputs[0]
+await-cmd 35 ^.*1025, 150, 1026 has the following block data: \{count: 1, id: "minecraft:water_bucket"\}\s*$ && data get block 1025 150 1026 refinedstorage_processing_editor.outputs[0]
+await-cmd 35 \bRF_OFFLINE_LOCK_GHOST_SAMPLE_RETAINED$ && execute if data block 1025 150 1026 refinedstorage_processing_editor{enabled:1b,sampleFluid:0b} unless data block 1025 150 1026 refinedstorage_processing_editor.inputs[1].resource unless data block 1025 150 1026 refinedstorage_processing_editor.inputs[1].id unless data block 1025 150 1026 refinedstorage_processing_editor.outputs[1].id unless data block 1025 150 1026 refinedstorage_processing_editor.outputs[1].resource unless data block 1025 150 1026 refinedstorage_processing_editor.alternatives[0][0] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:4000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] run say RF_OFFLINE_LOCK_GHOST_SAMPLE_RETAINED
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+cmd tp tester 1025.5 150 1028.9 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_0_3$ && execute if data entity tester {SelectedItemSlot:0} run say RF_OFFLINE_LOCK_SELECT_0_3
+bot look-at 1025.5 150.55 1026.95
+await 12 ^\[bot\] did: look-at 1025\.5 150\.55 1026\.95$
+bot use 1025 150 1026 south
+await 12 ^\[bot\] did: use 1025 150 1026 south$
+await-cmd 35 \bRF_OFFLINE_LOCK_PAID_ENCODED_CARD$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:4000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] run say RF_OFFLINE_LOCK_PAID_ENCODED_CARD
+cmd tp tester 1027.5 150 1027.9 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_0_4$ && execute if data entity tester {SelectedItemSlot:0} run say RF_OFFLINE_LOCK_SELECT_0_4
+bot look-at 1027.5 150.55 1025.95
+await 12 ^\[bot\] did: look-at 1027\.5 150\.55 1025\.95$
+bot use 1027 150 1025 south
+await 12 ^\[bot\] did: use 1027 150 1025 south$
+await-cmd 35 \bRF_OFFLINE_LOCK_PAID_CARD_INSTALLED$ && execute if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:4000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:0,locked:0b,wp:0b} run say RF_OFFLINE_LOCK_PAID_CARD_INSTALLED
+# Pulse: two paid iterations, first fill accepted and next reservation locked, then observe a full local pulse while the only Controller cable is cut.
+cmd tp tester 1027.5 150 1027.9 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_8_5$ && execute if data entity tester {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_5
+bot look-at 1027.5 150.55 1025.95
+await 12 ^\[bot\] did: look-at 1027\.5 150\.55 1025\.95$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1027 150 1025 south
+await 12 ^\[bot\] did: use 1027 150 1025 south$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 52 minecraft:tripwire_hook 1
+await-all 12 ^\[bot\] expect inventory ok slot 52 (?:minecraft:)?tripwire_hook 1$ && ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:tripwire_hook 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 12 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 52 minecraft:repeater 1
+await-all 12 ^\[bot\] expect inventory ok slot 52 (?:minecraft:)?repeater 1$ && ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:repeater 1$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22003: [0-9]+ tick\(s\)$ && tick query completed 22003
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_PULSE_READY$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:0b,wp:0b} unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:4000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] run say RF_OFFLINE_LOCK_PULSE_READY
+cmd tp tester 1021.9 150 1024.5 -90 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_8_6$ && execute if data entity tester {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_6
+bot look-at 1024.05 150.55 1024.5
+await 12 ^\[bot\] did: look-at 1024\.05 150\.55 1024\.5$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1024 150 1024 west
+await 12 ^\[bot\] did: use 1024 150 1024 west$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 50 minecraft:chest 1
+await-all 12 ^\[bot\] expect inventory ok slot 50 (?:minecraft:)?chest 1$ && ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:chest 1$
+bot expect inventory-within 10 slot 0 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:water_bucket 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 4 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 4 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 4 minecraft:water_bucket 1$
+bot expect inventory-within 10 slot 49 minecraft:lime_dye 1
+await-all 12 ^\[bot\] expect inventory ok slot 49 (?:minecraft:)?lime_dye 1$ && ^\[bot\] did: expect inventory-within 10 slot 49 minecraft:lime_dye 1$
+bot expect inventory-within 10 slot 6 minecraft:lime_stained_glass_pane 1
+await-all 12 ^\[bot\] expect inventory ok slot 6 (?:minecraft:)?lime_stained_glass_pane 1$ && ^\[bot\] did: expect inventory-within 10 slot 6 minecraft:lime_stained_glass_pane 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 6 left
+await 12 ^\[bot\] did: inventory-click 6 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 4 minecraft:water_bucket 2
+await-all 12 ^\[bot\] expect inventory ok slot 4 (?:minecraft:)?water_bucket 2$ && ^\[bot\] did: expect inventory-within 10 slot 4 minecraft:water_bucket 2$
+bot expect inventory-within 10 slot 49 minecraft:lime_dye 1
+await-all 12 ^\[bot\] expect inventory ok slot 49 (?:minecraft:)?lime_dye 1$ && ^\[bot\] did: expect inventory-within 10 slot 49 minecraft:lime_dye 1$
+await-cmd 35 \bRF_OFFLINE_LOCK_PULSE_PREVIEW_NO_DEBIT$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:0b,wp:0b} if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:4000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PULSE_PREVIEW_NO_DEBIT
+bot inventory-click 49 left
+await-all 14 ^\[bot\] did: inventory-click 49 left$ && Autocrafting task started
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+cmd tick sprint 40t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22004: [0-9]+ tick\(s\)$ && tick query completed 22004
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_PULSE_ONE_SENT$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:water_cauldron[level=3] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:1b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:2L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:2L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:2L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PULSE_ONE_SENT
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: \{\}\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+cmd tp tester 1030.5 150 1025.5 90 35
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 2
+await 12 ^\[bot\] did: hotbar 2$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_2_7$ && execute if data entity tester {SelectedItemSlot:2} run say RF_OFFLINE_LOCK_SELECT_2_7
+bot look-at 1028.92 150.45 1025.5
+await 12 ^\[bot\] did: look-at 1028\.92 150\.45 1025\.5$
+bot use 1028 150 1025 east
+await 12 ^\[bot\] did: use 1028 150 1025 east$
+await-cmd 35 \bRF_OFFLINE_LOCK_PULSE_FIRST_REAL_SCOOP$ && execute if block 1028 150 1025 minecraft:cauldron if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PULSE_FIRST_REAL_SCOOP
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22005: [0-9]+ tick\(s\)$ && tick query completed 22005
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_PULSE_EMPTY_STILL_LOCKED$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:1b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:2L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:2L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:2L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PULSE_EMPTY_STILL_LOCKED
+cmd setblock 1026 150 1025 minecraft:air
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22006: [0-9]+ tick\(s\)$ && tick query completed 22006
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_PULSE_CUT_LOW$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:1b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:2L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:2L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:2L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] run say RF_OFFLINE_LOCK_PULSE_CUT_LOW
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: \{\}\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+cmd tp tester 1027.5 150 1022.4 0 35
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_8_8$ && execute if data entity tester {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_8
+bot look-at 1027.5 150.23 1024.5
+await 12 ^\[bot\] did: look-at 1027\.5 150\.23 1024\.5$
+bot use 1027 150 1024 up
+await 12 ^\[bot\] did: use 1027 150 1024 up$
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22007: [0-9]+ tick\(s\)$ && tick query completed 22007
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_LEVER_PULSE_HIGH$ && execute if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] run say RF_OFFLINE_LOCK_LEVER_PULSE_HIGH
+await-cmd 35 \bRF_OFFLINE_LOCK_PULSE_CUT_HIGH$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:1b,wp:1b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:2L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:2L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:2L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] run say RF_OFFLINE_LOCK_PULSE_CUT_HIGH
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: \{\}\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+# Owned normal stop and same world cold boot; no task work is authorized by loading.
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1036 1036
+await-cmd 35 \bRF_OFFLINE_LOCK_LOADED_PULSE_HIGH$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 run say RF_OFFLINE_LOCK_LOADED_PULSE_HIGH
+await-cmd 35 \bRF_OFFLINE_LOCK_PULSE_COLD_HIGH_BLOCK$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:1b,wp:1b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:2L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:2L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:2L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PULSE_COLD_HIGH_BLOCK
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: \{\}\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 45 ^Completed overworld game time 22008: [0-9]+ tick\(s\)$ && tick query completed 22008
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 35 \bRF_OFFLINE_LOCK_PULSE_COLD_HIGH_PAYER$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:1b,wp:1b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:2L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:2L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:2L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] run say RF_OFFLINE_LOCK_PULSE_COLD_HIGH_PAYER
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: \{\}\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+cmd tp tester 1027.5 150 1022.4 0 35
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_8_9$ && execute if data entity tester {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_9
+bot look-at 1027.5 150.23 1024.5
+await 12 ^\[bot\] did: look-at 1027\.5 150\.23 1024\.5$
+bot use 1027 150 1024 up
+await 12 ^\[bot\] did: use 1027 150 1024 up$
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22009: [0-9]+ tick\(s\)$ && tick query completed 22009
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_LEVER_PULSE_FALL$ && execute if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] run say RF_OFFLINE_LOCK_LEVER_PULSE_FALL
+await-cmd 35 \bRF_OFFLINE_LOCK_PULSE_CUT_FALL_UNLOCKS$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:0b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:2L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:2L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:2L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] run say RF_OFFLINE_LOCK_PULSE_CUT_FALL_UNLOCKS
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: \{\}\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+cmd setblock 1026 150 1025 refinedstorage:cable
+cmd tick sprint 40t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22010: [0-9]+ tick\(s\)$ && tick query completed 22010
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_PULSE_REPAIRED_SECOND_SENT$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:water_cauldron[level=3] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:1b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:2L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:2L,toSend:0L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:2L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PULSE_REPAIRED_SECOND_SENT
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+cmd tp tester 1030.5 150 1025.5 90 35
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 3
+await 12 ^\[bot\] did: hotbar 3$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_3_10$ && execute if data entity tester {SelectedItemSlot:3} run say RF_OFFLINE_LOCK_SELECT_3_10
+bot look-at 1028.92 150.45 1025.5
+await 12 ^\[bot\] did: look-at 1028\.92 150\.45 1025\.5$
+bot use 1028 150 1025 east
+await 12 ^\[bot\] did: use 1028 150 1025 east$
+await-cmd 35 \bRF_OFFLINE_LOCK_PULSE_SECOND_REAL_SCOOP$ && execute if block 1028 150 1025 minecraft:cauldron if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PULSE_SECOND_REAL_SCOOP
+cmd tp tester 1027.9 150 1021.5 90 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_8_11$ && execute if data entity tester {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_11
+bot look-at 1025.95 150.55 1021.5
+await 12 ^\[bot\] did: look-at 1025\.95 150\.55 1021\.5$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1025 150 1021 east
+await 12 ^\[bot\] did: use 1025 150 1021 east$
+bot expect inventory-within 10 menu-after 63
+await-all 12 ^\[bot\] expect inventory ok menu 63 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 56 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 56 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 56 minecraft:water_bucket 1$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot inventory-click 56 left
+await 12 ^\[bot\] did: inventory-click 56 left$
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:water_bucket 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 0 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:water_bucket 1$
+bot expect inventory-within 10 slot 56 minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok slot 56 (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 slot 56 minecraft:air 0$
+bot expect inventory-within 10 slot 57 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 57 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 57 minecraft:water_bucket 1$
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok slot 1 (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:air 0$
+bot inventory-click 57 left
+await 12 ^\[bot\] did: inventory-click 57 left$
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:water_bucket 1$
+bot inventory-click 1 left
+await 12 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 1 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 1 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:water_bucket 1$
+bot expect inventory-within 10 slot 57 minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok slot 57 (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 slot 57 minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_OFFLINE_LOCK_PULSE_REAL_RETURN_IN_ISOLATED_BARREL$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1028 150 1025 minecraft:cauldron if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:1b,wp:0b} if data block 1025 150 1021 Items[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data block 1025 150 1021 Items[{Slot:1b,id:"minecraft:water_bucket",count:1}] unless data block 1025 150 1021 Items[2] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:3b}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:2L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:2L,toSend:0L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:2L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PULSE_REAL_RETURN_IN_ISOLATED_BARREL
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+cmd setblock 1025 150 1023 refinedstorage:cable
+cmd tick sprint 80t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22011: [0-9]+ tick\(s\)$ && tick query completed 22011
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_PULSE_ACTUAL_RECEIPTS_CLEAR_TASK$ && execute if block 1025 150 1023 refinedstorage:cable if block 1028 150 1025 minecraft:cauldron if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:1b,wp:0b} unless data block 1025 150 1021 Items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1025 150 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:water_bucket"},amount:2L}] unless data block 1025 150 1024 refinedstorage_storage_block.items[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PULSE_ACTUAL_RECEIPTS_CLEAR_TASK
+cmd setblock 1025 150 1023 minecraft:air
+cmd tp tester 1021.9 150 1024.5 -90 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_8_12$ && execute if data entity tester {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_12
+bot look-at 1024.05 150.55 1024.5
+await 12 ^\[bot\] did: look-at 1024\.05 150\.55 1024\.5$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1024 150 1024 west
+await 12 ^\[bot\] did: use 1024 150 1024 west$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 50 minecraft:chest 1
+await-all 12 ^\[bot\] expect inventory ok slot 50 (?:minecraft:)?chest 1$ && ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:chest 1$
+bot expect inventory-within 10 slot 0 minecraft:water_bucket 2
+await-all 12 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?water_bucket 2$ && ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:water_bucket 2$
+bot expect inventory-within 10 slot 83 minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok slot 83 (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 slot 83 minecraft:air 0$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:water_bucket 1$
+bot inventory-click 83 left
+await 12 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 83 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 83 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 83 minecraft:water_bucket 1$
+await-cmd 35 \bRF_OFFLINE_LOCK_PULSE_COLLECT_1$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data block 1025 150 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:water_bucket"},amount:1L}] unless data block 1025 150 1024 refinedstorage_storage_block.items[1] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PULSE_COLLECT_1
+bot expect inventory-within 10 slot 0 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:water_bucket 1$
+bot expect inventory-within 10 slot 84 minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok slot 84 (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 slot 84 minecraft:air 0$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:water_bucket 1$
+bot inventory-click 84 left
+await 12 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 84 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 84 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 84 minecraft:water_bucket 1$
+await-cmd 35 \bRF_OFFLINE_LOCK_PULSE_COLLECT_2$ && execute if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PULSE_COLLECT_2
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_OFFLINE_LOCK_PULSE_COLLECTED_ONCE$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1028 150 1025 minecraft:cauldron if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:1,locked:1b,wp:0b} unless data block 1025 150 1021 Items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_PULSE_COLLECTED_ONCE
+# High signal: one separately paid order waits while low, then tracks both edges locally during the cut; only repaired high admits a fill.
+cmd tp tester 1027.5 150 1027.9 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_8_13$ && execute if data entity tester {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_13
+bot look-at 1027.5 150.55 1025.95
+await 12 ^\[bot\] did: look-at 1027\.5 150\.55 1025\.95$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1027 150 1025 south
+await 12 ^\[bot\] did: use 1027 150 1025 south$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 52 minecraft:repeater 1
+await-all 12 ^\[bot\] expect inventory ok slot 52 (?:minecraft:)?repeater 1$ && ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:repeater 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 12 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 52 minecraft:hopper 1
+await-all 12 ^\[bot\] expect inventory ok slot 52 (?:minecraft:)?hopper 1$ && ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:hopper 1$
+bot expect inventory-within 10 slot 52 minecraft:hopper 1
+await-all 12 ^\[bot\] expect inventory ok slot 52 (?:minecraft:)?hopper 1$ && ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:hopper 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 12 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 52 minecraft:chest 1
+await-all 12 ^\[bot\] expect inventory ok slot 52 (?:minecraft:)?chest 1$ && ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:chest 1$
+bot expect inventory-within 10 slot 52 minecraft:chest 1
+await-all 12 ^\[bot\] expect inventory ok slot 52 (?:minecraft:)?chest 1$ && ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:chest 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 12 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 52 minecraft:redstone_block 1
+await-all 12 ^\[bot\] expect inventory ok slot 52 (?:minecraft:)?redstone_block 1$ && ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:redstone_block 1$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22012: [0-9]+ tick\(s\)$ && tick query completed 22012
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_HIGH_LOW_LOCKS$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:1b,wp:0b} unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] run say RF_OFFLINE_LOCK_HIGH_LOW_LOCKS
+cmd tp tester 1021.9 150 1024.5 -90 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_8_14$ && execute if data entity tester {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_14
+bot look-at 1024.05 150.55 1024.5
+await 12 ^\[bot\] did: look-at 1024\.05 150\.55 1024\.5$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1024 150 1024 west
+await 12 ^\[bot\] did: use 1024 150 1024 west$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 50 minecraft:chest 1
+await-all 12 ^\[bot\] expect inventory ok slot 50 (?:minecraft:)?chest 1$ && ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:chest 1$
+bot expect inventory-within 10 slot 0 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:water_bucket 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 4 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 4 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 4 minecraft:water_bucket 1$
+bot expect inventory-within 10 slot 49 minecraft:lime_dye 1
+await-all 12 ^\[bot\] expect inventory ok slot 49 (?:minecraft:)?lime_dye 1$ && ^\[bot\] did: expect inventory-within 10 slot 49 minecraft:lime_dye 1$
+await-cmd 35 \bRF_OFFLINE_LOCK_HIGH_PREVIEW_NO_DEBIT$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:1b,wp:0b} if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_HIGH_PREVIEW_NO_DEBIT
+bot inventory-click 49 left
+await-all 14 ^\[bot\] did: inventory-click 49 left$ && Autocrafting task started
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+cmd tick sprint 40t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22013: [0-9]+ tick\(s\)$ && tick query completed 22013
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_HIGH_PAID_LOCKED$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:1b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_HIGH_PAID_LOCKED
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: \{\}\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+cmd setblock 1026 150 1025 minecraft:air
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22014: [0-9]+ tick\(s\)$ && tick query completed 22014
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_HIGH_CUT_LOW$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:1b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] run say RF_OFFLINE_LOCK_HIGH_CUT_LOW
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: \{\}\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+cmd tp tester 1027.5 150 1022.4 0 35
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_8_15$ && execute if data entity tester {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_15
+bot look-at 1027.5 150.23 1024.5
+await 12 ^\[bot\] did: look-at 1027\.5 150\.23 1024\.5$
+bot use 1027 150 1024 up
+await 12 ^\[bot\] did: use 1027 150 1024 up$
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22015: [0-9]+ tick\(s\)$ && tick query completed 22015
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_LEVER_HIGH_FIRST_HIGH$ && execute if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] run say RF_OFFLINE_LOCK_LEVER_HIGH_FIRST_HIGH
+await-cmd 35 \bRF_OFFLINE_LOCK_HIGH_CUT_HIGH_UNLOCKS$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:0b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] run say RF_OFFLINE_LOCK_HIGH_CUT_HIGH_UNLOCKS
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: \{\}\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+cmd tp tester 1027.5 150 1022.4 0 35
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_8_16$ && execute if data entity tester {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_16
+bot look-at 1027.5 150.23 1024.5
+await 12 ^\[bot\] did: look-at 1027\.5 150\.23 1024\.5$
+bot use 1027 150 1024 up
+await 12 ^\[bot\] did: use 1027 150 1024 up$
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22016: [0-9]+ tick\(s\)$ && tick query completed 22016
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_LEVER_HIGH_LOW_AGAIN$ && execute if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] run say RF_OFFLINE_LOCK_LEVER_HIGH_LOW_AGAIN
+await-cmd 35 \bRF_OFFLINE_LOCK_HIGH_CUT_LOW_RELOCKS$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:1b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] run say RF_OFFLINE_LOCK_HIGH_CUT_LOW_RELOCKS
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: \{\}\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+cmd tp tester 1027.5 150 1022.4 0 35
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_8_17$ && execute if data entity tester {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_17
+bot look-at 1027.5 150.23 1024.5
+await 12 ^\[bot\] did: look-at 1027\.5 150\.23 1024\.5$
+bot use 1027 150 1024 up
+await 12 ^\[bot\] did: use 1027 150 1024 up$
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22017: [0-9]+ tick\(s\)$ && tick query completed 22017
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_LEVER_HIGH_FINAL_HIGH$ && execute if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] run say RF_OFFLINE_LOCK_LEVER_HIGH_FINAL_HIGH
+await-cmd 35 \bRF_OFFLINE_LOCK_HIGH_CUT_HIGH_AGAIN$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:0b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] run say RF_OFFLINE_LOCK_HIGH_CUT_HIGH_AGAIN
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: \{\}\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+# Owned normal stop and same world cold boot; no task work is authorized by loading.
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1036 1036
+await-cmd 35 \bRF_OFFLINE_LOCK_LOADED_HIGH$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 run say RF_OFFLINE_LOCK_LOADED_HIGH
+await-cmd 35 \bRF_OFFLINE_LOCK_HIGH_COLD_BLOCK$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:0b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_HIGH_COLD_BLOCK
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: \{\}\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 45 ^Completed overworld game time 22018: [0-9]+ tick\(s\)$ && tick query completed 22018
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 35 \bRF_OFFLINE_LOCK_HIGH_COLD_PAYER$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:0b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] run say RF_OFFLINE_LOCK_HIGH_COLD_PAYER
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: \{\}\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+cmd setblock 1026 150 1025 refinedstorage:cable
+cmd tick sprint 40t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22019: [0-9]+ tick\(s\)$ && tick query completed 22019
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_HIGH_REPAIRED_ONCE$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if block 1028 150 1025 minecraft:water_cauldron[level=3] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:0b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:0L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_HIGH_REPAIRED_ONCE
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+cmd tp tester 1030.5 150 1025.5 90 35
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 4
+await 12 ^\[bot\] did: hotbar 4$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_4_18$ && execute if data entity tester {SelectedItemSlot:4} run say RF_OFFLINE_LOCK_SELECT_4_18
+bot look-at 1028.92 150.45 1025.5
+await 12 ^\[bot\] did: look-at 1028\.92 150\.45 1025\.5$
+bot use 1028 150 1025 east
+await 12 ^\[bot\] did: use 1028 150 1025 east$
+await-cmd 35 \bRF_OFFLINE_LOCK_HIGH_REAL_SCOOP$ && execute if block 1028 150 1025 minecraft:cauldron if data entity tester Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_HIGH_REAL_SCOOP
+cmd tp tester 1027.9 150 1021.5 90 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_8_19$ && execute if data entity tester {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_19
+bot look-at 1025.95 150.55 1021.5
+await 12 ^\[bot\] did: look-at 1025\.95 150\.55 1021\.5$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1025 150 1021 east
+await 12 ^\[bot\] did: use 1025 150 1021 east$
+bot expect inventory-within 10 menu-after 63
+await-all 12 ^\[bot\] expect inventory ok menu 63 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 58 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 58 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 58 minecraft:water_bucket 1$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot inventory-click 58 left
+await 12 ^\[bot\] did: inventory-click 58 left$
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:water_bucket 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 0 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:water_bucket 1$
+bot expect inventory-within 10 slot 58 minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok slot 58 (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 slot 58 minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_OFFLINE_LOCK_HIGH_REAL_RETURN_IN_ISOLATED_BARREL$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1028 150 1025 minecraft:cauldron if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:0b,wp:0b} if data block 1025 150 1021 Items[{Slot:0b,id:"minecraft:water_bucket",count:1}] unless data block 1025 150 1021 Items[1] unless data entity tester Inventory[{Slot:4b}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:0L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_HIGH_REAL_RETURN_IN_ISOLATED_BARREL
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+cmd setblock 1025 150 1023 refinedstorage:cable
+cmd tick sprint 80t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22020: [0-9]+ tick\(s\)$ && tick query completed 22020
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_HIGH_ACTUAL_RECEIPTS_CLEAR_TASK$ && execute if block 1025 150 1023 refinedstorage:cable if block 1028 150 1025 minecraft:cauldron if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:0b,wp:0b} unless data block 1025 150 1021 Items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1025 150 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:water_bucket"},amount:1L}] unless data block 1025 150 1024 refinedstorage_storage_block.items[1] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_HIGH_ACTUAL_RECEIPTS_CLEAR_TASK
+cmd setblock 1025 150 1023 minecraft:air
+cmd tp tester 1021.9 150 1024.5 -90 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_8_20$ && execute if data entity tester {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_20
+bot look-at 1024.05 150.55 1024.5
+await 12 ^\[bot\] did: look-at 1024\.05 150\.55 1024\.5$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1024 150 1024 west
+await 12 ^\[bot\] did: use 1024 150 1024 west$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 50 minecraft:chest 1
+await-all 12 ^\[bot\] expect inventory ok slot 50 (?:minecraft:)?chest 1$ && ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:chest 1$
+bot expect inventory-within 10 slot 0 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:water_bucket 1$
+bot expect inventory-within 10 slot 85 minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok slot 85 (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 slot 85 minecraft:air 0$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:water_bucket 1$
+bot inventory-click 85 left
+await 12 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 85 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 85 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 85 minecraft:water_bucket 1$
+await-cmd 35 \bRF_OFFLINE_LOCK_HIGH_COLLECT_1$ && execute if data entity tester Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_HIGH_COLLECT_1
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_OFFLINE_LOCK_HIGH_COLLECTED_ONCE$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1028 150 1025 minecraft:cauldron if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:4,locked:0b,wp:0b} unless data block 1025 150 1021 Items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_HIGH_COLLECTED_ONCE
+# Low signal: final separately paid order waits while high, observes both edges and persists its final low permission while cut.
+cmd tp tester 1027.5 150 1027.9 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_8_21$ && execute if data entity tester {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_21
+bot look-at 1027.5 150.55 1025.95
+await 12 ^\[bot\] did: look-at 1027\.5 150\.55 1025\.95$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1027 150 1025 south
+await 12 ^\[bot\] did: use 1027 150 1025 south$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 52 minecraft:redstone_block 1
+await-all 12 ^\[bot\] expect inventory ok slot 52 (?:minecraft:)?redstone_block 1$ && ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:redstone_block 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 12 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 52 minecraft:redstone 1
+await-all 12 ^\[bot\] expect inventory ok slot 52 (?:minecraft:)?redstone 1$ && ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:redstone 1$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22021: [0-9]+ tick\(s\)$ && tick query completed 22021
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_LOW_HIGH_LOCKS$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:1b,wp:0b} unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] run say RF_OFFLINE_LOCK_LOW_HIGH_LOCKS
+cmd tp tester 1021.9 150 1024.5 -90 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_8_22$ && execute if data entity tester {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_22
+bot look-at 1024.05 150.55 1024.5
+await 12 ^\[bot\] did: look-at 1024\.05 150\.55 1024\.5$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1024 150 1024 west
+await 12 ^\[bot\] did: use 1024 150 1024 west$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 50 minecraft:chest 1
+await-all 12 ^\[bot\] expect inventory ok slot 50 (?:minecraft:)?chest 1$ && ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:chest 1$
+bot expect inventory-within 10 slot 0 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:water_bucket 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 4 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 4 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 4 minecraft:water_bucket 1$
+bot expect inventory-within 10 slot 49 minecraft:lime_dye 1
+await-all 12 ^\[bot\] expect inventory ok slot 49 (?:minecraft:)?lime_dye 1$ && ^\[bot\] did: expect inventory-within 10 slot 49 minecraft:lime_dye 1$
+await-cmd 35 \bRF_OFFLINE_LOCK_LOW_PREVIEW_NO_DEBIT$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:1b,wp:0b} if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[1] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_LOW_PREVIEW_NO_DEBIT
+bot inventory-click 49 left
+await-all 14 ^\[bot\] did: inventory-click 49 left$ && Autocrafting task started
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+cmd tick sprint 40t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22022: [0-9]+ tick\(s\)$ && tick query completed 22022
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_LOW_PAID_LOCKED$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:1b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_LOW_PAID_LOCKED
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: \{\}\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+cmd setblock 1026 150 1025 minecraft:air
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22023: [0-9]+ tick\(s\)$ && tick query completed 22023
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_LOW_CUT_HIGH$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:1b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] run say RF_OFFLINE_LOCK_LOW_CUT_HIGH
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: \{\}\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+cmd tp tester 1027.5 150 1022.4 0 35
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_8_23$ && execute if data entity tester {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_23
+bot look-at 1027.5 150.23 1024.5
+await 12 ^\[bot\] did: look-at 1027\.5 150\.23 1024\.5$
+bot use 1027 150 1024 up
+await 12 ^\[bot\] did: use 1027 150 1024 up$
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22024: [0-9]+ tick\(s\)$ && tick query completed 22024
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_LEVER_LOW_FIRST_LOW$ && execute if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] run say RF_OFFLINE_LOCK_LEVER_LOW_FIRST_LOW
+await-cmd 35 \bRF_OFFLINE_LOCK_LOW_CUT_LOW_UNLOCKS$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:0b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] run say RF_OFFLINE_LOCK_LOW_CUT_LOW_UNLOCKS
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: \{\}\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+cmd tp tester 1027.5 150 1022.4 0 35
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_8_24$ && execute if data entity tester {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_24
+bot look-at 1027.5 150.23 1024.5
+await 12 ^\[bot\] did: look-at 1027\.5 150\.23 1024\.5$
+bot use 1027 150 1024 up
+await 12 ^\[bot\] did: use 1027 150 1024 up$
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22025: [0-9]+ tick\(s\)$ && tick query completed 22025
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_LEVER_LOW_HIGH_AGAIN$ && execute if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] run say RF_OFFLINE_LOCK_LEVER_LOW_HIGH_AGAIN
+await-cmd 35 \bRF_OFFLINE_LOCK_LOW_CUT_HIGH_RELOCKS$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=true] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:1b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] run say RF_OFFLINE_LOCK_LOW_CUT_HIGH_RELOCKS
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: \{\}\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+cmd tp tester 1027.5 150 1022.4 0 35
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_8_25$ && execute if data entity tester {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_25
+bot look-at 1027.5 150.23 1024.5
+await 12 ^\[bot\] did: look-at 1027\.5 150\.23 1024\.5$
+bot use 1027 150 1024 up
+await 12 ^\[bot\] did: use 1027 150 1024 up$
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22026: [0-9]+ tick\(s\)$ && tick query completed 22026
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_LEVER_LOW_FINAL_LOW$ && execute if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] run say RF_OFFLINE_LOCK_LEVER_LOW_FINAL_LOW
+await-cmd 35 \bRF_OFFLINE_LOCK_LOW_CUT_LOW_AGAIN$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:0b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] run say RF_OFFLINE_LOCK_LOW_CUT_LOW_AGAIN
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: \{\}\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+# Owned normal stop and same world cold boot; no task work is authorized by loading.
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1036 1036
+await-cmd 35 \bRF_OFFLINE_LOCK_LOADED_LOW$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 run say RF_OFFLINE_LOCK_LOADED_LOW
+await-cmd 35 \bRF_OFFLINE_LOCK_LOW_COLD_BLOCK$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:0b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_LOW_COLD_BLOCK
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: \{\}\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 45 ^Completed overworld game time 22027: [0-9]+ tick\(s\)$ && tick query completed 22027
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 35 \bRF_OFFLINE_LOCK_LOW_COLD_PAYER$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 minecraft:air if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:0b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:1L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[1] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] run say RF_OFFLINE_LOCK_LOW_COLD_PAYER
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: \{\}\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0].item.components
+cmd setblock 1026 150 1025 refinedstorage:cable
+cmd tick sprint 40t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22028: [0-9]+ tick\(s\)$ && tick query completed 22028
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_LOW_REPAIRED_ONCE$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:water_cauldron[level=3] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:0b,wp:0b} if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:0L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_LOW_REPAIRED_ONCE
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+cmd tp tester 1030.5 150 1025.5 90 35
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 5
+await 12 ^\[bot\] did: hotbar 5$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_5_26$ && execute if data entity tester {SelectedItemSlot:5} run say RF_OFFLINE_LOCK_SELECT_5_26
+bot look-at 1028.92 150.45 1025.5
+await 12 ^\[bot\] did: look-at 1028\.92 150\.45 1025\.5$
+bot use 1028 150 1025 east
+await 12 ^\[bot\] did: use 1028 150 1025 east$
+await-cmd 35 \bRF_OFFLINE_LOCK_LOW_REAL_SCOOP$ && execute if block 1028 150 1025 minecraft:cauldron if data entity tester Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_LOW_REAL_SCOOP
+cmd tp tester 1027.9 150 1021.5 90 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_8_27$ && execute if data entity tester {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_27
+bot look-at 1025.95 150.55 1021.5
+await 12 ^\[bot\] did: look-at 1025\.95 150\.55 1021\.5$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1025 150 1021 east
+await 12 ^\[bot\] did: use 1025 150 1021 east$
+bot expect inventory-within 10 menu-after 63
+await-all 12 ^\[bot\] expect inventory ok menu 63 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 59 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 59 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 59 minecraft:water_bucket 1$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot inventory-click 59 left
+await 12 ^\[bot\] did: inventory-click 59 left$
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:water_bucket 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 0 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:water_bucket 1$
+bot expect inventory-within 10 slot 59 minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok slot 59 (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 slot 59 minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_OFFLINE_LOCK_LOW_REAL_RETURN_IN_ISOLATED_BARREL$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1028 150 1025 minecraft:cauldron if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:0b,wp:0b} if data block 1025 150 1021 Items[{Slot:0b,id:"minecraft:water_bucket",count:1}] unless data block 1025 150 1021 Items[1] unless data entity tester Inventory[{Slot:5b}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[{amount:1L,resource:{id:"minecraft:water_bucket"}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[1] if data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:0L,received:0L,expected:[{item:{id:"minecraft:water_bucket"},amount:1L}]}}] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].patterns[1] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_LOW_REAL_RETURN_IN_ISOLATED_BARREL
+await-cmd 35 ^.*1027, 150, 1025 has the following block data: -?\d+L\s*$ && data get block 1027 150 1025 refinedstorage_autocrafting.tasks[0].id
+cmd setblock 1025 150 1023 refinedstorage:cable
+cmd tick sprint 80t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 22029: [0-9]+ tick\(s\)$ && tick query completed 22029
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_OFFLINE_LOCK_LOW_ACTUAL_RECEIPTS_CLEAR_TASK$ && execute if block 1025 150 1023 refinedstorage:cable if block 1028 150 1025 minecraft:cauldron if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:0b,wp:0b} unless data block 1025 150 1021 Items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] if data block 1025 150 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:water_bucket"},amount:1L}] unless data block 1025 150 1024 refinedstorage_storage_block.items[1] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_LOW_ACTUAL_RECEIPTS_CLEAR_TASK
+cmd setblock 1025 150 1023 minecraft:air
+cmd tp tester 1021.9 150 1024.5 -90 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 35 \bRF_OFFLINE_LOCK_SELECT_8_28$ && execute if data entity tester {SelectedItemSlot:8} run say RF_OFFLINE_LOCK_SELECT_8_28
+bot look-at 1024.05 150.55 1024.5
+await 12 ^\[bot\] did: look-at 1024\.05 150\.55 1024\.5$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1024 150 1024 west
+await 12 ^\[bot\] did: use 1024 150 1024 west$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 50 minecraft:chest 1
+await-all 12 ^\[bot\] expect inventory ok slot 50 (?:minecraft:)?chest 1$ && ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:chest 1$
+bot expect inventory-within 10 slot 0 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:water_bucket 1$
+bot expect inventory-within 10 slot 86 minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok slot 86 (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 slot 86 minecraft:air 0$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:water_bucket 1$
+bot inventory-click 86 left
+await 12 ^\[bot\] did: inventory-click 86 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await-all 12 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$ && ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 86 minecraft:water_bucket 1
+await-all 12 ^\[bot\] expect inventory ok slot 86 (?:minecraft:)?water_bucket 1$ && ^\[bot\] did: expect inventory-within 10 slot 86 minecraft:water_bucket 1$
+await-cmd 35 \bRF_OFFLINE_LOCK_LOW_COLLECT_1$ && execute if data entity tester Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_LOW_COLLECT_1
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await-all 12 ^\[bot\] menu mark ok closed generation [0-9]+$ && ^\[bot\] did: menu-mark closed$
+await-cmd 35 \bRF_OFFLINE_LOCK_LOW_COLLECTED_ONCE$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1028 150 1025 minecraft:cauldron if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:0b,wp:0b} unless data block 1025 150 1021 Items[0] unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_LOW_COLLECTED_ONCE
+await-cmd 35 \bRF_OFFLINE_LOCK_FINAL_WARM_ALL_FOUR_REAL_OUTPUTS$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:0b,wp:0b} unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless data entity tester Inventory[6] unless data entity tester Inventory[{id:"minecraft:bucket"}] run say RF_OFFLINE_LOCK_FINAL_WARM_ALL_FOUR_REAL_OUTPUTS
+# Owned normal stop and same world cold boot; no task work is authorized by loading.
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1036 1036
+await-cmd 35 \bRF_OFFLINE_LOCK_LOADED_FINAL$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 run say RF_OFFLINE_LOCK_LOADED_FINAL
+await-cmd 35 \bRF_OFFLINE_LOCK_FINAL_COLD_BLOCK$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:0b,wp:0b} unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] run say RF_OFFLINE_LOCK_FINAL_COLD_BLOCK
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 45 ^Completed overworld game time 22030: [0-9]+ tick\(s\)$ && tick query completed 22030
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 35 \bRF_OFFLINE_LOCK_FINAL_COLD_ALL_FOUR_NO_COPY$ && execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:64b_fluid_storage_block if block 1025 150 1024 refinedstorage:1k_storage_block if block 1024 150 1024 refinedstorage:grid[active=true,direction=west] if block 1025 150 1026 refinedstorage:pattern_grid[active=true,direction=south] if block 1027 150 1025 refinedstorage:autocrafter[facing=east] if block 1026 150 1025 refinedstorage:cable if block 1025 150 1023 minecraft:air if block 1025 150 1022 refinedstorage:importer[facing=north] if block 1025 150 1021 minecraft:barrel if block 1027 151 1025 minecraft:air if block 1027 149 1025 minecraft:stone if block 1027 150 1026 minecraft:air if block 1027 150 1024 minecraft:lever[face=floor,facing=north,powered=false] if block 1028 150 1025 minecraft:cauldron if data block 1027 150 1025 refinedstorage_autocrafting{needsSignal:0b,lm:5,locked:0b,wp:0b} unless data block 1027 150 1025 refinedstorage_autocrafting.tasks[0] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] unless data block 1025 150 1024 refinedstorage_storage_block.items[0] if data block 1027 150 1025 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}}] unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] unless data block 1025 150 1021 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=7,dz=16] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OfflineLockActor:9130}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{OfflineLockCard:9131}}}] unless data entity tester Inventory[6] unless data entity tester Inventory[{id:"minecraft:bucket"}] run say RF_OFFLINE_LOCK_FINAL_COLD_ALL_FOUR_NO_COPY
+await-cmd 35 ^Found 5 matching item\(s\) on player tester$ && clear tester minecraft:water_bucket 0
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error|Invalid NBT path element|does not accept
+bot quit
+stop

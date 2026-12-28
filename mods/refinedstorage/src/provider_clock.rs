@@ -191,8 +191,22 @@ pub(super) fn tick(world: World<'_>, age: i64, site: Pos, block: u32, incarnatio
                 .is_some_and(|p| p.frame == Some(age) && p.idle_active.contains(&site))
         });
     if !seen {
-        let Ok(net) = graph(api, world, site) else {
-            return;
+        let net = match graph(api, world, site) {
+            Ok(net) => net,
+            Err(super::network::Error::MissingController) => {
+                if state.lock_mode.observes_disconnected_signal()
+                    && let Ok(_guard) = super::OPERATIONS.try_lock()
+                {
+                    super::update_disconnected_autocrafter_lock(
+                        world,
+                        site,
+                        block,
+                        Some(incarnation),
+                    );
+                }
+                return;
+            }
+            Err(_) => return,
         };
         remember(dim, age, &net);
         if pending && let Ok(_guard) = super::OPERATIONS.try_lock() {
