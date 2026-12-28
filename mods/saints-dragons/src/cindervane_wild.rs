@@ -310,15 +310,35 @@ fn capacity(
     }
 }
 
+// Initial leader discovery uses the seeking member's entire inflated body.
+// The capacity check subsequently performs its own candidate-centred query.
+fn leader_candidates(
+    bounds: Option<([f64; 3], [f64; 3])>,
+    source: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+    sample: impl FnMut(i32) -> Option<Member>,
+) -> Vec<Member> {
+    let Some((min, max)) =
+        bounds.and_then(|(min, max)| inflate_capacity_bounds(min, max, PACK_RADIUS))
+    else {
+        return Vec::new();
+    };
+    query(
+        min,
+        max,
+        source,
+        moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
+    )
+    .into_iter()
+    .filter_map(sample)
+    .collect()
+}
+
 /// DragonPackFollowBehaviour.resolveLeader: male leaders, health priority, UUID tiebreak,
 /// and at most three followers. Existing valid assignments take precedence.
 fn find_leader(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
     let entities = ENTITIES.get()?;
     let me = member(mob)?;
-    let others: Vec<_> = nearby(world, mob, PACK_RADIUS, PACK_RADIUS)
-        .into_iter()
-        .filter_map(|id| entities.with_entity(world, id, member).flatten())
-        .collect();
     let usable = |m: Member| {
         !m.female
             && m.leader.is_none_or(|uuid| uuid == m.uuid)
@@ -346,6 +366,14 @@ fn find_leader(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
         .and_then(|id| entities.with_entity(world, id, member).flatten())
         .filter(|m| usable(*m))
         .or_else(|| {
+            let others = leader_candidates(
+                mob.body().map(|body| (body.min, body.max)),
+                mob.id(),
+                |min, max, except, exclude| {
+                    entities.entities_matching(world, min, max, except, exclude)
+                },
+                |id| entities.with_entity(world, id, member).flatten(),
+            );
             let mut best = (!me.female).then_some(me);
             for candidate in others.iter().copied().filter(|m| usable(*m)) {
                 if best.is_none_or(|current| better(candidate, current)) {
