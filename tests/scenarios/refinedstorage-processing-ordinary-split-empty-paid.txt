@@ -1,0 +1,508 @@
+# Exact paid guarded item Processing Empty-mode machine: ordinary base Storage Barrel with 8-item physical limit
+# packages: refinedstorage.mmc sophisticated-storage.mmc
+# -Seed 6687
+mods target/mods/refinedstorage.mmc target/mods/sophisticated-storage.mmc
+start frozen
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6687001: 0 tick\(s\)$ && tick query completed 6687001
+cmd forceload add 1018 1018 1032 1032
+cmd tick sprint 8t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6687002: 8 tick\(s\)$ && tick query completed 6687002
+await-cmd 45 \bRF_SPLIT_ARENA$ && execute if loaded 1018 99 1018 if loaded 1026 100 1023 if loaded 1022 100 1025 if loaded 1025 100 1026 run say RF_SPLIT_ARENA
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1018 99 1018 1032 99 1032 minecraft:smooth_stone
+cmd fill 1018 100 1018 1032 106 1032 minecraft:air
+cmd setworldspawn 1026 100 1029
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+cmd setblock 1025 100 1024 refinedstorage:1k_storage_block
+cmd setblock 1024 100 1025 refinedstorage:grid[facing=south]
+cmd setblock 1025 100 1026 refinedstorage:pattern_grid[facing=south]
+cmd setblock 1026 100 1024 refinedstorage:autocrafter[facing=north]
+cmd setblock 1026 100 1023 sophisticatedstorage:barrel[facing=east,vertical_facing=no]
+cmd setblock 1023 100 1025 refinedstorage:importer[facing=west]
+cmd setblock 1022 100 1025 minecraft:barrel[facing=west]
+cmd data merge block 1025 100 1026 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{SplitBatch:668701}}},{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:668702}}},{},{},{},{},{},{},{}],outputs:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SplitBatch:668704}}},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+cmd tick sprint 12t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6687003: 20 tick\(s\)$ && tick query completed 6687003
+await-cmd 45 \bRF_SPLIT_EMPTY_WORLD$ && execute if block 1026 100 1023 sophisticatedstorage:barrel if block 1026 100 1024 refinedstorage:autocrafter if block 1024 100 1025 refinedstorage:grid[active=true] unless data block 1026 100 1023 Items[0] unless data block 1025 100 1024 refinedstorage_storage_block.items[0] unless data block 1022 100 1025 Items[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_SPLIT_EMPTY_WORLD
+botstart SplitKeeper
+await 30 \[bot\] joined as SplitKeeper
+bot physics manual
+await 15 ^\[bot\] did: physics manual$
+cmd gamemode survival SplitKeeper
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687004: 32 tick\(s\)$ && tick query completed 6687004
+await-cmd 35 SplitKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity SplitKeeper UUID
+cmd item replace entity SplitKeeper hotbar.0 with refinedstorage:pattern 1
+cmd item replace entity SplitKeeper hotbar.1 with minecraft:amethyst_shard[minecraft:custom_data={SplitBatch:668701}] 20
+cmd item replace entity SplitKeeper hotbar.2 with minecraft:gold_nugget[minecraft:custom_data={SplitBatch:668702}] 2
+cmd item replace entity SplitKeeper hotbar.3 with sophisticatedstorage:stack_downgrade_tier_1[minecraft:custom_data={SplitBatch:668703}] 1
+cmd item replace entity SplitKeeper hotbar.4 with minecraft:emerald[minecraft:custom_data={SplitBatch:668704}] 2
+cmd item replace entity SplitKeeper hotbar.5 with minecraft:diamond[minecraft:custom_data={SplitBatch:668705}] 3
+await-cmd 45 \bRF_SPLIT_FUNDS$ && execute if entity @a[name=SplitKeeper,gamemode=survival] if data entity SplitKeeper Inventory[{Slot:1b,id:"minecraft:amethyst_shard",count:20,components:{"minecraft:custom_data":{SplitBatch:668701}}}] if data entity SplitKeeper Inventory[{Slot:2b,id:"minecraft:gold_nugget",count:2,components:{"minecraft:custom_data":{SplitBatch:668702}}}] if data entity SplitKeeper Inventory[{Slot:3b,id:"sophisticatedstorage:stack_downgrade_tier_1",count:1,components:{"minecraft:custom_data":{SplitBatch:668703}}}] if data entity SplitKeeper Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{SplitBatch:668704}}}] if data entity SplitKeeper Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SplitBatch:668705}}}] if data entity SplitKeeper {Health:20.0f} unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_SPLIT_FUNDS
+await-cmd 35 has the following (block|entity) data: .+ && data get entity SplitKeeper Inventory
+cmd tp SplitKeeper 1029.5 100 1023.5 90 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687005: 36 tick\(s\)$ && tick query completed 6687005
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687006: 40 tick\(s\)$ && tick query completed 6687006
+bot look-at 1026.95 100.5 1023.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1023\.5$
+bot use 1026 100 1023 east
+await 15 ^\[bot\] did: use 1026 100 1023 east$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687007: 56 tick\(s\)$ && tick query completed 6687007
+await-cmd 45 \bRF_SPLIT_DOWNGRADE_PAID$ && execute if data block 1026 100 1023 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_1",count:1,components:{"minecraft:custom_data":{SplitBatch:668703}}}] unless data entity SplitKeeper Inventory[{id:"sophisticatedstorage:stack_downgrade_tier_1"}] unless data block 1026 100 1023 Items[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_SPLIT_DOWNGRADE_PAID
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+cmd tp SplitKeeper 1022.5 100 1024.5 270 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687008: 60 tick\(s\)$ && tick query completed 6687008
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687009: 64 tick\(s\)$ && tick query completed 6687009
+bot look-at 1025.05 100.5 1024.5
+await 15 ^\[bot\] did: look-at 1025\.05 100\.5 1024\.5$
+bot use 1025 100 1024 west
+await 15 ^\[bot\] did: use 1025 100 1024 west$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687010: 76 tick\(s\)$ && tick query completed 6687010
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687011: 88 tick\(s\)$ && tick query completed 6687011
+await-cmd 45 \bRF_SPLIT_FIRST_REAL_INPUT$ && execute if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{SplitBatch:668701}}},amount:20L}] unless data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget"}}] unless data entity SplitKeeper Inventory[{id:"minecraft:amethyst_shard"}] if data entity SplitKeeper Inventory[{Slot:2b,id:"minecraft:gold_nugget",count:2,components:{"minecraft:custom_data":{SplitBatch:668702}}}] run say RF_SPLIT_FIRST_REAL_INPUT
+bot hotbar 2
+await 15 ^\[bot\] did: hotbar 2$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687012: 100 tick\(s\)$ && tick query completed 6687012
+bot look-at 1025.05 100.5 1024.5
+await 15 ^\[bot\] did: look-at 1025\.05 100\.5 1024\.5$
+bot use 1025 100 1024 west
+await 15 ^\[bot\] did: use 1025 100 1024 west$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687013: 108 tick\(s\)$ && tick query completed 6687013
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687014: 128 tick\(s\)$ && tick query completed 6687014
+await-cmd 45 \bRF_SPLIT_DIGITAL_REAL_INPUTS$ && execute if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{SplitBatch:668701}}},amount:20L}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:668702}}},amount:2L}] unless data entity SplitKeeper Inventory[{id:"minecraft:amethyst_shard"}] unless data entity SplitKeeper Inventory[{id:"minecraft:gold_nugget"}] if data block 1026 100 1023 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_1",count:1,components:{"minecraft:custom_data":{SplitBatch:668703}}}] unless data block 1026 100 1023 Items[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_SPLIT_DIGITAL_REAL_INPUTS
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity SplitKeeper Inventory
+cmd tp SplitKeeper 1025.5 100 1029.5 180 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687015: 132 tick\(s\)$ && tick query completed 6687015
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687016: 136 tick\(s\)$ && tick query completed 6687016
+bot look-at 1025.5 100.5 1026.95
+await 15 ^\[bot\] did: look-at 1025\.5 100\.5 1026\.95$
+bot use 1025 100 1026 south
+await 15 ^\[bot\] did: use 1025 100 1026 south$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687017: 148 tick\(s\)$ && tick query completed 6687017
+cmd tp SplitKeeper 1029.5 100 1024.5 90 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687018: 152 tick\(s\)$ && tick query completed 6687018
+bot look-at 1026.95 100.5 1024.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1024\.5$
+bot use 1026 100 1024 east
+await 15 ^\[bot\] did: use 1026 100 1024 east$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687019: 164 tick\(s\)$ && tick query completed 6687019
+await-cmd 45 \bRF_SPLIT_PATTERN_PAID$ && execute if data block 1026 100 1024 refinedstorage_autocrafting.patterns[0] unless data entity SplitKeeper Inventory[{id:"refinedstorage:pattern"}] if data block 1026 100 1023 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_1",count:1,components:{"minecraft:custom_data":{SplitBatch:668703}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_SPLIT_PATTERN_PAID
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687020: 168 tick\(s\)$ && tick query completed 6687020
+bot look-at 1026.95 100.5 1024.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1024\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1026 100 1024 east
+await 15 ^\[bot\] did: use 1026 100 1024 east$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687021: 180 tick\(s\)$ && tick query completed 6687021
+bot expect inventory-within 12 slot 0 minecraft:emerald 1
+bot inventory-click 52 left
+await 15 ^\[bot\] did: inventory-click 52 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687022: 192 tick\(s\)$ && tick query completed 6687022
+bot inventory-click 52 left
+await 15 ^\[bot\] did: inventory-click 52 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687023: 204 tick\(s\)$ && tick query completed 6687023
+await-cmd 45 \bRF_SPLIT_EMPTY_MODE$ && execute if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:0b} unless data block 1026 100 1023 Items[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{SplitBatch:668701}}},amount:20L}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:668702}}},amount:2L}] run say RF_SPLIT_EMPTY_MODE
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687024: 216 tick\(s\)$ && tick query completed 6687024
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687025: 224 tick\(s\)$ && tick query completed 6687025
+cmd tick sprint 70t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687026: 294 tick\(s\)$ && tick query completed 6687026
+await-cmd 45 \bRF_SPLIT_FIRST_WHOLE$ && execute if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:8,components:{"minecraft:custom_data":{SplitBatch:668701}}}] if data block 1026 100 1023 Items[{Slot:1b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{SplitBatch:668701}}}] if data block 1026 100 1023 Items[{Slot:2b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:668702}}}] unless data block 1026 100 1023 Items[{Slot:3b}] if data block 1026 100 1023 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_1",count:1,components:{"minecraft:custom_data":{SplitBatch:668703}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{SplitBatch:668704}}}}] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{SplitBatch:668701}}},amount:10L}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:668702}}},amount:1L}] unless data entity SplitKeeper Inventory[{id:"minecraft:amethyst_shard"}] unless data entity SplitKeeper Inventory[{id:"minecraft:gold_nugget"}] if data entity SplitKeeper Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{SplitBatch:668704}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_SPLIT_FIRST_WHOLE
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity SplitKeeper Inventory
+bot quit
+stop
+start frozen
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6687027: 294 tick\(s\)$ && tick query completed 6687027
+botstart SplitKeeper
+await 30 \[bot\] joined as SplitKeeper
+bot physics manual
+await 15 ^\[bot\] did: physics manual$
+cmd gamemode survival SplitKeeper
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687028: 306 tick\(s\)$ && tick query completed 6687028
+await-cmd 35 SplitKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity SplitKeeper UUID
+await-cmd 45 \bRF_SPLIT_FIRST_COLD$ && execute if entity @a[name=SplitKeeper,gamemode=survival] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:8,components:{"minecraft:custom_data":{SplitBatch:668701}}}] if data block 1026 100 1023 Items[{Slot:1b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{SplitBatch:668701}}}] if data block 1026 100 1023 Items[{Slot:2b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:668702}}}] unless data block 1026 100 1023 Items[{Slot:3b}] if data block 1026 100 1023 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_1",count:1,components:{"minecraft:custom_data":{SplitBatch:668703}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{SplitBatch:668704}}}}] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{SplitBatch:668701}}},amount:10L}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:668702}}},amount:1L}] if data entity SplitKeeper Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{SplitBatch:668704}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_SPLIT_FIRST_COLD
+cmd tp SplitKeeper 1029.5 100 1023.5 90 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687029: 310 tick\(s\)$ && tick query completed 6687029
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687030: 314 tick\(s\)$ && tick query completed 6687030
+bot look-at 1026.95 100.5 1023.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1023\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1026 100 1023 east
+await 15 ^\[bot\] did: use 1026 100 1023 east$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687031: 326 tick\(s\)$ && tick query completed 6687031
+bot expect inventory-within 12 slot 0 minecraft:amethyst_shard 8
+bot expect inventory-within 12 slot 1 minecraft:amethyst_shard 2
+bot expect inventory-within 12 slot 2 minecraft:gold_nugget 1
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687032: 334 tick\(s\)$ && tick query completed 6687032
+cmd tp SplitKeeper 1019.5 100 1025.5 270 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687033: 338 tick\(s\)$ && tick query completed 6687033
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687034: 342 tick\(s\)$ && tick query completed 6687034
+bot look-at 1022.05 100.5 1025.5
+await 15 ^\[bot\] did: look-at 1022\.05 100\.5 1025\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1022 100 1025 west
+await 15 ^\[bot\] did: use 1022 100 1025 west$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687035: 354 tick\(s\)$ && tick query completed 6687035
+bot expect inventory-within 12 slot 58 minecraft:emerald 2
+bot inventory-click 58 right
+await 15 ^\[bot\] did: inventory-click 58 right$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687036: 366 tick\(s\)$ && tick query completed 6687036
+bot expect inventory-within 12 cursor minecraft:emerald 1
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687037: 378 tick\(s\)$ && tick query completed 6687037
+bot expect inventory-within 12 cursor minecraft:air 0
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687038: 386 tick\(s\)$ && tick query completed 6687038
+cmd tick sprint 80t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687039: 466 tick\(s\)$ && tick query completed 6687039
+await-cmd 45 \bRF_SPLIT_FIRST_RECEIPT_LOCKED$ && execute if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:8,components:{"minecraft:custom_data":{SplitBatch:668701}}}] if data block 1026 100 1023 Items[{Slot:1b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{SplitBatch:668701}}}] if data block 1026 100 1023 Items[{Slot:2b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:668702}}}] unless data block 1026 100 1023 Items[{Slot:3b}] if data block 1026 100 1023 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_1",count:1,components:{"minecraft:custom_data":{SplitBatch:668703}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SplitBatch:668704}}},amount:1L}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{SplitBatch:668701}}},amount:10L}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:668702}}},amount:1L}] if data entity SplitKeeper Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SplitBatch:668704}}}] unless data block 1022 100 1025 Items[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_SPLIT_FIRST_RECEIPT_LOCKED
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+cmd tp SplitKeeper 1029.5 100 1024.5 90 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687040: 470 tick\(s\)$ && tick query completed 6687040
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687041: 474 tick\(s\)$ && tick query completed 6687041
+bot look-at 1026.95 100.5 1024.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1024\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1026 100 1024 east
+await 15 ^\[bot\] did: use 1026 100 1024 east$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687042: 486 tick\(s\)$ && tick query completed 6687042
+bot expect inventory-within 12 slot 0 minecraft:emerald 1
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687043: 498 tick\(s\)$ && tick query completed 6687043
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687044: 506 tick\(s\)$ && tick query completed 6687044
+cmd tick sprint 55t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687045: 561 tick\(s\)$ && tick query completed 6687045
+await-cmd 45 \bRF_SPLIT_SECOND_ESCROW$ && execute if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:8,components:{"minecraft:custom_data":{SplitBatch:668701}}}] if data block 1026 100 1023 Items[{Slot:1b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{SplitBatch:668701}}}] if data block 1026 100 1023 Items[{Slot:2b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:668702}}}] unless data block 1026 100 1023 Items[{Slot:3b}] if data block 1026 100 1023 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_1",count:1,components:{"minecraft:custom_data":{SplitBatch:668703}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[{amount:10L,item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{SplitBatch:668701}}}}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{SplitBatch:668702}}}}] unless data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] unless data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget"}}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SplitBatch:668704}}},amount:1L}] unless data entity SplitKeeper Inventory[{id:"minecraft:amethyst_shard"}] unless data entity SplitKeeper Inventory[{id:"minecraft:gold_nugget"}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_SPLIT_SECOND_ESCROW
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+cmd tp SplitKeeper 1029.5 100 1023.5 90 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687046: 565 tick\(s\)$ && tick query completed 6687046
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687047: 569 tick\(s\)$ && tick query completed 6687047
+bot look-at 1026.95 100.5 1023.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1023\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1026 100 1023 east
+await 15 ^\[bot\] did: use 1026 100 1023 east$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687048: 581 tick\(s\)$ && tick query completed 6687048
+bot expect inventory-within 12 slot 0 minecraft:amethyst_shard 8
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687049: 593 tick\(s\)$ && tick query completed 6687049
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687050: 613 tick\(s\)$ && tick query completed 6687050
+await-cmd 45 \bRF_SPLIT_FIRST_PART_REMAINS_LOCKED$ && execute unless data block 1026 100 1023 Items[{Slot:0b}] if data block 1026 100 1023 Items[{Slot:1b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{SplitBatch:668701}}}] if data block 1026 100 1023 Items[{Slot:2b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:668702}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[{amount:10L,item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{SplitBatch:668701}}}}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{SplitBatch:668702}}}}] if data entity SplitKeeper Inventory[{id:"minecraft:amethyst_shard",count:8,components:{"minecraft:custom_data":{SplitBatch:668701}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_SPLIT_FIRST_PART_REMAINS_LOCKED
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity SplitKeeper Inventory
+bot expect inventory-within 12 slot 1 minecraft:amethyst_shard 2
+bot inventory-click 1 shift-left
+await 15 ^\[bot\] did: inventory-click 1 shift-left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687051: 625 tick\(s\)$ && tick query completed 6687051
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687052: 645 tick\(s\)$ && tick query completed 6687052
+await-cmd 45 \bRF_SPLIT_LAST_OTHER_REMAINS_LOCKED$ && execute unless data block 1026 100 1023 Items[{Slot:0b}] unless data block 1026 100 1023 Items[{Slot:1b}] if data block 1026 100 1023 Items[{Slot:2b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:668702}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[{amount:10L,item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{SplitBatch:668701}}}}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[{amount:1L,item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{SplitBatch:668702}}}}] if data entity SplitKeeper Inventory[{id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{SplitBatch:668701}}}] unless data entity SplitKeeper Inventory[{id:"minecraft:gold_nugget"}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_SPLIT_LAST_OTHER_REMAINS_LOCKED
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity SplitKeeper Inventory
+bot expect inventory-within 12 slot 2 minecraft:gold_nugget 1
+bot inventory-click 2 shift-left
+await 15 ^\[bot\] did: inventory-click 2 shift-left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687053: 657 tick\(s\)$ && tick query completed 6687053
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687054: 665 tick\(s\)$ && tick query completed 6687054
+cmd tick sprint 70t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687055: 735 tick\(s\)$ && tick query completed 6687055
+await-cmd 45 \bRF_SPLIT_SECOND_WHOLE_ON_EMPTY$ && execute if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:8,components:{"minecraft:custom_data":{SplitBatch:668701}}}] if data block 1026 100 1023 Items[{Slot:1b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{SplitBatch:668701}}}] if data block 1026 100 1023 Items[{Slot:2b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:668702}}}] unless data block 1026 100 1023 Items[{Slot:3b}] if data block 1026 100 1023 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_1",count:1,components:{"minecraft:custom_data":{SplitBatch:668703}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{SplitBatch:668704}}}}] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[0] unless data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] unless data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget"}}] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SplitBatch:668704}}},amount:1L}] if data entity SplitKeeper Inventory[{id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{SplitBatch:668701}}}] if data entity SplitKeeper Inventory[{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:668702}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_SPLIT_SECOND_WHOLE_ON_EMPTY
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get entity SplitKeeper Inventory
+bot quit
+stop
+start frozen
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6687056: 735 tick\(s\)$ && tick query completed 6687056
+botstart SplitKeeper
+await 30 \[bot\] joined as SplitKeeper
+bot physics manual
+await 15 ^\[bot\] did: physics manual$
+cmd gamemode survival SplitKeeper
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687057: 747 tick\(s\)$ && tick query completed 6687057
+await-cmd 35 SplitKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity SplitKeeper UUID
+await-cmd 45 \bRF_SPLIT_SECOND_COLD$ && execute if entity @a[name=SplitKeeper,gamemode=survival] if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:8,components:{"minecraft:custom_data":{SplitBatch:668701}}}] if data block 1026 100 1023 Items[{Slot:1b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{SplitBatch:668701}}}] if data block 1026 100 1023 Items[{Slot:2b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:668702}}}] unless data block 1026 100 1023 Items[{Slot:3b}] if data block 1026 100 1023 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_1",count:1,components:{"minecraft:custom_data":{SplitBatch:668703}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1026 100 1024 refinedstorage_autocrafting.tasks[{guardedItems:1b}] if data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1L,item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{SplitBatch:668704}}}}] unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SplitBatch:668704}}},amount:1L}] if data entity SplitKeeper Inventory[{id:"minecraft:amethyst_shard",count:10,components:{"minecraft:custom_data":{SplitBatch:668701}}}] if data entity SplitKeeper Inventory[{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:668702}}}] if data entity SplitKeeper Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SplitBatch:668704}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_SPLIT_SECOND_COLD
+cmd tp SplitKeeper 1019.5 100 1025.5 270 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687058: 751 tick\(s\)$ && tick query completed 6687058
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687059: 755 tick\(s\)$ && tick query completed 6687059
+bot look-at 1022.05 100.5 1025.5
+await 15 ^\[bot\] did: look-at 1022\.05 100\.5 1025\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1022 100 1025 west
+await 15 ^\[bot\] did: use 1022 100 1025 west$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687060: 767 tick\(s\)$ && tick query completed 6687060
+bot expect inventory-within 12 slot 58 minecraft:emerald 1
+bot inventory-click 58 right
+await 15 ^\[bot\] did: inventory-click 58 right$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687061: 779 tick\(s\)$ && tick query completed 6687061
+bot expect inventory-within 12 cursor minecraft:emerald 1
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687062: 791 tick\(s\)$ && tick query completed 6687062
+bot expect inventory-within 12 cursor minecraft:air 0
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687063: 799 tick\(s\)$ && tick query completed 6687063
+cmd tick sprint 80t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687064: 879 tick\(s\)$ && tick query completed 6687064
+await-cmd 45 \bRF_SPLIT_SECOND_RECEIPT_LOCKED$ && execute if data block 1026 100 1023 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:8,components:{"minecraft:custom_data":{SplitBatch:668701}}}] if data block 1026 100 1023 Items[{Slot:1b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{SplitBatch:668701}}}] if data block 1026 100 1023 Items[{Slot:2b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{SplitBatch:668702}}}] unless data block 1026 100 1023 Items[{Slot:3b}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:1b} unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SplitBatch:668704}}},amount:2L}] unless data entity SplitKeeper Inventory[{id:"minecraft:emerald"}] unless data block 1022 100 1025 Items[0] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_SPLIT_SECOND_RECEIPT_LOCKED
+cmd tp SplitKeeper 1029.5 100 1023.5 90 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687065: 883 tick\(s\)$ && tick query completed 6687065
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687066: 887 tick\(s\)$ && tick query completed 6687066
+bot look-at 1026.95 100.5 1023.5
+await 15 ^\[bot\] did: look-at 1026\.95 100\.5 1023\.5$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1026 100 1023 east
+await 15 ^\[bot\] did: use 1026 100 1023 east$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687067: 899 tick\(s\)$ && tick query completed 6687067
+bot expect inventory-within 12 slot 0 minecraft:amethyst_shard 8
+bot expect inventory-within 12 slot 1 minecraft:amethyst_shard 2
+bot expect inventory-within 12 slot 2 minecraft:gold_nugget 1
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687068: 911 tick\(s\)$ && tick query completed 6687068
+bot inventory-click 1 shift-left
+await 15 ^\[bot\] did: inventory-click 1 shift-left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687069: 923 tick\(s\)$ && tick query completed 6687069
+bot inventory-click 2 shift-left
+await 15 ^\[bot\] did: inventory-click 2 shift-left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687070: 935 tick\(s\)$ && tick query completed 6687070
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687071: 943 tick\(s\)$ && tick query completed 6687071
+cmd tick sprint 30t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687072: 973 tick\(s\)$ && tick query completed 6687072
+await-cmd 45 \bRF_SPLIT_FINAL_FREE_LOCK$ && execute unless data block 1026 100 1023 Items[0] if data block 1026 100 1023 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_1",count:1,components:{"minecraft:custom_data":{SplitBatch:668703}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:0b} unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0] if data block 1025 100 1024 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SplitBatch:668704}}},amount:2L}] if data entity SplitKeeper Inventory[{id:"minecraft:amethyst_shard",count:20,components:{"minecraft:custom_data":{SplitBatch:668701}}}] if data entity SplitKeeper Inventory[{id:"minecraft:gold_nugget",count:2,components:{"minecraft:custom_data":{SplitBatch:668702}}}] unless data entity SplitKeeper Inventory[{id:"minecraft:emerald"}] if data entity SplitKeeper Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SplitBatch:668705}}}] unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_SPLIT_FINAL_FREE_LOCK
+cmd tp SplitKeeper 1024.5 100 1028.5 180 20
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687073: 977 tick\(s\)$ && tick query completed 6687073
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687074: 981 tick\(s\)$ && tick query completed 6687074
+bot look-at 1024.5 100.5 1025.95
+await 15 ^\[bot\] did: look-at 1024\.5 100\.5 1025\.95$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1024 100 1025 south
+await 15 ^\[bot\] did: use 1024 100 1025 south$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687075: 993 tick\(s\)$ && tick query completed 6687075
+bot expect inventory-within 12 slot 0 minecraft:emerald 2
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687076: 1005 tick\(s\)$ && tick query completed 6687076
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687077: 1013 tick\(s\)$ && tick query completed 6687077
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6687078: 1033 tick\(s\)$ && tick query completed 6687078
+await-cmd 45 \bRF_SPLIT_FINAL_ALL_PAID$ && execute unless data block 1026 100 1023 Items[0] if data block 1026 100 1023 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_1",count:1,components:{"minecraft:custom_data":{SplitBatch:668703}}}] if data block 1026 100 1024 refinedstorage_autocrafting{lm:2,locked:0b} unless data block 1026 100 1024 refinedstorage_autocrafting.tasks[0] unless data block 1025 100 1024 refinedstorage_storage_block.items[0] unless data block 1022 100 1025 Items[0] if data entity SplitKeeper Inventory[{id:"minecraft:amethyst_shard",count:20,components:{"minecraft:custom_data":{SplitBatch:668701}}}] if data entity SplitKeeper Inventory[{id:"minecraft:gold_nugget",count:2,components:{"minecraft:custom_data":{SplitBatch:668702}}}] if data entity SplitKeeper Inventory[{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{SplitBatch:668704}}}] if data entity SplitKeeper Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SplitBatch:668705}}}] unless data entity SplitKeeper Inventory[{id:"sophisticatedstorage:stack_downgrade_tier_1"}] if data entity SplitKeeper {Health:20.0f} unless entity @e[type=minecraft:item,x=1018,y=98,z=1018,dx=14,dy=10,dz=14] run say RF_SPLIT_FINAL_ALL_PAID
+await-cmd 35 has the following (block|entity) data: .+ && data get entity SplitKeeper Inventory
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1023
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1026 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1025 100 1024
+await-cmd 35 has the following (block|entity) data: .+ && data get block 1022 100 1025
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:
