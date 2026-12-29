@@ -351,6 +351,16 @@ cmd station 5 151 1
 expect ^Track Station targets 3 151 0 Connected(?: at [0-9.]+/[0-9.]+)? Docked Carriages=1 WheelPoints=2 One-way schedule$
 cmd station -6 151 1
 expect ^Track Station targets -7 151 0 Connected(?: at [0-9.]+/[0-9.]+)?$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 90 tick\(s\)$
+cmd trainsignal 1 151 2
+expect ^Train Signal targets 1 151 0 Entry Red Powered=true$
+cmd trainsignal -2 151 2
+expect ^Train Signal targets -2 151 0 Entry Red Powered=true$
+cmd station 5 151 1
+expect ^Track Station targets 3 151 0 Connected(?: at [0-9.]+/[0-9.]+)? Docked Carriages=1 WheelPoints=2 One-way schedule$
 cmd execute if entity @e[type=minecraft:item_display,x=-15,y=149,z=-8,dx=30,dy=11,dz=18,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
 expect ^Test passed\. Count: 1$
 cmd data get entity @e[type=minecraft:item_display,x=-15,y=149,z=-8,dx=30,dy=11,dz=18,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},limit=1] Pos
@@ -359,7 +369,7 @@ cmd execute at @e[type=minecraft:marker,tag=mmc_departure_dock,limit=1] if entit
 expect \bDepartureNearRedColdSameDock$
 cmd clear TestClient create:schedule 0
 expect ^No items were found.*
-tick 64
+tick 63
 completed-clock
 cmd time query gametime
 expect ^The game time is 153 tick\(s\)$
@@ -562,6 +572,12 @@ cmd station -6 151 1
 expect ^Track Station targets -7 151 0 Connected(?: at [0-9.]+/[0-9.]+)? Docked Carriages=1 WheelPoints=2 Schedule complete$
 cmd clear TestClient create:schedule 0
 expect ^No items were found.*
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 559 tick\(s\)$
+cmd station -6 151 1
+expect ^Track Station targets -7 151 0 Connected(?: at [0-9.]+/[0-9.]+)? Docked Carriages=1 WheelPoints=2 Schedule complete$
 cmd execute if entity @e[type=minecraft:item_display,x=-15,y=149,z=-8,dx=30,dy=11,dz=18,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
 expect ^Test passed\. Count: 1$
 cmd data get entity @e[type=minecraft:item_display,x=-15,y=149,z=-8,dx=30,dy=11,dz=18,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},limit=1] Pos
@@ -582,7 +598,7 @@ client read_screen {"expected_class":null}
 tick 1
 completed-clock
 cmd time query gametime
-expect ^The game time is 559 tick\(s\)$
+expect ^The game time is 560 tick\(s\)$
 cmd clear TestClient create:schedule 0
 expect ^Found 1 matching item\(s\) on player TestClient$
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DepartureWitness:7499}}}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say DepartureFinalTicketReclaimedExactlyOnce
@@ -604,7 +620,7 @@ client read_screen {"expected_class":null}
 tick 1
 completed-clock
 cmd time query gametime
-expect ^The game time is 560 tick\(s\)$
+expect ^The game time is 561 tick\(s\)$
 cmd station -6 151 1
 expect ^Track Station targets -7 151 0 Connected(?: at [0-9.]+/[0-9.]+)?$
 cmd execute if block -6 152 0 create:small_bogey[axis=x] if block -6 153 0 create:controls[facing=east,open=false,waterlogged=false] if block -5 153 0 create:blaze_burner[blaze=kindled] if block -5 152 0 minecraft:barrel[facing=north] unless data block -5 152 0 Items[{Slot:0b}] if data block -5 152 0 Items[{Slot:1b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{DepartureReserve:7402}}}] if data block -5 152 0 Items[{Slot:2b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{DepartureCargo:7403}}}] unless data block -5 152 0 Items[2] if block 4 152 0 minecraft:air if block 4 153 0 minecraft:air if block 5 152 0 minecraft:air if block 5 153 0 minecraft:air if data entity TestClient Inventory[{Slot:2b,id:"create:super_glue",count:1,components:{"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DepartureWitness:7499}}}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say DepartureFinalPaidFuelAndCargoReturned
@@ -627,7 +643,7 @@ cmd execute if loaded -14 150 -7 if loaded -14 150 9 if loaded 14 150 -7 if load
 expect ^Test passed$
 completed-clock
 cmd time query gametime
-expect ^The game time is 560 tick\(s\)$
+expect ^The game time is 561 tick\(s\)$
 cmd data get entity TestClient UUID
 expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
 cmd data get entity TestClient Inventory
