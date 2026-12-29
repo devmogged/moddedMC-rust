@@ -1,0 +1,235 @@
+mods target/mods/create.mmc
+# -Seed 20270171
+# Native authenticated upload of reviewed synthetic ordinary NBT; real Table payment/cold/Cannon. Stock separately creates and chooses local file.
+config-file ../fixtures/create-cannon/server.toml create/server.toml
+start frozen
+cmd forceload add 0 0 20 15
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0 if loaded 16 150 0
+botstart tester
+await 20 \[bot\] joined as tester
+bot screen-enable
+await-cmd 10 ^The time is 0$ && time query gametime
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd fill 0 150 0 20 150 15 minecraft:smooth_stone
+cmd fill 0 151 0 20 155 15 minecraft:air
+cmd setblock 4 151 6 minecraft:orange_concrete
+cmd setblock 6 151 6 minecraft:polished_andesite
+cmd setblock 10 151 6 create:schematic_table[facing=north]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:schematic_and_quill[minecraft:custom_data={LocalFileQuill:151}]
+await-cmd 15 ^TablePriorScene$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{LocalFileQuill:151}}}] if block 4 151 6 minecraft:orange_concrete if block 5 151 6 minecraft:air if block 6 151 6 minecraft:polished_andesite run say TablePriorScene
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+bot hotbar 0
+cmd tp tester 4.5 151 3.5 0 12
+await 12 \[bot\] teleported to
+bot look-at 4.5 151.5 6.03
+cmd tick sprint 8t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 10 ^The time is 8$ && time query gametime
+cmd tp tester 6.5 151 3.5 0 12
+await 12 \[bot\] teleported to
+bot look-at 6.5 151.5 6.03
+cmd tick sprint 8t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 10 ^The time is 16$ && time query gametime
+cmd tick sprint 8t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 10 ^The time is 24$ && time query gametime
+cmd tick sprint 10t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 10 ^The time is 34$ && time query gametime
+await-cmd 15 ^TableOriginalQuillUnspent$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{LocalFileQuill:151}}}] unless data entity tester Inventory[{id:"create:schematic"}] run say TableOriginalQuillUnspent
+cmd setblock 4 151 6 minecraft:lime_concrete
+cmd setblock 6 151 6 minecraft:air
+cmd item replace entity tester hotbar.1 with create:empty_schematic[minecraft:custom_data={BlankControl:161}] 2
+bot hotbar 1
+cmd tp tester 10.5 151 3.5 0 15
+await 12 \[bot\] teleported to
+bot look-at 10.5 151.58 6.24
+bot use 10 151 6 north
+cmd tick sprint 8t
+await 20 \[bot\].*commands.tick.sprint.report
+bot expect inventory-within 8 menu 45
+await 9 expect inventory ok menu 45
+await-cmd 10 ^The time is 42$ && time query gametime
+bot inventory-click 2 left
+cmd tick sprint 10t
+await 20 \[bot\].*commands.tick.sprint.report
+await 10 Insert an empty Schematic and leave the output empty
+await-cmd 10 ^The time is 52$ && time query gametime
+await-cmd 15 ^TableEmptyChooserRefused$ && execute if data entity tester Inventory[{Slot:1b,id:"create:empty_schematic",count:2,components:{"minecraft:custom_data":{BlankControl:161}}}] unless data block 10 151 6 SchematicTable.blank unless data block 10 151 6 SchematicTable.blueprint run say TableEmptyChooserRefused
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 ^10, 151, 6 has the following block data: \{.*\}$ && data get block 10 151 6
+bot inventory-click 37 shift-left
+cmd tick sprint 10t
+await 20 \[bot\].*commands.tick.sprint.report
+bot expect inventory-within 8 slot 0 create:empty_schematic 2
+await 9 expect inventory ok slot 0 create:empty_schematic 2
+await-cmd 10 ^The time is 62$ && time query gametime
+await-cmd 15 ^TableMarkedBlankInstalled$ && execute if data block 10 151 6 SchematicTable.blank{id:"create:empty_schematic",count:2,components:{"minecraft:custom_data":{BlankControl:161}}} unless data block 10 151 6 SchematicTable.blueprint unless data entity tester Inventory[{id:"create:empty_schematic"}] run say TableMarkedBlankInstalled
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 ^10, 151, 6 has the following block data: \{.*\}$ && data get block 10 151 6
+bot inventory-click 2 left
+cmd tick sprint 10t
+await 20 \[bot\].*commands.tick.sprint.report
+await 15 \[bot\] screen: .*"id":"create:schematic_table_files".*"upload":\{
+await-cmd 10 ^The time is 72$ && time query gametime
+bot screen-upload tests/fixtures/create-cannon/table_paid_nonempty.nbt.hex 43db249151710f72d540abe31a750cf35e02a720ef91bb3f889a7bf1ac8a4d72
+cmd tick sprint 25t
+await 20 \[bot\].*commands.tick.sprint.report
+await 15 Upload Finished!
+bot expect inventory-within 10 slot 0 create:empty_schematic 1
+await 12 expect inventory ok slot 0 create:empty_schematic 1
+bot expect inventory-within 10 slot 1 create:schematic 1
+await 12 expect inventory ok slot 1 create:schematic 1
+await-cmd 10 ^The time is 97$ && time query gametime
+await-cmd 15 ^TablePaidNamedBlueprint$ && execute if data block 10 151 6 SchematicTable{blueprint:{id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"table_paid_nonempty",Bounds:[3,1,1],Deployed:0b}}}},blank:{id:"create:empty_schematic",count:1,components:{"minecraft:custom_data":{BlankControl:161}}}} unless data entity tester Inventory[{id:"create:empty_schematic"}] unless data entity tester Inventory[{id:"create:schematic"}] run say TablePaidNamedBlueprint
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 ^10, 151, 6 has the following block data: \{.*\}$ && data get block 10 151 6
+await-cmd 30 ^Test passed$ && execute if data block 10 151 6 SchematicTable{blueprint:{id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"table_paid_nonempty",Template:[B;10b,0b,0b,3b,0b,11b,68b,97b,116b,97b,86b,101b,114b,115b,105b,111b,110b,0b,0b,15b,115b,9b,0b,4b,115b,105b,122b,101b,3b,0b,0b,0b,3b,0b,0b,0b,3b,0b,0b,0b,1b,0b,0b,0b,1b,9b,0b,7b,112b,97b,108b,101b,116b,116b,101b,10b,0b,0b,0b,2b,8b,0b,4b,78b,97b,109b,101b,0b,25b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,111b,114b,97b,110b,103b,101b,95b,99b,111b,110b,99b,114b,101b,116b,101b,0b,8b,0b,4b,78b,97b,109b,101b,0b,27b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,112b,111b,108b,105b,115b,104b,101b,100b,95b,97b,110b,100b,101b,115b,105b,116b,101b,0b,9b,0b,6b,98b,108b,111b,99b,107b,115b,10b,0b,0b,0b,2b,3b,0b,5b,115b,116b,97b,116b,101b,0b,0b,0b,0b,9b,0b,3b,112b,111b,115b,3b,0b,0b,0b,3b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,3b,0b,5b,115b,116b,97b,116b,101b,0b,0b,0b,1b,9b,0b,3b,112b,111b,115b,3b,0b,0b,0b,3b,0b,0b,0b,2b,0b,0b,0b,0b,0b,0b,0b,0b,0b,9b,0b,8b,101b,110b,116b,105b,116b,105b,101b,115b,10b,0b,0b,0b,0b,0b]}}}}}
+bot inventory-click 2 left
+cmd tick sprint 10t
+await 20 \[bot\].*commands.tick.sprint.report
+await 10 Insert an empty Schematic and leave the output empty
+await-cmd 10 ^The time is 107$ && time query gametime
+await-cmd 15 ^TableOccupiedOutputRefused$ && execute if data block 10 151 6 SchematicTable{blueprint:{id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"table_paid_nonempty",Bounds:[3,1,1],Deployed:0b}}}},blank:{id:"create:empty_schematic",count:1,components:{"minecraft:custom_data":{BlankControl:161}}}} run say TableOccupiedOutputRefused
+await-cmd 30 ^10, 151, 6 has the following block data: \{.*\}$ && data get block 10 151 6
+await-cmd 30 ^Test passed$ && execute if data block 10 151 6 SchematicTable{blueprint:{id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"table_paid_nonempty",Template:[B;10b,0b,0b,3b,0b,11b,68b,97b,116b,97b,86b,101b,114b,115b,105b,111b,110b,0b,0b,15b,115b,9b,0b,4b,115b,105b,122b,101b,3b,0b,0b,0b,3b,0b,0b,0b,3b,0b,0b,0b,1b,0b,0b,0b,1b,9b,0b,7b,112b,97b,108b,101b,116b,116b,101b,10b,0b,0b,0b,2b,8b,0b,4b,78b,97b,109b,101b,0b,25b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,111b,114b,97b,110b,103b,101b,95b,99b,111b,110b,99b,114b,101b,116b,101b,0b,8b,0b,4b,78b,97b,109b,101b,0b,27b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,112b,111b,108b,105b,115b,104b,101b,100b,95b,97b,110b,100b,101b,115b,105b,116b,101b,0b,9b,0b,6b,98b,108b,111b,99b,107b,115b,10b,0b,0b,0b,2b,3b,0b,5b,115b,116b,97b,116b,101b,0b,0b,0b,0b,9b,0b,3b,112b,111b,115b,3b,0b,0b,0b,3b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,3b,0b,5b,115b,116b,97b,116b,101b,0b,0b,0b,1b,9b,0b,3b,112b,111b,115b,3b,0b,0b,0b,3b,0b,0b,0b,2b,0b,0b,0b,0b,0b,0b,0b,0b,0b,9b,0b,8b,101b,110b,116b,105b,116b,105b,101b,115b,10b,0b,0b,0b,0b,0b]}}}}}
+bot inventory-close
+cmd tick sprint 8t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 10 ^The time is 115$ && time query gametime
+bot quit
+stop
+start frozen
+cmd forceload add 0 0 20 15
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0 if loaded 16 150 0
+botstart tester
+await 20 \[bot\] joined as tester
+bot screen-enable
+await-cmd 10 ^The time is 115$ && time query gametime
+await-cmd 15 ^TablePaidColdBeforeTake$ && execute if data block 10 151 6 SchematicTable{blueprint:{id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"table_paid_nonempty",Bounds:[3,1,1],Deployed:0b}}}},blank:{id:"create:empty_schematic",count:1,components:{"minecraft:custom_data":{BlankControl:161}}}} if data entity tester Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{LocalFileQuill:151}}}] run say TablePaidColdBeforeTake
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^10, 151, 6 has the following block data: \{.*\}$ && data get block 10 151 6
+await-cmd 30 ^Test passed$ && execute if data block 10 151 6 SchematicTable{blueprint:{id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"table_paid_nonempty",Template:[B;10b,0b,0b,3b,0b,11b,68b,97b,116b,97b,86b,101b,114b,115b,105b,111b,110b,0b,0b,15b,115b,9b,0b,4b,115b,105b,122b,101b,3b,0b,0b,0b,3b,0b,0b,0b,3b,0b,0b,0b,1b,0b,0b,0b,1b,9b,0b,7b,112b,97b,108b,101b,116b,116b,101b,10b,0b,0b,0b,2b,8b,0b,4b,78b,97b,109b,101b,0b,25b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,111b,114b,97b,110b,103b,101b,95b,99b,111b,110b,99b,114b,101b,116b,101b,0b,8b,0b,4b,78b,97b,109b,101b,0b,27b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,112b,111b,108b,105b,115b,104b,101b,100b,95b,97b,110b,100b,101b,115b,105b,116b,101b,0b,9b,0b,6b,98b,108b,111b,99b,107b,115b,10b,0b,0b,0b,2b,3b,0b,5b,115b,116b,97b,116b,101b,0b,0b,0b,0b,9b,0b,3b,112b,111b,115b,3b,0b,0b,0b,3b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,3b,0b,5b,115b,116b,97b,116b,101b,0b,0b,0b,1b,9b,0b,3b,112b,111b,115b,3b,0b,0b,0b,3b,0b,0b,0b,2b,0b,0b,0b,0b,0b,0b,0b,0b,0b,9b,0b,8b,101b,110b,116b,105b,116b,105b,101b,115b,10b,0b,0b,0b,0b,0b]}}}}}
+cmd tp tester 10.5 151 3.5 0 15
+await 12 \[bot\] teleported to
+bot look-at 10.5 151.58 6.24
+bot use 10 151 6 north
+cmd tick sprint 8t
+await 20 \[bot\].*commands.tick.sprint.report
+bot expect inventory-within 8 menu 45
+await 9 expect inventory ok menu 45
+await-cmd 10 ^The time is 123$ && time query gametime
+bot inventory-click 1 left
+cmd tick sprint 10t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 10 ^The time is 133$ && time query gametime
+bot inventory-click 38 left
+cmd tick sprint 10t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 10 ^The time is 143$ && time query gametime
+bot inventory-click 0 shift-left
+cmd tick sprint 10t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 10 ^The time is 153$ && time query gametime
+bot inventory-close
+cmd tick sprint 8t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 10 ^The time is 161$ && time query gametime
+await-cmd 15 ^TableExactPayerAndBlueprint$ && execute if data entity tester Inventory[{Slot:2b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"table_paid_nonempty",Bounds:[3,1,1],Deployed:0b}}}}] if data entity tester Inventory[{id:"create:empty_schematic",count:1,components:{"minecraft:custom_data":{BlankControl:161}}}] if data entity tester Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{LocalFileQuill:151}}}] unless data block 10 151 6 SchematicTable.blank unless data block 10 151 6 SchematicTable.blueprint if block 4 151 6 minecraft:lime_concrete if block 6 151 6 minecraft:air run say TableExactPayerAndBlueprint
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 ^10, 151, 6 has the following block data: \{.*\}$ && data get block 10 151 6
+await-cmd 30 ^Test passed$ && execute if data entity tester Inventory[{id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"table_paid_nonempty",Template:[B;10b,0b,0b,3b,0b,11b,68b,97b,116b,97b,86b,101b,114b,115b,105b,111b,110b,0b,0b,15b,115b,9b,0b,4b,115b,105b,122b,101b,3b,0b,0b,0b,3b,0b,0b,0b,3b,0b,0b,0b,1b,0b,0b,0b,1b,9b,0b,7b,112b,97b,108b,101b,116b,116b,101b,10b,0b,0b,0b,2b,8b,0b,4b,78b,97b,109b,101b,0b,25b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,111b,114b,97b,110b,103b,101b,95b,99b,111b,110b,99b,114b,101b,116b,101b,0b,8b,0b,4b,78b,97b,109b,101b,0b,27b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,112b,111b,108b,105b,115b,104b,101b,100b,95b,97b,110b,100b,101b,115b,105b,116b,101b,0b,9b,0b,6b,98b,108b,111b,99b,107b,115b,10b,0b,0b,0b,2b,3b,0b,5b,115b,116b,97b,116b,101b,0b,0b,0b,0b,9b,0b,3b,112b,111b,115b,3b,0b,0b,0b,3b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,3b,0b,5b,115b,116b,97b,116b,101b,0b,0b,0b,1b,9b,0b,3b,112b,111b,115b,3b,0b,0b,0b,3b,0b,0b,0b,2b,0b,0b,0b,0b,0b,0b,0b,0b,0b,9b,0b,8b,101b,110b,116b,105b,116b,105b,101b,115b,10b,0b,0b,0b,0b,0b]}}}}]
+cmd clear tester create:empty_schematic 0
+await 10 Found 1 matching item
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"create:schematic",count:1}]
+bot hotbar 2
+cmd tp tester 12.5 151 6.5 0 25
+await 12 \[bot\] teleported to
+bot look-at 12.5 150.99 9.5
+bot use 12 150 9 up
+cmd tick sprint 8t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 10 ^The time is 169$ && time query gametime
+await-cmd 15 ^TableIssuedPlanDeployed$ && execute if data entity tester Inventory[{Slot:2b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"table_paid_nonempty",Deployed:1b,Anchor:[11,151,9]}}}}] run say TableIssuedPlanDeployed
+cmd setblock 14 151 12 create:schematicannon
+cmd setblock 15 151 12 minecraft:barrel[facing=north,open=false]
+cmd item replace block 15 151 12 container.0 with minecraft:gunpowder[minecraft:custom_data={TableFuel:172}]
+cmd item replace block 15 151 12 container.1 with minecraft:orange_concrete[minecraft:custom_data={TableMaterial:171}] 2
+cmd item replace block 15 151 12 container.2 with minecraft:polished_andesite[minecraft:custom_data={TableMaterial:173}] 2
+cmd tp tester 14.5 151 9.5 0 20
+await 12 \[bot\] teleported to
+bot look-at 14.5 151.5 12.12
+bot use 14 151 12 north
+cmd tick sprint 8t
+await 20 \[bot\].*commands.tick.sprint.report
+await 12 Load Held Schematic
+await-cmd 10 ^The time is 177$ && time query gametime
+bot click-label Load Held Schematic
+cmd tick sprint 8t
+await 20 \[bot\].*commands.tick.sprint.report
+await 12 Play
+await-cmd 10 ^The time is 185$ && time query gametime
+await-cmd 15 ^TableCannonRealPaidPlan$ && execute if data block 14 151 12 Schematicannon{Schematic:{id:"create:schematic",count:1}} unless data entity tester Inventory[{id:"create:schematic"}] run say TableCannonRealPaidPlan
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 ^14, 151, 12 has the following block data: \{.*\}$ && data get block 14 151 12 Schematicannon
+await-cmd 30 ^15, 151, 12 has the following block data: \[.*\]$ && data get block 15 151 12 Items
+bot click-label Play
+cmd tick sprint 8t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 10 ^The time is 193$ && time query gametime
+bot inventory-close
+cmd tick sprint 8t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 10 ^The time is 201$ && time query gametime
+cmd tick sprint 140t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 10 ^The time is 341$ && time query gametime
+await-cmd 15 ^TablePaidPrintComplete$ && execute if block 11 151 9 minecraft:orange_concrete if block 12 151 9 minecraft:air if block 13 151 9 minecraft:polished_andesite if data block 15 151 12 Items[{Slot:1b,id:"minecraft:orange_concrete",count:1,components:{"minecraft:custom_data":{TableMaterial:171}}}] if data block 15 151 12 Items[{Slot:2b,id:"minecraft:polished_andesite",count:1,components:{"minecraft:custom_data":{TableMaterial:173}}}] unless data block 15 151 12 Items[{Slot:0b}] if data block 14 151 12 Schematicannon{Running:0b,Finished:1b,EmptySchematics:1} run say TablePaidPrintComplete
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 ^14, 151, 12 has the following block data: \{.*\}$ && data get block 14 151 12 Schematicannon
+await-cmd 30 ^15, 151, 12 has the following block data: \[.*\]$ && data get block 15 151 12 Items
+bot quit
+stop
+start frozen
+cmd forceload add 0 0 20 15
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0 if loaded 16 150 0
+botstart tester
+await 20 \[bot\] joined as tester
+bot screen-enable
+await-cmd 10 ^The time is 341$ && time query gametime
+await-cmd 15 ^TablePaidPrintCold$ && execute if block 11 151 9 minecraft:orange_concrete if block 12 151 9 minecraft:air if block 13 151 9 minecraft:polished_andesite if data block 15 151 12 Items[{Slot:1b,id:"minecraft:orange_concrete",count:1,components:{"minecraft:custom_data":{TableMaterial:171}}}] if data block 15 151 12 Items[{Slot:2b,id:"minecraft:polished_andesite",count:1,components:{"minecraft:custom_data":{TableMaterial:173}}}] unless data block 15 151 12 Items[{Slot:0b}] if data block 14 151 12 Schematicannon{Running:0b,Finished:1b,EmptySchematics:1} if data entity tester Inventory[{id:"create:empty_schematic",count:1,components:{"minecraft:custom_data":{BlankControl:161}}}] if data entity tester Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{LocalFileQuill:151}}}] run say TablePaidPrintCold
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 ^14, 151, 12 has the following block data: \{.*\}$ && data get block 14 151 12 Schematicannon
+await-cmd 30 ^15, 151, 12 has the following block data: \[.*\]$ && data get block 15 151 12 Items
+cmd tp tester 14.5 151 9.5 0 20
+await 12 \[bot\] teleported to
+bot look-at 14.5 151.5 12.12
+bot use 14 151 12 north
+cmd tick sprint 8t
+await 20 \[bot\].*commands.tick.sprint.report
+await 12 Take Empty Schematic
+await-cmd 10 ^The time is 349$ && time query gametime
+bot click-label Take Empty Schematic
+cmd tick sprint 8t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 10 ^The time is 357$ && time query gametime
+bot inventory-close
+cmd tick sprint 8t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 10 ^The time is 365$ && time query gametime
+await-cmd 15 ^TableOneReturnedAndMarkedSpare$ && execute if data entity tester Inventory[{id:"create:empty_schematic",count:1,components:{"minecraft:custom_data":{BlankControl:161}}}] if data entity tester Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{LocalFileQuill:151}}}] if data entity tester Inventory[{id:"create:empty_schematic",count:1}] unless data entity tester Inventory[{id:"create:schematic"}] if data block 14 151 12 Schematicannon{EmptySchematics:0} run say TableOneReturnedAndMarkedSpare
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 ^14, 151, 12 has the following block data: \{.*\}$ && data get block 14 151 12 Schematicannon
+await-cmd 30 ^15, 151, 12 has the following block data: \[.*\]$ && data get block 15 151 12 Items
+cmd clear tester create:empty_schematic 0
+await 10 Found 2 matching items
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
