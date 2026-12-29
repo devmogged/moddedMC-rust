@@ -1184,6 +1184,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] All 9 recipe definitions checked against 1.2.1-fix1
 - [x] Bearing assembly, rotation and restart for the cooler, spout and press
 - [x] Moving cooler head and conductor hat, viewer facing and scrolling flame (#2688)
+- [x] A captured Snowman Cooler beside one stable, loaded same-height Stock Ticker acts as its ordinary Survival keeper: fitting Goggles stays first, empty or Snowball main-hand uses open stock without removing fitted Goggles or spending the Snowball, and a real Shopping List pays into the Ticker and dispatches the stock without withdrawing the till. An isolated Cooler still spends ordinary fuel; an empty Cooler is not a keeper.
+  [Native Survival (410 directives)](../tests/scenarios/create-cmr-cooler-stockkeeper-paid.txt) and [stock Java 26.4.1 (462/462)](../tests/client/create-cmr-cooler-stockkeeper-paid.txt) exercise actual paid captures and placements, stock selection and cancellation, and a real paid basket. Two ordinary emeralds enter the till and two diamonds are dispatched in one package; marked unrelated stock and funds remain intact. The paid pre-checkout state survives its first normal reload, the full checkout state survives a second reload, and the established keeper reopens after one completed loaded tick without changing its goggles, stock, or till. This is ordinary established same-height keeper behavior, not immediate zero-tick cold access, other routes, or cooler-specific screen artwork.
 
 ## Create: New Age
 - [x] Energiser, motors and generators (36 blocks, 18 items, 55 recipes)
