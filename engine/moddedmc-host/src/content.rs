@@ -15460,6 +15460,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     on_incoming_damage: crate::mob_ai::on_incoming_damage,
     register_juvenile_geometry: crate::mobs::register_juvenile_geometry,
     spawn_registered_juvenile: crate::mobs::spawn_registered_juvenile,
+    nonplayer_living_activity: crate::entities::nonplayer_living_activity,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {

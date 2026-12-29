@@ -1,0 +1,449 @@
+# Real Java placed Alchemy native living fire and sprint conditions, marked paid custody.
+# packages: sophisticated-storage.mmc
+properties save-player-data=true
+seed 6676
+area 1023 146 1023 1041 158 1041
+gamerules deterministic
+start
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd forceload add 1024 1024 1039 1039
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 8 tick\(s\)$
+cmd execute if loaded 1028 150 1028 if loaded 1036 150 1036 run say ALCH_LIVING_ARENA
+expect \bALCH_LIVING_ARENA$
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1024 149 1024 1039 149 1039 minecraft:smooth_stone
+cmd fill 1024 150 1024 1039 156 1039 minecraft:air
+cmd setworldspawn 1028 150 1026
+cmd setblock 1028 150 1028 sophisticatedstorage:barrel[facing=north]
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 20 tick\(s\)$
+cmd execute if block 1028 150 1028 sophisticatedstorage:barrel[facing=north] unless data block 1028 150 1028 Items[0] unless data block 1028 150 1028 UpgradeItems[0] run say ALCH_LIVING_EMPTY_BARREL
+expect \bALCH_LIVING_EMPTY_BARREL$
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1028.5 150 1026.5 0 25
+client wait_position {"pos":[1028.5,150,1026.5],"tolerance":0.3}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 24 tick\(s\)$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_alchemy_upgrade[minecraft:custom_data={AlchemyUpgrade:667601}] 1
+cmd item replace entity TestClient hotbar.1 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:fire_resistance"},minecraft:custom_data={AlchemyDose:667602}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:swiftness"},minecraft:custom_data={AlchemyDose:667603}] 1
+cmd item replace entity TestClient hotbar.4 with minecraft:diamond[minecraft:custom_data={AlchemyActor:667604}] 1
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 32 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyUpgrade:667601}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{AlchemyDose:667602}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AlchemyActor:667604}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=15,dy=7,dz=15] run say ALCH_LIVING_FUNDED
+expect \bALCH_LIVING_FUNDED$
+client hotbar_select {"slot":0}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 36 tick\(s\)$
+client look_at {"pos":[1028.5,150.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1028]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 56 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1028 150 1028 sophisticatedstorage:barrel[facing=north] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyUpgrade:667601}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_alchemy_upgrade"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AlchemyActor:667604}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=15,dy=7,dz=15] run say ALCH_LIVING_UPGRADE_PAID
+expect \bALCH_LIVING_UPGRADE_PAID$
+client look_at {"pos":[1028.5,150.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1028]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 76 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/33/count","equals":1}
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:redstone"}
+client-step 20 slot_click {"slot":33,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 96 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":43,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 112 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/43/properties/name","equals":"Alchemy targets: Entities"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/73/count","equals":1}
+client assert_result {"pointer":"/slots/73/item","equals":"minecraft:potion"}
+client-step 16 slot_click {"slot":73,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 128 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:potion"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 144 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:potion"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:potion"}
+client-step 16 slot_click {"slot":73,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 160 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/73/count","equals":1}
+client assert_result {"pointer":"/slots/73/item","equals":"minecraft:potion"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/74/count","equals":1}
+client assert_result {"pointer":"/slots/74/item","equals":"minecraft:potion"}
+client-step 16 slot_click {"slot":74,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 176 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:potion"}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 192 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:potion"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:potion"}
+client-step 16 slot_click {"slot":74,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 208 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/74/count","equals":1}
+client assert_result {"pointer":"/slots/74/item","equals":"minecraft:potion"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/properties/name","equals":"When on fire"}
+client assert_result {"pointer":"/slots/9/properties/name","equals":"When sprinting"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1028 150 1028 sophisticatedstorage:barrel[facing=north] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyUpgrade:667601,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{AlchemyDose:667602}}}},{condition:"sprinting",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}}]}}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{AlchemyDose:667602}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}] unless data block 1028 150 1028 Items[0] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AlchemyActor:667604}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=15,dy=7,dz=15] run say ALCH_LIVING_RULES_REAL
+expect \bALCH_LIVING_RULES_REAL$
+client close_screen
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 216 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+client look_at {"pos":[1028.5,150.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1028]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 236 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/64/count","equals":1}
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:potion"}
+client-step 16 slot_click {"slot":64,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 252 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:potion"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 268 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:potion"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/64/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/65/count","equals":1}
+client assert_result {"pointer":"/slots/65/item","equals":"minecraft:potion"}
+client-step 16 slot_click {"slot":65,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 284 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:potion"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 300 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:potion"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/65/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1028 150 1028 sophisticatedstorage:barrel[facing=north] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyUpgrade:667601,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{AlchemyDose:667602}}}},{condition:"sprinting",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}}]}}}}] if data block 1028 150 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{AlchemyDose:667602}}}] if data block 1028 150 1028 Items[{Slot:1b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}] unless data entity TestClient Inventory[{id:"minecraft:potion"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AlchemyActor:667604}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=15,dy=7,dz=15] run say ALCH_LIVING_TWO_DOSES_PAID
+expect \bALCH_LIVING_TWO_DOSES_PAID$
+client close_screen
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 308 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd summon minecraft:cow 1026.5 150 1029.5 {NoAI:1b,PersistenceRequired:1b,Tags:["alchemy_live_fire"]}
+cmd summon minecraft:ocelot 1030.3 150 1029.5 {NoAI:1b,PersistenceRequired:1b,Trusting:0b,Tags:["alchemy_live_flee"]}
+cmd summon minecraft:ocelot 1030.4 150 1030.8 {NoAI:1b,PersistenceRequired:1b,Trusting:1b,Tags:["alchemy_live_idle"]}
+tick 45
+completed-clock
+cmd time query gametime
+expect ^The game time is 353 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1028 150 1028 sophisticatedstorage:barrel[facing=north] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyUpgrade:667601,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{AlchemyDose:667602}}}},{condition:"sprinting",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}}]}}}}] if data block 1028 150 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{AlchemyDose:667602}}}] if data block 1028 150 1028 Items[{Slot:1b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}] if entity @e[tag=alchemy_live_fire,type=minecraft:cow,limit=1] if entity @e[tag=alchemy_live_flee,type=minecraft:ocelot,limit=1] if entity @e[tag=alchemy_live_idle,type=minecraft:ocelot,limit=1] unless data entity @e[tag=alchemy_live_fire,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity @e[tag=alchemy_live_flee,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity @e[tag=alchemy_live_idle,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity TestClient active_effects[{id:"minecraft:fire_resistance"}] unless data entity TestClient active_effects[{id:"minecraft:speed"}] unless data entity TestClient Inventory[{id:"minecraft:potion"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AlchemyActor:667604}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=15,dy=7,dz=15] run say ALCH_LIVING_DRY_NO_PAY
+expect \bALCH_LIVING_DRY_NO_PAY$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1028 150 1028
+expect 1028, 150, 1028 has the following block data: \{.*\}$
+cmd data get entity @e[tag=alchemy_live_fire,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_live_fire,limit=1] Health
+expect has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[tag=alchemy_live_flee,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_live_flee,limit=1] Health
+expect has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[tag=alchemy_live_idle,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_live_idle,limit=1] Health
+expect has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd setblock 1026 150 1029 minecraft:fire
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 365 tick\(s\)$
+cmd data get entity @e[tag=alchemy_live_fire,limit=1] Fire
+expect following entity data: [1-9][0-9]*s$
+tick 65
+completed-clock
+cmd time query gametime
+expect ^The game time is 430 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1028 150 1028 sophisticatedstorage:barrel[facing=north] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyUpgrade:667601,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{AlchemyDose:667602}}}},{condition:"sprinting",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}}]}}}}] if data block 1028 150 1028 Items[{id:"minecraft:glass_bottle",count:1}] unless data block 1028 150 1028 Items[{id:"minecraft:potion",components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"}}}] unless data block 1028 150 1028 Items[2] if data block 1028 150 1028 Items[{Slot:1b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}] if entity @e[tag=alchemy_live_fire,type=minecraft:cow,limit=1] if entity @e[tag=alchemy_live_flee,type=minecraft:ocelot,limit=1] if entity @e[tag=alchemy_live_idle,type=minecraft:ocelot,limit=1] if data entity @e[tag=alchemy_live_fire,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity TestClient active_effects[{id:"minecraft:fire_resistance"}] unless data entity @e[tag=alchemy_live_flee,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity @e[tag=alchemy_live_idle,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity TestClient Inventory[{id:"minecraft:potion"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AlchemyActor:667604}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=15,dy=7,dz=15] run say ALCH_LIVING_FIRE_PAID
+expect \bALCH_LIVING_FIRE_PAID$
+cmd setblock 1026 150 1029 minecraft:air
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 442 tick\(s\)$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1028 150 1028
+expect 1028, 150, 1028 has the following block data: \{.*\}$
+cmd data get entity @e[tag=alchemy_live_fire,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_live_fire,limit=1] Health
+expect has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[tag=alchemy_live_flee,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_live_flee,limit=1] Health
+expect has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[tag=alchemy_live_idle,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_live_idle,limit=1] Health
+expect has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 442 tick\(s\)$
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 454 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1028 150 1028 sophisticatedstorage:barrel[facing=north] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyUpgrade:667601,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{AlchemyDose:667602}}}},{condition:"sprinting",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}}]}}}}] if data block 1028 150 1028 Items[{id:"minecraft:glass_bottle",count:1}] unless data block 1028 150 1028 Items[{id:"minecraft:potion",components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"}}}] unless data block 1028 150 1028 Items[2] if data block 1028 150 1028 Items[{Slot:1b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}] if entity @e[tag=alchemy_live_fire,type=minecraft:cow,limit=1] if entity @e[tag=alchemy_live_flee,type=minecraft:ocelot,limit=1] if entity @e[tag=alchemy_live_idle,type=minecraft:ocelot,limit=1] if data entity @e[tag=alchemy_live_fire,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity TestClient active_effects[{id:"minecraft:fire_resistance"}] unless data entity @e[tag=alchemy_live_flee,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity @e[tag=alchemy_live_idle,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity TestClient Inventory[{id:"minecraft:potion"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AlchemyActor:667604}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=15,dy=7,dz=15] run say ALCH_LIVING_FIRE_COLD
+expect \bALCH_LIVING_FIRE_COLD$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1028 150 1028
+expect 1028, 150, 1028 has the following block data: \{.*\}$
+cmd data get entity @e[tag=alchemy_live_fire,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_live_fire,limit=1] Health
+expect has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[tag=alchemy_live_flee,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_live_flee,limit=1] Health
+expect has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[tag=alchemy_live_idle,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_live_idle,limit=1] Health
+expect has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd tp TestClient 1028.5 150 1029.5 270 0
+client wait_position {"pos":[1028.5,150,1029.5],"tolerance":0.3}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 458 tick\(s\)$
+cmd data merge entity @e[tag=alchemy_live_flee,limit=1] {NoAI:0b}
+tick 125
+completed-clock
+cmd time query gametime
+expect ^The game time is 583 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1028 150 1028 sophisticatedstorage:barrel[facing=north] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyUpgrade:667601,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{AlchemyDose:667602}}}},{condition:"sprinting",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}}]}}}}] if data block 1028 150 1028 Items[{id:"minecraft:glass_bottle",count:2}] unless data block 1028 150 1028 Items[{id:"minecraft:potion"}] unless data block 1028 150 1028 Items[1] if entity @e[tag=alchemy_live_fire,type=minecraft:cow,limit=1] if entity @e[tag=alchemy_live_flee,type=minecraft:ocelot,limit=1] if entity @e[tag=alchemy_live_idle,type=minecraft:ocelot,limit=1] if data entity @e[tag=alchemy_live_flee,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity @e[tag=alchemy_live_idle,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity TestClient active_effects[{id:"minecraft:speed"}] unless data entity TestClient Inventory[{id:"minecraft:potion"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AlchemyActor:667604}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=15,dy=7,dz=15] run say ALCH_LIVING_SPRINT_PAID
+expect \bALCH_LIVING_SPRINT_PAID$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1028 150 1028
+expect 1028, 150, 1028 has the following block data: \{.*\}$
+cmd data get entity @e[tag=alchemy_live_fire,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_live_fire,limit=1] Health
+expect has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[tag=alchemy_live_flee,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_live_flee,limit=1] Health
+expect has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[tag=alchemy_live_idle,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_live_idle,limit=1] Health
+expect has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 583 tick\(s\)$
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 595 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1028 150 1028 sophisticatedstorage:barrel[facing=north] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyUpgrade:667601,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{AlchemyDose:667602}}}},{condition:"sprinting",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}}]}}}}] if data block 1028 150 1028 Items[{id:"minecraft:glass_bottle",count:2}] unless data block 1028 150 1028 Items[{id:"minecraft:potion"}] unless data block 1028 150 1028 Items[1] if entity @e[tag=alchemy_live_fire,type=minecraft:cow,limit=1] if entity @e[tag=alchemy_live_flee,type=minecraft:ocelot,limit=1] if entity @e[tag=alchemy_live_idle,type=minecraft:ocelot,limit=1] unless data entity @e[tag=alchemy_live_idle,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity TestClient active_effects[{id:"minecraft:speed"}] unless data entity TestClient Inventory[{id:"minecraft:potion"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AlchemyActor:667604}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=15,dy=7,dz=15] run say ALCH_LIVING_BOTH_COLD
+expect \bALCH_LIVING_BOTH_COLD$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1028 150 1028
+expect 1028, 150, 1028 has the following block data: \{.*\}$
+cmd data get entity @e[tag=alchemy_live_fire,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_live_fire,limit=1] Health
+expect has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[tag=alchemy_live_flee,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_live_flee,limit=1] Health
+expect has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[tag=alchemy_live_idle,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_live_idle,limit=1] Health
+expect has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd tp TestClient 1028.5 150 1026.5 0 25
+client wait_position {"pos":[1028.5,150,1026.5],"tolerance":0.3}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 599 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 603 tick\(s\)$
+client look_at {"pos":[1028.5,150.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1028]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 623 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:glass_bottle"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 639 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:glass_bottle"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/66/count","equals":0}
+client-step 16 slot_click {"slot":66,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 655 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/66/count","equals":2}
+client assert_result {"pointer":"/slots/66/item","equals":"minecraft:glass_bottle"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1028 150 1028 sophisticatedstorage:barrel[facing=north] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyUpgrade:667601,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{AlchemyDose:667602}}}},{condition:"sprinting",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}}]}}}}] unless data block 1028 150 1028 Items[0] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:2}] unless data entity TestClient Inventory[{id:"minecraft:potion"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AlchemyActor:667604}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=15,dy=7,dz=15] run say ALCH_LIVING_TWO_RETURNED
+expect \bALCH_LIVING_TWO_RETURNED$
+client close_screen
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 663 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1028 150 1028
+expect 1028, 150, 1028 has the following block data: \{.*\}$
+cmd data get entity @e[tag=alchemy_live_fire,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_live_fire,limit=1] Health
+expect has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[tag=alchemy_live_flee,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_live_flee,limit=1] Health
+expect has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd data get entity @e[tag=alchemy_live_idle,limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_live_idle,limit=1] Health
+expect has the following entity data: [0-9]+(?:\.[0-9]+)?f$
+client assert_no_render_errors
+client disconnect
+stop

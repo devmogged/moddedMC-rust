@@ -1470,6 +1470,19 @@ impl Entity<'_> {
             .then_some(state)
     }
 
+    /// Exact native on-fire and sprint state of a loaded non-player living
+    /// entity. Returns None for players, other entities, or an older host.
+    pub fn nonplayer_living_activity(self) -> Option<abi::NonPlayerLivingActivity> {
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            nonplayer_living_activity
+        ))?;
+        let mut state = abi::NonPlayerLivingActivity::default();
+        // SAFETY: the appended field is size checked and the output and entity are live.
+        unsafe { ((&raw const (*api).nonplayer_living_activity).read())(self.raw, &mut state) }
+            .then_some(state)
+    }
+
     /// Read the native player's ordinary falling state.
     pub fn player_fall_state(self) -> Option<abi::PlayerFallState> {
         let api = self

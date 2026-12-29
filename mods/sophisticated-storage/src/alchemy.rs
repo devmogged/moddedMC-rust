@@ -197,6 +197,15 @@ fn activity(condition: Condition, entity: Entity<'_>) -> bool {
             .ok()
             .and_then(|host| host.fall_distance(entity))
             .is_some_and(|distance| distance > 2.0),
+        Condition::OnFire | Condition::Sprinting if entity.as_player().is_none() => {
+            entity.nonplayer_living_activity().is_some_and(|activity| {
+                if condition == Condition::OnFire {
+                    activity.burning
+                } else {
+                    activity.sprinting
+                }
+            })
+        }
         Condition::OnFire | Condition::Mining | Condition::Sprinting => {
             let activity = sophisticated_consumable_data::living_activity(entity);
             match condition {

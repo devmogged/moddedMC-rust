@@ -3630,6 +3630,9 @@ pub struct EntitiesV1 {
     pub register_juvenile_geometry: unsafe extern "C" fn(Reg, Str, f32, *mut u64) -> i32,
     /// Publish a persistent -24000-age offspring of that exact registered logical body.
     pub spawn_registered_juvenile: unsafe extern "C" fn(WorldRef, u64, Vec3) -> i32,
+    /// Exact native on-fire and sprint flags for a loaded non-player living entity.
+    pub nonplayer_living_activity:
+        unsafe extern "C" fn(EntityRef, *mut NonPlayerLivingActivity) -> bool,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -3648,7 +3651,8 @@ fn incoming_damage_observer_extends_entities_without_changing_existing_tail() {
         std::mem::offset_of!(EntitiesV1, spawn_registered_juvenile),
         1048
     );
-    assert_eq!(std::mem::size_of::<EntitiesV1>(), 1056);
+    assert_eq!(std::mem::offset_of!(EntitiesV1, nonplayer_living_activity), 1056);
+    assert_eq!(std::mem::size_of::<EntitiesV1>(), 1064);
 }
 
 #[repr(C)]
@@ -3657,6 +3661,15 @@ pub struct PlayerActivity {
     pub burning: bool,
     pub sprinting: bool,
     pub mining: bool,
+}
+
+/// Native living flags only. This does not infer sprinting from velocity or
+/// report an immune entity's positive residual fire ticks as on-fire.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NonPlayerLivingActivity {
+    pub burning: bool,
+    pub sprinting: bool,
 }
 
 #[repr(C)]

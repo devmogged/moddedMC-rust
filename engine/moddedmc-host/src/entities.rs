@@ -2074,6 +2074,25 @@ pub unsafe extern "C" fn reset_player_floating_ticks(raw: abi::EntityRef) -> boo
     true
 }
 
+pub unsafe extern "C" fn nonplayer_living_activity(
+    raw: abi::EntityRef,
+    out: *mut abi::NonPlayerLivingActivity,
+) -> bool {
+    // SAFETY: the caller lends the native entity and writable output.
+    let (Some(base), Some(out)) = (unsafe { entity(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let actor = base.get_entity();
+    if actor.is_removed() || base.get_player().is_some() || base.get_living_entity().is_none() {
+        return false;
+    }
+    *out = abi::NonPlayerLivingActivity {
+        burning: actor.is_on_fire(),
+        sprinting: actor.is_sprinting(),
+    };
+    true
+}
+
 pub unsafe extern "C" fn player_activity(
     raw: abi::EntityRef,
     out: *mut abi::PlayerActivity,

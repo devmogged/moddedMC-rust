@@ -1,0 +1,375 @@
+# Real placed ordinary advanced Alchemy: native burning cow and naturally fleeing ocelot; marked paid potions, real settings and cold return.
+# packages: sophisticated-storage.mmc
+# -Seed 6676
+mods target/mods/sophisticated-storage.mmc
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6842001: 0 tick\(s\)$ && tick query completed 6842001
+cmd forceload add 1024 1024 1039 1039
+cmd tick sprint 8t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6842002: 8 tick\(s\)$ && tick query completed 6842002
+await-cmd 30 \bALCH_LIVING_ARENA$ && execute if loaded 1028 150 1028 if loaded 1036 150 1036 run say ALCH_LIVING_ARENA
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1024 149 1024 1039 149 1039 minecraft:smooth_stone
+cmd fill 1024 150 1024 1039 156 1039 minecraft:air
+cmd setworldspawn 1028 150 1026
+cmd setblock 1028 150 1028 sophisticatedstorage:barrel[facing=north]
+cmd tick sprint 12t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6842003: 20 tick\(s\)$ && tick query completed 6842003
+await-cmd 30 \bALCH_LIVING_EMPTY_BARREL$ && execute if block 1028 150 1028 sophisticatedstorage:barrel[facing=north] unless data block 1028 150 1028 Items[0] unless data block 1028 150 1028 UpgradeItems[0] run say ALCH_LIVING_EMPTY_BARREL
+botstart AlchemyKeeper
+await 30 \[bot\] joined as AlchemyKeeper
+bot physics manual
+await 15 ^\[bot\] did: physics manual$
+cmd gamemode survival AlchemyKeeper
+cmd tp AlchemyKeeper 1028.5 150 1026.5 0 25
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842004: 24 tick\(s\)$ && tick query completed 6842004
+cmd item replace entity AlchemyKeeper hotbar.0 with sophisticatedstorage:advanced_alchemy_upgrade[minecraft:custom_data={AlchemyUpgrade:667601}] 1
+cmd item replace entity AlchemyKeeper hotbar.1 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:fire_resistance"},minecraft:custom_data={AlchemyDose:667602}] 1
+cmd item replace entity AlchemyKeeper hotbar.2 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:swiftness"},minecraft:custom_data={AlchemyDose:667603}] 1
+cmd item replace entity AlchemyKeeper hotbar.4 with minecraft:diamond[minecraft:custom_data={AlchemyActor:667604}] 1
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842005: 32 tick\(s\)$ && tick query completed 6842005
+await-cmd 30 \bALCH_LIVING_FUNDED$ && execute if entity @a[name=AlchemyKeeper,gamemode=survival,limit=1] if data entity AlchemyKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyUpgrade:667601}}}] if data entity AlchemyKeeper Inventory[{Slot:1b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{AlchemyDose:667602}}}] if data entity AlchemyKeeper Inventory[{Slot:2b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}] if data entity AlchemyKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AlchemyActor:667604}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=15,dy=7,dz=15] run say ALCH_LIVING_FUNDED
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842006: 36 tick\(s\)$ && tick query completed 6842006
+bot look-at 1028.5 150.5 1028.02
+await 15 ^\[bot\] did: look-at 1028\.5 150\.5 1028\.02$
+bot use 1028 150 1028 north
+await 15 ^\[bot\] did: use 1028 150 1028 north$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842007: 56 tick\(s\)$ && tick query completed 6842007
+await-cmd 30 \bALCH_LIVING_UPGRADE_PAID$ && execute if entity @a[name=AlchemyKeeper,gamemode=survival,limit=1] if block 1028 150 1028 sophisticatedstorage:barrel[facing=north] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyUpgrade:667601}}}] unless data entity AlchemyKeeper Inventory[{id:"sophisticatedstorage:advanced_alchemy_upgrade"}] if data entity AlchemyKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AlchemyActor:667604}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=15,dy=7,dz=15] run say ALCH_LIVING_UPGRADE_PAID
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 1028.5 150.5 1028.02
+await 15 ^\[bot\] did: look-at 1028\.5 150\.5 1028\.02$
+bot use 1028 150 1028 north
+await 15 ^\[bot\] did: use 1028 150 1028 north$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842008: 76 tick\(s\)$ && tick query completed 6842008
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 33 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 33 minecraft:redstone 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 33 left
+await 15 ^\[bot\] did: inventory-click 33 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842009: 96 tick\(s\)$ && tick query completed 6842009
+bot expect inventory-within 12 menu-after 81
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 81$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 43 left
+await 15 ^\[bot\] did: inventory-click 43 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842010: 112 tick\(s\)$ && tick query completed 6842010
+bot expect inventory-within 12 slot 73 minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 73 minecraft:potion 1$
+bot inventory-click 73 left
+await 15 ^\[bot\] did: inventory-click 73 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842011: 128 tick\(s\)$ && tick query completed 6842011
+bot expect inventory-within 12 cursor minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:potion 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842012: 144 tick\(s\)$ && tick query completed 6842012
+bot expect inventory-within 12 cursor minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:potion 1$
+bot expect inventory-within 12 slot 0 minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:potion 1$
+bot inventory-click 73 left
+await 15 ^\[bot\] did: inventory-click 73 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842013: 160 tick\(s\)$ && tick query completed 6842013
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 73 minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 73 minecraft:potion 1$
+bot expect inventory-within 12 slot 74 minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 74 minecraft:potion 1$
+bot inventory-click 74 left
+await 15 ^\[bot\] did: inventory-click 74 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842014: 176 tick\(s\)$ && tick query completed 6842014
+bot expect inventory-within 12 cursor minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:potion 1$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842015: 192 tick\(s\)$ && tick query completed 6842015
+bot expect inventory-within 12 cursor minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:potion 1$
+bot expect inventory-within 12 slot 1 minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:potion 1$
+bot inventory-click 74 left
+await 15 ^\[bot\] did: inventory-click 74 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842016: 208 tick\(s\)$ && tick query completed 6842016
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 74 minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 74 minecraft:potion 1$
+await-cmd 30 \bALCH_LIVING_RULES_REAL$ && execute if entity @a[name=AlchemyKeeper,gamemode=survival,limit=1] if block 1028 150 1028 sophisticatedstorage:barrel[facing=north] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyUpgrade:667601,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{AlchemyDose:667602}}}},{condition:"sprinting",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}}]}}}}] if data entity AlchemyKeeper Inventory[{Slot:1b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{AlchemyDose:667602}}}] if data entity AlchemyKeeper Inventory[{Slot:2b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}] unless data block 1028 150 1028 Items[0] if data entity AlchemyKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AlchemyActor:667604}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=15,dy=7,dz=15] run say ALCH_LIVING_RULES_REAL
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842017: 216 tick\(s\)$ && tick query completed 6842017
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 1028.5 150.5 1028.02
+await 15 ^\[bot\] did: look-at 1028\.5 150\.5 1028\.02$
+bot use 1028 150 1028 north
+await 15 ^\[bot\] did: use 1028 150 1028 north$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842018: 236 tick\(s\)$ && tick query completed 6842018
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 64 minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 64 minecraft:potion 1$
+bot inventory-click 64 left
+await 15 ^\[bot\] did: inventory-click 64 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842019: 252 tick\(s\)$ && tick query completed 6842019
+bot expect inventory-within 12 cursor minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:potion 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842020: 268 tick\(s\)$ && tick query completed 6842020
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:potion 1$
+bot expect inventory-within 12 slot 64 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 64 minecraft:air 0$
+bot expect inventory-within 12 slot 65 minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 65 minecraft:potion 1$
+bot inventory-click 65 left
+await 15 ^\[bot\] did: inventory-click 65 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842021: 284 tick\(s\)$ && tick query completed 6842021
+bot expect inventory-within 12 cursor minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:potion 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842022: 300 tick\(s\)$ && tick query completed 6842022
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:potion 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:potion 1$
+bot expect inventory-within 12 slot 65 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 65 minecraft:air 0$
+await-cmd 30 \bALCH_LIVING_TWO_DOSES_PAID$ && execute if entity @a[name=AlchemyKeeper,gamemode=survival,limit=1] if block 1028 150 1028 sophisticatedstorage:barrel[facing=north] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyUpgrade:667601,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{AlchemyDose:667602}}}},{condition:"sprinting",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}}]}}}}] if data block 1028 150 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{AlchemyDose:667602}}}] if data block 1028 150 1028 Items[{Slot:1b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}] unless data entity AlchemyKeeper Inventory[{id:"minecraft:potion"}] if data entity AlchemyKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AlchemyActor:667604}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=15,dy=7,dz=15] run say ALCH_LIVING_TWO_DOSES_PAID
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842023: 308 tick\(s\)$ && tick query completed 6842023
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+cmd summon minecraft:cow 1026.5 150 1029.5 {NoAI:1b,PersistenceRequired:1b,Tags:["alchemy_live_fire"]}
+cmd summon minecraft:ocelot 1030.3 150 1029.5 {NoAI:1b,PersistenceRequired:1b,Trusting:0b,Tags:["alchemy_live_flee"]}
+cmd summon minecraft:ocelot 1030.4 150 1030.8 {NoAI:1b,PersistenceRequired:1b,Trusting:1b,Tags:["alchemy_live_idle"]}
+cmd tick sprint 45t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842024: 353 tick\(s\)$ && tick query completed 6842024
+await-cmd 30 \bALCH_LIVING_DRY_NO_PAY$ && execute if entity @a[name=AlchemyKeeper,gamemode=survival,limit=1] if block 1028 150 1028 sophisticatedstorage:barrel[facing=north] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyUpgrade:667601,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{AlchemyDose:667602}}}},{condition:"sprinting",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}}]}}}}] if data block 1028 150 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{AlchemyDose:667602}}}] if data block 1028 150 1028 Items[{Slot:1b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}] if entity @e[tag=alchemy_live_fire,type=minecraft:cow,limit=1] if entity @e[tag=alchemy_live_flee,type=minecraft:ocelot,limit=1] if entity @e[tag=alchemy_live_idle,type=minecraft:ocelot,limit=1] unless data entity @e[tag=alchemy_live_fire,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity @e[tag=alchemy_live_flee,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity @e[tag=alchemy_live_idle,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity AlchemyKeeper active_effects[{id:"minecraft:fire_resistance"}] unless data entity AlchemyKeeper active_effects[{id:"minecraft:speed"}] unless data entity AlchemyKeeper Inventory[{id:"minecraft:potion"}] if data entity AlchemyKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AlchemyActor:667604}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=15,dy=7,dz=15] run say ALCH_LIVING_DRY_NO_PAY
+await-cmd 45 AlchemyKeeper has the following entity data: \[.*\]$ && data get entity AlchemyKeeper Inventory
+await-cmd 45 AlchemyKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity AlchemyKeeper UUID
+await-cmd 45 1028, 150, 1028 has the following block data: \{.*\}$ && data get block 1028 150 1028
+await-cmd 45 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alchemy_live_fire,limit=1] UUID
+await-cmd 45 has the following entity data: [0-9]+(?:\.[0-9]+)?f$ && data get entity @e[tag=alchemy_live_fire,limit=1] Health
+await-cmd 45 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alchemy_live_flee,limit=1] UUID
+await-cmd 45 has the following entity data: [0-9]+(?:\.[0-9]+)?f$ && data get entity @e[tag=alchemy_live_flee,limit=1] Health
+await-cmd 45 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alchemy_live_idle,limit=1] UUID
+await-cmd 45 has the following entity data: [0-9]+(?:\.[0-9]+)?f$ && data get entity @e[tag=alchemy_live_idle,limit=1] Health
+cmd setblock 1026 150 1029 minecraft:fire
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842025: 365 tick\(s\)$ && tick query completed 6842025
+await-cmd 45 following entity data: [1-9][0-9]*s$ && data get entity @e[tag=alchemy_live_fire,limit=1] Fire
+cmd tick sprint 65t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842026: 430 tick\(s\)$ && tick query completed 6842026
+await-cmd 30 \bALCH_LIVING_FIRE_PAID$ && execute if entity @a[name=AlchemyKeeper,gamemode=survival,limit=1] if block 1028 150 1028 sophisticatedstorage:barrel[facing=north] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyUpgrade:667601,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{AlchemyDose:667602}}}},{condition:"sprinting",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}}]}}}}] if data block 1028 150 1028 Items[{id:"minecraft:glass_bottle",count:1}] unless data block 1028 150 1028 Items[{id:"minecraft:potion",components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"}}}] unless data block 1028 150 1028 Items[2] if data block 1028 150 1028 Items[{Slot:1b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}] if entity @e[tag=alchemy_live_fire,type=minecraft:cow,limit=1] if entity @e[tag=alchemy_live_flee,type=minecraft:ocelot,limit=1] if entity @e[tag=alchemy_live_idle,type=minecraft:ocelot,limit=1] if data entity @e[tag=alchemy_live_fire,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity AlchemyKeeper active_effects[{id:"minecraft:fire_resistance"}] unless data entity @e[tag=alchemy_live_flee,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity @e[tag=alchemy_live_idle,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity AlchemyKeeper Inventory[{id:"minecraft:potion"}] if data entity AlchemyKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AlchemyActor:667604}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=15,dy=7,dz=15] run say ALCH_LIVING_FIRE_PAID
+cmd setblock 1026 150 1029 minecraft:air
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842027: 442 tick\(s\)$ && tick query completed 6842027
+await-cmd 45 AlchemyKeeper has the following entity data: \[.*\]$ && data get entity AlchemyKeeper Inventory
+await-cmd 45 AlchemyKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity AlchemyKeeper UUID
+await-cmd 45 1028, 150, 1028 has the following block data: \{.*\}$ && data get block 1028 150 1028
+await-cmd 45 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alchemy_live_fire,limit=1] UUID
+await-cmd 45 has the following entity data: [0-9]+(?:\.[0-9]+)?f$ && data get entity @e[tag=alchemy_live_fire,limit=1] Health
+await-cmd 45 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alchemy_live_flee,limit=1] UUID
+await-cmd 45 has the following entity data: [0-9]+(?:\.[0-9]+)?f$ && data get entity @e[tag=alchemy_live_flee,limit=1] Health
+await-cmd 45 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alchemy_live_idle,limit=1] UUID
+await-cmd 45 has the following entity data: [0-9]+(?:\.[0-9]+)?f$ && data get entity @e[tag=alchemy_live_idle,limit=1] Health
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6842028: 442 tick\(s\)$ && tick query completed 6842028
+botstart AlchemyKeeper
+await 30 \[bot\] joined as AlchemyKeeper
+bot physics manual
+await 15 ^\[bot\] did: physics manual$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842029: 454 tick\(s\)$ && tick query completed 6842029
+await-cmd 30 \bALCH_LIVING_FIRE_COLD$ && execute if entity @a[name=AlchemyKeeper,gamemode=survival,limit=1] if block 1028 150 1028 sophisticatedstorage:barrel[facing=north] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyUpgrade:667601,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{AlchemyDose:667602}}}},{condition:"sprinting",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}}]}}}}] if data block 1028 150 1028 Items[{id:"minecraft:glass_bottle",count:1}] unless data block 1028 150 1028 Items[{id:"minecraft:potion",components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"}}}] unless data block 1028 150 1028 Items[2] if data block 1028 150 1028 Items[{Slot:1b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}] if entity @e[tag=alchemy_live_fire,type=minecraft:cow,limit=1] if entity @e[tag=alchemy_live_flee,type=minecraft:ocelot,limit=1] if entity @e[tag=alchemy_live_idle,type=minecraft:ocelot,limit=1] if data entity @e[tag=alchemy_live_fire,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity AlchemyKeeper active_effects[{id:"minecraft:fire_resistance"}] unless data entity @e[tag=alchemy_live_flee,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity @e[tag=alchemy_live_idle,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity AlchemyKeeper Inventory[{id:"minecraft:potion"}] if data entity AlchemyKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AlchemyActor:667604}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=15,dy=7,dz=15] run say ALCH_LIVING_FIRE_COLD
+await-cmd 45 AlchemyKeeper has the following entity data: \[.*\]$ && data get entity AlchemyKeeper Inventory
+await-cmd 45 AlchemyKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity AlchemyKeeper UUID
+await-cmd 45 1028, 150, 1028 has the following block data: \{.*\}$ && data get block 1028 150 1028
+await-cmd 45 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alchemy_live_fire,limit=1] UUID
+await-cmd 45 has the following entity data: [0-9]+(?:\.[0-9]+)?f$ && data get entity @e[tag=alchemy_live_fire,limit=1] Health
+await-cmd 45 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alchemy_live_flee,limit=1] UUID
+await-cmd 45 has the following entity data: [0-9]+(?:\.[0-9]+)?f$ && data get entity @e[tag=alchemy_live_flee,limit=1] Health
+await-cmd 45 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alchemy_live_idle,limit=1] UUID
+await-cmd 45 has the following entity data: [0-9]+(?:\.[0-9]+)?f$ && data get entity @e[tag=alchemy_live_idle,limit=1] Health
+cmd tp AlchemyKeeper 1028.5 150 1029.5 270 0
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842030: 458 tick\(s\)$ && tick query completed 6842030
+cmd data merge entity @e[tag=alchemy_live_flee,limit=1] {NoAI:0b}
+cmd tick sprint 125t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842031: 583 tick\(s\)$ && tick query completed 6842031
+await-cmd 30 \bALCH_LIVING_SPRINT_PAID$ && execute if entity @a[name=AlchemyKeeper,gamemode=survival,limit=1] if block 1028 150 1028 sophisticatedstorage:barrel[facing=north] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyUpgrade:667601,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{AlchemyDose:667602}}}},{condition:"sprinting",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}}]}}}}] if data block 1028 150 1028 Items[{id:"minecraft:glass_bottle",count:2}] unless data block 1028 150 1028 Items[{id:"minecraft:potion"}] unless data block 1028 150 1028 Items[1] if entity @e[tag=alchemy_live_fire,type=minecraft:cow,limit=1] if entity @e[tag=alchemy_live_flee,type=minecraft:ocelot,limit=1] if entity @e[tag=alchemy_live_idle,type=minecraft:ocelot,limit=1] if data entity @e[tag=alchemy_live_flee,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity @e[tag=alchemy_live_idle,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity AlchemyKeeper active_effects[{id:"minecraft:speed"}] unless data entity AlchemyKeeper Inventory[{id:"minecraft:potion"}] if data entity AlchemyKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AlchemyActor:667604}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=15,dy=7,dz=15] run say ALCH_LIVING_SPRINT_PAID
+await-cmd 45 AlchemyKeeper has the following entity data: \[.*\]$ && data get entity AlchemyKeeper Inventory
+await-cmd 45 AlchemyKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity AlchemyKeeper UUID
+await-cmd 45 1028, 150, 1028 has the following block data: \{.*\}$ && data get block 1028 150 1028
+await-cmd 45 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alchemy_live_fire,limit=1] UUID
+await-cmd 45 has the following entity data: [0-9]+(?:\.[0-9]+)?f$ && data get entity @e[tag=alchemy_live_fire,limit=1] Health
+await-cmd 45 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alchemy_live_flee,limit=1] UUID
+await-cmd 45 has the following entity data: [0-9]+(?:\.[0-9]+)?f$ && data get entity @e[tag=alchemy_live_flee,limit=1] Health
+await-cmd 45 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alchemy_live_idle,limit=1] UUID
+await-cmd 45 has the following entity data: [0-9]+(?:\.[0-9]+)?f$ && data get entity @e[tag=alchemy_live_idle,limit=1] Health
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6842032: 583 tick\(s\)$ && tick query completed 6842032
+botstart AlchemyKeeper
+await 30 \[bot\] joined as AlchemyKeeper
+bot physics manual
+await 15 ^\[bot\] did: physics manual$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842033: 595 tick\(s\)$ && tick query completed 6842033
+await-cmd 30 \bALCH_LIVING_BOTH_COLD$ && execute if entity @a[name=AlchemyKeeper,gamemode=survival,limit=1] if block 1028 150 1028 sophisticatedstorage:barrel[facing=north] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyUpgrade:667601,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{AlchemyDose:667602}}}},{condition:"sprinting",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}}]}}}}] if data block 1028 150 1028 Items[{id:"minecraft:glass_bottle",count:2}] unless data block 1028 150 1028 Items[{id:"minecraft:potion"}] unless data block 1028 150 1028 Items[1] if entity @e[tag=alchemy_live_fire,type=minecraft:cow,limit=1] if entity @e[tag=alchemy_live_flee,type=minecraft:ocelot,limit=1] if entity @e[tag=alchemy_live_idle,type=minecraft:ocelot,limit=1] unless data entity @e[tag=alchemy_live_idle,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity AlchemyKeeper active_effects[{id:"minecraft:speed"}] unless data entity AlchemyKeeper Inventory[{id:"minecraft:potion"}] if data entity AlchemyKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AlchemyActor:667604}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=15,dy=7,dz=15] run say ALCH_LIVING_BOTH_COLD
+await-cmd 45 AlchemyKeeper has the following entity data: \[.*\]$ && data get entity AlchemyKeeper Inventory
+await-cmd 45 AlchemyKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity AlchemyKeeper UUID
+await-cmd 45 1028, 150, 1028 has the following block data: \{.*\}$ && data get block 1028 150 1028
+await-cmd 45 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alchemy_live_fire,limit=1] UUID
+await-cmd 45 has the following entity data: [0-9]+(?:\.[0-9]+)?f$ && data get entity @e[tag=alchemy_live_fire,limit=1] Health
+await-cmd 45 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alchemy_live_flee,limit=1] UUID
+await-cmd 45 has the following entity data: [0-9]+(?:\.[0-9]+)?f$ && data get entity @e[tag=alchemy_live_flee,limit=1] Health
+await-cmd 45 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alchemy_live_idle,limit=1] UUID
+await-cmd 45 has the following entity data: [0-9]+(?:\.[0-9]+)?f$ && data get entity @e[tag=alchemy_live_idle,limit=1] Health
+cmd tp AlchemyKeeper 1028.5 150 1026.5 0 25
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842034: 599 tick\(s\)$ && tick query completed 6842034
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842035: 603 tick\(s\)$ && tick query completed 6842035
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 1028.5 150.5 1028.02
+await 15 ^\[bot\] did: look-at 1028\.5 150\.5 1028\.02$
+bot use 1028 150 1028 north
+await 15 ^\[bot\] did: use 1028 150 1028 north$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842036: 623 tick\(s\)$ && tick query completed 6842036
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:glass_bottle 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:glass_bottle 2$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842037: 639 tick\(s\)$ && tick query completed 6842037
+bot expect inventory-within 12 cursor minecraft:glass_bottle 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:glass_bottle 2$
+bot expect inventory-within 12 slot 66 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 66 minecraft:air 0$
+bot inventory-click 66 left
+await 15 ^\[bot\] did: inventory-click 66 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842038: 655 tick\(s\)$ && tick query completed 6842038
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 66 minecraft:glass_bottle 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 66 minecraft:glass_bottle 2$
+await-cmd 30 \bALCH_LIVING_TWO_RETURNED$ && execute if entity @a[name=AlchemyKeeper,gamemode=survival,limit=1] if block 1028 150 1028 sophisticatedstorage:barrel[facing=north] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyUpgrade:667601,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{AlchemyDose:667602}}}},{condition:"sprinting",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"},"minecraft:custom_data":{AlchemyDose:667603}}}}]}}}}] unless data block 1028 150 1028 Items[0] if data entity AlchemyKeeper Inventory[{Slot:3b,id:"minecraft:glass_bottle",count:2}] unless data entity AlchemyKeeper Inventory[{id:"minecraft:potion"}] if data entity AlchemyKeeper Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{AlchemyActor:667604}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=15,dy=7,dz=15] run say ALCH_LIVING_TWO_RETURNED
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6842039: 663 tick\(s\)$ && tick query completed 6842039
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+await-cmd 45 AlchemyKeeper has the following entity data: \[.*\]$ && data get entity AlchemyKeeper Inventory
+await-cmd 45 AlchemyKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity AlchemyKeeper UUID
+await-cmd 45 1028, 150, 1028 has the following block data: \{.*\}$ && data get block 1028 150 1028
+await-cmd 45 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alchemy_live_fire,limit=1] UUID
+await-cmd 45 has the following entity data: [0-9]+(?:\.[0-9]+)?f$ && data get entity @e[tag=alchemy_live_fire,limit=1] Health
+await-cmd 45 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alchemy_live_flee,limit=1] UUID
+await-cmd 45 has the following entity data: [0-9]+(?:\.[0-9]+)?f$ && data get entity @e[tag=alchemy_live_flee,limit=1] Health
+await-cmd 45 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alchemy_live_idle,limit=1] UUID
+await-cmd 45 has the following entity data: [0-9]+(?:\.[0-9]+)?f$ && data get entity @e[tag=alchemy_live_idle,limit=1] Health
+bot quit
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+stop
