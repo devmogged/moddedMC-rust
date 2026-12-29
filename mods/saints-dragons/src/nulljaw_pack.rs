@@ -165,11 +165,15 @@ fn nearby(world: World<'_>, mob: Entity<'_>) -> Vec<Member> {
         return Vec::new();
     };
     entities
-        .entities_in(
+        .entities_matching(
             world,
             body.min.map(|x| x - 28.0),
             body.max.map(|x| x + 28.0),
             mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING
+                | moddedmc_api::entities::ENTITY_IS_PLAYER,
         )
         .into_iter()
         .filter_map(|id| {

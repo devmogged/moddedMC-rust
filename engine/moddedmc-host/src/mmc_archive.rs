@@ -331,6 +331,17 @@ impl MmcArchive {
         paths: &[S],
         _release_after: bool,
     ) -> Vec<(String, Vec<u8>)> {
+        self.map_paths_parallel(paths, |path, data| (path.to_owned(), data))
+    }
+
+    /// Visits the specified pack-relative paths in parallel using positional I/O, passing each
+    /// entry's inflated bytes to `visit` so callers can scan without retaining all bytes in RAM.
+    pub fn map_paths_parallel<S, T, F>(&self, paths: &[S], visit: F) -> Vec<T>
+    where
+        S: AsRef<str>,
+        T: Send,
+        F: Fn(&str, Vec<u8>) -> T + Sync,
+    {
         if paths.is_empty() {
             return Vec::new();
         }
@@ -352,7 +363,7 @@ impl MmcArchive {
             .map_init(
                 || zip.clone(),
                 |zip, &(path, idx)| {
-                    read_zip_index(zip, idx, u64::MAX).map(|data| (path.to_owned(), data))
+                    read_zip_index(zip, idx, u64::MAX).map(|data| visit(path, data))
                 },
             )
             .flatten()

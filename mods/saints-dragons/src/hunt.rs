@@ -276,11 +276,15 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     }
     let pos = view.position;
     let nearest = entities
-        .entities_in(
+        .entities_matching(
             world,
             pos.map(|v| v - 16.0),
             pos.map(|v| v + 16.0),
             mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING
+                | moddedmc_api::entities::ENTITY_IS_PLAYER,
         )
         .into_iter()
         .filter_map(|id| {
@@ -407,7 +411,15 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         let min = [site[0] - 8.0, site[1] - 5.0, site[2] - 8.0];
         let max = [site[0] + 8.0, site[1] + 5.0, site[2] + 8.0];
         hunt.item = entities
-            .entities_in(world, min, max, mob.id())
+            .entities_matching(
+                world,
+                min,
+                max,
+                mob.id(),
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                    | moddedmc_api::entities::ENTITY_IS_PLAYER,
+            )
             .into_iter()
             .filter_map(|id| {
                 entities

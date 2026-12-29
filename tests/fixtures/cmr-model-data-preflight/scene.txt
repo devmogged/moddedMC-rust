@@ -1,0 +1,56 @@
+# A paid valid Spout is the positive witness; test recipe admission before either machine can settle.
+mods target/mods/create.mmc target/mods/create-more-recipes.mmc
+datapack tests/fixtures/cmr-model-data-preflight/datapack cmr-model-data-preflight
+start frozen
+cmd datapack enable "file/cmr-model-data-preflight" last
+await 30 Loaded datapack 'cmr-model-data-preflight'|already enabled
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1026 200 1026 if loaded 1026 202 1026 if loaded 1033 200 1026 if loaded 1033 202 1026
+cmd fill 1024 199 1024 1035 199 1028 minecraft:stone
+cmd fill 1024 200 1024 1035 205 1028 minecraft:air
+cmd fill 1024 199 1024 1028 204 1028 minecraft:glass hollow
+cmd fill 1031 199 1024 1035 204 1028 minecraft:glass hollow
+cmd setblock 1026 200 1026 minecraft:cobblestone
+cmd setblock 1026 202 1026 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000}}}]}
+cmd setblock 1033 200 1026 minecraft:andesite
+cmd setblock 1033 202 1026 cmr:block_spout[signal=0]{ProcessingTicks:-1,Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000}}}]}
+await-cmd 25 ^Storage moddedmc:model-data-ready has the following contents: && execute if block 1026 202 1026 cmr:block_spout if block 1026 200 1026 minecraft:cobblestone if data block 1026 202 1026 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} if data block 1026 202 1026 {ProcessingTicks:-1} unless entity @e[type=minecraft:item,x=1026,y=200,z=1026,distance=..3] if block 1033 202 1026 cmr:block_spout if block 1033 200 1026 minecraft:andesite if data block 1033 202 1026 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} if data block 1033 202 1026 {ProcessingTicks:-1} unless entity @e[type=minecraft:item,x=1033,y=200,z=1026,distance=..3] run data get storage moddedmc:model-data-ready
+cmd tick step 25
+await-cmd 25 ^Storage moddedmc:model-data-positive-started has the following contents: && execute if block 1033 202 1026 cmr:block_spout if block 1033 200 1026 minecraft:andesite if data block 1033 202 1026 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} if data block 1033 202 1026 {ProcessingTicks:76} unless entity @e[type=minecraft:item,x=1033,y=200,z=1026,distance=..3] run data get storage moddedmc:model-data-positive-started
+# Print the actual raw refusal or old false admission before asserting the candidate result.
+await-cmd 12 ^1026, 202, 1026 has the following block data: (?:-1|76)$ && data get block 1026 202 1026 ProcessingTicks
+await-cmd 25 ^Storage moddedmc:model-data-refused-before-debit has the following contents: && execute if block 1026 202 1026 cmr:block_spout if block 1026 200 1026 minecraft:cobblestone if data block 1026 202 1026 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} if data block 1026 202 1026 {ProcessingTicks:-1} unless entity @e[type=minecraft:item,x=1026,y=200,z=1026,distance=..3] if block 1033 202 1026 cmr:block_spout if block 1033 200 1026 minecraft:andesite if data block 1033 202 1026 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} if data block 1033 202 1026 {ProcessingTicks:76} unless entity @e[type=minecraft:item,x=1033,y=200,z=1026,distance=..3] run data get storage moddedmc:model-data-refused-before-debit
+cmd tick step 130
+await-cmd 25 ^Storage moddedmc:model-data-paid has the following contents: && execute if block 1026 202 1026 cmr:block_spout if block 1026 200 1026 minecraft:cobblestone if data block 1026 202 1026 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} if data block 1026 202 1026 {ProcessingTicks:-1} unless entity @e[type=minecraft:item,x=1026,y=200,z=1026,distance=..3] if block 1033 202 1026 cmr:block_spout if block 1033 200 1026 minecraft:smooth_stone if data block 1033 202 1026 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:750} if data block 1033 202 1026 {ProcessingTicks:-1} if entity @e[type=minecraft:item,x=1033,y=200,z=1026,distance=..3,nbt={Item:{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{PreflightReceipt:5790},"minecraft:custom_model_data":{strings:["kept"]}}}}] run data get storage moddedmc:model-data-paid
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1033,y=200,z=1026,distance=..3]
+await-cmd 12 following entity data: 2$ && data get entity @e[type=minecraft:item,x=1033,y=200,z=1026,distance=..3,limit=1] Item.count
+await-cmd 12 following entity data: 5790$ && data get entity @e[type=minecraft:item,x=1033,y=200,z=1026,distance=..3,limit=1] Item.components."minecraft:custom_data".PreflightReceipt
+await-cmd 12 following entity data: \["kept"\]$ && data get entity @e[type=minecraft:item,x=1033,y=200,z=1026,distance=..3,limit=1] Item.components."minecraft:custom_model_data".strings
+await-cmd 12 following entity data: \[\]$ && data get entity @e[type=minecraft:item,x=1033,y=200,z=1026,distance=..3,limit=1] Item.components."minecraft:custom_model_data".floats
+await-cmd 12 following entity data: \[\]$ && data get entity @e[type=minecraft:item,x=1033,y=200,z=1026,distance=..3,limit=1] Item.components."minecraft:custom_model_data".flags
+await-cmd 12 following entity data: \[\]$ && data get entity @e[type=minecraft:item,x=1033,y=200,z=1026,distance=..3,limit=1] Item.components."minecraft:custom_model_data".colors
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=1033,y=200,z=1026,distance=..3,limit=1] UUID
+cmd save-all flush
+await 30 \b(?-i:Saved the game)$
+stop
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+reject-log (?i)panicked|trapped|failed to register|failed to commit|failed.*recovery|That position is not loaded|\[bot\] error
+
+start
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1026 200 1026 if loaded 1026 202 1026 if loaded 1033 200 1026 if loaded 1033 202 1026
+await-cmd 25 ^Storage moddedmc:model-data-cold has the following contents: && execute if block 1026 202 1026 cmr:block_spout if block 1026 200 1026 minecraft:cobblestone if data block 1026 202 1026 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} if data block 1026 202 1026 {ProcessingTicks:-1} unless entity @e[type=minecraft:item,x=1026,y=200,z=1026,distance=..3] if block 1033 202 1026 cmr:block_spout if block 1033 200 1026 minecraft:smooth_stone if data block 1033 202 1026 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:750} if data block 1033 202 1026 {ProcessingTicks:-1} if entity @e[type=minecraft:item,x=1033,y=200,z=1026,distance=..3,nbt={Item:{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{PreflightReceipt:5790},"minecraft:custom_model_data":{strings:["kept"]}}}}] run data get storage moddedmc:model-data-cold
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1033,y=200,z=1026,distance=..3]
+await-cmd 12 following entity data: 2$ && data get entity @e[type=minecraft:item,x=1033,y=200,z=1026,distance=..3,limit=1] Item.count
+await-cmd 12 following entity data: 5790$ && data get entity @e[type=minecraft:item,x=1033,y=200,z=1026,distance=..3,limit=1] Item.components."minecraft:custom_data".PreflightReceipt
+await-cmd 12 following entity data: \["kept"\]$ && data get entity @e[type=minecraft:item,x=1033,y=200,z=1026,distance=..3,limit=1] Item.components."minecraft:custom_model_data".strings
+await-cmd 12 following entity data: \[\]$ && data get entity @e[type=minecraft:item,x=1033,y=200,z=1026,distance=..3,limit=1] Item.components."minecraft:custom_model_data".floats
+await-cmd 12 following entity data: \[\]$ && data get entity @e[type=minecraft:item,x=1033,y=200,z=1026,distance=..3,limit=1] Item.components."minecraft:custom_model_data".flags
+await-cmd 12 following entity data: \[\]$ && data get entity @e[type=minecraft:item,x=1033,y=200,z=1026,distance=..3,limit=1] Item.components."minecraft:custom_model_data".colors
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=1033,y=200,z=1026,distance=..3,limit=1] UUID
+cmd save-all flush
+await 30 \b(?-i:Saved the game)$
+stop
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+reject-log (?i)panicked|trapped|failed to register|failed to commit|failed.*recovery|That position is not loaded|\[bot\] error

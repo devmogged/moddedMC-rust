@@ -860,6 +860,82 @@ class TestFastScenario(unittest.TestCase):
             self.assertFalse(result.passed)
             self.assertTrue(any("registration failed" in message for message in result.failures))
 
+    def test_failed_boot_preserves_exact_observed_duplicate_registration(self):
+        paths = [Path("alexscaves.mmc")]
+        generic = "\x1b[2m02:00:19\x1b[0m \x1b[31mERROR\x1b[0m moddedmc: alexscaves failed to register (code 2); its content is disabled"
+        observed = "ERROR moddedmc: alexscaves observed duplicate Content.add_block id=alexscaves:geothermal_vent"
+        old = "No package load summary this boot"
+        exact = ("moddedmc: alexscaves failed to register (code 2); observed duplicate "
+                 "Content.add_block id=alexscaves:geothermal_vent; " + old)
+        with self.assertRaises(RuntimeError) as failed:
+            fast_scenario.assert_loaded_packages(paths, [observed, generic], 1)
+        self.assertEqual(str(failed.exception), exact)
+        plain = "moddedmc: alexscaves failed to register (code 2); " + old
+        for lines in ([generic], [generic, observed], [observed, observed, generic],
+                      [observed.replace("alexscaves observed", "create observed"), generic],
+                      [observed.replace("geothermal_vent", "x" * 121), generic],
+                      [observed.replace("alexscaves:geothermal_vent", "minecraft:stone"), generic]):
+            with self.subTest(lines=lines), self.assertRaises(RuntimeError) as failed:
+                fast_scenario.assert_loaded_packages(paths, lines, 1)
+            self.assertEqual(str(failed.exception), plain)
+        self.assertEqual(fast_scenario.registration_boot_failure(old, [observed, generic.replace("code 2", "code 1")]),
+                         plain.replace("code 2", "code 1"))
+        summary = "moddedmc: loaded 1 mods in 5ms"
+        self.assertEqual(fast_scenario.assert_loaded_packages(
+            paths, [observed, "moddedmc: loaded alexscaves 1 from mods/alexscaves.mmc", summary], 1), summary)
+        longest_id = "alexscaves:" + "x" * 109
+        longest_module = "a" * 64
+        longest_reason = fast_scenario.registration_boot_failure(old, [
+            observed.replace("alexscaves observed", longest_module + " observed").replace(
+                "alexscaves:geothermal_vent", longest_id),
+            generic.replace("alexscaves failed", longest_module + " failed"),
+        ])
+        self.assertIn(f"id={longest_id}; {old}", longest_reason)
+        self.assertEqual(len(longest_reason), 299)  # fits first_failure's 300-character cap
+
+        with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, {
+            "MODDEDMC_PACKAGED_ASSETS_ONLY": "1", "MODDEDMC_ASSET_JARS": os.pathsep,
+        }):
+            root = Path(td)
+            package = root / "alexscaves.mmc"
+            package.write_bytes(b"mock package")
+            server = root / "server.py"
+            stale = observed.replace("geothermal_vent", "older_vent")
+            server.write_text(
+                "#!/usr/bin/env python3\nimport sys\nfrom pathlib import Path\n"
+                "first = not Path('boot-seen').exists()\n"
+                "Path('boot-seen').touch()\n"
+                "if first:\n"
+                f"    print({stale!r}, flush=True)\n"
+                "    print('moddedmc: loaded alexscaves 1 from mods/alexscaves.mmc', flush=True)\n"
+                "    print('moddedmc: loaded 1 mods in 5ms', flush=True)\n"
+                "else:\n"
+                f"    print({observed!r}, flush=True)\n"
+                f"    print({generic!r}, flush=True)\n"
+                "print('Started server; took 5ms', flush=True)\n"
+                "for line in sys.stdin:\n    if line.strip() == 'stop': break\n", encoding="utf-8")
+            exe = executable_stub(server)
+            scenario = root / "registration.txt"
+            scenario.write_text("start\nstop\nstart\nstop\n", encoding="utf-8")
+            output = io.StringIO()
+            with redirect_stdout(output):
+                result = fast_scenario.run_scenario(
+                    scenario, server_exe=exe, bot_exe=exe, mods=[package], strict_proof=True,
+                    required_mmc_count=1, keep_run_dir=True, run_dir_override=root / "run")
+            self.assertFalse(result.passed)
+            self.assertEqual(result.failures[0], exact)
+            self.assertEqual(output.getvalue().count("[scenario] strict-boot loaded-mmc-count=1"), 1)
+            raw = Path(result.log_path).read_text(encoding="utf-8")
+            self.assertIn(stale, raw)
+            self.assertIn(generic, raw)
+            self.assertIn(observed, raw)
+            self.assertEqual(raw.count("[scenario] normal-stop exit-code=0"), 1)
+            # This is the existing first-failure receipt parser, not an extra launch.
+            import port_checks
+            log = root / "outer.log"
+            log.write_text(f"> start\n[FAIL] registration.txt\n  - {exact}\n", encoding="utf-8")
+            self.assertEqual(port_checks.first_failure(log, "raw")["reason"], exact)
+
     def test_explicit_kit_is_fully_staged_without_mods_directive(self):
         with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, {
             "MODDEDMC_PACKAGED_ASSETS_ONLY": "1", "MODDEDMC_ASSET_JARS": os.pathsep,

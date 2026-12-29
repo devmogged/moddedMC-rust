@@ -5,6 +5,8 @@ use fastnbt::Value;
 use moddedmc_api::{
     Pos,
     content::EntitySnapshot,
+    entities::{self, EntitiesExtension},
+    fluid_world::{self, FluidIdentity},
     interaction::{BlockUseResult, UseBlock},
     multi_entity_cas::{self, Participant},
     player_transactions::{self, BlockEntityEdit, SlotEdit},
@@ -128,17 +130,66 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     }
 }
 
-fn ordinary_bucket_hand(ctx: &UseBlock<'_>, hand: &Value) -> bool {
+// The released Dragons Plus bucket table owns the exact dye pairs. Do not
+// accept a flowing identifier, an unrelated namespace, or a guessed bucket.
+fn matches_dye_identity(pair: &FluidIdentity, id: &str, by_bucket: bool) -> bool {
+    let Some(color) = pair
+        .source
+        .strip_prefix("create_dragons_plus:")
+        .and_then(|source| source.strip_suffix("_dye"))
+        .filter(|color| !color.is_empty())
+    else {
+        return false;
+    };
+    pair.bucket == format!("{}_bucket", pair.source)
+        && pair.flowing == format!("create_dragons_plus:flowing_{color}_dye")
+        && if by_bucket {
+            pair.bucket == id
+        } else {
+            pair.source == id
+        }
+}
+
+fn registered_dye_identity(id: &str, by_bucket: bool) -> Option<FluidIdentity> {
+    let registration = fluid_world::require_registration().ok()?;
+    let pair = if by_bucket {
+        registration.by_bucket(id)?
+    } else {
+        registration.by_fluid(id)?
+    };
+    if !matches_dye_identity(&pair, id, by_bucket) {
+        return None;
+    }
+    let reciprocal = if by_bucket {
+        registration.by_fluid(&pair.source)?
+    } else {
+        registration.by_bucket(&pair.bucket)?
+    };
+    (pair == reciprocal).then_some(pair)
+}
+
+fn registered_dye_permitted(ctx: &UseBlock<'_>) -> bool {
+    entities::require().is_ok_and(|entities| {
+        entities
+            .require_extension(EntitiesExtension::SimulatedPlayer)
+            .is_ok()
+    }) && ctx
+        .player
+        .is_some_and(|player| !player.is_simulated_player())
+}
+
+fn ordinary_bucket_hand(ctx: &UseBlock<'_>, hand: &Value, registered_dye: bool) -> bool {
     ctx.with_item
         && ctx.main_hand
         && !ctx.sneaking
         && !ctx.creative
         && count(hand) == 1
         && ctx.stack.count() == 1
-        && matches!(
+        && (matches!(
             item_id(hand),
             Some("minecraft:bucket" | "minecraft:water_bucket" | "minecraft:lava_bucket")
-        )
+        ) || registered_dye
+            && item_id(hand).is_some_and(|id| registered_dye_identity(id, true).is_some()))
         && ctx.player.is_some_and(|player| {
             player.may_build()
                 && moddedmc_api::mobs::require()
@@ -150,8 +201,9 @@ fn ordinary_bucket_hand(ctx: &UseBlock<'_>, hand: &Value) -> bool {
 
 /// This new ordinary Hose branch uses the existing durable held-slot/cell
 /// exchange, but only while its live motion and searches are locked idle.
-/// Active hoses, arbitrary containers and the old modes stay on the former
-/// unsupported path. No world source or moving storage is admitted.
+/// Ordinary plain registered Dragons Plus dye buckets use the same existing
+/// full-bucket plan. Active hoses, arbitrary containers and the old modes
+/// stay unsupported. No world source or moving storage is admitted.
 fn use_retracted_hose(
     ctx: &UseBlock<'_>,
     raw: &[u8],
@@ -161,11 +213,13 @@ fn use_retracted_hose(
     kind: EndpointKind,
     old: &EntitySnapshot,
 ) -> Option<BlockUseResult> {
-    if !ordinary_bucket_hand(ctx, hand) {
+    let registered_dye = registered_dye_permitted(ctx);
+    if !ordinary_bucket_hand(ctx, hand, registered_dye) {
         return None;
     }
     let committed = crate::with_world(ctx.world, |kinetics| {
-        let (next, result) = action.plan_retracted_hose(ctx.world, kinetics, target, kind, old)?;
+        let (next, result) =
+            action.plan_retracted_hose(ctx.world, kinetics, target, kind, old, registered_dye)?;
         let block = BlockEntityEdit {
             position: target,
             expected: old,
@@ -193,7 +247,8 @@ fn use_docked_bearing(
     target: Pos,
     port: &EntitySnapshot,
 ) -> Option<BlockUseResult> {
-    if !ordinary_bucket_hand(ctx, hand) {
+    let registered_dye = registered_dye_permitted(ctx);
+    if !ordinary_bucket_hand(ctx, hand, registered_dye) {
         return None;
     }
     let player = ctx.player?;
@@ -211,9 +266,13 @@ fn use_docked_bearing(
         if &fastnbt::from_bytes::<Value>(&held).ok()? != hand {
             return None;
         }
-        let mut plan = mounted_transfer::prepare_hatch(ctx.world, kinetics, target, port.state)?;
+        let mut plan =
+            mounted_transfer::prepare_hatch(ctx.world, kinetics, target, port.state, |id| {
+                registered_dye && registered_dye_identity(id, false).is_some()
+            })?;
         let mut tank = plan.tank.clone();
-        let result = action.plan_ordinary_bucket(&mut tank, EndpointKind::Portable)?;
+        let result =
+            action.plan_ordinary_bucket(&mut tank, EndpointKind::Portable, registered_dye)?;
         let next = plan.complete(target, &tank)?;
         let output = fastnbt::to_bytes(&result).ok()?;
         let bearing = kinetics.get_mut(plan.controller)?.bearing.as_mut()?;
@@ -275,35 +334,57 @@ impl Action<'_> {
         target: Pos,
         kind: EndpointKind,
         old: &EntitySnapshot,
+        registered_dye: bool,
     ) -> Option<(Vec<u8>, Value)> {
         let (mut data, mut tank) =
-            hose_pulley::retracted_hatch_buffer(world, kinetics, target, old)?;
-        let result = self.plan_ordinary_bucket(&mut tank, kind)?;
+            hose_pulley::retracted_hatch_buffer(world, kinetics, target, old, |id| {
+                registered_dye && registered_dye_identity(id, false).is_some()
+            })?;
+        let result = self.plan_ordinary_bucket(&mut tank, kind, registered_dye)?;
         data.insert("Tank".to_owned(), tank.content_nbt());
         Some((fastnbt::to_bytes(&data).ok()?, result))
     }
 
-    fn plan_ordinary_bucket(&self, tank: &mut TankInventory, kind: EndpointKind) -> Option<Value> {
+    fn plan_plain_bucket_empty(
+        &self,
+        tank: &mut TankInventory,
+        kind: EndpointKind,
+        expected_fluid: &str,
+    ) -> Option<Value> {
+        let before = tank.amount();
+        let output = self.empty(tank, kind)?;
+        let fluid = tank.fluid()?;
+        if fluid.id != expected_fluid
+            || fluid.components.is_some()
+            || tank.amount().checked_sub(before) != Some(1000)
+            || !plain_hose_bucket_result(&output, "minecraft:bucket")
+        {
+            return None;
+        }
+        Some(output)
+    }
+
+    fn plan_ordinary_bucket(
+        &self,
+        tank: &mut TankInventory,
+        kind: EndpointKind,
+        registered_dye: bool,
+    ) -> Option<Value> {
         let id = item_id(self.input)?;
         Some(match id {
             "minecraft:water_bucket" | "minecraft:lava_bucket" => {
-                let before = tank.amount();
-                let output = self.empty(tank, kind)?;
-                let fluid = tank.fluid()?;
-                if fluid.id != item_drain::bucket_fluid(id)?
-                    || fluid.components.is_some()
-                    || tank.amount().checked_sub(before) != Some(1000)
-                    || !plain_hose_bucket_result(&output, "minecraft:bucket")
-                {
-                    return None;
-                }
-                output
+                self.plan_plain_bucket_empty(tank, kind, item_drain::bucket_fluid(id)?)?
             }
             "minecraft:bucket" => {
                 let fluid = tank.fluid()?;
+                let registered;
                 let expected = match fluid.id.as_str() {
                     "minecraft:water" => "minecraft:water_bucket",
                     "minecraft:lava" => "minecraft:lava_bucket",
+                    _ if registered_dye && fluid.components.is_none() => {
+                        registered = registered_dye_identity(&fluid.id, false)?;
+                        registered.bucket.as_str()
+                    }
                     _ => return None,
                 };
                 if fluid.amount < 1000 || !self.filter.matches_fluid(fluid) {
@@ -330,6 +411,10 @@ impl Action<'_> {
                 }
                 tank.drain_any(amount, false)?;
                 output
+            }
+            _ if registered_dye => {
+                let registered = registered_dye_identity(id, true)?;
+                self.plan_plain_bucket_empty(tank, kind, &registered.source)?
             }
             _ => return None,
         })
@@ -444,7 +529,7 @@ impl Action<'_> {
     }
 }
 
-/// Only the complete plain vanilla bucket image is in this ordinary path.
+/// Only the complete plain bucket image is in this ordinary path.
 fn plain_hose_bucket_result(output: &Value, expected: &str) -> bool {
     let Value::Compound(fields) = output else {
         return false;
@@ -486,11 +571,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn registered_dye_requires_exact_namespace_source_bucket_and_flowing_pair() {
+        let pair = FluidIdentity {
+            source: "create_dragons_plus:blue_dye".into(),
+            flowing: "create_dragons_plus:flowing_blue_dye".into(),
+            bucket: "create_dragons_plus:blue_dye_bucket".into(),
+        };
+        assert!(matches_dye_identity(&pair, &pair.bucket, true));
+        assert!(matches_dye_identity(&pair, &pair.source, false));
+        assert!(!matches_dye_identity(&pair, &pair.flowing, false));
+        assert!(!matches_dye_identity(
+            &pair,
+            "create_dragons_plus:red_dye_bucket",
+            true
+        ));
+        let mut wrong = pair.clone();
+        wrong.flowing = "create_dragons_plus:flowing_red_dye".into();
+        assert!(!matches_dye_identity(&wrong, &wrong.bucket, true));
+        let mut foreign = pair;
+        foreign.source = "create:blue_dye".into();
+        assert!(!matches_dye_identity(&foreign, &foreign.bucket, true));
+    }
+
+    #[test]
     fn ordinary_hose_requires_complete_plain_bucket_output() {
         for id in [
             "minecraft:bucket",
             "minecraft:water_bucket",
             "minecraft:lava_bucket",
+            "create_dragons_plus:blue_dye_bucket",
         ] {
             let plain = fastnbt::nbt!({"id": id, "count": 1_i32});
             assert!(plain_hose_bucket_result(&plain, id));

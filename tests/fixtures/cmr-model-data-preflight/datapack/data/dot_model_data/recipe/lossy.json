@@ -1,0 +1,37 @@
+{
+  "type": "cmr:block_spouting",
+  "ingredients": [
+    {
+      "item": "minecraft:cobblestone"
+    },
+    {
+      "type": "neoforge:single",
+      "amount": 250,
+      "fluid": "minecraft:water"
+    }
+  ],
+  "results": [
+    {
+      "id": "minecraft:smooth_stone"
+    },
+    {
+      "id": "minecraft:gold_ingot",
+      "count": 2,
+      "components": {
+        "minecraft:custom_data": {
+          "PreflightReceipt": 5790
+        },
+        "minecraft:custom_model_data": {
+          "floats": [
+            1.25
+          ],
+          "flags": [],
+          "strings": [
+            "kept"
+          ],
+          "colors": []
+        }
+      }
+    }
+  ]
+}

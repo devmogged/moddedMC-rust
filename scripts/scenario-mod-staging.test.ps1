@@ -509,6 +509,62 @@ function Test-PackagedAssetReceipt([string]$Folder) {
         if ($name -in 'admitted', 'split_path', 'failed' -and ($failure -notmatch 'Local asset JAR admission or failure' -or
               $failure -match 'fixture-private-marker')) { throw "Unexpected fallback diagnostic: $failure" }
     }
+    # The exact current native storage messages must fail in either ordinary
+    # boot and even in the tail after the final normal stop.
+    $storageFailures = @(
+        'Failed to save dimension during shutdown: fixture-private-detail',
+        'Failed to save maps during shutdown: fixture-private-detail',
+        'Failed to save level.dat: fixture-private-detail',
+        'Failed to save level.dat for minecraft:overworld: fixture-private-detail',
+        'Failed to save world info: fixture-private-detail',
+        'Failed to save maps: fixture-private-detail',
+        'Failed to save player data: fixture-private-detail',
+        'Failed to save player advancements: fixture-private-detail',
+        'Failed flushing chunk data: fixture-private-detail',
+        'Failed flushing entity data: fixture-private-detail',
+        'Failed flushing due regions: fixture-private-detail',
+        'Failed syncing idle regions: fixture-private-detail',
+        'Failed writing Chunk to disk fixture-private-detail',
+        'Failed writing region file: fixture-private-detail',
+        'Failed to join map save task: fixture-private-detail',
+        'Failed to join map save task during shutdown: fixture-private-detail'
+    )
+    foreach ($message in $storageFailures) {
+        $line = "12:34:57  ERROR $message"
+        foreach ($placement in 'first', 'second', 'tail') {
+            if ($placement -eq 'first') {
+                $candidate = $first[0..2] + @($line, $first[3]) + $second
+            } elseif ($placement -eq 'second') {
+                $candidate = $first + $second[0..1] + @($line, $second[2])
+            } else {
+                $candidate = $first + $second + @($line)
+            }
+            $candidate | Set-Content -LiteralPath $log -Encoding utf8
+            $failure = $null
+            try { $null = Get-PackagedAssetReceipt $log 2 }
+            catch { $failure = $_.Exception.Message }
+            if ($failure -cne 'Native storage failure reported in raw packaged-only scenario log') {
+                throw "Unexpected storage diagnostic for ${placement}: $failure"
+            }
+        }
+    }
+
+    # Preserve the other receipt semantics. These are not current native
+    # storage messages, even though they resemble earlier generic patterns.
+    $lookalikes = @(
+        'Failed to flush packets for client 1: fixture-private-detail',
+        'Failed to flush socket: fixture-private-detail',
+        'Failed to write chunk data id: fixture-private-detail',
+        'Failed to write chunk data: fixture-private-detail',
+        'Failed to write region: fixture-private-detail',
+        'failed flushing chunk data: fixture-private-detail',
+        'Failed to join map save task runner: fixture-private-detail'
+    )
+    ($first + $second + $lookalikes) | Set-Content -LiteralPath $log -Encoding utf8
+    $receipt = Get-PackagedAssetReceipt $log 2
+    if ($receipt.Boots -ne 2 -or $receipt.LogSha256 -cne (Get-FileHash -LiteralPath $log).Hash) {
+        throw 'Nonstorage lookalikes changed the exact raw-log receipt'
+    }
     ($first + $second) | Set-Content -LiteralPath $log -Encoding utf8
     $failure = $null
     try { $null = Get-PackagedAssetReceipt $log 2 -MaxBytes 8 }

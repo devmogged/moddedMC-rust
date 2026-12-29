@@ -510,7 +510,7 @@ pub(crate) fn ordinary_auxiliaries(container: &crate::double_chests::Container) 
 }
 
 // Ordinary Iron Shulker custody gets only compression layout authority here.
-// Crafting must pass the separate exact paid placed-pair editor gate below.
+// Each placed workstation must pass its exact paid-pair editor gate below.
 // Existing Barrel-specific ticking and other workstation admission stays unchanged.
 pub(crate) fn ordinary_layout_authority(container: &crate::double_chests::Container) -> bool {
     ordinary_auxiliaries(container)
@@ -521,7 +521,7 @@ pub(crate) fn ordinary_layout_authority(container: &crate::double_chests::Contai
 
 /// Only an actual live ordinary default Iron Shulker with the exact paid
 /// Compression + Crafting pair may use its existing placed crafting journal.
-/// A passive Stonecutter or any carried/linked/paired bank gets no editor grant.
+/// Any carried/linked/paired bank gets no editor grant.
 pub(crate) fn admits_ordinary_shulker_crafting(
     container: &crate::double_chests::Container,
     inventory: &Inventory,
@@ -531,6 +531,21 @@ pub(crate) fn admits_ordinary_shulker_crafting(
         && container.shared_bank_id().is_none()
         && inventory.ordinary_auxiliary_layout()
         && passive_shulker::paid_crafting_pair(container.storage, inventory.entity_data())
+        && admits_view(container, inventory)
+}
+
+/// The exact live ordinary Compression + Stonecutter pair may use the
+/// existing placed result/refill journal only with valid local owned state.
+/// Passive custody and carried or shared-bank behavior are unchanged.
+pub(crate) fn admits_ordinary_shulker_stonecutter(
+    container: &crate::double_chests::Container,
+    inventory: &Inventory,
+) -> bool {
+    passive_shulker::is_holder(container.storage)
+        && container.other.is_none()
+        && container.shared_bank_id().is_none()
+        && inventory.ordinary_auxiliary_layout()
+        && passive_shulker::paid_stonecutter_pair(container.storage, inventory.entity_data())
         && admits_view(container, inventory)
 }
 

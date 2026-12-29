@@ -481,7 +481,15 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                 let mut best = None;
                 if let Ok(st) = stacks::require() {
                     let (min, max) = item_bounds(v.position);
-                    for id in es.entities_in(w, min, max, e.id()) {
+                    for id in es.entities_matching(
+                        w,
+                        min,
+                        max,
+                        e.id(),
+                        entities::ENTITY_HANGING
+                            | entities::ENTITY_PUSH_IGNORED
+                            | entities::ENTITY_IS_PLAYER,
+                    ) {
                         if let Some(Some((d, uuid))) = es.with_entity(w, id, |o| {
                             let b = st.entity_stack(o)?;
                             let id = food_items::item(&b)?;
