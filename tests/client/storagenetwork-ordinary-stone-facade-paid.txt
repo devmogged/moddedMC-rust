@@ -1,0 +1,517 @@
+# Released ordinary dry Storage Network Cable: paid assembly, stone facade install/remove, unchanged live Drawer path and two cold boots.
+# packages: storagenetwork.mmc
+properties save-player-data=true
+seed 6618
+area 1018 98 1018 1032 107 1032
+gamerules deterministic
+start
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd forceload add 1018 1018 1032 1032
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 8 tick\(s\)$
+cmd execute if loaded 1023 101 1025 if loaded 1027 101 1025 run say SSN_FACADE_LOADED
+expect \bSSN_FACADE_LOADED$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1018 99 1018 1032 99 1032 minecraft:stone
+cmd fill 1018 100 1018 1032 106 1032 minecraft:air
+cmd fill 1023 100 1025 1027 100 1025 minecraft:stone
+cmd setworldspawn 1025 100 1029
+tick 16
+completed-clock
+cmd time query gametime
+expect ^The game time is 24 tick\(s\)$
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd item replace entity TestClient hotbar.0 with storagenetwork:master 1
+cmd item replace entity TestClient hotbar.1 with storagenetwork:kabel 1
+cmd item replace entity TestClient hotbar.2 with storagenetwork:storage_kabel 1
+cmd item replace entity TestClient hotbar.3 with minecraft:barrel 1
+cmd item replace entity TestClient hotbar.4 with storagenetwork:drawer 1
+cmd item replace entity TestClient hotbar.5 with minecraft:stone 8
+cmd item replace entity TestClient hotbar.6 with minecraft:emerald[minecraft:custom_data={FacadeMark:661801}] 1
+cmd item replace entity TestClient hotbar.7 with minecraft:emerald[minecraft:custom_data={FacadeMark:661802}] 3
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:master",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:kabel",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:storage_kabel",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:barrel",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"storagenetwork:drawer",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:8}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_FUNDED
+expect \bSSN_FACADE_FUNDED$
+cmd tp TestClient 1024.5 100.0 1027.5 180 12
+client wait_position {"pos":[1024.5,100,1027.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 28 tick\(s\)$
+client hotbar_select {"slot":0}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 32 tick\(s\)$
+client look_at {"pos":[1024.5,100.99,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,100,1025]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 52 tick\(s\)$
+cmd execute if block 1024 101 1025 storagenetwork:master unless data entity TestClient Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_PLACED_0
+expect \bSSN_FACADE_PLACED_0$
+cmd tp TestClient 1025.5 100.0 1027.5 180 12
+client wait_position {"pos":[1025.5,100,1027.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 56 tick\(s\)$
+client hotbar_select {"slot":1}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 60 tick\(s\)$
+client look_at {"pos":[1025.5,100.99,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1025]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 80 tick\(s\)$
+cmd execute if block 1025 101 1025 storagenetwork:kabel unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_PLACED_1
+expect \bSSN_FACADE_PLACED_1$
+cmd tp TestClient 1026.5 100.0 1027.5 180 12
+client wait_position {"pos":[1026.5,100,1027.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 84 tick\(s\)$
+client hotbar_select {"slot":2}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 88 tick\(s\)$
+client look_at {"pos":[1026.5,100.99,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1025]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 108 tick\(s\)$
+cmd execute if block 1026 101 1025 storagenetwork:storage_kabel unless data entity TestClient Inventory[{Slot:2b}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_PLACED_2
+expect \bSSN_FACADE_PLACED_2$
+cmd tp TestClient 1027.5 100.0 1027.5 180 12
+client wait_position {"pos":[1027.5,100,1027.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 112 tick\(s\)$
+client hotbar_select {"slot":3}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 116 tick\(s\)$
+client look_at {"pos":[1027.5,100.99,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1025]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 136 tick\(s\)$
+cmd execute if block 1027 101 1025 minecraft:barrel unless data entity TestClient Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_PLACED_3
+expect \bSSN_FACADE_PLACED_3$
+cmd tp TestClient 1023.5 100.0 1027.5 180 12
+client wait_position {"pos":[1023.5,100,1027.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 140 tick\(s\)$
+client hotbar_select {"slot":4}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 144 tick\(s\)$
+client look_at {"pos":[1023.5,100.99,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1023,100,1025]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 164 tick\(s\)$
+cmd execute if block 1023 101 1025 storagenetwork:drawer unless data entity TestClient Inventory[{Slot:4b}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_PLACED_4
+expect \bSSN_FACADE_PLACED_4$
+cmd execute if block 1024 101 1025 storagenetwork:master if block 1025 101 1025 storagenetwork:kabel[east=cable,west=cable,waterlogged=false] if block 1026 101 1025 storagenetwork:storage_kabel[east=inventory,west=cable] if block 1027 101 1025 minecraft:barrel if block 1023 101 1025 storagenetwork:drawer[facing=south] unless block 1025 101 1025 storagenetwork:kabel[has_facade=true] unless data block 1025 101 1025 facadeData unless data block 1027 101 1025 Items[0] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:8}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_CONNECTED
+expect \bSSN_FACADE_CONNECTED$
+cmd tp TestClient 1027.5 100.0 1027.5 180 0
+client wait_position {"pos":[1027.5,100,1027.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 168 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 172 tick\(s\)$
+client look_at {"pos":[1027.5,101.5,1025.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,101,1025]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 192 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/61/item","equals":"minecraft:emerald"}
+client read_screen
+client assert_result {"pointer":"/slots/61/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":61,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 208 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 224 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 232 tick\(s\)$
+cmd execute if block 1024 101 1025 storagenetwork:master if block 1025 101 1025 storagenetwork:kabel[east=cable,west=cable,waterlogged=false] if block 1026 101 1025 storagenetwork:storage_kabel[east=inventory,west=cable] if block 1027 101 1025 minecraft:barrel if block 1023 101 1025 storagenetwork:drawer[facing=south] unless block 1025 101 1025 storagenetwork:kabel[has_facade=true] if data block 1027 101 1025 Items[{Slot:0b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless data block 1027 101 1025 Items[{Slot:1b}] unless data entity TestClient Inventory[{Slot:7b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:8}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_BANK_PAID
+expect \bSSN_FACADE_BANK_PAID$
+cmd tp TestClient 1023.5 100.0 1027.5 180 0
+client wait_position {"pos":[1023.5,100,1027.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 236 tick\(s\)$
+client hotbar_select {"slot":6}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 240 tick\(s\)$
+client look_at {"pos":[1023.5,101.5,1025.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[1023,101,1025]}
+client-step 4 sneak {"phase":"hold","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 244 tick\(s\)$
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 264 tick\(s\)$
+client-step 4 sneak {"phase":"release","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 268 tick\(s\)$
+cmd execute if block 1024 101 1025 storagenetwork:master if block 1025 101 1025 storagenetwork:kabel[east=cable,west=cable,waterlogged=false] if block 1026 101 1025 storagenetwork:storage_kabel[east=inventory,west=cable] if block 1027 101 1025 minecraft:barrel if block 1023 101 1025 storagenetwork:drawer[facing=south] unless block 1025 101 1025 storagenetwork:kabel[has_facade=true] if data block 1027 101 1025 Items[{Slot:0b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless data block 1027 101 1025 Items[{Slot:1b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:8}] if data block 1023 101 1025 storagenetwork_filter.patterns[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_IMPRINT_REAL
+expect \bSSN_FACADE_IMPRINT_REAL$
+cmd clear TestClient minecraft:emerald 0
+expect Found 1 matching item
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1023 101 1025
+expect \b1023, 101, 1025 has the following block data: \{.*\}$
+cmd data get block 1025 101 1025
+expect \b1025, 101, 1025 has the following block data: \{.*\}$
+cmd data get block 1027 101 1025
+expect \b1027, 101, 1025 has the following block data: \{.*\}$
+cmd tp TestClient 1025.1 100.0 1027.5 180 -5
+client wait_position {"pos":[1025.1,100,1027.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 272 tick\(s\)$
+client assert_pick {"expected":null}
+client assert_model {"pos":[1025,101,1025],"expected":"storagenetwork:block/native_cable_48"}
+client screenshot {"name":"ordinary-unadorned","hide_hud":true}
+client assert_no_render_errors
+cmd tp TestClient 1025.5 100.0 1027.5 180 0
+client wait_position {"pos":[1025.5,100,1027.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 276 tick\(s\)$
+client hotbar_select {"slot":5}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 280 tick\(s\)$
+client look_at {"pos":[1025.5,101.5,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,101,1025]}
+client-step 4 sneak {"phase":"hold","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 284 tick\(s\)$
+client-step 20 attack {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 304 tick\(s\)$
+client-step 4 sneak {"phase":"release","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 308 tick\(s\)$
+cmd execute if block 1024 101 1025 storagenetwork:master if block 1025 101 1025 storagenetwork:kabel[east=cable,west=cable,waterlogged=false] if block 1026 101 1025 storagenetwork:storage_kabel[east=inventory,west=cable] if block 1027 101 1025 minecraft:barrel if block 1023 101 1025 storagenetwork:drawer[facing=south] if block 1025 101 1025 storagenetwork:kabel[has_facade=true] if data block 1025 101 1025 {facadeData:{facade:{Name:"minecraft:stone"}}} if data block 1027 101 1025 Items[{Slot:0b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless data block 1027 101 1025 Items[{Slot:1b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:8}] if data block 1023 101 1025 storagenetwork_filter.patterns[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_FACADE_APPLIED
+expect \bSSN_FACADE_FACADE_APPLIED$
+cmd clear TestClient minecraft:emerald 0
+expect Found 1 matching item
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1023 101 1025
+expect \b1023, 101, 1025 has the following block data: \{.*\}$
+cmd data get block 1025 101 1025
+expect \b1025, 101, 1025 has the following block data: \{.*\}$
+cmd data get block 1027 101 1025
+expect \b1027, 101, 1025 has the following block data: \{.*\}$
+cmd tp TestClient 1025.1 100.0 1027.5 180 -5
+client wait_position {"pos":[1025.1,100,1027.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 312 tick\(s\)$
+client assert_pick {"expected":{"type":"block","block_pos":[1025,101,1025]}}
+client assert_model {"pos":[1025,101,1025],"expected":"minecraft:block/stone"}
+client assert_result {"pointer":"/particle_sprite","equals":"minecraft:block/stone"}
+client assert_result {"pointer":"/quad_sprites","equals":["minecraft:block/stone"]}
+client screenshot {"name":"ordinary-stone-facade","hide_hud":true}
+client assert_no_render_errors
+cmd tp TestClient 1023.5 100.0 1027.5 180 0
+client wait_position {"pos":[1023.5,100,1027.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 316 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 320 tick\(s\)$
+client look_at {"pos":[1023.5,101.5,1025.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[1023,101,1025]}
+client-step 20 attack {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 340 tick\(s\)$
+cmd execute if block 1024 101 1025 storagenetwork:master if block 1025 101 1025 storagenetwork:kabel[east=cable,west=cable,waterlogged=false] if block 1026 101 1025 storagenetwork:storage_kabel[east=inventory,west=cable] if block 1027 101 1025 minecraft:barrel if block 1023 101 1025 storagenetwork:drawer[facing=south] if block 1025 101 1025 storagenetwork:kabel[has_facade=true] if data block 1025 101 1025 {facadeData:{facade:{Name:"minecraft:stone"}}} if data block 1027 101 1025 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless data block 1027 101 1025 Items[{Slot:1b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:8}] if data block 1023 101 1025 storagenetwork_filter.patterns[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity TestClient Inventory[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_PAID_THROUGH_FACADE
+expect \bSSN_FACADE_PAID_THROUGH_FACADE$
+cmd clear TestClient minecraft:emerald 0
+expect Found 2 matching item
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1023 101 1025
+expect \b1023, 101, 1025 has the following block data: \{.*\}$
+cmd data get block 1025 101 1025
+expect \b1025, 101, 1025 has the following block data: \{.*\}$
+cmd data get block 1027 101 1025
+expect \b1027, 101, 1025 has the following block data: \{.*\}$
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 340 tick\(s\)$
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if block 1024 101 1025 storagenetwork:master if block 1025 101 1025 storagenetwork:kabel[east=cable,west=cable,waterlogged=false] if block 1026 101 1025 storagenetwork:storage_kabel[east=inventory,west=cable] if block 1027 101 1025 minecraft:barrel if block 1023 101 1025 storagenetwork:drawer[facing=south] if block 1025 101 1025 storagenetwork:kabel[has_facade=true] if data block 1025 101 1025 {facadeData:{facade:{Name:"minecraft:stone"}}} if data block 1027 101 1025 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless data block 1027 101 1025 Items[{Slot:1b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:8}] if data block 1023 101 1025 storagenetwork_filter.patterns[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity TestClient Inventory[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_FACADE_FIRST_COLD
+expect \bSSN_FACADE_FACADE_FIRST_COLD$
+cmd clear TestClient minecraft:emerald 0
+expect Found 2 matching item
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1023 101 1025
+expect \b1023, 101, 1025 has the following block data: \{.*\}$
+cmd data get block 1025 101 1025
+expect \b1025, 101, 1025 has the following block data: \{.*\}$
+cmd data get block 1027 101 1025
+expect \b1027, 101, 1025 has the following block data: \{.*\}$
+cmd tp TestClient 1025.1 100.0 1027.5 180 -5
+client wait_position {"pos":[1025.1,100,1027.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 344 tick\(s\)$
+client assert_pick {"expected":{"type":"block","block_pos":[1025,101,1025]}}
+client assert_model {"pos":[1025,101,1025],"expected":"minecraft:block/stone"}
+client assert_result {"pointer":"/particle_sprite","equals":"minecraft:block/stone"}
+client assert_result {"pointer":"/quad_sprites","equals":["minecraft:block/stone"]}
+client screenshot {"name":"ordinary-stone-facade-first-cold","hide_hud":true}
+client assert_no_render_errors
+cmd tp TestClient 1023.5 100.0 1027.5 180 0
+client wait_position {"pos":[1023.5,100,1027.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 348 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 352 tick\(s\)$
+client look_at {"pos":[1023.5,101.5,1025.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[1023,101,1025]}
+client-step 20 attack {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 372 tick\(s\)$
+cmd execute if block 1024 101 1025 storagenetwork:master if block 1025 101 1025 storagenetwork:kabel[east=cable,west=cable,waterlogged=false] if block 1026 101 1025 storagenetwork:storage_kabel[east=inventory,west=cable] if block 1027 101 1025 minecraft:barrel if block 1023 101 1025 storagenetwork:drawer[facing=south] if block 1025 101 1025 storagenetwork:kabel[has_facade=true] if data block 1025 101 1025 {facadeData:{facade:{Name:"minecraft:stone"}}} if data block 1027 101 1025 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless data block 1027 101 1025 Items[{Slot:1b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:8}] if data block 1023 101 1025 storagenetwork_filter.patterns[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity TestClient Inventory[{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_COLD_PAID_THROUGH_FACADE
+expect \bSSN_FACADE_COLD_PAID_THROUGH_FACADE$
+cmd clear TestClient minecraft:emerald 0
+expect Found 3 matching item
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1023 101 1025
+expect \b1023, 101, 1025 has the following block data: \{.*\}$
+cmd data get block 1025 101 1025
+expect \b1025, 101, 1025 has the following block data: \{.*\}$
+cmd data get block 1027 101 1025
+expect \b1027, 101, 1025 has the following block data: \{.*\}$
+cmd tp TestClient 1025.5 100.0 1027.5 180 0
+client wait_position {"pos":[1025.5,100,1027.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 376 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 380 tick\(s\)$
+client look_at {"pos":[1025.5,101.5,1025.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,101,1025]}
+client-step 4 sneak {"phase":"hold","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 384 tick\(s\)$
+client-step 20 attack {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 404 tick\(s\)$
+client-step 4 sneak {"phase":"release","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 408 tick\(s\)$
+cmd execute if block 1024 101 1025 storagenetwork:master if block 1025 101 1025 storagenetwork:kabel[east=cable,west=cable,waterlogged=false] if block 1026 101 1025 storagenetwork:storage_kabel[east=inventory,west=cable] if block 1027 101 1025 minecraft:barrel if block 1023 101 1025 storagenetwork:drawer[facing=south] unless block 1025 101 1025 storagenetwork:kabel[has_facade=true] if data block 1025 101 1025 {facadeData:{facade:{}}} unless data block 1025 101 1025 facadeData.facade.Name if data block 1027 101 1025 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless data block 1027 101 1025 Items[{Slot:1b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:8}] if data block 1023 101 1025 storagenetwork_filter.patterns[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity TestClient Inventory[{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_FACADE_REMOVED
+expect \bSSN_FACADE_FACADE_REMOVED$
+cmd clear TestClient minecraft:emerald 0
+expect Found 3 matching item
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1023 101 1025
+expect \b1023, 101, 1025 has the following block data: \{.*\}$
+cmd data get block 1025 101 1025
+expect \b1025, 101, 1025 has the following block data: \{.*\}$
+cmd data get block 1027 101 1025
+expect \b1027, 101, 1025 has the following block data: \{.*\}$
+cmd tp TestClient 1025.1 100.0 1027.5 180 -5
+client wait_position {"pos":[1025.1,100,1027.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 412 tick\(s\)$
+client assert_pick {"expected":null}
+client assert_model {"pos":[1025,101,1025],"expected":"storagenetwork:block/native_cable_48"}
+client screenshot {"name":"ordinary-facade-removed","hide_hud":true}
+client assert_no_render_errors
+cmd tp TestClient 1023.5 100.0 1027.5 180 0
+client wait_position {"pos":[1023.5,100,1027.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 416 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 420 tick\(s\)$
+client look_at {"pos":[1023.5,101.5,1025.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[1023,101,1025]}
+client-step 20 attack {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 440 tick\(s\)$
+cmd execute if block 1024 101 1025 storagenetwork:master if block 1025 101 1025 storagenetwork:kabel[east=cable,west=cable,waterlogged=false] if block 1026 101 1025 storagenetwork:storage_kabel[east=inventory,west=cable] if block 1027 101 1025 minecraft:barrel if block 1023 101 1025 storagenetwork:drawer[facing=south] unless block 1025 101 1025 storagenetwork:kabel[has_facade=true] if data block 1025 101 1025 {facadeData:{facade:{}}} unless data block 1025 101 1025 facadeData.facade.Name unless data block 1027 101 1025 Items[0] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:8}] if data block 1023 101 1025 storagenetwork_filter.patterns[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity TestClient Inventory[{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_PAID_AFTER_REMOVAL
+expect \bSSN_FACADE_PAID_AFTER_REMOVAL$
+cmd clear TestClient minecraft:emerald 0
+expect Found 4 matching item
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1023 101 1025
+expect \b1023, 101, 1025 has the following block data: \{.*\}$
+cmd data get block 1025 101 1025
+expect \b1025, 101, 1025 has the following block data: \{.*\}$
+cmd data get block 1027 101 1025
+expect \b1027, 101, 1025 has the following block data: \{.*\}$
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 440 tick\(s\)$
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if block 1024 101 1025 storagenetwork:master if block 1025 101 1025 storagenetwork:kabel[east=cable,west=cable,waterlogged=false] if block 1026 101 1025 storagenetwork:storage_kabel[east=inventory,west=cable] if block 1027 101 1025 minecraft:barrel if block 1023 101 1025 storagenetwork:drawer[facing=south] unless block 1025 101 1025 storagenetwork:kabel[has_facade=true] if data block 1025 101 1025 {facadeData:{facade:{}}} unless data block 1025 101 1025 facadeData.facade.Name unless data block 1027 101 1025 Items[0] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:8}] if data block 1023 101 1025 storagenetwork_filter.patterns[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity TestClient Inventory[{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_REMOVED_SECOND_COLD
+expect \bSSN_FACADE_REMOVED_SECOND_COLD$
+cmd clear TestClient minecraft:emerald 0
+expect Found 4 matching item
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1023 101 1025
+expect \b1023, 101, 1025 has the following block data: \{.*\}$
+cmd data get block 1025 101 1025
+expect \b1025, 101, 1025 has the following block data: \{.*\}$
+cmd data get block 1027 101 1025
+expect \b1027, 101, 1025 has the following block data: \{.*\}$
+cmd tp TestClient 1025.1 100.0 1027.5 180 -5
+client wait_position {"pos":[1025.1,100,1027.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 444 tick\(s\)$
+client assert_pick {"expected":null}
+client assert_model {"pos":[1025,101,1025],"expected":"storagenetwork:block/native_cable_48"}
+client screenshot {"name":"ordinary-removal-second-cold","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

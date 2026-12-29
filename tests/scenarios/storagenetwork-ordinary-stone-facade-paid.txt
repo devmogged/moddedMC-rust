@@ -1,0 +1,421 @@
+# Released ordinary dry Storage Network Cable: paid assembly, stone facade install/remove, unchanged live Drawer path and two cold boots.
+# -Seed 6618
+mods target/mods/storagenetwork.mmc
+start frozen
+await 30 moddedmc: loaded storagenetwork
+expect registered content block storagenetwork:kabel \(768 states\)
+await-cmd 45 ^Completed overworld game time 6618001: 0 tick\(s\)$ && tick query completed 6618001
+cmd forceload add 1018 1018 1032 1032
+cmd tick sprint 8t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6618002: 8 tick\(s\)$ && tick query completed 6618002
+await-cmd 45 \bSSN_FACADE_LOADED$ && execute if loaded 1023 101 1025 if loaded 1027 101 1025 run say SSN_FACADE_LOADED
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1018 99 1018 1032 99 1032 minecraft:stone
+cmd fill 1018 100 1018 1032 106 1032 minecraft:air
+cmd fill 1023 100 1025 1027 100 1025 minecraft:stone
+cmd setworldspawn 1025 100 1029
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618003: 24 tick\(s\)$ && tick query completed 6618003
+botstart FacadeKeeper
+await 30 \[bot\] joined as FacadeKeeper
+bot physics manual
+cmd gamemode survival FacadeKeeper
+await-cmd 45 FacadeKeeper has the following entity data: \[.*\]$ && data get entity FacadeKeeper Inventory
+cmd item replace entity FacadeKeeper hotbar.0 with storagenetwork:master 1
+cmd item replace entity FacadeKeeper hotbar.1 with storagenetwork:kabel 1
+cmd item replace entity FacadeKeeper hotbar.2 with storagenetwork:storage_kabel 1
+cmd item replace entity FacadeKeeper hotbar.3 with minecraft:barrel 1
+cmd item replace entity FacadeKeeper hotbar.4 with storagenetwork:drawer 1
+cmd item replace entity FacadeKeeper hotbar.5 with minecraft:stone 8
+cmd item replace entity FacadeKeeper hotbar.6 with minecraft:emerald[minecraft:custom_data={FacadeMark:661801}] 1
+cmd item replace entity FacadeKeeper hotbar.7 with minecraft:emerald[minecraft:custom_data={FacadeMark:661802}] 3
+await-cmd 45 \bSSN_FACADE_FUNDED$ && execute if data entity FacadeKeeper Inventory[{Slot:0b,id:"storagenetwork:master",count:1}] if data entity FacadeKeeper Inventory[{Slot:1b,id:"storagenetwork:kabel",count:1}] if data entity FacadeKeeper Inventory[{Slot:2b,id:"storagenetwork:storage_kabel",count:1}] if data entity FacadeKeeper Inventory[{Slot:3b,id:"minecraft:barrel",count:1}] if data entity FacadeKeeper Inventory[{Slot:4b,id:"storagenetwork:drawer",count:1}] if data entity FacadeKeeper Inventory[{Slot:5b,id:"minecraft:stone",count:8}] if data entity FacadeKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity FacadeKeeper Inventory[{Slot:7b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless data entity FacadeKeeper Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_FUNDED
+cmd tp FacadeKeeper 1024.5 100.0 1027.5 180 12
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618004: 28 tick\(s\)$ && tick query completed 6618004
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618005: 32 tick\(s\)$ && tick query completed 6618005
+bot look-at 1024.5 100.99 1025.5
+await 15 ^\[bot\] did: look-at 1024\.5 100\.99 1025\.5$
+bot place 1024 100 1025 up
+await 15 ^\[bot\] did: place 1024 100 1025 up$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618006: 52 tick\(s\)$ && tick query completed 6618006
+await-cmd 45 \bSSN_FACADE_PLACED_0$ && execute if block 1024 101 1025 storagenetwork:master unless data entity FacadeKeeper Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_PLACED_0
+cmd tp FacadeKeeper 1025.5 100.0 1027.5 180 12
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618007: 56 tick\(s\)$ && tick query completed 6618007
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618008: 60 tick\(s\)$ && tick query completed 6618008
+bot look-at 1025.5 100.99 1025.5
+await 15 ^\[bot\] did: look-at 1025\.5 100\.99 1025\.5$
+bot place 1025 100 1025 up
+await 15 ^\[bot\] did: place 1025 100 1025 up$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618009: 80 tick\(s\)$ && tick query completed 6618009
+await-cmd 45 \bSSN_FACADE_PLACED_1$ && execute if block 1025 101 1025 storagenetwork:kabel unless data entity FacadeKeeper Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_PLACED_1
+cmd tp FacadeKeeper 1026.5 100.0 1027.5 180 12
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618010: 84 tick\(s\)$ && tick query completed 6618010
+bot hotbar 2
+await 15 ^\[bot\] did: hotbar 2$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618011: 88 tick\(s\)$ && tick query completed 6618011
+bot look-at 1026.5 100.99 1025.5
+await 15 ^\[bot\] did: look-at 1026\.5 100\.99 1025\.5$
+bot place 1026 100 1025 up
+await 15 ^\[bot\] did: place 1026 100 1025 up$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618012: 108 tick\(s\)$ && tick query completed 6618012
+await-cmd 45 \bSSN_FACADE_PLACED_2$ && execute if block 1026 101 1025 storagenetwork:storage_kabel unless data entity FacadeKeeper Inventory[{Slot:2b}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_PLACED_2
+cmd tp FacadeKeeper 1027.5 100.0 1027.5 180 12
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618013: 112 tick\(s\)$ && tick query completed 6618013
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618014: 116 tick\(s\)$ && tick query completed 6618014
+bot look-at 1027.5 100.99 1025.5
+await 15 ^\[bot\] did: look-at 1027\.5 100\.99 1025\.5$
+bot place 1027 100 1025 up
+await 15 ^\[bot\] did: place 1027 100 1025 up$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618015: 136 tick\(s\)$ && tick query completed 6618015
+await-cmd 45 \bSSN_FACADE_PLACED_3$ && execute if block 1027 101 1025 minecraft:barrel unless data entity FacadeKeeper Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_PLACED_3
+cmd tp FacadeKeeper 1023.5 100.0 1027.5 180 12
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618016: 140 tick\(s\)$ && tick query completed 6618016
+bot hotbar 4
+await 15 ^\[bot\] did: hotbar 4$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618017: 144 tick\(s\)$ && tick query completed 6618017
+bot look-at 1023.5 100.99 1025.5
+await 15 ^\[bot\] did: look-at 1023\.5 100\.99 1025\.5$
+bot place 1023 100 1025 up
+await 15 ^\[bot\] did: place 1023 100 1025 up$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618018: 164 tick\(s\)$ && tick query completed 6618018
+await-cmd 45 \bSSN_FACADE_PLACED_4$ && execute if block 1023 101 1025 storagenetwork:drawer unless data entity FacadeKeeper Inventory[{Slot:4b}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_PLACED_4
+await-cmd 45 \bSSN_FACADE_CONNECTED$ && execute if block 1024 101 1025 storagenetwork:master if block 1025 101 1025 storagenetwork:kabel[east=cable,west=cable,waterlogged=false] if block 1026 101 1025 storagenetwork:storage_kabel[east=inventory,west=cable] if block 1027 101 1025 minecraft:barrel if block 1023 101 1025 storagenetwork:drawer[facing=south] unless block 1025 101 1025 storagenetwork:kabel[has_facade=true] unless data block 1025 101 1025 facadeData unless data block 1027 101 1025 Items[0] if data entity FacadeKeeper Inventory[{Slot:5b,id:"minecraft:stone",count:8}] if data entity FacadeKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_CONNECTED
+cmd tp FacadeKeeper 1027.5 100.0 1027.5 180 0
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618019: 168 tick\(s\)$ && tick query completed 6618019
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618020: 172 tick\(s\)$ && tick query completed 6618020
+bot look-at 1027.5 101.5 1025.98
+await 15 ^\[bot\] did: look-at 1027\.5 101\.5 1025\.98$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 1027 101 1025 south
+await 15 ^\[bot\] did: use 1027 101 1025 south$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618021: 192 tick\(s\)$ && tick query completed 6618021
+bot expect inventory-within 10 menu-after 63
+await 15 ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 12 slot 61 minecraft:emerald 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 61 minecraft:emerald 3$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 61 left
+await 15 ^\[bot\] did: inventory-click 61 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618022: 208 tick\(s\)$ && tick query completed 6618022
+bot expect inventory-within 12 cursor minecraft:emerald 3
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:emerald 3$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618023: 224 tick\(s\)$ && tick query completed 6618023
+bot expect inventory-within 12 slot 0 minecraft:emerald 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:emerald 3$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618024: 232 tick\(s\)$ && tick query completed 6618024
+await-cmd 45 \bSSN_FACADE_BANK_PAID$ && execute if block 1024 101 1025 storagenetwork:master if block 1025 101 1025 storagenetwork:kabel[east=cable,west=cable,waterlogged=false] if block 1026 101 1025 storagenetwork:storage_kabel[east=inventory,west=cable] if block 1027 101 1025 minecraft:barrel if block 1023 101 1025 storagenetwork:drawer[facing=south] unless block 1025 101 1025 storagenetwork:kabel[has_facade=true] if data block 1027 101 1025 Items[{Slot:0b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless data block 1027 101 1025 Items[{Slot:1b}] unless data entity FacadeKeeper Inventory[{Slot:7b}] if data entity FacadeKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity FacadeKeeper Inventory[{Slot:5b,id:"minecraft:stone",count:8}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_BANK_PAID
+cmd tp FacadeKeeper 1023.5 100.0 1027.5 180 0
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618025: 236 tick\(s\)$ && tick query completed 6618025
+bot hotbar 6
+await 15 ^\[bot\] did: hotbar 6$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618026: 240 tick\(s\)$ && tick query completed 6618026
+bot look-at 1023.5 101.5 1025.98
+await 15 ^\[bot\] did: look-at 1023\.5 101\.5 1025\.98$
+bot input sneak
+await 15 ^\[bot\] did: input sneak$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618027: 244 tick\(s\)$ && tick query completed 6618027
+bot use 1023 101 1025 south
+await 15 ^\[bot\] did: use 1023 101 1025 south$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618028: 264 tick\(s\)$ && tick query completed 6618028
+bot input none
+await 15 ^\[bot\] did: input none$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618029: 268 tick\(s\)$ && tick query completed 6618029
+await-cmd 45 \bSSN_FACADE_IMPRINT_REAL$ && execute if block 1024 101 1025 storagenetwork:master if block 1025 101 1025 storagenetwork:kabel[east=cable,west=cable,waterlogged=false] if block 1026 101 1025 storagenetwork:storage_kabel[east=inventory,west=cable] if block 1027 101 1025 minecraft:barrel if block 1023 101 1025 storagenetwork:drawer[facing=south] unless block 1025 101 1025 storagenetwork:kabel[has_facade=true] if data block 1027 101 1025 Items[{Slot:0b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless data block 1027 101 1025 Items[{Slot:1b}] if data entity FacadeKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity FacadeKeeper Inventory[{Slot:5b,id:"minecraft:stone",count:8}] if data block 1023 101 1025 storagenetwork_filter.patterns[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] unless data entity FacadeKeeper Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_IMPRINT_REAL
+await-cmd 45 Found 1 matching item && clear FacadeKeeper minecraft:emerald 0
+await-cmd 45 FacadeKeeper has the following entity data: \[.*\]$ && data get entity FacadeKeeper Inventory
+await-cmd 45 FacadeKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity FacadeKeeper UUID
+await-cmd 45 \b1023, 101, 1025 has the following block data: \{.*\}$ && data get block 1023 101 1025
+await-cmd 45 \b1025, 101, 1025 has the following block data: \{.*\}$ && data get block 1025 101 1025
+await-cmd 45 \b1027, 101, 1025 has the following block data: \{.*\}$ && data get block 1027 101 1025
+cmd tp FacadeKeeper 1025.1 100.0 1027.5 180 -5
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618030: 272 tick\(s\)$ && tick query completed 6618030
+cmd tp FacadeKeeper 1025.5 100.0 1027.5 180 0
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618031: 276 tick\(s\)$ && tick query completed 6618031
+bot hotbar 5
+await 15 ^\[bot\] did: hotbar 5$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618032: 280 tick\(s\)$ && tick query completed 6618032
+bot look-at 1025.5 101.5 1025.5
+await 15 ^\[bot\] did: look-at 1025\.5 101\.5 1025\.5$
+bot input sneak
+await 15 ^\[bot\] did: input sneak$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618033: 284 tick\(s\)$ && tick query completed 6618033
+bot dig start 1025 101 1025 south
+await 15 ^\[bot\] did: dig start 1025 101 1025 south$
+bot dig abort
+await 15 ^\[bot\] did: dig abort$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618034: 304 tick\(s\)$ && tick query completed 6618034
+bot input none
+await 15 ^\[bot\] did: input none$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618035: 308 tick\(s\)$ && tick query completed 6618035
+await-cmd 45 \bSSN_FACADE_FACADE_APPLIED$ && execute if block 1024 101 1025 storagenetwork:master if block 1025 101 1025 storagenetwork:kabel[east=cable,west=cable,waterlogged=false] if block 1026 101 1025 storagenetwork:storage_kabel[east=inventory,west=cable] if block 1027 101 1025 minecraft:barrel if block 1023 101 1025 storagenetwork:drawer[facing=south] if block 1025 101 1025 storagenetwork:kabel[has_facade=true] if data block 1025 101 1025 {facadeData:{facade:{Name:"minecraft:stone"}}} if data block 1027 101 1025 Items[{Slot:0b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless data block 1027 101 1025 Items[{Slot:1b}] if data entity FacadeKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity FacadeKeeper Inventory[{Slot:5b,id:"minecraft:stone",count:8}] if data block 1023 101 1025 storagenetwork_filter.patterns[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] unless data entity FacadeKeeper Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_FACADE_APPLIED
+await-cmd 45 Found 1 matching item && clear FacadeKeeper minecraft:emerald 0
+await-cmd 45 FacadeKeeper has the following entity data: \[.*\]$ && data get entity FacadeKeeper Inventory
+await-cmd 45 FacadeKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity FacadeKeeper UUID
+await-cmd 45 \b1023, 101, 1025 has the following block data: \{.*\}$ && data get block 1023 101 1025
+await-cmd 45 \b1025, 101, 1025 has the following block data: \{.*\}$ && data get block 1025 101 1025
+await-cmd 45 \b1027, 101, 1025 has the following block data: \{.*\}$ && data get block 1027 101 1025
+cmd tp FacadeKeeper 1025.1 100.0 1027.5 180 -5
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618036: 312 tick\(s\)$ && tick query completed 6618036
+cmd tp FacadeKeeper 1023.5 100.0 1027.5 180 0
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618037: 316 tick\(s\)$ && tick query completed 6618037
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618038: 320 tick\(s\)$ && tick query completed 6618038
+bot look-at 1023.5 101.5 1025.98
+await 15 ^\[bot\] did: look-at 1023\.5 101\.5 1025\.98$
+bot dig start 1023 101 1025 south
+await 15 ^\[bot\] did: dig start 1023 101 1025 south$
+bot dig abort
+await 15 ^\[bot\] did: dig abort$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618039: 340 tick\(s\)$ && tick query completed 6618039
+await-cmd 45 \bSSN_FACADE_PAID_THROUGH_FACADE$ && execute if block 1024 101 1025 storagenetwork:master if block 1025 101 1025 storagenetwork:kabel[east=cable,west=cable,waterlogged=false] if block 1026 101 1025 storagenetwork:storage_kabel[east=inventory,west=cable] if block 1027 101 1025 minecraft:barrel if block 1023 101 1025 storagenetwork:drawer[facing=south] if block 1025 101 1025 storagenetwork:kabel[has_facade=true] if data block 1025 101 1025 {facadeData:{facade:{Name:"minecraft:stone"}}} if data block 1027 101 1025 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless data block 1027 101 1025 Items[{Slot:1b}] if data entity FacadeKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity FacadeKeeper Inventory[{Slot:5b,id:"minecraft:stone",count:8}] if data block 1023 101 1025 storagenetwork_filter.patterns[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity FacadeKeeper Inventory[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_PAID_THROUGH_FACADE
+await-cmd 45 Found 2 matching item && clear FacadeKeeper minecraft:emerald 0
+await-cmd 45 FacadeKeeper has the following entity data: \[.*\]$ && data get entity FacadeKeeper Inventory
+await-cmd 45 FacadeKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity FacadeKeeper UUID
+await-cmd 45 \b1023, 101, 1025 has the following block data: \{.*\}$ && data get block 1023 101 1025
+await-cmd 45 \b1025, 101, 1025 has the following block data: \{.*\}$ && data get block 1025 101 1025
+await-cmd 45 \b1027, 101, 1025 has the following block data: \{.*\}$ && data get block 1027 101 1025
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded storagenetwork
+await-cmd 45 ^Completed overworld game time 6618040: 340 tick\(s\)$ && tick query completed 6618040
+botstart FacadeKeeper
+await 30 \[bot\] joined as FacadeKeeper
+bot physics manual
+await-cmd 45 \bSSN_FACADE_FACADE_FIRST_COLD$ && execute if block 1024 101 1025 storagenetwork:master if block 1025 101 1025 storagenetwork:kabel[east=cable,west=cable,waterlogged=false] if block 1026 101 1025 storagenetwork:storage_kabel[east=inventory,west=cable] if block 1027 101 1025 minecraft:barrel if block 1023 101 1025 storagenetwork:drawer[facing=south] if block 1025 101 1025 storagenetwork:kabel[has_facade=true] if data block 1025 101 1025 {facadeData:{facade:{Name:"minecraft:stone"}}} if data block 1027 101 1025 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless data block 1027 101 1025 Items[{Slot:1b}] if data entity FacadeKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity FacadeKeeper Inventory[{Slot:5b,id:"minecraft:stone",count:8}] if data block 1023 101 1025 storagenetwork_filter.patterns[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity FacadeKeeper Inventory[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_FACADE_FIRST_COLD
+await-cmd 45 Found 2 matching item && clear FacadeKeeper minecraft:emerald 0
+await-cmd 45 FacadeKeeper has the following entity data: \[.*\]$ && data get entity FacadeKeeper Inventory
+await-cmd 45 FacadeKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity FacadeKeeper UUID
+await-cmd 45 \b1023, 101, 1025 has the following block data: \{.*\}$ && data get block 1023 101 1025
+await-cmd 45 \b1025, 101, 1025 has the following block data: \{.*\}$ && data get block 1025 101 1025
+await-cmd 45 \b1027, 101, 1025 has the following block data: \{.*\}$ && data get block 1027 101 1025
+cmd tp FacadeKeeper 1025.1 100.0 1027.5 180 -5
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618041: 344 tick\(s\)$ && tick query completed 6618041
+cmd tp FacadeKeeper 1023.5 100.0 1027.5 180 0
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618042: 348 tick\(s\)$ && tick query completed 6618042
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618043: 352 tick\(s\)$ && tick query completed 6618043
+bot look-at 1023.5 101.5 1025.98
+await 15 ^\[bot\] did: look-at 1023\.5 101\.5 1025\.98$
+bot dig start 1023 101 1025 south
+await 15 ^\[bot\] did: dig start 1023 101 1025 south$
+bot dig abort
+await 15 ^\[bot\] did: dig abort$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618044: 372 tick\(s\)$ && tick query completed 6618044
+await-cmd 45 \bSSN_FACADE_COLD_PAID_THROUGH_FACADE$ && execute if block 1024 101 1025 storagenetwork:master if block 1025 101 1025 storagenetwork:kabel[east=cable,west=cable,waterlogged=false] if block 1026 101 1025 storagenetwork:storage_kabel[east=inventory,west=cable] if block 1027 101 1025 minecraft:barrel if block 1023 101 1025 storagenetwork:drawer[facing=south] if block 1025 101 1025 storagenetwork:kabel[has_facade=true] if data block 1025 101 1025 {facadeData:{facade:{Name:"minecraft:stone"}}} if data block 1027 101 1025 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless data block 1027 101 1025 Items[{Slot:1b}] if data entity FacadeKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity FacadeKeeper Inventory[{Slot:5b,id:"minecraft:stone",count:8}] if data block 1023 101 1025 storagenetwork_filter.patterns[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity FacadeKeeper Inventory[{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_COLD_PAID_THROUGH_FACADE
+await-cmd 45 Found 3 matching item && clear FacadeKeeper minecraft:emerald 0
+await-cmd 45 FacadeKeeper has the following entity data: \[.*\]$ && data get entity FacadeKeeper Inventory
+await-cmd 45 FacadeKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity FacadeKeeper UUID
+await-cmd 45 \b1023, 101, 1025 has the following block data: \{.*\}$ && data get block 1023 101 1025
+await-cmd 45 \b1025, 101, 1025 has the following block data: \{.*\}$ && data get block 1025 101 1025
+await-cmd 45 \b1027, 101, 1025 has the following block data: \{.*\}$ && data get block 1027 101 1025
+cmd tp FacadeKeeper 1025.5 100.0 1027.5 180 0
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618045: 376 tick\(s\)$ && tick query completed 6618045
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618046: 380 tick\(s\)$ && tick query completed 6618046
+bot look-at 1025.5 101.5 1025.98
+await 15 ^\[bot\] did: look-at 1025\.5 101\.5 1025\.98$
+bot input sneak
+await 15 ^\[bot\] did: input sneak$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618047: 384 tick\(s\)$ && tick query completed 6618047
+bot dig start 1025 101 1025 south
+await 15 ^\[bot\] did: dig start 1025 101 1025 south$
+bot dig abort
+await 15 ^\[bot\] did: dig abort$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618048: 404 tick\(s\)$ && tick query completed 6618048
+bot input none
+await 15 ^\[bot\] did: input none$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618049: 408 tick\(s\)$ && tick query completed 6618049
+await-cmd 45 \bSSN_FACADE_FACADE_REMOVED$ && execute if block 1024 101 1025 storagenetwork:master if block 1025 101 1025 storagenetwork:kabel[east=cable,west=cable,waterlogged=false] if block 1026 101 1025 storagenetwork:storage_kabel[east=inventory,west=cable] if block 1027 101 1025 minecraft:barrel if block 1023 101 1025 storagenetwork:drawer[facing=south] unless block 1025 101 1025 storagenetwork:kabel[has_facade=true] if data block 1025 101 1025 {facadeData:{facade:{}}} unless data block 1025 101 1025 facadeData.facade.Name if data block 1027 101 1025 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless data block 1027 101 1025 Items[{Slot:1b}] if data entity FacadeKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity FacadeKeeper Inventory[{Slot:5b,id:"minecraft:stone",count:8}] if data block 1023 101 1025 storagenetwork_filter.patterns[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity FacadeKeeper Inventory[{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_FACADE_REMOVED
+await-cmd 45 Found 3 matching item && clear FacadeKeeper minecraft:emerald 0
+await-cmd 45 FacadeKeeper has the following entity data: \[.*\]$ && data get entity FacadeKeeper Inventory
+await-cmd 45 FacadeKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity FacadeKeeper UUID
+await-cmd 45 \b1023, 101, 1025 has the following block data: \{.*\}$ && data get block 1023 101 1025
+await-cmd 45 \b1025, 101, 1025 has the following block data: \{.*\}$ && data get block 1025 101 1025
+await-cmd 45 \b1027, 101, 1025 has the following block data: \{.*\}$ && data get block 1027 101 1025
+cmd tp FacadeKeeper 1025.1 100.0 1027.5 180 -5
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618050: 412 tick\(s\)$ && tick query completed 6618050
+cmd tp FacadeKeeper 1023.5 100.0 1027.5 180 0
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618051: 416 tick\(s\)$ && tick query completed 6618051
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618052: 420 tick\(s\)$ && tick query completed 6618052
+bot look-at 1023.5 101.5 1025.98
+await 15 ^\[bot\] did: look-at 1023\.5 101\.5 1025\.98$
+bot dig start 1023 101 1025 south
+await 15 ^\[bot\] did: dig start 1023 101 1025 south$
+bot dig abort
+await 15 ^\[bot\] did: dig abort$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618053: 440 tick\(s\)$ && tick query completed 6618053
+await-cmd 45 \bSSN_FACADE_PAID_AFTER_REMOVAL$ && execute if block 1024 101 1025 storagenetwork:master if block 1025 101 1025 storagenetwork:kabel[east=cable,west=cable,waterlogged=false] if block 1026 101 1025 storagenetwork:storage_kabel[east=inventory,west=cable] if block 1027 101 1025 minecraft:barrel if block 1023 101 1025 storagenetwork:drawer[facing=south] unless block 1025 101 1025 storagenetwork:kabel[has_facade=true] if data block 1025 101 1025 {facadeData:{facade:{}}} unless data block 1025 101 1025 facadeData.facade.Name unless data block 1027 101 1025 Items[0] if data entity FacadeKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity FacadeKeeper Inventory[{Slot:5b,id:"minecraft:stone",count:8}] if data block 1023 101 1025 storagenetwork_filter.patterns[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity FacadeKeeper Inventory[{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_PAID_AFTER_REMOVAL
+await-cmd 45 Found 4 matching item && clear FacadeKeeper minecraft:emerald 0
+await-cmd 45 FacadeKeeper has the following entity data: \[.*\]$ && data get entity FacadeKeeper Inventory
+await-cmd 45 FacadeKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity FacadeKeeper UUID
+await-cmd 45 \b1023, 101, 1025 has the following block data: \{.*\}$ && data get block 1023 101 1025
+await-cmd 45 \b1025, 101, 1025 has the following block data: \{.*\}$ && data get block 1025 101 1025
+await-cmd 45 \b1027, 101, 1025 has the following block data: \{.*\}$ && data get block 1027 101 1025
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded storagenetwork
+await-cmd 45 ^Completed overworld game time 6618054: 440 tick\(s\)$ && tick query completed 6618054
+botstart FacadeKeeper
+await 30 \[bot\] joined as FacadeKeeper
+bot physics manual
+await-cmd 45 \bSSN_FACADE_REMOVED_SECOND_COLD$ && execute if block 1024 101 1025 storagenetwork:master if block 1025 101 1025 storagenetwork:kabel[east=cable,west=cable,waterlogged=false] if block 1026 101 1025 storagenetwork:storage_kabel[east=inventory,west=cable] if block 1027 101 1025 minecraft:barrel if block 1023 101 1025 storagenetwork:drawer[facing=south] unless block 1025 101 1025 storagenetwork:kabel[has_facade=true] if data block 1025 101 1025 {facadeData:{facade:{}}} unless data block 1025 101 1025 facadeData.facade.Name unless data block 1027 101 1025 Items[0] if data entity FacadeKeeper Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity FacadeKeeper Inventory[{Slot:5b,id:"minecraft:stone",count:8}] if data block 1023 101 1025 storagenetwork_filter.patterns[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FacadeMark:661801}}}] if data entity FacadeKeeper Inventory[{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{FacadeMark:661802}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=9,dz=14] run say SSN_FACADE_REMOVED_SECOND_COLD
+await-cmd 45 Found 4 matching item && clear FacadeKeeper minecraft:emerald 0
+await-cmd 45 FacadeKeeper has the following entity data: \[.*\]$ && data get entity FacadeKeeper Inventory
+await-cmd 45 FacadeKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity FacadeKeeper UUID
+await-cmd 45 \b1023, 101, 1025 has the following block data: \{.*\}$ && data get block 1023 101 1025
+await-cmd 45 \b1025, 101, 1025 has the following block data: \{.*\}$ && data get block 1025 101 1025
+await-cmd 45 \b1027, 101, 1025 has the following block data: \{.*\}$ && data get block 1027 101 1025
+cmd tp FacadeKeeper 1025.1 100.0 1027.5 180 -5
+await 20 \[bot\] teleported to .*
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6618055: 444 tick\(s\)$ && tick query completed 6618055
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

@@ -1,0 +1,27 @@
+{
+  "owner": "com/lothrazar/storagenetwork/api/capabilities/CapabilityImportExportDefault",
+  "read": [
+    "deserialize",
+    "(Lnet/minecraft/world/level/storage/ValueInput;)V"
+  ],
+  "write": [
+    "serialize",
+    "(Lnet/minecraft/world/level/storage/ValueOutput;)V"
+  ],
+  "map": "HashMap",
+  "value_defaults": true,
+  "child": "operation",
+  "peer_class": {
+    "owner": "com/lothrazar/storagenetwork/api/capabilities/CapabilityConnectableDefault",
+    "sha256": "6715be3b0254efe998083688f1834cefed62bd11b0a20b594e4220d05215b261"
+  },
+  "fields": {
+    "operationLimit": {
+      "name": "limit",
+      "native_read": "required",
+      "native_write": "explicit",
+      "expected_key": "limit",
+      "expected_default": 0
+    }
+  }
+}

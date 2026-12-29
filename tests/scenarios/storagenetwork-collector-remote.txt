@@ -1,7 +1,7 @@
 # A bound collector routes actual pickups through durable ground-to-slot transfers.
 mods target/mods/storagenetwork.mmc
 start
-expect registered content block storagenetwork:kabel \(512 states\)
+expect registered content block storagenetwork:kabel \(768 states\)
 botstart tester
 await 30 \[bot\] joined as tester
 cmd op tester

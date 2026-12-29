@@ -16,6 +16,8 @@ pub(crate) struct Settings {
     pub chunk_refresh: i64,
     pub recipe_max_alternatives: usize,
     excluded_blocks: Option<Vec<String>>,
+    facades_enabled: bool,
+    stone_facade_allowed: bool,
 }
 
 const DEFAULT: Settings = Settings {
@@ -26,6 +28,9 @@ const DEFAULT: Settings = Settings {
     chunk_refresh: release::CHUNKLOADER_REFRESH_TICKS.default,
     recipe_max_alternatives: release::RECIPEMAXTAGS.default as usize,
     excluded_blocks: None,
+    facades_enabled: true,
+    // The released default facade deny list does not match minecraft:stone.
+    stone_facade_allowed: true,
 };
 
 static ACTIVE: OnceLock<Settings> = OnceLock::new();
@@ -76,7 +81,7 @@ fn parse(root: &toml::Table) -> (Settings, Vec<&'static str>) {
             option.default
         })
     };
-    let settings = Settings {
+    let mut settings = Settings {
         drawer_poll: read(release::DRAWER_POLL_INTERVAL),
         exchange_buffer: read(release::EXCHANGEBUFFER) as u32,
         io_ticks: read(release::IO_DEFAULT_SPEED) as u64,
@@ -95,8 +100,67 @@ fn parse(root: &toml::Table) -> (Settings, Vec<&'static str>) {
             }
             parsed
         }),
+        ..DEFAULT
     };
+    if let Some(value) = general.get("facades") {
+        if let Some(facades) = value.as_table() {
+            if let Some(enabled) = facades.get("enabled") {
+                if let Some(enabled) = enabled.as_bool() {
+                    settings.facades_enabled = enabled;
+                } else {
+                    invalid.push("facades.enabled");
+                }
+            }
+            if let Some(entries) = facades.get("itemsNotAllowed") {
+                let parsed: Option<Vec<&str>> = entries.as_array().and_then(|entries| {
+                    entries.iter().map(toml::Value::as_str).collect()
+                });
+                if let Some(entries) = parsed {
+                    settings.stone_facade_allowed = !facade_excludes_stone(&entries);
+                } else {
+                    invalid.push("facades.itemsNotAllowed");
+                }
+            }
+        } else {
+            invalid.push("facades table");
+        }
+    }
     (settings, invalid)
+}
+
+// FLib StringParseUtil.isInList(list, identifier, true): exact namespace
+// entries match; otherwise strip '*' from the path and test substring in the
+// same namespace. Java split discards trailing empty fields and a malformed
+// list entry ends the search. Only Stone is supported as a facade here.
+fn facade_excludes_stone(entries: &[&str]) -> bool {
+    for entry in entries {
+        if entry.is_empty() {
+            continue;
+        }
+        if *entry == "minecraft" {
+            return true;
+        }
+        let mut parts: Vec<_> = entry.split(':').collect();
+        while parts.last() == Some(&"") {
+            parts.pop();
+        }
+        if parts.len() <= 1 {
+            return false;
+        }
+        let pattern = parts[1].replace('*', "");
+        if parts[0] == "minecraft" && "stone".contains(pattern.as_str()) {
+            return true;
+        }
+    }
+    false
+}
+
+pub(crate) fn facades_enabled() -> bool {
+    active().facades_enabled
+}
+
+pub(crate) fn allows_stone_facade() -> bool {
+    active().stone_facade_allowed
 }
 
 /// A denied block is not an inventory, following ConfigRegistry.isTargetAllowed.
@@ -248,6 +312,34 @@ mod tests {
             assert_eq!(settings.recipe_max_alternatives, limit);
             assert_eq!(errors.contains(&"jeiMaximumRecipeTags"), invalid);
         }
+    }
+
+    #[test]
+    fn ordinary_facade_respects_released_enable_and_stone_exclusions() {
+        let parse_text = |source| parse(&toml::from_str::<toml::Table>(source).unwrap());
+        let (defaults, errors) = parse_text("");
+        assert!(errors.is_empty() && defaults.facades_enabled && defaults.stone_facade_allowed);
+        let (disabled, errors) = parse_text(
+            "[storagenetwork.facades]\nenabled = false\nitemsNotAllowed = ['minecraft:*stone']",
+        );
+        assert!(errors.is_empty() && !disabled.facades_enabled && !disabled.stone_facade_allowed);
+        for (entries, excluded) in [
+            (vec!["minecraft:stone"], true),
+            (vec!["minecraft"], true),
+            (vec!["minecraft:*"], true),
+            (vec!["minecraft:st*"], true),
+            (vec!["other:stone", "minecraft:*_sapling"], false),
+            (vec!["invalid", "minecraft:stone"], false),
+            (vec!["minecraft:", "minecraft:stone"], false),
+            (vec!["", "minecraft:stone"], true),
+        ] {
+            assert_eq!(facade_excludes_stone(&entries), excluded);
+        }
+        let (invalid, errors) = parse_text(
+            "[storagenetwork.facades]\nenabled = 'yes'\nitemsNotAllowed = [1]",
+        );
+        assert_eq!(invalid, DEFAULT);
+        assert_eq!(errors, ["facades.enabled", "facades.itemsNotAllowed"]);
     }
 
     #[test]

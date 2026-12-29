@@ -1,7 +1,7 @@
 # #47: released cable recipe, including the iron-ingot tag and all eight outputs.
 mods target/mods/storagenetwork.mmc
 start
-expect registered content block storagenetwork:kabel \(512 states\)
+expect registered content block storagenetwork:kabel \(768 states\)
 cmd forceload add 1024 1024
 await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
 cmd fill 1024 99 1024 1028 102 1028 minecraft:air

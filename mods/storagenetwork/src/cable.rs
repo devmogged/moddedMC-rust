@@ -2,6 +2,7 @@
 //! All seven cable blocks share the connection geometry, but keep distinct
 //! inventory roles and models.
 
+use fastnbt::Value;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     block_output::{self, BreakDecision, CellEdit},
@@ -9,12 +10,15 @@ use moddedmc_api::{
         self, Block, BlockMaterial, BlockUpdate, Content, ContentEvent, NeighborShape, Placement,
         ShapeBox, State, World,
     },
+    interaction::BlockAttackStart,
 };
 use std::{collections::HashMap, sync::OnceLock};
 
 use crate::{Runtime, blocks, topology};
 
 pub const ID: &str = "storagenetwork:kabel";
+const STONE_FACADE: &str = "minecraft:stone";
+type Compound = HashMap<String, Value>;
 
 #[cfg(test)]
 const _: () =
@@ -38,6 +42,7 @@ struct CableState {
     cables: u8,
     inventory: Option<u8>,
     wet: bool,
+    facade: bool,
 }
 
 impl CableState {
@@ -54,9 +59,25 @@ impl CableState {
                         cables,
                         inventory,
                         wet,
+                        facade: false,
                     })
                 })
         })
+    }
+
+    // Keep every previous raw state map and its registration order. The owner
+    // resolves saved custom properties exactly, so adding a false key to an
+    // old unadorned state would change its persisted identity.
+    fn all_for(id: &str) -> impl Iterator<Item = Self> {
+        let ordinary = id == ID;
+        Self::all().chain(
+            Self::all()
+                .filter(move |state| ordinary && !state.wet)
+                .map(|state| Self {
+                    facade: true,
+                    ..state
+                }),
+        )
     }
 
     fn properties(self) -> String {
@@ -75,6 +96,9 @@ impl CableState {
             })
             .collect();
         parts.push(format!("waterlogged={}", self.wet));
+        if self.facade {
+            parts.push("has_facade=true".into());
+        }
         parts.join(",")
     }
 
@@ -121,14 +145,26 @@ pub fn register(
 ) -> Result<(), RegistrationError> {
     let texture = texture_kind(def.id).ok_or(RegistrationError::InvalidDefinition)?;
     let model_kind = if texture == "item" { "cable" } else { texture };
-    let rows: Vec<_> = CableState::all()
+    let rows: Vec<_> = CableState::all_for(def.id)
         .map(|state| {
-            (
-                state.properties(),
-                format!("minecraft:iron_chain[axis=y,waterlogged={}]", state.wet),
-                format!("storagenetwork:block/native_{model_kind}_{}", state.arms()),
-                shape(state.arms()),
-            )
+            let visible_facade = state.facade && crate::settings::facades_enabled();
+            let (physical, model, shape) = if visible_facade {
+                (
+                    STONE_FACADE.into(),
+                    "minecraft:block/stone".into(),
+                    vec![ShapeBox {
+                        min: [0; 3],
+                        max: [16; 3],
+                    }],
+                )
+            } else {
+                (
+                    format!("minecraft:iron_chain[axis=y,waterlogged={}]", state.wet),
+                    format!("storagenetwork:block/native_{model_kind}_{}", state.arms()),
+                    shape(state.arms()),
+                )
+            };
+            (state.properties(), physical, model, shape)
         })
         .collect();
     let states: Vec<_> = rows
@@ -179,7 +215,7 @@ fn decode(content: Content, state: u32) -> Option<(blocks::Definition, CableStat
                 .copied()
                 .filter(|def| texture_kind(def.id).is_some())
                 .flat_map(|def| {
-                    CableState::all()
+                    CableState::all_for(def.id)
                         .filter_map(move |s| Some((s.state(content, def.id)?, (def, s))))
                 })
                 .collect()
@@ -193,6 +229,123 @@ pub fn kind(content: Content, state: u32) -> Option<(blocks::Definition, u8)> {
     // Six is deliberately not a direction. A detached endpoint has no
     // selected inventory, and callers must not treat it as a down-facing one.
     Some((def, state.inventory.unwrap_or(6)))
+}
+
+// The released TileCable saves the selected BlockState under facadeData.facade.
+// This first ordinary dry route admits only its exact vanilla Stone default.
+// Unrecognized saved shapes are left alone, never reinterpreted or discarded.
+fn facade_data(data: &Compound) -> Option<bool> {
+    let Some(value) = data.get("facadeData") else {
+        return Some(false);
+    };
+    let Value::Compound(outer) = value else {
+        return None;
+    };
+    let Some(Value::Compound(inner)) = outer.get("facade") else {
+        return None;
+    };
+    if outer.len() != 1 {
+        return None;
+    }
+    if inner.is_empty() {
+        Some(false)
+    } else if inner.len() == 1 && inner.get("Name") == Some(&Value::String(STONE_FACADE.into())) {
+        Some(true)
+    } else {
+        None
+    }
+}
+
+fn facade_value(stone: bool) -> Value {
+    let inner = if stone {
+        Compound::from([("Name".into(), Value::String(STONE_FACADE.into()))])
+    } else {
+        Compound::new()
+    };
+    Value::Compound(Compound::from([("facade".into(), Value::Compound(inner))]))
+}
+
+fn plain_stone(stack: &[u8]) -> bool {
+    crate::stack::Stack::parse(stack).is_some_and(|held| {
+        held.id == STONE_FACADE
+            && held.count <= 64
+            && held.key.len() == 2
+            && matches!(held.key.get("components"), Some(Value::Compound(patch)) if patch.is_empty())
+    })
+}
+
+/// Released Survival crouch-left-click gesture. The server supplies its live
+/// main-hand image and has already admitted the native block attack. There is
+/// no player debit, no synthetic placement and no client-selected state payload.
+pub(crate) fn facade_attack(ctx: &BlockAttackStart<'_>) -> bool {
+    let Some(api) = crate::RUNTIME.get() else {
+        return false;
+    };
+    if !ctx.sneaking
+        || !crate::settings::facades_enabled()
+        || api
+            .content
+            .require_extension(content::WorldExtension::ContentEntityReplacement)
+            .is_err()
+        || moddedmc_api::mobs::require()
+            .ok()
+            .and_then(|mobs| mobs.game_mode(ctx.player))
+            != Some(0)
+    {
+        return false;
+    }
+    let Some((def, previous)) = decode(api.content, ctx.state) else {
+        return false;
+    };
+    if def.id != ID || previous.wet {
+        return false;
+    }
+    let desired = if ctx.stack_nbt.is_empty() {
+        if !previous.facade {
+            return false;
+        }
+        false
+    } else if plain_stone(ctx.stack_nbt) && crate::settings::allows_stone_facade() {
+        true
+    } else {
+        return false;
+    };
+
+    // Once the narrow gesture is recognized, do not start a destructive dig
+    // on a stale/corrupt cell. State and the full saved entity change together.
+    let Some(snapshot) = ctx
+        .world
+        .entity_snapshot(ctx.position)
+        .filter(|snapshot| snapshot.state == ctx.state)
+    else {
+        return true;
+    };
+    let Ok(mut data) = fastnbt::from_bytes::<Compound>(&snapshot.nbt) else {
+        return true;
+    };
+    if data.get("id") != Some(&Value::String(ID.into()))
+        || facade_data(&data) != Some(previous.facade)
+        || desired == previous.facade
+    {
+        return true;
+    }
+    let Some(destination) = (CableState {
+        facade: desired,
+        ..previous
+    })
+    .state(api.content, ID) else {
+        return true;
+    };
+    data.insert("facadeData".into(), facade_value(desired));
+    if let Ok(replacement) = fastnbt::to_bytes(&data) {
+        let _ = ctx.world.compare_replace_entity(
+            ctx.position,
+            &snapshot,
+            destination,
+            Some(&replacement),
+        );
+    }
+    true
 }
 
 pub fn register_breaks(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -351,6 +504,7 @@ fn connections(api: Runtime, world: World<'_>, position: Pos, previous: CableSta
             .filter(|face| inventory_mask & (1 << face) != 0)
             .or_else(|| (0..6).find(|face| inventory_mask & (1 << face) != 0)),
         wet: previous.wet,
+        facade: previous.facade,
     }
 }
 
@@ -407,5 +561,65 @@ pub fn refresh(api: Runtime, world: World<'_>, events: &[ContentEvent]) {
                 flags: content::UPDATE_ALL,
             }]);
         }
+    }
+}
+
+#[cfg(test)]
+mod facade_tests {
+    use super::*;
+
+    #[test]
+    fn ordinary_facade_preserves_all_old_raw_state_maps() {
+        let old: Vec<_> = CableState::all().collect();
+        let ordinary: Vec<_> = CableState::all_for(ID).collect();
+        assert_eq!(old.len(), 512);
+        assert_eq!(ordinary.len(), 768);
+        assert_eq!(&ordinary[..old.len()], &old[..]);
+        assert!(old.iter().all(|state| !state.properties().contains("has_facade")));
+        for state in &ordinary[old.len()..] {
+            assert!(!state.wet && state.facade);
+            assert_eq!(
+                state.properties(),
+                format!(
+                    "{},has_facade=true",
+                    CableState {
+                        facade: false,
+                        ..*state
+                    }
+                    .properties()
+                )
+            );
+        }
+        assert_eq!(
+            CableState::all_for("storagenetwork:storage_kabel").collect::<Vec<_>>(),
+            old
+        );
+    }
+
+    #[test]
+    fn facade_data_is_exact_and_plain_stone_never_reinterprets_components() {
+        let mut data = Compound::new();
+        assert_eq!(facade_data(&data), Some(false));
+        data.insert("facadeData".into(), facade_value(true));
+        assert_eq!(facade_data(&data), Some(true));
+        data.insert("facadeData".into(), facade_value(false));
+        assert_eq!(facade_data(&data), Some(false));
+        data.insert("facadeData".into(), Value::Int(1));
+        assert_eq!(facade_data(&data), None);
+
+        let mut stack = Compound::from([
+            ("id".into(), Value::String(STONE_FACADE.into())),
+            ("count".into(), Value::Int(32)),
+        ]);
+        assert!(plain_stone(&fastnbt::to_bytes(&stack).unwrap()));
+        stack.insert(
+            "components".into(),
+            Value::Compound(Compound::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(Compound::from([("paid".into(), Value::Int(1))])),
+            )])),
+        );
+        assert!(!plain_stone(&fastnbt::to_bytes(&stack).unwrap()));
+        assert!(!plain_stone(&[]));
     }
 }

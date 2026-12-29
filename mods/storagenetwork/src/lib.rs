@@ -30,6 +30,7 @@ mod release_item_catalog;
 mod release_item_stack_limits;
 mod release_layouts;
 mod release_machine_owners;
+mod release_saved_fields;
 mod release_settings;
 mod release_startup_id_lists;
 mod remote;
@@ -355,7 +356,9 @@ impl Mod for StorageNetwork {
         })?;
         early
             .interaction
-            .on_block_attack_start(registry, |ctx| builder::select(ctx) || drawer::attack(ctx))?;
+            .on_block_attack_start(registry, |ctx| {
+                builder::select(ctx) || cable::facade_attack(ctx) || drawer::attack(ctx)
+            })?;
         early.collector.register(registry)?;
         let chunkload = early.chunkload.register(registry)?;
         early.content.on_tick(registry, tick)?;
@@ -425,12 +428,11 @@ static EARLY: OnceLock<Early> = OnceLock::new();
 /// Canonicalizing the target means linked inventory counts stay exact and an
 /// import/export cable cannot attempt to transfer between the two views of
 /// that same physical chest. Non-chest containers keep their actual position.
-fn inventory_identity(content: Content, world: World<'_>, target: Pos) -> Pos {
-    let mut state = [content::UNLOADED_STATE];
-    if !world.read(&[target], &mut state) || state[0] == content::UNLOADED_STATE {
+fn inventory_identity_state(content: Content, world: World<'_>, target: Pos, state: u32) -> Pos {
+    if state == content::UNLOADED_STATE {
         return target;
     }
-    topology::canonical_chest_state(content, target, state[0], |other| {
+    topology::canonical_chest_state(content, target, state, |other| {
         let mut neighbor = [content::UNLOADED_STATE];
         (world.read(&[other], &mut neighbor) && neighbor[0] != content::UNLOADED_STATE)
             .then_some(neighbor[0])
@@ -491,19 +493,16 @@ fn connect(api: Runtime, world: World<'_>, net: &mut topology::Segment, foreign_
         if !node.role.endpoint() {
             continue;
         }
-        let mut state = [content::UNLOADED_STATE];
-        let Some(filter) = world
-            .read(&[cable], &mut state)
-            .then(|| blocks::kind(api.content, state[0]))
-            .flatten()
-            .and_then(|(def, _)| filter::load(world, cable, def.id))
-        else {
+        let Some(filter) = world.entity_snapshot(cable).and_then(|snapshot| {
+            let (def, _) = blocks::kind(api.content, snapshot.state)?;
+            filter::decode_snapshot_cached(world.id(), cable, def.id, &snapshot)
+        }) else {
             net.missing_link |= node.role == Role::Link;
             continue;
         };
         // An unpowered redstone-controlled storage link is absent from the available
         // storage views, but remains a member of the physical cable topology.
-        if node.role == Role::Link && !filter.enabled(world.has_neighbor_signal(cable)) {
+        if node.role == Role::Link && filter.needs_redstone && !world.has_neighbor_signal(cable) {
             continue;
         }
         let process_faces = (filter.process.input_face, filter.process.output_face);
@@ -529,15 +528,20 @@ fn connect(api: Runtime, world: World<'_>, net: &mut topology::Segment, foreign_
         };
         if attached {
             let mut target_state = [content::UNLOADED_STATE];
-            if world.read(&[target], &mut target_state)
+            let read_ok = world.read(&[target], &mut target_state);
+            if read_ok
                 && target_state[0] != content::UNLOADED_STATE
                 && !settings::allows_target(api.content, target_state[0])
             {
                 continue;
             }
-            let target = *identities
-                .entry(target)
-                .or_insert_with(|| inventory_identity(api.content, world, target));
+            let target = *identities.entry(target).or_insert_with(|| {
+                if read_ok {
+                    inventory_identity_state(api.content, world, target, target_state[0])
+                } else {
+                    target
+                }
+            });
             net.endpoints.push(Endpoint {
                 cable,
                 target,
@@ -2703,7 +2707,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         let Some((policy, snapshot)) = filter::load_snapshot(world, site, definition.id) else {
             continue;
         };
-        if snapshot.state != state || !policy.enabled(world.has_neighbor_signal(site)) {
+        if snapshot.state != state || (policy.needs_redstone && !world.has_neighbor_signal(site)) {
             continue;
         }
         let should_run = {
