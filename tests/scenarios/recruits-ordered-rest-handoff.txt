@@ -53,7 +53,7 @@ bot cmd recruits group red rest
 await 15 Order rest: updated 0/0
 # Healthy means the rolled max, not the 20 HP inherited from the source villager.
 cmd effect give @e[tag=tired_guard,limit=1] minecraft:instant_health 1 5 true
-await 10 Applied effect Instant Health
+await 10 ^Applied 1 effect\(s\) to Villager$
 # Acknowledging command acceptance need not mean the instant effect has ticked.
 cmd tick sprint 5t
 await 15 commands\.tick\.sprint\.report

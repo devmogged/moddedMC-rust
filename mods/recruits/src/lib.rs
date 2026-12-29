@@ -1,7 +1,6 @@
 //! Recruits 1.15.2 native server behavior on unmodified Java clients.
-//! Pinned upstream models require custom clients. The native port registers
-//! its twelve known entity types using safe vanilla carriers and its six
-//! recruit worksite blocks using stock fletching-table models.
+//! The twelve entity types use vanilla carriers. The six worksites use the
+//! release item models in inventories and the fletching table when placed.
 //!
 //! Survival: place a worksite and interact with it while holding enough
 //! emeralds near one eligible loaded vanilla villager. The native handler
@@ -331,7 +330,7 @@ impl Mod for Recruits {
                             _ => "Recruits Table",
                         },
                         entity: "",
-                        item_model: "minecraft:block/fletching_table",
+                        item_model: &worksite.replacen(':', ":item/", 1),
                         states: &[State {
                             properties: "",
                             physical: "minecraft:fletching_table",

@@ -2,6 +2,10 @@
 # must suppress the old target and allow a fresh confirmed strike.
 mods target\mods\recruits.mmc
 start
+# Keep both villager snapshots stable during paid conversion. The shared
+# setup steps 60 ticks and unfreezes before the first owner strike.
+cmd tick freeze
+await 15 The game is frozen
 steps recruits-owner-hit-paid
 await-cmd 15 ^Test passed\. Count: 1$ && execute as @e[tag=neutral_guard,limit=1] on target if entity @s[tag=other_guard]
 bot cmd recruits group blue clear-target
