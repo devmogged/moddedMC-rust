@@ -11,7 +11,22 @@ use moddedmc_api::{
     Pos,
     content::{EntitySnapshot, World},
 };
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex},
+};
+
+const MAX_FILTER_CACHE: usize = 4096;
+
+struct CachedFilter {
+    block: String,
+    incarnation: u64,
+    nbt: Vec<u8>,
+    filter: Filter,
+}
+
+static FILTER_CACHE: LazyLock<Mutex<HashMap<(usize, Pos), CachedFilter>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 type Compound = HashMap<String, Value>;
 const KEY: &str = "storagenetwork_filter";
@@ -1149,6 +1164,25 @@ pub fn load_snapshot(
         ));
         return None;
     };
+    let filter = decode_snapshot_cached(world.id(), cable, block, &snapshot)?;
+    Some((filter, snapshot))
+}
+
+pub fn decode_snapshot_cached(
+    world_id: usize,
+    cable: Pos,
+    block: &str,
+    snapshot: &EntitySnapshot,
+) -> Option<Filter> {
+    let key = (world_id, cable);
+    if let Ok(cache) = FILTER_CACHE.lock()
+        && let Some(entry) = cache.get(&key)
+        && entry.incarnation == snapshot.incarnation
+        && entry.block == block
+        && entry.nbt == snapshot.nbt
+    {
+        return Some(entry.filter.clone());
+    }
     let root: Compound = match fastnbt::from_bytes(&snapshot.nbt) {
         Ok(root) => root,
         Err(error) => {
@@ -1160,7 +1194,23 @@ pub fn load_snapshot(
         }
     };
     match Filter::decode(block, &root) {
-        Some(filter) => Some((filter, snapshot)),
+        Some(filter) => {
+            if let Ok(mut cache) = FILTER_CACHE.lock() {
+                if cache.len() >= MAX_FILTER_CACHE && !cache.contains_key(&key) {
+                    cache.clear();
+                }
+                cache.insert(
+                    key,
+                    CachedFilter {
+                        block: block.to_owned(),
+                        incarnation: snapshot.incarnation,
+                        nbt: snapshot.nbt.clone(),
+                        filter: filter.clone(),
+                    },
+                );
+            }
+            Some(filter)
+        }
         None => {
             moddedmc_api::info(&format!(
                 "storagenetwork diagnostic: filter state rejected block={block} at {},{},{}",
