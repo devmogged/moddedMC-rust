@@ -8,7 +8,7 @@ fixture uses that existing real pattern encoder and two mapped physical
 cards, with an authored ordinary ASCII crafter name to fix the title.
 
 Use only one independently verified matching 26.4.1 host, bot, harness,
-Companion and Testkit (engine d06740ebd2739f98afb125ea2f076abf1cb89037),
+Companion and Testkit (engine 8619917b0f2ba9c49119889b81b03e6a001c09d1),
 one exact package of this draft, exact artifact hashes and matching
 resource delivery, an owned new isolated graphical run root and unused
 loopback port. No existing world, personal profile, public server or
@@ -48,7 +48,7 @@ actual actor/selected empty hotbar0, two typed marked mapped cards and
 slots, no third pattern or task, exact provider oak-log amount, no extra
 provider row and no unwitnessed transfer of a pattern into the player.
 The raw index-specific PrintMark and ordered bytearray slot reads use
-native d067 data.rs 65a12036; the mapped card is stored under
+native 8619917b data.rs 65a12036; the mapped card is stored under
 refinedstorage_autocrafting.patterns[n].card as implemented in
 autocrafting.rs 9c17f3be L428-443/1109-1135. These are selected typed
 observations, not whole-NBT equality or proof of general custody.
@@ -60,3 +60,8 @@ terminal receipt from a real matching run; final deferred reject-log
 guards and normal stop are authored. Static checks only attest fixture
 scope; no actual client/GUI, payment, movement, renderer or broad #46
 acceptance has been performed.
+
+The deferred rejection scans all owned boot logs through normal stop. It matches
+the current engine’s chunk, entity, region, map-task and save failure messages,
+not unrelated network flushes. The fixture guard tests are synthetic, not a
+successful restart or save receipt.
