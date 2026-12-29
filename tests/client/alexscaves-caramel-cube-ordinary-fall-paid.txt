@@ -1,0 +1,321 @@
+# Ordinary Caramel Cube five-point physical fall reduction, versus a real paid vanilla Ravager. Two marked Survival eggs and reserve. Natural Caramel size/health are not set. Explicit dry drop positions, zero initial motion and controlled hop/movement are setup only; actual gravity, Health, damage, UUID and inventory are read back.
+# packages: alexscaves.mmc
+seed 12345
+area 1024 147 1024 1055 184 1055
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd weather clear
+cmd forceload add 1024 1024 1055 1055
+cmd gamerule minecraft:respawn_radius 0
+expect ^Game rule respawn_radius is now set to 0$
+cmd execute if loaded 1024 149 1024 if loaded 1024 149 1040 if loaded 1040 149 1024 if loaded 1040 149 1040 run say CF_LOADED_BEFORE_PENS
+expect \bCF_LOADED_BEFORE_PENS$
+cmd fill 1026 149 1026 1052 149 1045 minecraft:bedrock
+cmd fill 1026 150 1026 1052 184 1045 minecraft:air
+cmd fill 1026 150 1026 1026 183 1045 minecraft:bedrock
+cmd fill 1052 150 1026 1052 183 1045 minecraft:bedrock
+cmd fill 1026 150 1026 1052 183 1026 minecraft:bedrock
+cmd fill 1026 150 1045 1052 183 1045 minecraft:bedrock
+cmd fill 1039 150 1026 1039 183 1045 minecraft:bedrock
+cmd setworldspawn 1032 150 1033
+cmd execute if block 1032 149 1036 minecraft:bedrock if block 1047 149 1036 minecraft:bedrock if block 1032 150 1033 minecraft:air if block 1032 158 1036 minecraft:air if block 1047 158 1036 minecraft:air if block 1032 160 1036 minecraft:air if block 1047 160 1036 minecraft:air if block 1039 160 1036 minecraft:bedrock unless entity @e[type=alexscaves:caramel_cube] unless entity @e[type=minecraft:ravager,x=1026,y=149,z=1026,dx=26,dy=35,dz=19] run say CF_SAFE_SEPARATE_DRY_COLUMNS
+expect \bCF_SAFE_SEPARATE_DRY_COLUMNS$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1032.5,150,1033.5],"tolerance":0.05}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Health
+expect following entity data: 20f$
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_caramel_cube[minecraft:custom_data={CaramelFall:9811}]
+cmd item replace entity TestClient hotbar.1 with minecraft:ravager_spawn_egg[minecraft:custom_data={CaramelFall:9812}]
+cmd item replace entity TestClient hotbar.8 with minecraft:gold_ingot[minecraft:custom_data={CaramelFall:9813}] 17
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_caramel_cube",count:1,components:{"minecraft:custom_data":{CaramelFall:9811}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:ravager_spawn_egg",count:1,components:{"minecraft:custom_data":{CaramelFall:9812}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{CaramelFall:9813}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9811}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9812}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9813}}}}] run say CF_MARKED_REAL_SURVIVAL_INPUTS
+expect \bCF_MARKED_REAL_SURVIVAL_INPUTS$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_caramel_cube",count:1,components:{"minecraft:custom_data":{CaramelFall:9811}}}] run say CF_FIRST_EGG_SELECTED
+expect \bCF_FIRST_EGG_SELECTED$
+client look_at {"pos":[1032.5,149.99,1036.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1036],"face":"up"}}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":3}
+tick 2
+cmd time query gametime
+expect ^The game time is 2 tick\(s\)$
+cmd execute if entity @e[type=alexscaves:caramel_cube]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:caramel_cube,limit=1] add cf_cube
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CaramelFall:9811}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:ravager_spawn_egg",count:1,components:{"minecraft:custom_data":{CaramelFall:9812}}}] if data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {DeathTime:0s} unless data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {Health:0f} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9811}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9812}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9813}}}}] run say CF_CUBE_EGG_DEBIT
+expect \bCF_CUBE_EGG_DEBIT$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] Health
+expect following entity data: (?:4|10|16)f$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] attributes[{id:"minecraft:max_health"}].base
+expect following entity data: (?:4|10|16)(?:\.0)?d$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data merge entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp TestClient 1047.5 150 1033.5 0 0
+client wait_position {"pos":[1047.5,150,1033.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:ravager_spawn_egg",count:1,components:{"minecraft:custom_data":{CaramelFall:9812}}}] run say CF_SECOND_EGG_SELECTED
+expect \bCF_SECOND_EGG_SELECTED$
+client look_at {"pos":[1047.5,149.99,1036.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1047,149,1036],"face":"up"}}
+client use {"phase":"tap"}
+client wait_ticks {"ticks":3}
+tick 2
+cmd time query gametime
+expect ^The game time is 4 tick\(s\)$
+cmd execute if entity @e[type=minecraft:ravager]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:ravager,limit=1] add cf_control
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CaramelFall:9811}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CaramelFall:9812}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{CaramelFall:9813}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9811}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9812}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9813}}}}] if data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {DeathTime:0s} unless data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {Health:0f} if data entity @e[type=minecraft:ravager,tag=cf_control,limit=1] {Health:100f,DeathTime:0s} run say CF_TWO_PAID_LIVE_BODIES
+expect \bCF_TWO_PAID_LIVE_BODIES$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] Health
+expect following entity data: (?:4|10|16)f$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] Health
+expect following entity data: 100f$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] attributes[{id:"minecraft:max_health"}].base
+expect following entity data: (?:4|10|16)(?:\.0)?d$
+cmd data merge entity @e[type=minecraft:ravager,tag=cf_control,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd gamemode spectator TestClient
+cmd attribute @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] minecraft:jump_strength base set 0
+cmd attribute @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] minecraft:movement_speed get
+expect (?:^| )is 0(?:\.0)?$
+cmd attribute @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] minecraft:jump_strength get
+expect (?:^| )is 0(?:\.0)?$
+cmd attribute @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] minecraft:safe_fall_distance get
+expect (?:^| )is 3(?:\.0)?$
+cmd attribute @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] minecraft:fall_damage_multiplier get
+expect (?:^| )is 1(?:\.0)?$
+cmd attribute @e[type=minecraft:ravager,tag=cf_control,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[type=minecraft:ravager,tag=cf_control,limit=1] minecraft:jump_strength base set 0
+cmd attribute @e[type=minecraft:ravager,tag=cf_control,limit=1] minecraft:movement_speed get
+expect (?:^| )is 0(?:\.0)?$
+cmd attribute @e[type=minecraft:ravager,tag=cf_control,limit=1] minecraft:jump_strength get
+expect (?:^| )is 0(?:\.0)?$
+cmd attribute @e[type=minecraft:ravager,tag=cf_control,limit=1] minecraft:safe_fall_distance get
+expect (?:^| )is 3(?:\.0)?$
+cmd attribute @e[type=minecraft:ravager,tag=cf_control,limit=1] minecraft:fall_damage_multiplier get
+expect (?:^| )is 1(?:\.0)?$
+cmd tp @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] 1032.5 158 1036.5 0 0
+cmd data merge entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {NoAI:0b,OnGround:0b,Motion:[0d,0d,0d]}
+cmd tp @e[type=minecraft:ravager,tag=cf_control,limit=1] 1047.5 158 1036.5 0 0
+cmd data merge entity @e[type=minecraft:ravager,tag=cf_control,limit=1] {NoAI:0b,OnGround:0b,Motion:[0d,0d,0d]}
+cmd execute if entity @a[name=TestClient,gamemode=spectator,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {DeathTime:0s} unless data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {Health:0f} if data entity @e[type=minecraft:ravager,tag=cf_control,limit=1] {Health:100f,DeathTime:0s} if data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {Pos:[1032.5d,158d,1036.5d],fall_distance:0d,Motion:[0d,0d,0d],OnGround:0b} if data entity @e[type=minecraft:ravager,tag=cf_control,limit=1] {Pos:[1047.5d,158d,1036.5d],fall_distance:0d,Motion:[0d,0d,0d],OnGround:0b} unless data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {NoGravity:1b} unless data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {NoAI:1b} unless data entity @e[type=minecraft:ravager,tag=cf_control,limit=1] {NoGravity:1b} unless data entity @e[type=minecraft:ravager,tag=cf_control,limit=1] {NoAI:1b} if block 1032 158 1036 minecraft:air if block 1047 158 1036 minecraft:air unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CaramelFall:9811}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CaramelFall:9812}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{CaramelFall:9813}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9811}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9812}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9813}}}}] run say CF_SHORT_EIGHT_DRY_DROP_PREIMAGE
+expect \bCF_SHORT_EIGHT_DRY_DROP_PREIMAGE$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] Health
+expect following entity data: (?:4|10|16)f$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] Health
+expect following entity data: 100f$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] attributes[{id:"minecraft:max_health"}].base
+expect following entity data: (?:4|10|16)(?:\.0)?d$
+tick 5
+cmd time query gametime
+expect ^The game time is 9 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=spectator,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {DeathTime:0s} unless data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {Health:0f} if data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {OnGround:0b} if data entity @e[type=minecraft:ravager,tag=cf_control,limit=1] {OnGround:0b,Health:100f,DeathTime:0s} unless data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {NoGravity:1b} unless data entity @e[type=minecraft:ravager,tag=cf_control,limit=1] {NoGravity:1b} run say CF_SHORT_EIGHT_BOTH_ACTUAL_AIRBORNE
+expect \bCF_SHORT_EIGHT_BOTH_ACTUAL_AIRBORNE$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] Motion[1]
+expect following entity data: -(?:\d+(?:\.\d+)?(?:[eE]-?\d+)?)d$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] fall_distance
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[0-9]*[1-9]\d*)(?:[eE]-?\d+)?d$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] Motion[1]
+expect following entity data: -(?:\d+(?:\.\d+)?(?:[eE]-?\d+)?)d$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] fall_distance
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[0-9]*[1-9]\d*)(?:[eE]-?\d+)?d$
+tick 25
+cmd time query gametime
+expect ^The game time is 34 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=spectator,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {DeathTime:0s} unless data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {Health:0f} if entity @e[type=alexscaves:caramel_cube,tag=cf_cube,x=1027,y=149,z=1027,dx=11,dy=2,dz=17,nbt={OnGround:1b,DeathTime:0s},limit=1] if entity @e[type=minecraft:ravager,tag=cf_control,x=1040,y=149,z=1027,dx=11,dy=2,dz=17,nbt={OnGround:1b,DeathTime:0s,Health:95f},limit=1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CaramelFall:9811}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CaramelFall:9812}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{CaramelFall:9813}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9811}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9812}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9813}}}}] run say CF_SHORT_EIGHT_REAL_LANDINGS
+expect \bCF_SHORT_EIGHT_REAL_LANDINGS$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] Health
+expect following entity data: (?:4|10|16)f$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] Health
+expect following entity data: 95f$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] attributes[{id:"minecraft:max_health"}].base
+expect following entity data: (?:4|10|16)(?:\.0)?d$
+cmd data merge entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {NoAI:1b}
+cmd data merge entity @e[type=minecraft:ravager,tag=cf_control,limit=1] {NoAI:1b}
+tick 26
+cmd time query gametime
+expect ^The game time is 60 tick\(s\)$
+cmd tp @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] 1032.5 160 1036.5 0 0
+cmd data merge entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {NoAI:0b,OnGround:0b,Motion:[0d,0d,0d]}
+cmd tp @e[type=minecraft:ravager,tag=cf_control,limit=1] 1047.5 160 1036.5 0 0
+cmd data merge entity @e[type=minecraft:ravager,tag=cf_control,limit=1] {NoAI:0b,OnGround:0b,Motion:[0d,0d,0d]}
+cmd execute if entity @a[name=TestClient,gamemode=spectator,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {DeathTime:0s} unless data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {Health:0f} if data entity @e[type=minecraft:ravager,tag=cf_control,limit=1] {Health:95f,DeathTime:0s} if data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {Pos:[1032.5d,160d,1036.5d],fall_distance:0d,Motion:[0d,0d,0d],OnGround:0b} if data entity @e[type=minecraft:ravager,tag=cf_control,limit=1] {Pos:[1047.5d,160d,1036.5d],fall_distance:0d,Motion:[0d,0d,0d],OnGround:0b} unless data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {NoGravity:1b} unless data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {NoAI:1b} unless data entity @e[type=minecraft:ravager,tag=cf_control,limit=1] {NoGravity:1b} unless data entity @e[type=minecraft:ravager,tag=cf_control,limit=1] {NoAI:1b} if block 1032 160 1036 minecraft:air if block 1047 160 1036 minecraft:air unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CaramelFall:9811}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CaramelFall:9812}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{CaramelFall:9813}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9811}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9812}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9813}}}}] run say CF_LONG_TEN_DRY_DROP_PREIMAGE
+expect \bCF_LONG_TEN_DRY_DROP_PREIMAGE$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] Health
+expect following entity data: (?:4|10|16)f$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] Health
+expect following entity data: 95f$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] attributes[{id:"minecraft:max_health"}].base
+expect following entity data: (?:4|10|16)(?:\.0)?d$
+tick 5
+cmd time query gametime
+expect ^The game time is 65 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=spectator,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {DeathTime:0s} unless data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {Health:0f} if data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {OnGround:0b} if data entity @e[type=minecraft:ravager,tag=cf_control,limit=1] {OnGround:0b,Health:95f,DeathTime:0s} unless data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {NoGravity:1b} unless data entity @e[type=minecraft:ravager,tag=cf_control,limit=1] {NoGravity:1b} run say CF_LONG_TEN_BOTH_ACTUAL_AIRBORNE
+expect \bCF_LONG_TEN_BOTH_ACTUAL_AIRBORNE$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] Motion[1]
+expect following entity data: -(?:\d+(?:\.\d+)?(?:[eE]-?\d+)?)d$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] fall_distance
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[0-9]*[1-9]\d*)(?:[eE]-?\d+)?d$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] Motion[1]
+expect following entity data: -(?:\d+(?:\.\d+)?(?:[eE]-?\d+)?)d$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] fall_distance
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[0-9]*[1-9]\d*)(?:[eE]-?\d+)?d$
+tick 25
+cmd time query gametime
+expect ^The game time is 90 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=spectator,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} if data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {DeathTime:0s} unless data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {Health:0f} if entity @e[type=alexscaves:caramel_cube,tag=cf_cube,x=1027,y=149,z=1027,dx=11,dy=2,dz=17,nbt={OnGround:1b,DeathTime:0s},limit=1] if entity @e[type=minecraft:ravager,tag=cf_control,x=1040,y=149,z=1027,dx=11,dy=2,dz=17,nbt={OnGround:1b,DeathTime:0s,Health:88f},limit=1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CaramelFall:9811}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CaramelFall:9812}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{CaramelFall:9813}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9811}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9812}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9813}}}}] run say CF_LONG_TEN_REAL_LANDINGS
+expect \bCF_LONG_TEN_REAL_LANDINGS$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] Health
+expect following entity data: (?:2|8|14)f$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] Health
+expect following entity data: 88f$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] attributes[{id:"minecraft:max_health"}].base
+expect following entity data: (?:4|10|16)(?:\.0)?d$
+cmd data merge entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {NoAI:1b}
+cmd data merge entity @e[type=minecraft:ravager,tag=cf_control,limit=1] {NoAI:1b}
+tick 26
+cmd time query gametime
+expect ^The game time is 116 tick\(s\)$
+cmd tp TestClient 1032.5 150 1033.5 0 0
+client wait_position {"pos":[1032.5,150,1033.5],"tolerance":0.05}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CaramelFall:9811}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CaramelFall:9812}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{CaramelFall:9813}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9811}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9812}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9813}}}}] if data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {DeathTime:0s} unless data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {Health:0f} if data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:ravager,tag=cf_control,limit=1] {NoAI:1b,Health:88f,DeathTime:0s} run say CF_RAW_EXTERNAL_FALL_PREIMAGE
+expect \bCF_RAW_EXTERNAL_FALL_PREIMAGE$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] Health
+expect following entity data: (?:2|8|14)f$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] Health
+expect following entity data: 88f$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] attributes[{id:"minecraft:max_health"}].base
+expect following entity data: (?:4|10|16)(?:\.0)?d$
+cmd damage @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] 1 minecraft:fall by TestClient
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CaramelFall:9811}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CaramelFall:9812}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{CaramelFall:9813}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9811}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9812}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9813}}}}] if data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {DeathTime:0s} unless data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {Health:0f} if data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:ravager,tag=cf_control,limit=1] {NoAI:1b,Health:88f,DeathTime:0s} run say CF_RAW_EXTERNAL_FALL_STILL_PAYS
+expect \bCF_RAW_EXTERNAL_FALL_STILL_PAYS$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] Health
+expect following entity data: (?:1|7|13)f$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] Health
+expect following entity data: 88f$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] attributes[{id:"minecraft:max_health"}].base
+expect following entity data: (?:4|10|16)(?:\.0)?d$
+tick 3
+cmd time query gametime
+expect ^The game time is 119 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CaramelFall:9811}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CaramelFall:9812}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{CaramelFall:9813}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9811}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9812}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9813}}}}] if data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {DeathTime:0s} unless data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {Health:0f} if data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:ravager,tag=cf_control,limit=1] {NoAI:1b,Health:88f,DeathTime:0s} run say CF_WARM_EXACT_PAID_CUSTODY
+expect \bCF_WARM_EXACT_PAID_CUSTODY$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] Health
+expect following entity data: (?:1|7|13)f$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] Health
+expect following entity data: 88f$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] attributes[{id:"minecraft:max_health"}].base
+expect following entity data: (?:4|10|16)(?:\.0)?d$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client disconnect
+restart
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1032.5,150,1033.5],"tolerance":0.05}
+client wait_chunks
+cmd time query gametime
+expect ^The game time is 119 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CaramelFall:9811}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CaramelFall:9812}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:17,components:{"minecraft:custom_data":{CaramelFall:9813}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9811}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9812}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaramelFall:9813}}}}] if data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {DeathTime:0s} unless data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {Health:0f} if data entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] {NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:ravager,tag=cf_control,limit=1] {NoAI:1b,Health:88f,DeathTime:0s} run say CF_COLD_EXACT_PAID_CUSTODY
+expect \bCF_COLD_EXACT_PAID_CUSTODY$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] Health
+expect following entity data: (?:1|7|13)f$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] Health
+expect following entity data: 88f$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:ravager,tag=cf_control,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:caramel_cube,tag=cf_cube,limit=1] attributes[{id:"minecraft:max_health"}].base
+expect following entity data: (?:4|10|16)(?:\.0)?d$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client disconnect
+stop

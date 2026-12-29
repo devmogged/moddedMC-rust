@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:galena_gauntlet"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.galena_gauntlet_challenge.title",
+      "fallback": "Mind over Magnet"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.galena_gauntlet_challenge.desc",
+      "fallback": "Kill a mob from over 20 blocks away using a Galena Gauntlet"
+    },
+    "frame": "challenge"
+  },
+  "parent": "alexscaves:alexscaves/telecore",
+  "criteria": {
+    "killed": {
+      "trigger": "alexscaves:kill_mob_with_galena_gauntlet"
+    }
+  }
+}

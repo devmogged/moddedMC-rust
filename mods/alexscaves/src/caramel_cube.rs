@@ -186,6 +186,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     }
     mobs::require_health()?.require_attributes()?;
     mobs::require_lifecycle()?;
+    mobs::require_fall_damage_reduction()?;
     mobs::require_behavior()?;
     mobs::require_loot()?;
     mob_ai::require()?.require_extension(MobAiExtension::Combat)?;
@@ -218,6 +219,11 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         Some(crate::mob_catalog::tick),
         None,
     )?;
+    // CaramelCubeEntity.calculateFallDamage subtracts five from the native
+    // integer. Keep physical landing and explicit fall-source damage distinct.
+    mobs::require_fall_damage_reduction()
+        .map_err(missing)?
+        .configure(reg, ID, 5)?;
     mob_ai::require().map_err(missing)?.replace_goals(reg, ID)?;
     registry.on_spawn_context(reg, ID, spawned)?;
     registry.on_death(reg, ID, death)?;

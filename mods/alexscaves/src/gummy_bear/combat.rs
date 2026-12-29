@@ -1,12 +1,13 @@
-//! Release 2.0.2 ordinary unpossessed, non-digesting Gummy Bear revenge.
-//! Fish capture/eating, proactive prey/young protection and visual clips are separate.
+//! Release 2.0.2 ordinary unpossessed, non-digesting Gummy Bear combat.
+//! Fish capture/eating, young protection and visual clips are separate.
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     abi::{ENTITY_ALIVE, ENTITY_NON_LIVING},
     content::{Content, World, WorldExtension},
     entities::{self, EntitiesExtension, Entity},
     mob_ai::{
-        self, Goal, MobAiExtension, NativeGoal, StatefulGoal, goal_control, native_target_predicate,
+        self, Goal, MobAiExtension, NativeGoal, NearestTarget, StatefulGoal, goal_control,
+        native_target_predicate,
     },
 };
 
@@ -26,6 +27,7 @@ pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     ai.require_extension(MobAiExtension::RandomGroundAway)?;
     mob_ai::require_goal_control()?;
     mob_ai::require_goals()?;
+    mob_ai::require_timed_goals()?;
     mob_ai::require_stateful_goals()?;
     Ok(())
 }
@@ -38,6 +40,19 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         1,
         NativeGoal::Revenge {
             alert_others: false,
+        },
+    )?;
+    // Released ordinary proactive Husk target, after revenge. The native
+    // selector matches the actual vanilla class, not a mod's carrier.
+    mob_ai::require_timed_goals().map_err(missing)?.add_target(
+        reg,
+        super::ID,
+        4,
+        NearestTarget {
+            target: "minecraft:husk",
+            check_interval: 10,
+            check_visibility: true,
+            check_can_navigate: false,
         },
     )?;
     mob_ai::require_stateful_goals()
