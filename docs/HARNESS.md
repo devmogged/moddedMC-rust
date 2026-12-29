@@ -1,6 +1,6 @@
 # Differential harness
 
-The harness decides whether something is done. It runs one scenario against a **reference** server and a **subject** server and reports every difference. For vanilla behavior the reference is the official 26.3 server. For a port, it is the original mod on its own loader. The subject is a pack server built from this repo.
+The harness decides whether something is done. It runs one scenario against a **reference** server and a **subject** server and reports every difference. For vanilla behavior the reference is the official 26.4.1 server. For a port, it is the original mod on its own loader. The subject is a pack server built from this repo.
 
 "It compiles", "the unit tests pass" and "it looks right in game" are not evidence of parity. A harness run with no unexplained differences is.
 
@@ -43,6 +43,7 @@ Steps:
 | Step | Meaning |
 | --- | --- |
 | `seed`, `area`, `gamerules`, `properties k=v` | Setup, before `start`. |
+| `datapack-file <source> <dest>` | Stage the same bounded authored JSON datapack file for both stock headless servers before boot. See below. |
 | `idmap <subject-id> <reference-id>` | Translate one fully qualified identifier for an oracle. Declare it before `start`. |
 | `start` / `stop` | Start both servers frozen at tick 0 and wait until ready; stop both. |
 | `cmd <line>` | The same console line on both. |
@@ -59,9 +60,45 @@ Steps:
 2. **Players.** Position, rotation, health, food, XP, effects and inventory for every bot, from the saved player data.
 3. **Packets.** Optional (`snapshot <name> packets`): the normalized packet stream each bot received since the previous snapshot, compared by kind and payload, with entity ids remapped. Use this for things only the client sees (particles, sounds, block events).
 
+## Packaged-only native scenario receipts
+
+For a fresh native run that must not use the host's optional local release-JAR
+resource fallback, use the console scenario runner with an explicitly pinned
+host that implements `MODDEDMC_PACKAGED_ASSETS_ONLY=1` and an exact set of
+prebuilt `.mmc` inputs:
+
+```powershell
+pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/m1-counter.txt `
+    -RunDir run/packaged-only-new -Exe path/to/verified-pack-dev `
+    -ModsDirectory path/to/prebuilt-one-package -RequiredMmcCount 1 `
+    -PackagedAssetsOnly -Keep
+```
+
+Choose a scenario and package count that actually match. The run directory
+must not exist, even with `-Fresh`. This mode never uses the scenario result
+cache or discovers/hashes ancestor asset JARs, accepts only the declared
+regular `.mmc` inputs at each normal boot (plus the host-created nonlinked
+`mods/.cache/` extraction directory on later boots), removes inherited
+`MODDEDMC_ASSET_JARS` from the child server environment, enables the
+packaged-only host mode and preserves INFO/WARN logging in that child.
+Do not use crash/recovery or a vanilla/reference server in this mode.
+
+After ordinary scenario checks pass, the runner verifies the complete retained
+`scenario.log` (the nonempty stdout/stderr lines with existing ANSI color
+normalization), not the selected console expectations. Each observed boot
+must have its own mode marker, native readiness and successful normal stop.
+Any host local asset JAR admission or read-failure line anywhere in the log
+fails the run. A successful receipt reports the complete boot count and
+SHA-256 of those exact log bytes. Use `-Keep` to retain the log for inspection.
+
+This is an opt-in provenance check for the **pinned host's local fallback
+path** and the actual scenario log, not an audit of the package contents,
+licenses, external behavior of arbitrary executables or graphical playback.
+It never fetches original resources, and does not affect ordinary scenarios.
+
 ## Mod oracles
 
-The original mod runs on its own MC version (Create 6.0.10 on NeoForge 1.21.1, Saints Dragons on 1.20.1), so world diffs against vanilla 26.3 aren't meaningful there. Port scenarios compare **mod behavior** instead:
+The original mod runs on its own MC version (Create 6.0.10 on NeoForge 1.21.1, Saints Dragons on 1.20.1), so world diffs against vanilla 26.4.1 aren't meaningful there. Port scenarios compare **mod behavior** instead:
 
 - **Probes** of the mod's own block entity and entity data (`data get block <pos> Speed`, `data get entity ...`).
 - **Ports keep the original mod's NBT field names and units**, so the same probe works on both sides. This also keeps the door open to importing worlds from the Java mod.
@@ -256,7 +293,7 @@ Create launcher or assume its rotation probe applies to that release.
 
 ```
 moddedmc-harness run tests/harness/redstone/repeater-chain.txt \
-    --reference vanilla:D:/mc-ref/26.3/server-bundler.jar \
+    --reference vanilla:D:/mc-ref/26.4.1/server-bundler.jar \
     --subject engine/target/pack/pack-dev.exe
 moddedmc-harness run-all tests/harness --reference ... --subject ...   # summary table
 ```
@@ -268,10 +305,10 @@ The reference jar never goes into the repo. Each machine points at its own copy.
 Build the harness and its bot from the repository root. Use the provided or separately built `pack-dev` for the subject.
 
 ```powershell
-$env:PUMPKIN_MINECRAFT_SERVER_JAR = 'D:/mc-ref/26.3/server-bundler.jar'
+$env:PUMPKIN_MINECRAFT_SERVER_JAR = 'D:/mc-ref/26.4.1/server-bundler.jar'
 cargo build --manifest-path engine/Cargo.toml --target-dir engine/target --profile pack -p moddedmc-harness -p moddedmc-bot
-engine/target/pack/moddedmc-harness.exe run-all tests/harness --reference vanilla:D:/mc-ref/26.3/server-bundler.jar --subject engine/target/pack/pack-dev.exe --jobs 2
-engine/target/pack/moddedmc-harness.exe self-test --reference vanilla:D:/mc-ref/26.3/server-bundler.jar
+engine/target/pack/moddedmc-harness.exe run-all tests/harness --reference vanilla:D:/mc-ref/26.4.1/server-bundler.jar --subject engine/target/pack/pack-dev.exe --jobs 2
+engine/target/pack/moddedmc-harness.exe self-test --reference vanilla:D:/mc-ref/26.4.1/server-bundler.jar
 ```
 
 `--bot` overrides the bot executable next to the harness. `--run-root` overrides `run/harness`. Each started run saves its JSON to `report.json` inside the scenario directory. Successful runs remove their checkpoint directories and keep the report. Use `--keep` to retain consoles, bot logs, captures and worlds after a pass. Differences and run errors retain the checkpoints for diagnosis. `run-all` finds `.txt` scenarios recursively and prints in path order. The default worker count is half the available logical CPUs, with a minimum of one. `--jobs` accepts up to the available CPU count.
@@ -286,7 +323,7 @@ Run evidence lives under an ignored target directory, isolated by scenario and r
 
 ### Running a subject client scenario
 
-Use the 26.3 Fabric testkit launcher with the `client` subcommand. It starts the subject server in an isolated run directory, takes the shared client slot, launches the offline `TestClient`, executes the client steps and writes `report.json` with the captured logs, crash reports and screenshots. The client launcher uses its own game directory under ignored `cache/client-runs`; it never uses a personal launcher profile.
+Use the 26.4.1 Fabric testkit launcher with the `client` subcommand. It starts the subject server in an isolated run directory, takes the shared client slot, launches the offline `TestClient`, executes the client steps and writes `report.json` with the captured logs, crash reports and screenshots. The client launcher uses its own game directory under ignored `cache/client-runs`; it never uses a personal launcher profile.
 
 ```text
 seed 12345
@@ -325,11 +362,11 @@ Use `expect-startup <regex>` in a subject client scenario to consume a real pre-
 
 Disconnect before `restart`; `reconnect` uses the prior server address. For Pumpkin real-client scenarios that need durable inventory transactions or retained player inventory after restart, declare `properties save-player-data=true` before `start`. Player data remains confined to the isolated world. The default is false for real-client runs and true for headless comparisons. The explicit boolean property overrides the Pumpkin default and does not change vanilla/oracle server behavior. Client assertions report the testkit's observation and do not by themselves establish visual parity. Unavailable metrics remain null in JSON.
 
-**Timing and snapshots.** Ready, freeze and the first readable game clock establish each side's scenario tick 0. Both vanilla and Pumpkin report step acceptance. Their `tick query` continues to say frozen during a step, so the harness also polls `time query gametime` to the exact requested relative value. An overrun, a stalled clock or a failed freeze fails the run. The harness checks both clocks again before each subsequent step or capture. Startup uses seed 12345 unless overridden, a fixed world spawn at `0 150 0`, respawn radius 0, and the four deterministic game rules. The comparison area is force-loaded and checked before any scenario command.
+**Timing and snapshots.** Ready, freeze and the first readable game clock establish each side's scenario tick 0. Both vanilla and Pumpkin report step acceptance. Their `tick query` continues to say frozen during a step, so the harness also polls `time query gametime` to the exact requested relative value. An overrun, a stalled clock or a failed freeze fails the run. The harness checks both clocks again before each subsequent step or capture. A tick boundary sensitive native graphical fixture can additionally use the explicit, read-only `completed-clock` step while frozen. It polls the current native owner's `tick query completed <receipt>` reply with a distinct positive request number and checks the exact expected game time; this requires a matching native owner that publishes between complete ticker iterations, after all blocking tick-end handlers. It neither advances time nor changes the existing `tick` or `client-step` semantics. It is not available for vanilla, Java oracle or live visual windows. A native Bot fixture can use the same read-only command and distinct authored receipts after a measured sprint; the actual reported completed game time must equal its adjacent measured game time. Startup uses seed 12345 unless overridden, a fixed world spawn at `0 150 0`, respawn radius 0, and the four deterministic game rules. The comparison area is force-loaded and checked before any scenario command.
 
 Pumpkin's `Saved the game` can precede its async Anvil writes. Each snapshot sends `save-all flush`, waits for confirmation and captures live player saves, then gracefully shuts down both sides before opening their region files. Every later checkpoint replays the same prefix from fresh worlds. Earlier snapshot steps still issue the save command. Console assertions in a prefix are reported at their first checkpoint. The on-disk reader fails on missing or partial terrain and malformed NBT. An absent entity region represents an empty entity set.
 
-**Comparison rules.** `area` is an inclusive overworld block box within the 26.3 build height, capped at 256 chunks and 1,048,576 blocks. Entity anchors lie in the corresponding half-open spatial box. Block palettes use the vanilla 26.3 default-state strings and `id/properties` maps or Pumpkin's `Name/Properties` maps. Comparison fills known default properties from the generated 26.3 registry and retains explicit properties and unknown identifiers. Entities with the same type and position within `1e-6` per axis are matched as a multiset, preferring equal payloads before reporting mismatches. NBT compound key order is immaterial, list order and tag types are retained, and only doubles use the tolerance.
+**Comparison rules.** `area` is an inclusive overworld block box within the 26.4.1 build height, capped at 256 chunks and 1,048,576 blocks. Entity anchors lie in the corresponding half-open spatial box. Block palettes use the vanilla 26.4.1 default-state strings and `id/properties` maps or Pumpkin's `Name/Properties` maps. Comparison fills known default properties from the generated 26.4.1 registry and retains explicit properties and unknown identifiers. Entities with the same type and position within `1e-6` per axis are matched as a multiset, preferring equal payloads before reporting mismatches. NBT compound key order is immaterial, list order and tag types are retained, and only doubles use the tolerance.
 
 The default ignored NBT keys are `UUID`, `UUIDMost`, `UUIDLeast`, `LastUpdate`, `InhabitedTime` and `LastPlayed`. Gameplay timers and missing-versus-present tags are compared. Player checks cover position, rotation, dimension, health, food, XP progress and totals, effects, inventory, ender items, equipment and held slot. `allow` requires an inline explanation and matches full field paths such as `block_entity.keepPacked`. The report lists every allowed difference and its reason.
 
@@ -358,7 +395,7 @@ Use `bot alice dig start 2 151 1 west`, advance the server by the intended minin
 
 After the player dies, use `bot alice respawn` followed by `bot alice await-teleport` before checking their spawn position or inventory.
 
-**Stonecutter.** Wait for the input in slot 0, then use `bot alice stonecut quark:black_shingles_slab 2` to select the matching button in the received Java 26.3 recipe list. Check `bot alice expect inventory-within 5 slot 1 quark:black_shingles_slab 2` before taking the stack. Slot and cursor assertions accept a custom item model or the vanilla carrier ID. Use server inventory data to verify the actual modded item. See [generated release checks](PORT-IMPORT.md#check-a-stonecutter).
+**Stonecutter.** Wait for the input in slot 0, then use `bot alice stonecut quark:black_shingles_slab 2` to select the matching button in the received Java 26.4.1 recipe list. Check `bot alice expect inventory-within 5 slot 1 quark:black_shingles_slab 2` before taking the stack. Slot and cursor assertions accept a custom item model or the vanilla carrier ID. Use server inventory data to verify the actual modded item. See [generated release checks](PORT-IMPORT.md#check-a-stonecutter).
 
 Use `bot alice input forward sprint` to hold keys until the next input command. Keys are `forward`, `back`, `left`, `right`, `jump`, `sneak` and `sprint`. `input none` releases them. `fly on` and `fly off` toggle granted creative flight. When flying, `jump` ascends and `sneak` descends. Held input affects local travel when physics is enabled. It also reaches the server immediately so steps such as `input sneak` followed by `use` can test a sneak-click.
 
@@ -462,3 +499,97 @@ report the actual level at the retained emitter (15,299,8), across its seam
 (16,299,8), at the removed emitter (28,299,8), open sky (1,301,1) and under the
 roof (16,301,8). Record both artifacts' exact source/hash and any missing-data
 refusal or true mismatch; do not call a skipped or incomplete snapshot parity.
+
+## Authored headless datapack fixtures (#7)
+
+The headless comparison runner accepts `datapack-file <source> <dest>`
+before `start` only for non-oracle real-server pairs without subject mods.
+It does not enable the graphical client's `world-file`, `config-file` or
+`client-config-file` setup in headless scenarios. The source must resolve
+to an existing regular file under the scenario's canonical
+`tests/fixtures/` directory. Destinations are unique, relative lowercase
+plain paths of the form `<pack>/pack.mcmeta` or
+`<pack>/data/<namespace>/...json`. Every pack needs both metadata and a JSON
+resource. Files must be JSON objects with matching extensions (metadata
+must include a pack object); at most 16 files, 1 MiB per file and 4 MiB total.
+This is a trusted authored fixture scope, not arbitrary datapack loading or
+validation of all Minecraft resource schemas. No JAR/ZIP archives,
+arbitrary world/config files or external fixtures are staged.
+
+The runner resolves and reads all selected bytes once, before starting
+either server. Every fresh checkpoint stages those exact bytes in each
+server's new `world/datapacks/` tree without overwriting a pre-existing
+world. Neither server can change the other's staging inputs.
+
+The [synthetic Nether portal override](../tests/fixtures/ruined-portal-override/probe.txt)
+keeps the stock setup's values except `replace_with_blackstone: false`.
+It uses seed 20261120, requests the portal nearest (80, 48), checks the actual seed and that the
+authored pack is enabled and force-loads a bounded Nether region.
+It is deliberately outside `tests/harness/` run-all discovery. The
+source/parser/staging controls are ordinary tests; the separate measured
+generation comparison below has a matching material witness but remains
+red over the full sampled box. Refs #7.
+
+With an already provisioned verified stock 26.3 server JAR and matching
+native host, the manual procedure is:
+
+```sh
+moddedmc-harness run tests/fixtures/ruined-portal-override/probe.txt \
+  --reference vanilla:/approved/26.3/server.jar --subject /built/pack-dev \
+  --bot /built/moddedmc-bot --keep --json
+moddedmc-harness compare-portal-materials \
+  <report-directory>/checkpoint-1/reference/world/dimensions/minecraft/the_nether/region \
+  <report-directory>/checkpoint-1/subject/world/dimensions/minecraft/the_nether/region \
+  48 0 16 111 127 79
+moddedmc-harness compare-blocks \
+  <report-directory>/checkpoint-1/reference/world/dimensions/minecraft/the_nether/region \
+  <report-directory>/checkpoint-1/subject/world/dimensions/minecraft/the_nether/region \
+  48 0 16 111 127 79
+```
+
+Require successful console acknowledgements, identical actual locate
+coordinates inside the force-loaded box, the expected portal/processor
+geometry and saved-region coverage before interpreting the block receipt.
+The separate material witness uses the actual saved non-air block map,
+limited to 16 Nether chunks and Y=0..127. It requires at least four
+observed obsidian/crying-obsidian frame cells within 12 blocks on each
+axis of an observed unconverted stone-brick-family cell. The stock Nether
+BlackstoneReplace processor converts these masonry types to blackstone
+variants; unrelated terrain or an enabled pack alone is not evidence.
+Both saves must have positive frame/masonry evidence. Missing evidence
+or unverified data returns 2, differing observed positions or states
+(including properties) returns 1, and equality of the observed projection
+returns 0. A missing projection entry is *not observed*, not assumed air.
+This conservative diagnostic can refuse an actual portal without the
+selected masonry, and is not a complete structure geometry or placement
+proof. The broader block comparison includes surrounding Nether terrain
+and uses the existing sparse air convention; a difference outside the
+portal is not by itself a setup or processor defect. No actual custom
+portal placement or block-match claim follows from source staging.
+
+
+### Actual bounded portal comparison
+
+The [single matched-stock run](https://github.com/devmogged/moddedMC-rust/actions/runs/51939221975/job/160586081017)
+used product `e865b9cd`, engine `876ed03c`, the existing stock Java 26.3
+server cache (SHA-256
+`d052f14d7a173734fba553711e5b570162e2f2a313267ee31a21b975a679be64`),
+and already installed Temurin 25.0.5.1. Both isolated worlds had exact
+copies of the authored pack metadata and structure JSON; neither had a
+staged mod archive. Actual seed queries returned 20261120, both enabled
+`file/portal-probe`, and both located the ruined portal at `[80, ~, 48]`.
+The native enabled list also reported its embedded `pumpkin-unit-test`
+pack. The harness reported no execution error, differences or allowances
+at the console-assertion stage.
+
+The saved material witness passed: each side had 12 observed
+obsidian/crying-obsidian frame cells and three unconverted stone-brick
+masonry cells, with **zero differences across all 15 observed positions**.
+The wider saved block comparison remained red: **386 differences across
+524,288 blocks**. The reported differences include lava/netherrack,
+blackstone, gravel, magma, fire and ores. This wider box includes the
+portal and surrounding terrain; those differences cannot all be attributed
+to either the custom setup or neighboring terrain from this receipt.
+Only the specific observed material projection matched. Full portal
+geometry, processor behavior and terrain parity remain unverified.
+The temporary qualification workflow was removed; no second pair was run.

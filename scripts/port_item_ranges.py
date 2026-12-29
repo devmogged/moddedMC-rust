@@ -3,6 +3,7 @@
 import json
 import struct
 
+from port_classfile import class_members
 from port_jar import decode
 from port_model_report import valid_id
 
@@ -17,10 +18,14 @@ def binding(rule, release):
             or type(rule["empty"]) not in (int, float) or not 0 <= rule["empty"] <= 1
             or not isinstance(rule["classes"], dict) or not rule["classes"]):
         raise ValueError("expected a reviewed block entity fraction and source class hashes")
+    shadows = class_members(release.hashes).numeric_shadows
     for name, digest in rule["classes"].items():
         if (not name.endswith(".class") or not isinstance(digest, str)
                 or release.hashes.get(("class", name)) != digest):
             raise ValueError(f"review changed or missing item property class {name}")
+        # A matching base digest cannot prove a version-specific implementation.
+        if name.removesuffix(".class") in shadows:
+            raise ValueError(f"review version-specific item property class {name}")
     return dict(property="moddedmc:block_entity_fraction", scale=1, key=rule["key"],
                 capacity_index=rule["capacity_index"], empty=rule["empty"])
 

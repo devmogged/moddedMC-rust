@@ -5,7 +5,7 @@ use crate::{
     fluid_storage::{self, Resource},
     indicator,
     item_exchange::{Change, ExternalSlots},
-    network::Network,
+    network::{self, Network, Role},
     player_storage,
     settings::{self, Compound, Settings},
     stack::Stack,
@@ -15,6 +15,7 @@ use crate::{
 use fastnbt::Value;
 use moddedmc_api::{
     Player, Pos,
+    containers::{self, BatchCredit, MixedItemBatch},
     content::{EntitySnapshot, World},
     interaction::{BlockUseResult, PlayerWillDestroy, UseBlock},
     inventory_menu::{Action, Control},
@@ -24,8 +25,8 @@ use moddedmc_api::{
 const KEY: &str = "refinedstorage_disk_interface";
 const MODE: u64 = 1860;
 const FILTER_RESOURCE: u64 = 1861;
-const INPUTS: usize = 3;
-const SLOTS: usize = 6;
+const SLOTS: usize = crate::release_layouts::DISK_INTERFACE_SLOTS;
+const INPUTS: usize = SLOTS / 2;
 
 /// Released processResult: a failed input does not monopolize the ticker.
 /// Success (including a full output tray) or partial transfer ends the tick.
@@ -34,6 +35,9 @@ enum InputResult<T = ()> {
     Blocked,
     Pending,
     Transfer(Stack, T),
+    /// The selected complete work proved its source exhausted
+    /// (or this cartridge full) in the same paid work image.
+    TransferComplete(Stack, T),
 }
 
 pub struct Interface {
@@ -235,7 +239,28 @@ impl Interface {
                 InputResult::Blocked => continue,
                 InputResult::Pending => return None,
                 InputResult::Transfer(replacement, edit) => {
-                    self.disks[input] = Some(replacement);
+                    // The released operation rechecks readiness after the
+                    // paid transfer: no allowed resources left on the insert
+                    // cartridge, or a full finite extract cartridge. This
+                    // does not infer exhaustion of the network source.
+                    let destination = if cartridge_ready(&disk::load_cartridge(&replacement)?, self)
+                    {
+                        (INPUTS..SLOTS)
+                            .find(|&i| self.disks[i].is_none())
+                            .unwrap_or(input)
+                    } else {
+                        input
+                    };
+                    self.disks[input] = None;
+                    self.disks[destination] = Some(replacement);
+                    return Some(Some(edit));
+                }
+                InputResult::TransferComplete(replacement, edit) => {
+                    let destination = (INPUTS..SLOTS)
+                        .find(|&i| self.disks[i].is_none())
+                        .unwrap_or(input);
+                    self.disks[input] = None;
+                    self.disks[destination] = Some(replacement);
                     return Some(Some(edit));
                 }
                 InputResult::Ready => {
@@ -310,6 +335,77 @@ type PreparedPair = (Stack, (EntitySnapshot, Vec<u8>), u64);
 enum TargetEdit<'w> {
     SavedCell(Pos, EntitySnapshot, Vec<u8>),
     NativeSlot(Change<'w>),
+    NativeBatch(NativeStackBatch),
+}
+
+struct NativeStackCredit {
+    slot: u32,
+    expected: Vec<u8>,
+    offered: Vec<u8>,
+}
+
+struct NativeStackBatch {
+    service: MixedItemBatch,
+    endpoint: Endpoint,
+    state: u32,
+    contact: (Pos, EntitySnapshot),
+    controller: (Pos, EntitySnapshot),
+    occupied: Vec<(u32, Stack)>,
+    credits: Vec<NativeStackCredit>,
+}
+
+impl NativeStackBatch {
+    fn commit(&self, api: Runtime, world: World<'_>, owner: Participant<'_>) -> bool {
+        // Re-read the same complete native page immediately before the
+        // existing credit journal. Selected slots are fenced by that journal;
+        // ordinary fixed serial topology is the bounded admission scope.
+        let Some((state, current)) = barrel_stack_page(api, world, self.endpoint) else {
+            return false;
+        };
+        if state != self.state
+            || current.len() != self.occupied.len()
+            || current
+                .iter()
+                .zip(&self.occupied)
+                .any(|((slot, item), (old_slot, old))| {
+                    slot != old_slot || item.count != old.count || !item.same_item(old)
+                })
+        {
+            return false;
+        }
+        let credits: Vec<_> = self
+            .credits
+            .iter()
+            .map(|credit| BatchCredit {
+                slot: credit.slot,
+                expected: &credit.expected,
+                offered: &credit.offered,
+            })
+            .collect();
+        // The actual contact touches the sided Barrel; the unchanged contact
+        // and Controller plus the changed disk owner share the existing journal.
+        self.service.credit(
+            world,
+            self.endpoint.pos,
+            self.endpoint.face,
+            self.state,
+            false,
+            &credits,
+            &[
+                owner,
+                Participant {
+                    position: self.contact.0,
+                    expected: &self.contact.1,
+                    replacement: &self.contact.1.nbt,
+                },
+                Participant {
+                    position: self.controller.0,
+                    expected: &self.controller.1,
+                    replacement: &self.controller.1.nbt,
+                },
+            ],
+        )
+    }
 }
 
 fn transfer_result<'w>(target: &Target, pair: PreparedPair) -> InputResult<TargetEdit<'w>> {
@@ -368,6 +464,130 @@ fn prepare_fluid_pair(
             Some(((before, bytes), accepted))
         },
     )
+}
+
+/// Admit only an order-independent Stack work: all eligible physical rows
+/// fit the same finite quota and the complete destination capacity. Keep
+/// the old contested partial-provider paths when any row cannot be paid.
+fn stack_work_rows(
+    source: &[disk::Record],
+    quota: u64,
+    capacity: u64,
+    allows: impl FnMut(&Stack) -> bool,
+) -> Option<Vec<&disk::Record>> {
+    bounded_stack_work_rows(source, quota, capacity, false, allows)
+}
+
+/// The exact owned extraction path can also prove a sole complete row.
+/// Keep the ordinary insert and native Barrel Stack paths at two or more.
+fn bounded_stack_work_rows(
+    source: &[disk::Record],
+    quota: u64,
+    capacity: u64,
+    allow_single: bool,
+    mut allows: impl FnMut(&Stack) -> bool,
+) -> Option<Vec<&disk::Record>> {
+    let mut rows = Vec::new();
+    let mut total = 0u64;
+    for entry in source {
+        if !allows(&entry.sample) {
+            continue;
+        }
+        total = total.checked_add(entry.count)?;
+        if entry.count == 0 || total > quota || total > capacity {
+            return None;
+        }
+        if rows
+            .iter()
+            .any(|prior: &&disk::Record| prior.sample.same_item(&entry.sample))
+        {
+            return None;
+        }
+        rows.push(entry);
+    }
+    (rows.len() > 1 || (allow_single && !rows.is_empty())).then_some(rows)
+}
+
+fn owned_extract_ready(
+    cartridge: &disk::Disk,
+    staged: &disk::Disk,
+    state: &Interface,
+    mut target_allows: impl FnMut(&Stack) -> bool,
+) -> bool {
+    cartridge_ready(cartridge, state)
+        || !staged
+            .items
+            .iter()
+            .any(|row| state.policy.allows(&row.sample) && target_allows(&row.sample))
+}
+
+/// Carry the released Stack quota across the actual resources of one
+/// finite owned item bank and this exact cartridge. All rows extend the
+/// same pure bank image; publish both original cells only once.
+fn classify_owned_stack_work<'w>(
+    world: World<'w>,
+    stack: &Stack,
+    disk: &disk::Disk,
+    state: &Interface,
+    target: &Target,
+) -> Option<InputResult<TargetEdit<'w>>> {
+    let (before, bank_contents) = target.stack_work_item_snapshot(world)?;
+    let (source, capacity) = if state.extract {
+        (&bank_contents.items, disk.remaining())
+    } else {
+        (&disk.items, bank_contents.remaining())
+    };
+    let rows = bounded_stack_work_rows(
+        source,
+        transfer_quota(disk, &state.policy),
+        capacity,
+        state.extract,
+        |item| state.policy.allows(item) && target.stack_work_allows(item, !state.extract),
+    )?;
+    let mut bank = before.nbt.clone();
+    let mut cartridge = disk.clone();
+    for entry in rows {
+        let amount = u32::try_from(entry.count).ok()?;
+        let (replacement, moved) = target.prepare_stack_work_move(
+            world,
+            &before,
+            &bank,
+            &entry.sample,
+            amount,
+            !state.extract,
+        )?;
+        if moved.accepted != amount || moved.stored != amount {
+            return None;
+        }
+        let paid = if state.extract {
+            cartridge.insert(&entry.sample, amount)
+        } else {
+            cartridge.withdraw(&entry.sample, amount)
+        };
+        if paid != amount {
+            return None;
+        }
+        bank = replacement;
+    }
+    // The released transfer checks its source again after the paid rows.
+    // Re-decode this exact staged bank, not the old live preimage. The only
+    // newly admitted extraction path can prove inherent full or exhausted
+    // eligible stock, so it can move the paid cartridge in the same CAS.
+    let complete = if state.extract {
+        let staged = disk::decode_block(&fastnbt::from_bytes(&bank).ok()?, bank_contents.tier)?;
+        owned_extract_ready(&cartridge, &staged, state, |item| {
+            target.stack_work_allows(item, false)
+        })
+    } else {
+        false
+    };
+    let replacement = disk::replace_cartridge_contents(stack, &cartridge)?;
+    let edit = TargetEdit::SavedCell(target.site, before, bank);
+    Some(if complete {
+        InputResult::TransferComplete(replacement, edit)
+    } else {
+        InputResult::Transfer(replacement, edit)
+    })
 }
 
 /// Read-only transfer preparation. A rejected capacity/filter check does not
@@ -508,6 +728,231 @@ fn classify_barrel<'w>(
     }
     let slots = ExternalSlots::open(api, world, endpoint)?;
     classify_barrel_slots(&slots, external, stack, disk, state)
+}
+
+const ORDINARY_BARREL_SLOTS: u32 = 27;
+
+type NativeStackRoute = ((Pos, EntitySnapshot), (Pos, EntitySnapshot), External);
+
+fn native_stack_route(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    net: &Network,
+    endpoint: Endpoint,
+) -> Option<NativeStackRoute> {
+    let [(contact, face)] = net.external.as_slice() else {
+        return None;
+    };
+    let direct = |pos| (0..6).any(|side| network::neighbor(net.controller, side) == Some(pos));
+    if net.nodes.len() != 3
+        || !net.drives.is_empty()
+        || !net.storage_blocks.is_empty()
+        || !net.bridges.is_empty()
+        || !net.transmitters.is_empty()
+        || !direct(site)
+        || !direct(*contact)
+        || transfer::endpoint(*contact, *face)? != endpoint
+    {
+        return None;
+    }
+    let machine = world.entity_snapshot(site)?;
+    if crate::blocks::node(api.content, machine.state)?.role != Role::DiskInterface {
+        return None;
+    }
+    let before = world.entity_snapshot(*contact)?;
+    let node = crate::blocks::node(api.content, before.state)?;
+    let policy = External::decode(&fastnbt::from_bytes(&before.nbt).ok()?)?;
+    let root = world.entity_snapshot(net.controller)?;
+    if node.role != Role::External
+        || node.face != *face
+        || !policy.can_insert
+        || policy.redstone != storage_policy::Redstone::Ignore
+        || crate::blocks::node(api.content, root.state)?.role != Role::Controller
+    {
+        return None;
+    }
+    Some(((*contact, before), (net.controller, root), policy))
+}
+
+/// One complete ordinary native page. Missing, truncated or loot-bearing
+/// providers cannot authorize the new all-row batch.
+fn barrel_stack_page(
+    api: Runtime,
+    world: World<'_>,
+    endpoint: Endpoint,
+) -> Option<(u32, Vec<(u32, Stack)>)> {
+    let mut live = [moddedmc_api::content::UNLOADED_STATE];
+    if !world.read(&[endpoint.pos], &mut live)
+        || api.content.describe_state(live[0])?.split('[').next()? != "minecraft:barrel"
+        || !containers::require_catalogue_bucket()
+            .ok()?
+            .can_inspect_native(world, endpoint.pos, live[0])
+    {
+        return None;
+    }
+    let container = api.containers.at(world, endpoint.pos, endpoint.face)?;
+    if container.slots()? != ORDINARY_BARREL_SLOTS {
+        return None;
+    }
+    let page = container.page(0, ORDINARY_BARREL_SLOTS)?;
+    if page.next != ORDINARY_BARREL_SLOTS {
+        return None;
+    }
+    let mut occupied = page
+        .stacks
+        .into_iter()
+        .map(|(slot, raw)| (slot < ORDINARY_BARREL_SLOTS).then_some((slot, Stack::parse(&raw)?)))
+        .collect::<Option<Vec<_>>>()?;
+    occupied.sort_unstable_by_key(|(slot, _)| *slot);
+    // With every physical slot occupied, the chosen pre-existing exact
+    // matching stacks are the only possible destinations irrespective of
+    // the platform's empty-slot or resource iteration ordering.
+    if occupied.len() != ORDINARY_BARREL_SLOTS as usize
+        || occupied.windows(2).any(|rows| rows[0].0 == rows[1].0)
+    {
+        return None;
+    }
+    Some((live[0], occupied))
+}
+
+/// One already matching physical slot has room for this entire row, with
+/// no competing partial slot or malformed matching capacity.
+fn unique_native_stack_room<'a>(
+    occupied: &'a [(u32, Stack)],
+    sample: &Stack,
+    amount: u32,
+) -> Option<&'a (u32, Stack)> {
+    if amount == 0 || amount > 64 {
+        return None;
+    }
+    let mut available = None;
+    for entry in occupied.iter().filter(|(_, item)| item.same_item(sample)) {
+        if entry.1.count > 64 {
+            return None;
+        }
+        if entry.1.count < 64 {
+            if available.is_some() || amount > 64 - entry.1.count {
+                return None;
+            }
+            available = Some(entry);
+        }
+    }
+    available
+}
+
+/// Admit one exact already matching physical stack per resource. This avoids
+/// claiming unverified assignment of competing empty slots or partial merges.
+fn native_stack_credit(
+    api: Runtime,
+    slots: &ExternalSlots<'_>,
+    (endpoint, state): (Endpoint, u32),
+    occupied: &[(u32, Stack)],
+    external: &External,
+    entry: &disk::Record,
+) -> Option<NativeStackCredit> {
+    let amount = u32::try_from(entry.count).ok()?;
+    if !external.permits_item(&entry.sample, true)
+        || api.stacks.info(&entry.sample.raw)?.max_count != 64
+    {
+        return None;
+    }
+    let (slot, old) = unique_native_stack_room(occupied, &entry.sample, amount)?;
+    let (_, moved, change) = slots.plan(*slot, external, &entry.sample, amount, true, false)?;
+    let Change::Slot {
+        endpoint: target,
+        state: observed,
+        slot: selected,
+        expected,
+        raw,
+        insert: true,
+        ..
+    } = change
+    else {
+        return None;
+    };
+    let prior = Stack::parse(&expected)?;
+    let offered = Stack::parse(&raw)?;
+    if target != endpoint
+        || observed != state
+        || selected != *slot
+        || moved != amount
+        || !prior.same_item(old)
+        || prior.count != old.count
+        || !offered.same_item(&entry.sample)
+        || offered.count != amount
+    {
+        return None;
+    }
+    Some(NativeStackCredit {
+        slot: selected,
+        expected,
+        offered: raw,
+    })
+}
+
+/// All eligible physical disk rows fit this one ordinary provider, with no
+/// contention for their matching slots. Preserve existing partial paths.
+fn classify_native_stack_insert<'w>(
+    api: Runtime,
+    world: World<'w>,
+    (site, net): (Pos, &Network),
+    endpoint: Endpoint,
+    stack: &Stack,
+    disk: &disk::Disk,
+    state: &Interface,
+) -> Option<InputResult<TargetEdit<'w>>> {
+    if state.extract || disk.tier.fluid() || disk.tier.unlimited() || state.policy.rate() != 64 {
+        return None;
+    }
+    let service = containers::require_mixed_item_batch().ok()?;
+    let (contact, controller, external) = native_stack_route(api, world, site, net, endpoint)?;
+    let rows = stack_work_rows(
+        &disk.items,
+        transfer_quota(disk, &state.policy),
+        64,
+        |item| state.policy.allows(item),
+    )?;
+    let (native_state, occupied) = barrel_stack_page(api, world, endpoint)?;
+    let slots = ExternalSlots::open_readonly(api, world, endpoint)?;
+    if slots.size != ORDINARY_BARREL_SLOTS {
+        return None;
+    }
+    let mut cartridge = disk.clone();
+    let mut credits = Vec::<NativeStackCredit>::new();
+    for entry in rows {
+        let credit = native_stack_credit(
+            api,
+            &slots,
+            (endpoint, native_state),
+            &occupied,
+            &external,
+            entry,
+        )?;
+        let amount = u32::try_from(entry.count).ok()?;
+        if credits.iter().any(|prior| prior.slot == credit.slot)
+            || cartridge.withdraw(&entry.sample, amount) != amount
+        {
+            return None;
+        }
+        credits.push(credit);
+    }
+    if !cartridge_ready(&cartridge, state) {
+        return None;
+    }
+    let replacement = disk::replace_cartridge_contents(stack, &cartridge)?;
+    Some(InputResult::TransferComplete(
+        replacement,
+        TargetEdit::NativeBatch(NativeStackBatch {
+            service,
+            endpoint,
+            state: native_state,
+            contact,
+            controller,
+            occupied,
+            credits,
+        }),
+    ))
 }
 
 fn classify_barrel_slots<'w>(
@@ -661,7 +1106,9 @@ fn classify_mixed<'w>(
             )?,
         };
         match result {
-            result @ (InputResult::Transfer(..) | InputResult::Pending) => return Some(result),
+            result @ (InputResult::Transfer(..)
+            | InputResult::TransferComplete(..)
+            | InputResult::Pending) => return Some(result),
             InputResult::Blocked => blocked = true,
             InputResult::Ready => {}
         }
@@ -765,10 +1212,46 @@ fn classify_external_fluid<'w>(
     Some(InputResult::Blocked)
 }
 
-pub fn work(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
+// Transient live block-entity phase, never persisted with a disk or settings.
+#[derive(Clone, Copy)]
+pub(super) struct ActiveTick {
+    pub(super) state: u32,
+    pub(super) incarnation: u64,
+    pub(super) phase: i32,
+}
+
+impl ActiveTick {
+    pub(super) fn due(self, rate: u64) -> bool {
+        // Java's signed remainder has the same zero test, including MIN.
+        u64::from(self.phase.unsigned_abs()).is_multiple_of(rate)
+    }
+}
+
+// The fast phase gate needs only the real current Port settings, not a
+// decode of every cartridge. Work revalidates the complete admitted image.
+pub(super) fn active_policy(snapshot: &EntitySnapshot) -> Option<Port> {
+    let root = fastnbt::from_bytes::<Compound>(&snapshot.nbt).ok()?;
+    let Some(raw) = root.get(KEY) else {
+        return Some(Port::defaults(false));
+    };
+    let Value::Compound(raw) = raw else {
+        return None;
+    };
+    Port::decode(raw, false)
+}
+
+pub(super) fn work(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    net: &Network,
+    active: Option<ActiveTick>,
+) {
     let Some((before, replacement, edit)) =
         settings::prepare::<Interface, _>(world, site, |state| {
-            if !state.policy.enabled(world.has_neighbor_signal(site)) {
+            if active.is_some_and(|tick| !tick.due(state.policy.work_tick_rate()))
+                || !state.policy.enabled(world.has_neighbor_signal(site))
+            {
                 return None;
             }
             let targets = storage_policy::targets(api, world, net, !state.extract)?;
@@ -782,8 +1265,33 @@ pub fn work(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
                 _ => None,
             };
             state.prepare_work(|stack, disk, state| {
+                if !disk.tier.fluid()
+                    && !disk.tier.unlimited()
+                    && state.policy.rate() == 64
+                    && net.external.is_empty()
+                    && net.drives.is_empty()
+                    && net.bridges.is_empty()
+                    && net.storage_blocks.len() == 1
+                    && let [target] = targets.as_slice()
+                    && target.stack_work_item_bank()
+                    && let Some(planned) =
+                        classify_owned_stack_work(world, stack, disk, state, target)
+                {
+                    return planned;
+                }
                 if let Some((endpoint, policy)) = sole_external {
                     if targets.is_empty() {
+                        if let Some(planned) = classify_native_stack_insert(
+                            api,
+                            world,
+                            (site, net),
+                            endpoint,
+                            stack,
+                            disk,
+                            state,
+                        ) {
+                            return planned;
+                        }
                         let planned = if disk.tier.fluid() {
                             classify_external_fluid(world, stack, disk, state, endpoint, policy)
                         } else {
@@ -818,6 +1326,11 @@ pub fn work(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
     else {
         return;
     };
+    if active
+        .is_some_and(|tick| tick.state != before.state || tick.incarnation != before.incarnation)
+    {
+        return;
+    }
     let owner = Participant {
         position: site,
         expected: &before,
@@ -826,6 +1339,9 @@ pub fn work(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
     match edit {
         Some(TargetEdit::NativeSlot(change)) => {
             change.commit(api, world, owner);
+        }
+        Some(TargetEdit::NativeBatch(batch)) => {
+            batch.commit(api, world, owner);
         }
         Some(TargetEdit::SavedCell(target, target_before, target_bytes)) => {
             // Neither replacement is published if either participant changed.
@@ -1094,3 +1610,6 @@ pub fn drop_contents(api: Runtime, ctx: &PlayerWillDestroy<'_>) {
         }
     }
 }
+
+#[cfg(test)]
+mod completion_tests;

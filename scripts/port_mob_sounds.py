@@ -6,7 +6,7 @@ import struct
 from collections import Counter
 
 import port_entities
-from port_classfile import control_edges, control_predecessors, control_reachable, linear_predecessors
+from port_classfile import class_members, control_edges, control_predecessors, control_reachable, linear_predecessors
 from port_crafting import item
 from port_goals import GoalMethods, species_classes
 from port_items import MAX_REGISTRATION_BYTES, method_groups
@@ -244,6 +244,16 @@ def analyze(visitor, release, methods):
             row["review"][field] = f"missing or indirect audio for {key}"
         else:
             row["supported"][field] = key
+    # VoiceMethods reads base-only getters. Keep their metadata receipt,
+    # but never select a voice binding from this exact versioned owner.
+    for owner in sorted(profiles.keys() & class_members(release.hashes).numeric_shadows):
+        row = profiles[owner]
+        reason = f"versioned shadow of direct voice owner {owner}"
+        if row["supported"]:
+            row["base_supported"] = row["supported"]
+            row["review"].update({field: reason for field in row["supported"]})
+            row["supported"] = {}
+        row["versioned_owner"] = owner
     return profiles
 
 
@@ -506,6 +516,8 @@ def select(profiles, rules):
         if owner not in profiles:
             raise ValueError(f"{key}: no sound methods in {owner}")
         row = profiles[owner]
+        if row.get("versioned_owner") == owner:
+            raise ValueError(f"{key}: review versioned voice owner {owner}")
         fields = row["supported"]
         if "volume" in row["review"] or ("volume" in fields and "volume" not in rule["events"]):
             raise ValueError(f"{key}: review changed or unresolved sound volume")

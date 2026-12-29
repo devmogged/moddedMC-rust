@@ -48,6 +48,71 @@ class SuiteTest(unittest.TestCase):
         self.assertIsNone(trial)
         self.assertFalse((self.directory / "crates").exists())
 
+    def test_project_identity_uses_verified_metadata_not_reopened_declarations(self):
+        from port_jar import Release
+
+        source = self.archive("identity.jar", {"fabric.mod.json": {"id": "first"},
+                                               "data/sample/recipe/paper.json": CRAFT})
+        release = Release(source)
+        entry = {"jar": str(source)}
+        self.assertEqual(port_project.identity(entry, release), {"mods": ["first"]})
+        self.archive("identity.jar", {"fabric.mod.json": {"id": "replacement"},
+                                     "data/sample/recipe/paper.json": CRAFT})
+        with self.assertRaisesRegex(ValueError, "metadata bytes changed since release analysis"):
+            port_project.identity(entry, release)
+
+        metadata_less = self.archive("data.zip", {"data/sample/recipe/paper.json": CRAFT})
+        self.assertEqual(port_project.identity({"jar": str(metadata_less)}, Release(metadata_less)),
+                         {"namespaces": ["sample"]})
+
+    def test_shared_port_stage_does_not_admit_replaced_mod_identity(self):
+        import port_probe
+        from port_jar import Release
+
+        packages = self.root / "packages"
+        packages.mkdir()
+        port = self.root / "sample"
+        port.mkdir()
+        # Owned stand-in bytes: stage_releases only copies and hashes them.
+        package = packages / "sample.mmc"
+        package.write_bytes(b"synthetic native package fixture")
+        first = self.archive("first.jar", {"fabric.mod.json": {"id": "first"}})
+        second = self.archive("second.jar", {"fabric.mod.json": {"id": "second"},
+                                             "data/sample/recipe/paper.json": CRAFT})
+        entries = [{"jar": str(path), "port": str(port)} for path in (first, second)]
+
+        def staged(name, releases):
+            directory = self.root / name
+            directory.mkdir()
+            return directory, port_probe.stage_releases(
+                entries, directory, packages, "probe", [(release, None) for release in releases])
+
+        distinct = [Release(first), Release(second)]
+        directory, stream = staged("distinct", distinct)
+        reports = list(stream)
+        self.assertEqual([report["sha256"] for report, _, _ in reports], [release.sha256 for release in distinct])
+        self.assertEqual(reports[0][0]["package_sha256"], reports[1][0]["package_sha256"])
+        self.assertEqual((directory / "mods/sample.mmc").read_bytes(), package.read_bytes())
+
+        self.archive("second.jar", {"fabric.mod.json": {"id": "first"},
+                                    "data/sample/recipe/paper.json": CRAFT})
+        duplicate = [Release(first), Release(second)]
+        self.assertNotEqual(duplicate[0].sha256, duplicate[1].sha256)
+        _, stream = staged("duplicate", duplicate)
+        next(stream)
+        with self.assertRaisesRegex(ValueError, "multiple releases of Java mod first"):
+            next(stream)
+
+        # The preverified second source was a duplicate, even though its
+        # reopened metadata now advertises a distinct ID.
+        self.archive("second.jar", {"fabric.mod.json": {"id": "replacement"},
+                                    "data/sample/recipe/paper.json": CRAFT})
+        _, stream = staged("substituted", duplicate)
+        first_report, _, _ = next(stream)
+        self.assertEqual(first_report["sha256"], duplicate[0].sha256)
+        with self.assertRaisesRegex(ValueError, "metadata bytes changed since release analysis"):
+            next(stream)
+
     def test_generate_separates_disposable_probes_and_player_checks(self):
         source = self.archive("mod.jar", {
             "fabric.mod.json": {"id": "demo"},
@@ -149,6 +214,61 @@ class SuiteTest(unittest.TestCase):
         self.assertEqual(run("YYY", "YYY"), {})
         self.assertIn("demo/tags/item/extra.json", run("YYY", "NYY"))
         self.assertEqual(run("TYU", "UYR")[path], "unresolved ingredient tag")
+
+    def test_required_leaf_is_not_excused_by_an_optional_occurrence(self):
+        jar = self.archive("overlapping-tags.jar", {
+            "data/demo/recipe/parts.json": dict(CRAFT, ingredients=["#demo:parts"]),
+            "data/demo/tags/item/parts.json": {"values": [
+                "minecraft:stone", "#demo:required", {"id": "#demo:optional", "required": False}]},
+            "data/demo/tags/item/required.json": {"values": ["minecraft:paper"]},
+            "data/demo/tags/item/optional.json": {"values": [
+                {"id": "minecraft:paper", "required": False},
+                {"id": "other:bonus", "required": False}]},
+        })
+        report, trial = self.generate(jar)
+        self.assertFalse(report["ingredient_review"])
+        variants = {c["variation"]["choice"]: c for c in report["recipes"] if c["variation"]}
+        self.assertEqual(set(variants), {"minecraft:stone", "minecraft:paper", "other:bonus"})
+        self.assertNotIn("optional", variants["minecraft:paper"]["variation"])
+        self.assertTrue(variants["other:bonus"]["variation"]["optional"])
+
+        # A genuine optional absence can be excused, but the same evidence
+        # from an optional occurrence does not make a required witness optional.
+        missing = {"minecraft:paper", "other:bonus"}
+        recipe_codes = "".join(
+            "U" if c["variation"] and c["variation"]["choice"] in missing else "Y"
+            for c in report["recipes"])
+        tag_codes = "".join("Y" if group[0]["member"] == "minecraft:stone"
+                            else "R" if group[0]["member"].startswith("#")
+                            else "U" for group in trial.checks["tags"])
+        log = f"  ok: port_recipes 0 {recipe_codes}\n  ok: port_tags 0 {tag_codes}\n"
+        issues = port_suite.discrepancies(report, trial.checks, log)
+        self.assertEqual(variants["minecraft:paper"]["status"], "unknown input")
+        self.assertEqual(variants["other:bonus"]["status"], "optional absent")
+        self.assertEqual(issues["demo/recipe/parts.json"], "unknown input")
+        self.assertEqual(issues["demo/tags/item/required.json"], "unknown member")
+
+    def test_required_provenance_does_not_change_explicit_union_tag_branches(self):
+        # The same ID appears with two requirements in the authored local
+        # tags. Intentionally optional synthetic union tag branches still
+        # retain their independent unresolved-tag witness.
+        from types import SimpleNamespace
+
+        source = SimpleNamespace(data={
+            "demo/tags/item/first.json": ({"values": ["other:part", {
+                "id": "other:part", "required": False}]}, b""),
+            "demo/tags/item/second.json": ({"values": [
+                {"id": "other:part", "required": False},
+                {"id": "other:bonus", "required": False}]}, b""),
+        }, issues={})
+        spec = "#demo:first,#demo:second"
+        flags, review = {}, []
+        choices = dict(port_project.matcher.ingredient_choices(
+            (spec,), source, "demo/recipe/parts.json", review, live_optional=flags,
+            union_options={frozenset(spec.split(","))}))
+        self.assertFalse(review)
+        self.assertEqual(set(choices[spec]), {"#demo:first", "#demo:second", "other:part", "other:bonus"})
+        self.assertEqual(flags[spec], {"#demo:first", "#demo:second", "other:bonus"})
 
     def test_external_groups_use_the_live_tag_and_keep_local_examples(self):
         jar = self.archive("external.jar", {

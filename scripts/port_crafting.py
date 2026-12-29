@@ -19,16 +19,33 @@ def item(value):
     return value
 
 
+def ordinary_ingredient_spec(value):
+    """Validate one item/tag choice without resolving an unselected tag."""
+    if isinstance(value, dict) and value.keys() == {"tag"}:
+        return "#" + item(value["tag"])
+    if isinstance(value, dict) and value.keys() == {"item"}:
+        # The old object spelling denotes a literal item, never a live tag.
+        # Only the standalone "#namespace:path" or explicit tag field does.
+        return item(value["item"])
+    if isinstance(value, str) and value.startswith("#"):
+        return "#" + item(value[1:])
+    return item(value)
+
+
 def ingredient(value, tags, chain=(), *, avoid=()):
     if isinstance(value, list) and value:
+        # The selected witness does not establish support for hidden custom
+        # predicates. Refuse an unqualified union before selecting any arm.
+        for index, choice in enumerate(value, 1):
+            try:
+                ordinary_ingredient_spec(choice)
+            except ValueError as error:
+                raise ValueError(f"unsupported ingredient union choice {index}: {error}") from error
         value = next((v for v in value if isinstance(v, str) and v not in avoid), value[0]) if avoid else value[0]
-    if isinstance(value, dict) and value.keys() == {"item"}:
-        value = value["item"]
-    if isinstance(value, dict) and value.keys() == {"tag"}:
-        value = "#" + item(value["tag"])
-    if not isinstance(value, str) or not value.startswith("#"):
-        return item(value)
-    tag = item(value[1:])
+    value = ordinary_ingredient_spec(value)
+    if not value.startswith("#"):
+        return value
+    tag = value[1:]
     if tag in chain or len(chain) >= 32:
         raise ValueError(f"recursive or deep item tag {tag}")
     if tag not in tags:
@@ -157,25 +174,33 @@ def cutting_steps(cases):
 
 
 def tag_examples(port, registry="item", *, alternatives=False, dependencies=()):
-    from port_jar import reason, resource_items, tag_member
+    from port_jar import local_data, reason, resource_items, safe_path, tag_member
     # The first concrete member supplies one test input, not an assertion that
     # every variant of that tag works. Explicit examples override the defaults.
     assets = Path(__file__).resolve().parents[1] / "engine/pumpkin/assets"
-    roots = [assets / "datapack/data", assets / "conventional_tags/data", port / "resources/data"]
+    roots = [assets / "datapack/data", assets / "conventional_tags/data"]
     tags = {}
+
+    def add_example(tag, path):
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        if isinstance(data, dict) and isinstance(data.get("values"), list) and data["values"]:
+            # Loader tags often put an optional cross-mod tag before a direct fallback.
+            members = [v for v in data["values"] if isinstance(v, str)]
+            if registry == "fluid":
+                members.sort(key=lambda v: ":flowing_" in v)
+            if members:
+                tags[tag] = members if alternatives else members[0]
+
     for root in roots:
         for directory in (registry, registry + "s"):
             for path in root.glob(f"*/tags/{directory}/**/*.json"):
                 ns, _, _, *parts = path.relative_to(root).parts
-                tag = f"{ns}:{'/'.join(parts)[:-5]}"
-                data = json.loads(path.read_text(encoding="utf-8-sig"))
-                if isinstance(data, dict) and isinstance(data.get("values"), list) and data["values"]:
-                    # Loader tags often put an optional cross-mod tag before a direct fallback.
-                    members = [v for v in data["values"] if isinstance(v, str)]
-                    if registry == "fluid":
-                        members.sort(key=lambda v: ":flowing_" in v)
-                    if members:
-                        tags[tag] = members if alternatives else members[0]
+                add_example(f"{ns}:{'/'.join(parts)[:-5]}", path)
+    # The user-selected port may contain links/junctions. Use the same
+    # guarded inventory as import and only traverse this tag registry.
+    for name, path in local_data(port, tag_registry=registry).items():
+        ns, _, _, tail = name[:-5].split("/", 3)
+        add_example(f"{ns}:{tail}", safe_path(path))
     # Consult the exact staged dependency archives for missing examples. Never
     # copy dependency tags into the add-on or assume an optional member exists.
     for dep in dependencies:

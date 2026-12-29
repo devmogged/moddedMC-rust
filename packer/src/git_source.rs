@@ -190,15 +190,29 @@ fn object_id(id: &str) -> bool {
             .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
 }
 
+fn strip_git_environment(
+    command: &mut Command,
+    names: impl IntoIterator<Item = std::ffi::OsString>,
+) {
+    for name in names {
+        // Windows environment names are case-insensitive but preserve their
+        // spelling when enumerated. Match the ASCII prefix independently of
+        // spelling and remove the original OS string, including on Unix.
+        if name
+            .as_encoded_bytes()
+            .get(..4)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"GIT_"))
+        {
+            command.env_remove(name);
+        }
+    }
+}
+
 fn command(git_dir: &Path, args: &[&str]) -> Command {
     let mut command = Command::new("git");
     // Never allow an ambient worktree, config override, replacement object or partial-clone
     // lazy fetch to redirect the immutable local object selection.
-    for (name, _) in std::env::vars_os() {
-        if name.to_string_lossy().starts_with("GIT_") {
-            command.env_remove(name);
-        }
-    }
+    strip_git_environment(&mut command, std::env::vars_os().map(|(name, _)| name));
     command
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env(
@@ -540,13 +554,46 @@ pub(crate) mod tests {
     const LOCK: &[u8] =
         b"version = 4\n\n[[package]]\nname = \"fixture-mod\"\nversion = \"1.2.3\"\n";
 
+    #[test]
+    fn git_environment_removes_prefix_case_insensitively_without_mutating_parent() {
+        let mut child = Command::new("git");
+        strip_git_environment(
+            &mut child,
+            [
+                "GIT_DIR",
+                "gIt_Work_Tree",
+                "git_object_directory",
+                "Git_Alternate_Object_Directories",
+                "gIt_Config_Count",
+                "GITHUB_TOKEN",
+                "PATH",
+            ]
+            .map(std::ffi::OsString::from),
+        );
+        // Inspect only the child command builder's explicit removals. Do not
+        // set parent environment variables or run any Git operation.
+        let removed: BTreeSet<_> = child
+            .get_envs()
+            .map(|(key, value)| {
+                assert!(value.is_none());
+                key.to_string_lossy().to_ascii_uppercase()
+            })
+            .collect();
+        assert_eq!(
+            removed,
+            BTreeSet::from([
+                "GIT_DIR".to_owned(),
+                "GIT_WORK_TREE".to_owned(),
+                "GIT_OBJECT_DIRECTORY".to_owned(),
+                "GIT_ALTERNATE_OBJECT_DIRECTORIES".to_owned(),
+                "GIT_CONFIG_COUNT".to_owned(),
+            ])
+        );
+    }
+
     fn checked_git(repo: &Path, args: &[&str]) -> String {
         let mut command = Command::new("git");
-        for (name, _) in std::env::vars_os() {
-            if name.to_string_lossy().starts_with("GIT_") {
-                command.env_remove(name);
-            }
-        }
+        strip_git_environment(&mut command, std::env::vars_os().map(|(name, _)| name));
         let child = command
             .current_dir(repo)
             .env("GIT_CONFIG_NOSYSTEM", "1")

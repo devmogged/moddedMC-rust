@@ -28,16 +28,16 @@
     "scalar_components": {
       "path": "src/release_scalar_components.rs",
       "rules": {
-        "scalar_components-rules.json": "39fa20ef003421f1c4fb08877465f4dae6e15a04ffd2c22849a85d484c33b9d8"
+        "scalar_components-rules.json": "722e836841daf0603e54df2bb47f6068c3b496fc2f9158368e8b8bc6471c9b39"
       },
-      "sha256": "30b4e6bd5941f3a2653ef4e5e52b87847d0edbf35a02e4e2b0302d853cfd63b5"
+      "sha256": "3df37394406b48272a57631e1df082c7fddfade25e4f816976e4f4be65b6936a"
     },
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "7a171155e09f0e60935913b35f2c22c7bee4bb915002a0f439e0b69cc0cd7b9f"
+        "settings-rules.json": "dcc29fe91f91f3eb4a1708aaf5ddd24a180fa154693a5889ef451309d90fa77d"
       },
-      "sha256": "27cdfea29cc50c880ce60e8ef8c80ace6d353dc1b3d63566bb2f5777c02cb5cd"
+      "sha256": "fa33cd3b752b8fbc3f32206606e744c2b4aee6d1167a34c763109eceaf83f7ad"
     },
     "startup_id_lists": {
       "path": "src/release_startup_id_lists.rs",

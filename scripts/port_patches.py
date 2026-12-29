@@ -3,18 +3,19 @@
 
 import argparse
 import json
-import re
 import sys
 import zipfile
 from pathlib import Path
 
 from port_crafting import item
 from port_jar import Release, decode, local_data, safe_path, write_files
-from port_ores import configured_path, fields, path_for, read
+from port_ores import block_state_parts, configured_path, dependency_path, fields, path_for, read
 
 RULES = "patch-rules.json"
 KINDS = ("minecraft:random_patch", "minecraft:flower", "minecraft:no_bonemeal_flower")
 AIR = {"minecraft:air", "minecraft:cave_air", "minecraft:void_air"}
+# The pinned native worldgen JSON reader refuses sources above 8 MiB.
+MAX_NATIVE_WORLDGEN_JSON = 8 << 20
 
 
 def integer(n, low, high):
@@ -113,16 +114,13 @@ def targets(steps):
     return {item(block) for block in blocks} - AIR
 
 
-def state_key(state):
-    if not isinstance(state, dict) or "Name" not in state or state.keys() - {"Name", "Properties"}:
-        raise ValueError("expected one block state")
-    name = item(state["Name"])
-    props = state.get("Properties", {})
-    if not isinstance(props, dict) or not all(isinstance(x, str) and re.fullmatch("[a-z0-9_]+", x)
-                                             for pair in props.items() for x in pair):
-        raise ValueError(f"invalid state properties on {name}")
+def format_state_key(name, props):
     values = ",".join(f"{k}={v}" for k, v in sorted(props.items()))
     return f"{name}[{values}]" if values else name
+
+
+def state_key(state):
+    return format_state_key(*block_state_parts(state))
 
 
 def support(kind):
@@ -138,8 +136,9 @@ def support(kind):
 
 
 def child(state, rules, states):
-    key = state_key(state)
-    if state.get("Properties", {}).get("half") in ("lower", "upper"):
+    name, props = block_state_parts(state)
+    key = format_state_key(name, props)
+    if props.get("half") in ("lower", "upper"):
         raise ValueError(f"review multi-block placement of {key}")
     states.add(key)
     guards = []
@@ -288,6 +287,12 @@ def attach(biome, features, selected, path):
     for index, step in enumerate(groups):
         if not all(isinstance(name, str) for name in step):
             raise ValueError(f"{path}: review inline feature")
+        # Native resolves bare feature IDs to minecraft. A selected strict
+        # ID may therefore already occur under another spelling or step.
+        # Require review rather than rewriting authored membership/order.
+        aliases = [name for name in step if ":" not in name and "minecraft:" + name in selected]
+        if aliases:
+            raise ValueError(f"{path}: review local patch membership alias at step {index}: {aliases}")
         original = features[index] if index < len(features) else []
         expected = [name for name in original if isinstance(name, str) and name in selected]
         current = [name for name in step if name in selected]
@@ -334,7 +339,103 @@ def generate(release, policy):
 
 
 def encode(value):
-    return (json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode()
+    # Match the existing pretty UTF-8 serialization exactly, but do not
+    # accumulate a native-inadmissible output file. Count the final newline.
+    raw = bytearray()
+    for fragment in json.JSONEncoder(ensure_ascii=False, indent=2).iterencode(value):
+        encoded = fragment.encode("utf-8")
+        if len(raw) + len(encoded) + 1 > MAX_NATIVE_WORLDGEN_JSON:
+            raise ValueError("review generated worldgen JSON exceeds native 8 MiB limit")
+        raw.extend(encoded)
+    raw.extend(b"\n")
+    return bytes(raw)
+
+
+def review_extra_local_memberships(local, expected_biomes, selected):
+    """An additional authored biome attachment needs explicit caller review."""
+    class ObjectPairs(list):
+        pass
+
+    for target, local_path in sorted(local.items()):
+        if target in expected_biomes or not target.partition("/")[2].startswith("worldgen/biome/"):
+            continue
+        path = safe_path(local_path)
+        with path.open("rb") as handle:
+            raw = handle.read(MAX_NATIVE_WORLDGEN_JSON + 1)
+        if len(raw) > MAX_NATIVE_WORLDGEN_JSON:
+            continue
+        try:
+            # Like biome_steps, retain top-level feature lists even if an
+            # unrelated effects object repeats keys (native JSON is last-wins).
+            value, _ = decode(raw, target, ObjectPairs)
+        except ValueError:
+            # This check is about extra literal memberships, not the native
+            # validity of unrelated local biome files.
+            continue
+        feature_fields = [v for k, v in value if k == "features"] if isinstance(value, ObjectPairs) else []
+        for groups in feature_fields:
+            if (type(groups) is not list or not all(type(step) is list
+                    and all(isinstance(name, str) for name in step) for step in groups)):
+                continue
+            for index, step in enumerate(groups):
+                canonical = set()
+                for name in step:
+                    try:
+                        canonical.add(item(name if ":" in name else "minecraft:" + name))
+                    except ValueError:
+                        continue
+                if extra := selected.intersection(canonical):
+                    detail = " (ambiguous duplicate features fields)" if len(feature_fields) > 1 else ""
+                    raise ValueError(f"{target}: review extra local patch membership at step {index}"
+                                     f"{detail} for {sorted(extra)}")
+
+
+def review_shared_configured_consumers(local, selected_paths, changed_configured):
+    """Protect explicit extra local placed holders before publishing a changed configured leaf."""
+    if not changed_configured:
+        return
+
+    class ObjectPairs(list):
+        pass
+
+    for target, local_path in sorted(local.items()):
+        namespace, _, relative = target.partition("/")
+        if target in selected_paths or not relative.startswith("worldgen/placed_feature/"):
+            continue
+        path = safe_path(local_path)
+        with path.open("rb") as handle:
+            raw = handle.read(MAX_NATIVE_WORLDGEN_JSON + 1)
+        if len(raw) > MAX_NATIVE_WORLDGEN_JSON:
+            continue
+        try:
+            # Native parses a JSON value with last-wins object keys. Keep
+            # explicit holder fields visible despite duplicated unrelated keys.
+            value, _ = decode(raw, target, ObjectPairs)
+        except ValueError:
+            continue
+        if not isinstance(value, ObjectPairs):
+            continue
+        placements = [v for k, v in value if k == "placement"]
+        if not placements or type(placements[-1]) is not list:
+            continue
+        features = [v for k, v in value if k == "feature"]
+        for reference in features:
+            try:
+                if isinstance(reference, str) and ":" in reference:
+                    # An explicit qualified native holder addresses the
+                    # global configured registry. Derive only its strict
+                    # canonical output path; do not resolve or stage it.
+                    owner = item(reference).split(":")[0]
+                    configured = path_for(owner, "feature", reference)
+                else:
+                    # Keep the existing same-namespace default-ID fence;
+                    # cross-namespace bare aliases remain outside this guard.
+                    configured = dependency_path(namespace, "feature", reference)
+            except ValueError:
+                continue
+            if configured in changed_configured:
+                detail = " (ambiguous duplicate feature fields)" if len(features) > 1 else ""
+                raise ValueError(f"{target}: review shared configured patch {configured}{detail}")
 
 
 def compare(release, port, before=None):
@@ -347,21 +448,28 @@ def compare(release, port, before=None):
         if files.keys() != old.keys() or used != previous:
             raise ValueError("review changed patch paths or biome memberships")
     local = local_data(port)
+    selected = set(policy["features"])
+    expected_biomes = {path for path, _ in used}
+    review_extra_local_memberships(local, expected_biomes, selected)
     pending = {}
+    changed_configured = set()
     for target, value in files.items():
         legacy = target.replace("/worldgen/feature/", "/worldgen/configured_feature/")
         if legacy != target and legacy in local:
             raise ValueError(f"review existing legacy feature {legacy}")
         path = safe_path(local.get(target, port / "resources/data" / target))
         current = decode(path.read_bytes(), target)[1] if path.exists() else None
-        if current == decode(encode(value), target)[1]:
+        encoded = encode(value)
+        if current == decode(encoded, target)[1]:
             continue
         if current is not None or before:
             if not before or current != decode(encode(old[target]), target)[1]:
                 raise ValueError(f"{target}: local edit or omission, check the previous release")
-        pending[path] = encode(value)
-    selected = set(policy["features"])
-    for target in sorted({path for path, _ in used}):
+        pending[path] = encoded
+        if target.partition("/")[2].startswith("worldgen/feature/"):
+            changed_configured.add(target)
+    review_shared_configured_consumers(local, set(files), changed_configured)
+    for target in sorted(expected_biomes):
         if target not in local:
             raise ValueError(f"{target}: missing native biome")
         path = safe_path(local[target])

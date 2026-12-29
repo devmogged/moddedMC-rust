@@ -1,5 +1,6 @@
 /target
 /run
 /cache
+/scripts/__pycache__/
 /engine/target
 /logs

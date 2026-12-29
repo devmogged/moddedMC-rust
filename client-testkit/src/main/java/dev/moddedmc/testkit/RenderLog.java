@@ -28,6 +28,8 @@ public final class RenderLog implements ClientModInitializer {
 
     static boolean isDiagnostic(Level level, String loggerName, String thread, String message) {
         if (!level.isMoreSpecificThan(Level.WARN)) return false;
+        // The Vulkan loader reports broken third-party layers registered on this PC, not our rendering.
+        if (loggerName.contains("VulkanDebug") && message.startsWith("loader_get_json: Failed to open JSON file")) return false;
         String lower = message.toLowerCase(Locale.ROOT);
         String logger = loggerName.toLowerCase(Locale.ROOT);
         boolean error = level.isMoreSpecificThan(Level.ERROR);

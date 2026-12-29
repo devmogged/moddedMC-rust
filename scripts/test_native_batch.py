@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 
 import native_batch as batch
+from port_test_fixture import executable_stub
 
 
 class NativeBatchTest(unittest.TestCase):
@@ -82,6 +83,25 @@ class NativeBatchTest(unittest.TestCase):
             batch.inputs(plan)
         self.assertFalse((self.repo / "run").exists())
 
+    def test_batch_reads_exact_blobs_across_chunks_and_duplicate_contents(self):
+        cases = []
+        for i in range(66):
+            name = f"fixture-{i}"
+            self.write(f"tests/scenarios/{name}.txt", f"# {i % 4}\n" + self.before)
+            cases.append(dict(name=name, seed=12345))
+        self.git("add", "tests")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@invalid.example", "commit", "-qm", "matrix")
+        rev = self.git("rev-parse", "HEAD").decode().strip()
+        folder = self.repo / "snapshot"
+        blobs = batch.freeze(self.repo, rev, folder, cases, self.plan["packages"])
+        self.assertEqual(len(blobs), len(cases) + 3)
+        for name, oid in blobs.items():
+            data = (folder / name).read_bytes()
+            self.assertEqual(hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest(), oid)
+        for case in cases:
+            path = Path(f"tests/scenarios/{case['name']}.txt")
+            self.assertEqual((folder / path).read_text(), (self.repo / path).read_text())
+
     def test_missing_config_and_datapack_refused(self):
         for n, line, reason in (("missing", "config-file ../fixtures/missing.conf x", "missing"),
                                 ("outside", "config-file ../../.git/config x", "unreviewed"),
@@ -92,6 +112,96 @@ class NativeBatchTest(unittest.TestCase):
             rev = self.git("rev-parse", "HEAD").decode().strip()
             with self.assertRaisesRegex(ValueError, reason):
                 batch.freeze(self.repo, rev, self.repo / ("out-" + n), [{"name": n}], self.plan["packages"])
+
+    def test_v3_datapacks_freeze_only_tracked_initial_json_closure(self):
+        import fast_scenario
+        self.write(batch.FAST_RUNNER, (batch.ROOT / batch.FAST_RUNNER).read_text(encoding="utf-8"))
+        source = "tests/fixtures/paid-datapack"
+        meta = self.write(source + "/pack.mcmeta", '{"pack":{"description":"fixture"}}')
+        member = self.write(source + "/data/example/recipe/paid.json", '{"old":true}')
+        header = "mods target/mods/sample.mmc\n"
+        valid = header + f"datapack {source} paid\nstart\nstop\nstart\nstop\n"
+        self.write("tests/scenarios/pack-valid.txt", valid)
+        for name, body in (("late", header + f"start\nstop\ndatapack {source} paid\nstart\nstop\n"),
+                           ("duplicate", valid.replace("start", f"datapack {source} paid\nstart", 1)),
+                           ("escape", valid.replace(source, "tests/fixtures/../escape")),
+                           ("unsafe-dest", valid.replace(" paid\n", " ../paid\n")),
+                           ("device-dest", valid.replace(" paid\n", " con\n")),
+                           ("device-source", valid.replace(source, "tests/fixtures/nul")),
+                           ("missing", valid.replace(source, "tests/fixtures/missing")),
+                           ("helper", header + "start\nsteps pack-helper\nstop\n")):
+            self.write(f"tests/scenarios/pack-{name}.txt", body)
+        self.write("tests/fixtures/scenario-steps/pack-helper.txt", f"datapack {source} paid\n")
+        self.git("add", "scripts", "tests")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@invalid.example", "commit", "-qm", "pack inputs")
+        rev = self.git("rev-parse", "HEAD").decode().strip()
+        member.write_text('{"dirty":true}')
+        self.write(source + "/data/example/recipe/untracked.json", '{}')
+        snap = self.repo / "pack-snapshot"
+        case = [dict(name="pack-valid", seed=12345)]
+        blobs = batch.freeze(self.repo, rev, snap, case, self.plan["packages"], "importer",
+                             runner=batch.FAST_RUNNER)
+        self.assertEqual((snap / member.relative_to(self.repo)).read_text(), '{"old":true}')
+        self.assertEqual((snap / meta.relative_to(self.repo)).read_text(), '{"pack":{"description":"fixture"}}')
+        self.assertEqual(len([p for p in blobs if p.startswith(source + "/")]), 2)
+        with patch.object(fast_scenario, "ROOT", snap):
+            parsed, _ = fast_scenario.read_strict_scenario(snap / "tests/scenarios/pack-valid.txt")
+            self.assertEqual(parsed.count("start"), 2)
+            self.assertEqual(parsed.count(f"datapack {source} paid"), 1)
+        with self.assertRaisesRegex(ValueError, "datapack"):
+            batch.freeze(self.repo, rev, None, case, self.plan["packages"])
+        for name in ("late", "duplicate", "escape", "unsafe-dest", "device-dest", "device-source", "missing", "helper"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                batch.freeze(self.repo, rev, None, [dict(name="pack-" + name)], self.plan["packages"],
+                             "importer", runner=batch.FAST_RUNNER)
+            with self.subTest(strict=name), patch.object(fast_scenario, "ROOT", self.repo), self.assertRaises(ValueError):
+                fast_scenario.read_strict_scenario(self.repo / f"tests/scenarios/pack-{name}.txt")
+
+        # An ordinary directory may contain binary/other formats; v3 does not silently omit them.
+        extra = self.write(source + "/other.txt", "extra")
+        self.git("add", str(extra.relative_to(self.repo)))
+        self.git("-c", "user.name=Test", "-c", "user.email=test@invalid.example", "commit", "-qm", "other member")
+        bad_rev = self.git("rev-parse", "HEAD").decode().strip()
+        with self.assertRaisesRegex(ValueError, "nonportable datapack member"):
+            batch.freeze(self.repo, bad_rev, None, case, self.plan["packages"], "importer", runner=batch.FAST_RUNNER)
+        with patch.object(fast_scenario, "ROOT", self.repo), self.assertRaises(fast_scenario.OtherProfile):
+            fast_scenario.read_strict_scenario(self.repo / "tests/scenarios/pack-valid.txt")
+
+        # Exact tracked bytes, not just a file extension or absence of NUL, must decode.
+        self.git("rm", str(extra.relative_to(self.repo)))
+        invalid = self.write(source + "/data/example/recipe/invalid.json", "")
+        invalid.write_bytes(b"\xff")
+        self.git("add", str(invalid.relative_to(self.repo)))
+        self.git("-c", "user.name=Test", "-c", "user.email=test@invalid.example", "commit", "-qm", "non UTF-8 member")
+        invalid_rev = self.git("rev-parse", "HEAD").decode().strip()
+        with self.assertRaises(UnicodeDecodeError):
+            batch.freeze(self.repo, invalid_rev, None, case, self.plan["packages"], "importer", runner=batch.FAST_RUNNER)
+        with patch.object(fast_scenario, "ROOT", self.repo), self.assertRaises(UnicodeDecodeError):
+            fast_scenario.read_strict_scenario(self.repo / "tests/scenarios/pack-valid.txt")
+
+        # Git mode, not the local checkout or a link target, is authoritative.
+        self.git("rm", str(invalid.relative_to(self.repo)))
+        oid = self.git("hash-object", "-w", str(member.relative_to(self.repo))).decode().strip()
+        self.git("update-index", "--add", "--cacheinfo", f"120000,{oid},{source}/data/example/linked.json")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@invalid.example", "commit", "-qm", "link member")
+        link_rev = self.git("rev-parse", "HEAD").decode().strip()
+        with self.assertRaisesRegex(ValueError, "not a regular tracked datapack file"):
+            batch.freeze(self.repo, link_rev, None, case, self.plan["packages"], "importer", runner=batch.FAST_RUNNER)
+
+    def test_v3_datapack_preview_rejects_reserved_and_wide_implicit_parents_before_staging(self):
+        source = "tests/fixtures/paid-datapack"
+        scenario = ["mods target/mods/sample.mmc", f"datapack {source} paid", "start", "stop"]
+        for members, reason in (([source + "/pack.mcmeta", source + "/data/example/con.json"],
+                                 "nonportable datapack member"),
+                                ([source + "/pack.mcmeta"] + [
+                                    source + f"/data/example/branch-{i}/nested/paid.json" for i in range(255)],
+                                 "portable member count")):
+            stage = []
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                batch.inspect_inputs([dict(name="paid")], self.plan["packages"], lambda _: scenario,
+                                     lambda *paths: stage.extend(paths), profile="importer", infer_seeds=True,
+                                     datapack_members=lambda _: members)
+            self.assertFalse(stage)
 
     def test_config_readiness_freezes_declared_sources_before_play(self):
         mods = "mods target/mods/sample.mmc\n"
@@ -220,13 +330,18 @@ class NativeBatchFastRunnerTest(unittest.TestCase):
             git("init", "-q")
             write(batch.FAST_RUNNER, (batch.ROOT / batch.FAST_RUNNER).read_text(encoding="utf-8"))
             scenario = ("mods target/mods/sample.mmc\nconfig-file ../fixtures/batch.conf game.conf\n"
+                        "datapack tests/fixtures/paid-datapack paid\n"
                         "start\nsteps check\nexpect moddedmc: loaded 1 mods in\n"
+                        "cmd read-pack\nawait 5 ^PACK:tracked-payload$\n"
                         "config-update ../fixtures/batch-next.conf game.conf\n"
                         "cmd read-config\nawait 5 ^CONFIG:changed$\nstop\n")
             write("tests/scenarios/good.txt", scenario)
-            write("tests/scenarios/bad.txt", scenario.replace("steps check", "expect NEVER-SEEN"))
+            write("tests/scenarios/bad.txt", scenario.replace("steps check", "steps wrong"))
+            write("tests/fixtures/scenario-steps/wrong.txt", "cmd mismatch\nawait 0.3 NEVER-SEEN\n")
             write("tests/fixtures/batch.conf", "original\n")
             write("tests/fixtures/batch-next.conf", "changed\n")
+            write("tests/fixtures/paid-datapack/pack.mcmeta", '{"pack":{"description":"fixture"}}')
+            write("tests/fixtures/paid-datapack/data/example/recipe/paid.json", '"tracked-payload"')
             write("tests/fixtures/scenario-steps/check.txt", "expect moddedmc: loaded sample\n")
             git("add", "scripts", "tests")
             git("-c", "user.name=Test", "-c", "user.email=test@invalid.example", "commit", "-qm", "fixture")
@@ -244,8 +359,16 @@ for line in sys.stdin:
         break
     if line.strip() == 'read-config':
         print('CONFIG:' + Path('config/game.conf').read_text().strip(), flush=True)
+    if line.strip() == 'read-pack':
+        assert Path('world/datapacks/paid/pack.mcmeta').is_file()
+        payload = Path('world/datapacks/paid/data/example/recipe/paid.json').read_text().strip('"')
+        print('PACK:' + payload, flush=True)
+    if line.strip() == 'mismatch':
+        print('[bot] error: expected paper 1, got gold_ingot 5')
+        for i in range(8):
+            print('[bot] sound:', i, flush=True)
 """, encoding="utf-8")
-            stub.chmod(0o755)
+            stub = executable_stub(stub)
             mods = Path(tmp) / "mods"
             mods.mkdir()
             (mods / "sample.mmc").write_bytes(b"sample")
@@ -267,6 +390,14 @@ for line in sys.stdin:
             out, = (root / "run/native-batches").iterdir()
             self.assertEqual(json.loads((out / "good.result.json").read_text())["status"], "passed")
             self.assertEqual(json.loads((out / "bad.result.json").read_text())["status"], "failed")
+            from importer_cohort import native_failures
+            cases = [*plan["cases"], {"name": "lost"}]
+            failed, lost = native_failures(out, cases)
+            self.assertEqual((failed["case"], failed["source"], failed["line"]),
+                             ("bad", "tests/fixtures/scenario-steps/wrong.txt", 2))
+            self.assertIn("[bot] error: expected paper 1, got gold_ingot 5", failed["replies"])
+            self.assertLessEqual(len(failed["replies"]), 3)
+            self.assertEqual((lost["case"], lost["status"]), ("lost", "unconfirmed"))
             res = json.loads((out / "result.json").read_text())
             self.assertEqual((res["status"], res["passed"]), ("not_passed", 1))
             log = (out / "good.log").read_text(encoding="utf-8")

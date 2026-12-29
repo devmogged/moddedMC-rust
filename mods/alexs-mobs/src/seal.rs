@@ -163,11 +163,15 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>) {
     };
     apply(mob);
     let [x, y, z] = v.position;
-    for id in es.entities_in(
+    for id in es.entities_matching(
         world,
         [x - 15., y - 7.5, z - 15.],
         [x + 15., y + 7.5, z + 15.],
         mob.id(),
+        entities::ENTITY_HANGING
+            | entities::ENTITY_PUSH_IGNORED
+            | entities::ENTITY_NON_LIVING
+            | entities::ENTITY_IS_PLAYER,
     ) {
         es.with_entity(world, id, |e| {
             if m.kind(e) == Some(KIND) && e.flags() & entities::ENTITY_ALIVE != 0 {
@@ -724,7 +728,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             if s.tempt_delay > 0 {
                 return false;
             }
-            let Some((_, at)) = items::nearest(world, mob, 10., |e| LURE.attracts(e)) else {
+            let Some((_, at)) = items::nearest_player(world, mob, 10., |e| LURE.attracts(e)) else {
                 return false;
             };
             if moving {

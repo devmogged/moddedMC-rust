@@ -197,6 +197,9 @@ client disconnect
 restart
 client reconnect {"timeout_ms":60000}
 client wait_resource_pack {"required":true,"timeout_ms":60000}
+# Pack reload can finish while the level loading screen still intercepts the inventory key.
+client wait_chunks
+client read_screen {"expected_class":null}
 client-step 8 key_press {"mapping":"key.inventory","ticks":1}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/6/item","equals":"minecraft:paper"}
@@ -205,6 +208,7 @@ client assert_result {"pointer":"/slots/6/count","equals":1}
 client assert_result {"pointer":"/slots/46/item","equals":"minecraft:diamond"}
 client assert_result {"pointer":"/slots/46/count","equals":8}
 client assert_result {"pointer":"/slots/47/count","equals":3}
+client screenshot {"name":"oddities-paid-cold"}
 cmd data get entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[{slot:0}].item.components."minecraft:custom_data".BagMark
 expect entity data: 490$
 cmd data get entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[{slot:1}].item.components."minecraft:custom_data".BagMark

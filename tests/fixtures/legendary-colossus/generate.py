@@ -51,7 +51,7 @@ def create():
     folder = Path(__file__).resolve().parent / "datapack"
     files = {
         "pack.mcmeta": {"pack": {"description": "Single-mob Colossus sleep probe (synthetic)",
-                                 "min_format": [121, 0], "max_format": [121, 0]}},
+                                 "min_format": [129, 0], "max_format": [129, 0]}},
         "data/colossus_probe/worldgen/structure/platform.json": {
             "type": "minecraft:jigsaw", "start_pool": name, "biomes": "#minecraft:is_overworld",
             "step": "surface_structures", "terrain_adaptation": "none", "size": 1,

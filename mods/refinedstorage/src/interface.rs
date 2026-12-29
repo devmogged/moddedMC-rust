@@ -9,9 +9,10 @@ use crate::{
     Runtime, Stack, blocks,
     constructor::AUTOCRAFTING_UPGRADE,
     fluid_storage::{self, BUCKET, Record},
+    release_layouts::INTERFACE_SLOTS as FILTER_SLOTS,
     settings::{Compound, Settings},
     storage_policy::Redstone,
-    transfer::{FILTER_SLOTS, matches_filter},
+    transfer::matches_filter,
 };
 use fastnbt::Value;
 use moddedmc_api::{
@@ -253,7 +254,13 @@ impl Settings for Interface {
     }
 }
 
-pub(crate) fn tick(api: Runtime, world: World<'_>, site: Pos, state: u32) {
+pub(crate) fn tick_cached(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    state: u32,
+    networks: &mut Vec<crate::network::Network>,
+) {
     let Some(mut before) = world.entity_snapshot(site).filter(|s| s.state == state) else {
         return;
     };
@@ -261,14 +268,26 @@ pub(crate) fn tick(api: Runtime, world: World<'_>, site: Pos, state: u32) {
         return;
     };
     menu::observe(world, site, &before);
-    let network = config
-        .redstone
-        .active(world.has_neighbor_signal(site))
-        .then(|| crate::graph(api, world, site).ok())
-        .flatten();
-    if blocks::powered(api.content, state) != network.is_some()
+    let enabled = config.redstone == Redstone::Ignore
+        || config.redstone.active(world.has_neighbor_signal(site));
+    let net_index = if enabled {
+        if let Some(index) = networks
+            .iter()
+            .position(|net| net.nodes.contains_key(&site))
+        {
+            Some(index)
+        } else {
+            crate::graph(api, world, site).ok().map(|net| {
+                networks.push(net);
+                networks.len() - 1
+            })
+        }
+    } else {
+        None
+    };
+    if blocks::powered(api.content, state) != net_index.is_some()
         && let Some((definition, _)) = blocks::kind(api.content, state)
-        && let Some(next) = blocks::state(api.content, &definition, 0, network.is_some())
+        && let Some(next) = blocks::state(api.content, &definition, 0, net_index.is_some())
     {
         if !world.compare_state(site, state, next) {
             return;
@@ -280,8 +299,8 @@ pub(crate) fn tick(api: Runtime, world: World<'_>, site: Pos, state: u32) {
         };
         before = active;
     }
-    if let Some(net) = network {
-        let _ = routing::work(api, world, site, &net, before, config);
+    if let Some(index) = net_index {
+        let _ = routing::work(api, world, site, &networks[index], before, config);
     }
 }
 

@@ -7,6 +7,11 @@ import zipfile
 from pathlib import Path
 
 from types import SimpleNamespace
+from unittest.mock import patch
+
+from port_crafting import ingredient
+from port_pot import example as pot_example
+from port_recipes import family_cases
 
 import port_recipe_probe as probe
 import port_recipe_shapes as shapes
@@ -71,6 +76,103 @@ class RecipeProbeTest(unittest.TestCase):
                         dict(SHAPED, result=dict(result, components={"damage": 1}))):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 probe.query(path, invalid)
+
+    def test_selected_witness_refuses_unqualified_union_in_every_position(self):
+        supported = ["demo:plain", {"item": "demo:alternate"}, {"tag": "demo:unloaded"}]
+        self.assertEqual(ingredient(supported, {}), "demo:plain")
+        self.assertEqual(probe.alternatives(supported), "demo:plain,demo:alternate,#demo:unloaded")
+        self.assertEqual(ingredient([{"tag": "demo:present"}, "demo:plain"],
+                                    {"demo:present": "demo:tagged"}), "demo:tagged")
+        self.assertEqual(ingredient(["demo:plain", "demo:alternate", {"tag": "demo:unloaded"}],
+                                    {}, avoid={"demo:plain"}), "demo:alternate")
+        self.assertEqual(ingredient("#demo:outer", {"demo:outer": supported}), "demo:plain")
+        with self.assertRaisesRegex(ValueError, "supply --ingredient"):
+            ingredient([{"tag": "demo:unloaded"}, "demo:plain"], {})
+
+        for unknown in (
+            {"type": "demo:custom_ingredient", "item": "demo:plain"},
+            {"item": "demo:plain", "components": {"minecraft:damage": 1}},
+            {"tag": "demo:invalid", "count": 2},
+            ["demo:nested"],
+            "#not_namespaced",
+        ):
+            for union in ([unknown, "demo:plain"], ["demo:plain", unknown],
+                          ["demo:skip", unknown, "demo:plain"]):
+                with self.subTest(union=union):
+                    with self.assertRaises(ValueError):
+                        probe.alternatives(union)
+                    with self.assertRaises(ValueError):
+                        ingredient(union, {})
+                    with self.assertRaises(ValueError):
+                        ingredient(union, {}, avoid={"demo:skip"})
+
+    def test_literal_item_object_never_becomes_a_tag(self):
+        # The old {"item": ...} object is a literal holder. A defined tag
+        # with the same spelling cannot make the malformed object valid.
+        malformed = {"item": "#demo:plates"}
+        tags = {"demo:plates": ["minecraft:melon_slice", "minecraft:carrot"]}
+        for good in ("#demo:plates", {"tag": "demo:plates"}):
+            self.assertEqual(probe.alternatives(good), "#demo:plates")
+            self.assertEqual(ingredient(good, tags), "minecraft:melon_slice")
+        self.assertEqual(probe.alternatives({"item": "demo:plates"}), "demo:plates")
+        self.assertEqual(ingredient({"item": "demo:plates"}, tags), "demo:plates")
+        with self.assertRaises(ValueError):
+            ingredient(malformed, tags)
+        with self.assertRaises(ValueError):
+            probe.alternatives(malformed)
+        for choices in ([malformed], [malformed, "demo:part"], ["demo:part", malformed]):
+            with self.subTest(choices=choices):
+                with self.assertRaises(ValueError):
+                    probe.alternatives(choices)
+                with self.assertRaises(ValueError):
+                    ingredient(choices, tags)
+                with self.assertRaises(ValueError):
+                    ingredient(choices, tags, avoid={"demo:part"})
+        path = "demo/recipe/legacy.json"
+        malformed_recipe = dict(SHAPED, key={"A": malformed, "B": "demo:part"})
+        with self.assertRaises(ValueError):
+            probe.query(path, malformed_recipe)
+
+        # Farmer's Delight's explicit difference ingredient uses a vegetable
+        # tag minus a literal melon slice. Retain that exact grammar and choice.
+        valid_difference = {"type": "neoforge:difference", "base": {"tag": "demo:plates"},
+                            "subtracted": {"item": "minecraft:melon_slice"}}
+        self.assertEqual(pot_example(valid_difference, tags), "minecraft:carrot")
+        with self.assertRaises(ValueError):
+            pot_example(dict(valid_difference, base=malformed), tags)
+        with self.assertRaises(ValueError):
+            pot_example({"type": "neoforge:compound",
+                         "children": ["demo:part", malformed]}, tags)
+
+    def test_recipe_scenario_reports_unqualified_union_and_component_result(self):
+        valid = dict(SHAPED, key={"A": "demo:part", "B": ["demo:gear", {"tag": "demo:unloaded"}]})
+        invalid_union = dict(valid, key={"A": "demo:part", "B": [
+            "demo:gear", {"type": "demo:custom_ingredient", "item": "demo:special"}]})
+        bad_result = dict(valid, result={"id": "demo:mill", "components": {"minecraft:damage": 1}})
+        literal_tag_union = dict(valid, key={"A": "demo:part", "B": [
+            "demo:gear", {"item": "#demo:unloaded"}]})
+        paths = {
+            "demo/recipe/valid.json": valid,
+            "demo/recipe/hidden_codec.json": invalid_union,
+            "demo/recipe/component_result.json": bad_result,
+            "demo/recipe/literal_tag_union.json": literal_tag_union,
+        }
+        release = SimpleNamespace(data={path: (value, None) for path, value in paths.items()}, issues={})
+        with patch("port_crafting.tag_examples", return_value={}):
+            script, cases, skipped, matched = family_cases(
+                Path("authored-fixture"), {}, release, "craft", list(paths))
+        self.assertEqual([entry["path"] for entry in cases], ["demo/recipe/valid.json"])
+        self.assertEqual(cases[0]["inputs"], {1: "demo:part", 3: "demo:gear", 4: "demo:part"})
+        self.assertEqual([entry["path"] for entry in skipped],
+                         ["demo/recipe/hidden_codec.json", "demo/recipe/component_result.json",
+                          "demo/recipe/literal_tag_union.json"])
+        self.assertIn("unsupported ingredient union choice 2", skipped[0]["reason"])
+        self.assertIn("without components", skipped[1]["reason"])
+        self.assertIn("unsupported ingredient union choice 2", skipped[2]["reason"])
+        self.assertNotIn("demo/recipe/hidden_codec.json", script)
+        self.assertNotIn("demo/recipe/component_result.json", script)
+        self.assertNotIn("demo/recipe/literal_tag_union.json", script)
+        self.assertEqual(matched, [])
 
     def test_audited_wrappers_preserve_the_release_serializer_and_reject_drift(self):
         path = "demo/recipe/upgrade.json"

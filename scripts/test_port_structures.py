@@ -10,199 +10,47 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
+import port_classfile
 import port_structures as structures
 from port_jar import Release
 from port_test_fixture import require_jdk
-
-
-def name(value):
-    return struct.pack(">H", len(value)) + value.encode("ascii")
-
-
-def string(k, v):
-    return b"\x08" + name(k) + name(v)
-
-
-def compounds(k, *values):
-    return b"\x09" + name(k) + struct.pack(">bi", 10, len(values)) + b"".join(v + b"\0" for v in values)
-
-
-def template(target, loot=None):
-    # A jigsaw block followed by its link. Also exercise nested lists and uninteresting NBT fields.
-    body = b"\x0a\0\0\x09" + name("size") + struct.pack(">biiii", 3, 3, 1, 1, 1)
-    body += compounds("palette", string("Name", "minecraft:jigsaw"))
-    data = string("id", "minecraft:jigsaw") + string("pool", target)
-    if loot:
-        data += string("LootTable", loot)
-    pos = b"\x09" + name("pos") + struct.pack(">biiii", 3, 3, 0, 0, 0)
-    state = b"\x03" + name("state") + bytes(4)
-    body += compounds("blocks", pos + state + b"\x0a" + name("nbt") + data + b"\0")
-    return gzip.compress(body + b"\0", mtime=0)
-
-
-def template_pool_fields(palettes, state_fields, *, palette_last=False, nbt_first=False):
-    """Small compressed NBT fixture with explicit state indices and tag ordering."""
-    body = b"\x0a\0\0\x09" + name("size") + struct.pack(">biiii", 3, 3, max(len(state_fields), 1), 1, 1)
-    if len(palettes) == 1:
-        palette = compounds("palette", *(string("id", block) for block in palettes[0]))
-    else:
-        palette = b"\x09" + name("palettes") + struct.pack(">bi", 9, len(palettes))
-        for index, variant in enumerate(palettes):
-            palette += struct.pack(">bi", 10, len(variant))
-            palette += b"".join(string("Name" if index == 0 else "id", block) + b"\0"
-                                for block in variant)
-    blocks = []
-    for index, (state, fields) in enumerate(state_fields):
-        pos = b"\x09" + name("pos") + struct.pack(">biiii", 3, 3, index, 0, 0)
-        state_tag = b"\x03" + name("state") + struct.pack(">i", state)
-        nbt = (b"\x0a" + name("nbt") + string("id", "demo:block_entity") + fields + b"\0"
-               if fields is not None else b"")
-        blocks.append((nbt + state_tag + pos) if nbt_first else (pos + state_tag + nbt))
-    blocks = compounds("blocks", *blocks)
-    body += blocks + palette if palette_last else palette + blocks
-    return gzip.compress(body + b"\0", mtime=0)
-
-
-def coordinate_list(field, tag_type, fmt, values):
-    return (b"\x09" + name(field) + struct.pack(">bi", tag_type, len(values))
-            + struct.pack(">" + fmt * len(values), *values))
-
-
-def template_entity_vectors(integer_type, integer_fmt, entity_rows, *, size=(1, 1, 1), block_pos=(0, 0, 0)):
-    body = b"\x0a\0\0" + coordinate_list("size", integer_type, integer_fmt, size)
-    body += compounds("palette", string("id", "minecraft:jigsaw"))
-    block = coordinate_list("pos", integer_type, integer_fmt, block_pos)
-    block += b"\x03" + name("state") + struct.pack(">i", 0)
-    block += b"\x0a" + name("nbt") + string("pool", "demo:inn") + b"\0"
-    body += compounds("blocks", block) + compounds("entities", *entity_rows)
-    return gzip.compress(body + b"\0", mtime=0)
-
-
-def entity_nbt_fields():
-    return (b"\x0a" + name("nbt") + string("id", "demo:entity")
-            + string("LootTable", "demo:chests/inn") + b"\0")
-
-
-def compound_field(field, body):
-    return b"\x0a" + name(field) + body + b"\0"
-
-
-def template_palette_metadata(palette_fields, block_fields=(), entity_fields=()):
-    body = b"\x0a\0\0" + coordinate_list("size", 3, "i", (1, 1, 1))
-    body += compounds("palette", palette_fields)
-    block = coordinate_list("pos", 3, "i", (0, 0, 0)) + b"\x03" + name("state") + struct.pack(">i", 0)
-    block += b"".join(compound_field("nbt", fields) for fields in block_fields)
-    body += compounds("blocks", block)
-    if entity_fields:
-        entity = coordinate_list("pos", 6, "d", (0.5, 0.0, 0.5))
-        entity += coordinate_list("blockPos", 3, "i", (0, 0, 0))
-        entity += b"".join(compound_field("nbt", fields) for fields in entity_fields)
-        body += compounds("entities", entity)
-    return gzip.compress(body + b"\0", mtime=0)
-
-
-def template_geometry(size, positions, *, size_last=False):
-    body = b"\x0a\0\0"
-    size_field = coordinate_list("size", 3, "i", size)
-    palette = compounds("palette", string("id", "minecraft:jigsaw"))
-    block_rows = []
-    for pos in positions:
-        row = coordinate_list("pos", 3, "i", pos) + b"\x03" + name("state") + struct.pack(">i", 0)
-        row += compound_field("nbt", string("pool", "demo:inn"))
-        block_rows.append(row)
-    blocks = compounds("blocks", *block_rows)
-    body += palette + blocks + size_field if size_last else size_field + palette + blocks
-    return gzip.compress(body + b"\0", mtime=0)
-
-
-def template_block_data(palettes, block_fields, *, palette_last=False, nbt_first=False):
-    """Compressed NBT with exact authored or absent IDs and flexible field order."""
-    body = b"\x0a\0\0" + coordinate_list("size", 3, "i", (max(len(block_fields), 1), 1, 1))
-    if len(palettes) == 1:
-        palette = compounds("palette", *(string("id", block) for block in palettes[0]))
-    else:
-        palette = b"\x09" + name("palettes") + struct.pack(">bi", 9, len(palettes))
-        for index, variant in enumerate(palettes):
-            palette += struct.pack(">bi", 10, len(variant))
-            palette += b"".join(string("Name" if index == 0 else "id", block) + b"\0"
-                                for block in variant)
-    records = []
-    for index, (state, fields) in enumerate(block_fields):
-        pos = coordinate_list("pos", 3, "i", (index, 0, 0))
-        state_tag = b"\x03" + name("state") + struct.pack(">i", state)
-        nbt = compound_field("nbt", fields) if fields is not None else b""
-        records.append(nbt + pos + state_tag if nbt_first else pos + state_tag + nbt)
-    blocks = compounds("blocks", *records)
-    body += blocks + palette if palette_last else palette + blocks
-    return gzip.compress(body + b"\0", mtime=0)
-
-
-def pool(target):
-    element = dict(element_type="minecraft:single_pool_element", location=target, projection="rigid",
-                   processors="demo:processors")
-    return dict(fallback="minecraft:empty", elements=[dict(weight=1, element=element)])
-
-
-def data():
-    return {
-        "worldgen/structure_set/town.json": dict(placement=dict(type="minecraft:random_spread", spacing=30,
-                                                                separation=8, salt=1),
-                                                structures=[dict(weight=1, structure="demo:town")]),
-        "worldgen/structure/town.json": dict(type="minecraft:jigsaw", start_pool="demo:square",
-                                             step="surface_structures", size=1, biomes="#demo:temperate"),
-        "tags/worldgen/biome/temperate.json": dict(values=["minecraft:plains"]),
-        "worldgen/template_pool/square.json": pool("demo:square"),
-        "worldgen/template_pool/inn.json": pool("demo:inn"),
-        "worldgen/processor_list/processors.json": dict(processors=[dict(processor_type="minecraft:nop")]),
-        "structures/square.nbt": template("demo:inn"),
-        "structure/inn.nbt": template("demo:square", "demo:chests/inn"),
-        "loot_tables/chests/inn.json": dict(type="minecraft:chest", pools=[]),
-        "structure/unused.nbt": b"unreachable",
-    }
-
-
-def direct_alias(alias, target):
-    return dict(type="minecraft:direct", alias=alias, target=target)
-
-
-def random_alias(alias, *targets):
-    return dict(type="minecraft:random", alias=alias,
-                targets=[dict(data=target, weight=weight) for target, weight in targets])
-
-
-def random_group_alias(*groups):
-    return dict(type="minecraft:random_group",
-                groups=[dict(data=bindings, weight=weight) for bindings, weight in groups])
-
-
-def direct_alias_data():
-    rows = data()
-    town = rows["worldgen/structure/town.json"]
-    town["start_pool"] = "demo:start_alias"
-    town["pool_aliases"] = [
-        direct_alias("demo:start_alias", "demo:square"),
-        direct_alias("demo:connector", "demo:middle"),
-        direct_alias("demo:middle", "demo:target_a"),
-    ]
-    rows["worldgen/structure/city.json"] = dict(town, pool_aliases=[
-        direct_alias("demo:start_alias", "demo:square"),
-        direct_alias("demo:connector", "demo:target_b"),
-    ])
-    town_set = rows["worldgen/structure_set/town.json"]
-    rows["worldgen/structure_set/city.json"] = dict(
-        town_set, placement=dict(town_set["placement"]),
-        structures=[dict(structure="demo:city", weight=1)])
-    # The same literal connector appears in a shared template and fallback.
-    rows["worldgen/template_pool/square.json"]["fallback"] = "demo:connector"
-    rows["structures/square.nbt"] = template("demo:connector")
-    for suffix in ("a", "b"):
-        rows[f"worldgen/template_pool/target_{suffix}.json"] = pool(f"demo:leaf_{suffix}")
-        # A valid jigsaw graph cycle goes back to the aliased start pool.
-        rows[f"structure/leaf_{suffix}.nbt"] = template("demo:start_alias")
-    return rows
+from port_structure_test_fixture import (
+    other_newlines,
+    name,
+    string,
+    compounds,
+    template,
+    template_pool_fields,
+    coordinate_list,
+    template_entity_vectors,
+    entity_nbt_fields,
+    compound_field,
+    template_palette_metadata,
+    template_geometry,
+    template_block_data,
+    pool,
+    data,
+    direct_alias,
+    random_alias,
+    random_group_alias,
+    direct_alias_data,
+)
 
 
 class TestStructures(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._reader_ctx = port_classfile.reuse_registration_process()
+        cls._reader_ctx.__enter__()
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            cls._reader_ctx.__exit__(None, None, None)
+        finally:
+            super().tearDownClass()
+
     def setUp(self):
         require_jdk()
         tmp = tempfile.TemporaryDirectory()
@@ -585,6 +433,112 @@ class TestStructures(unittest.TestCase):
             self.assertEqual(json.loads(archive.read("data/" + town))["placement"]["exclusion_zone"],
                              root["placement"]["exclusion_zone"])
 
+    def test_structure_exclusion_radius_has_bounded_native_work_admission(self):
+        town = "demo/worldgen/structure_set/town.json"
+        engine = self.root / "minecraft/worldgen/structure_set/villages.json"
+        engine.parent.mkdir(parents=True)
+        engine.write_bytes(b"{}")
+        # Retain zero as the existing native same-chunk tolerance and exercise
+        # the established ordinary radius and exact conservative review edge.
+        for radius in (0, 4, 16):
+            with self.subTest(radius=radius):
+                rows = data()
+                zone = dict(other_set="minecraft:villages", chunk_count=radius)
+                rows["worldgen/structure_set/town.json"]["placement"]["exclusion_zone"] = zone
+                release = self.jar(f"bounded-exclusion-{radius}.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                self.assertIn("minecraft/worldgen/structure_set/villages.json", row["engine"])
+                output = self.root / f"bounded-exclusion-{radius}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    raw = archive.read("data/" + town)
+                    self.assertEqual(raw, release.data[town][1])
+                    self.assertEqual(json.loads(raw)["placement"]["exclusion_zone"], zone)
+
+        invalid = [
+            (-1, "negative structure exclusion radius"),
+            *[(value, "invalid structure exclusion radius")
+              for value in (None, True, False, 1.5, "4", structures.MAX_NATIVE_I32 + 1)],
+            *[(value, "review structure exclusion radius above bounded admission")
+              for value in (17, 1 << 20,
+                            structures.MAX_NATIVE_I32)],
+        ]
+        for index, (radius, diagnostic) in enumerate(invalid):
+            with self.subTest(radius=radius):
+                rows = data()
+                rows["worldgen/structure_set/town.json"]["placement"]["exclusion_zone"] = dict(
+                    other_set="minecraft:villages", chunk_count=radius)
+                release = self.jar(f"invalid-exclusion-{index}.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn(diagnostic, row["review"][town])
+                output = self.root / f"blocked-exclusion-{index}.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
+
+    def test_structure_exclusion_selectors_have_bounded_distinct_admission(self):
+        town = "demo/worldgen/structure_set/town.json"
+        engine_path = "minecraft/worldgen/structure_set/villages.json"
+        engine = self.root / engine_path
+        engine.parent.mkdir(parents=True)
+        engine.write_bytes(b"{}")
+        local_names = [f"demo:other_{index}" for index in range(16)]
+        distinct = ["villages", *reversed(local_names)]
+
+        def fixture(other):
+            rows = data()
+            root = rows["worldgen/structure_set/town.json"]
+            for name in local_names:
+                rows[f"worldgen/structure_set/{name.split(':')[1]}.json"] = dict(
+                    root, placement=dict(root["placement"]))
+            root["placement"]["exclusion_zone"] = dict(other_set=other, chunk_count=4)
+            return rows
+
+        # Preserve scalar, empty list, ordered literal list and its opaque
+        # engine leaf. The importer must not rewrite accepted selectors.
+        accepted = ("villages", "minecraft:villages", [], ["villages"], distinct[:16])
+        for index, other in enumerate(accepted):
+            with self.subTest(other=other):
+                release = self.jar(f"distinct-exclusion-{index}.jar", fixture(other))
+                report, files = structures.inspect(release, patterns=(town,))
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                names = other if isinstance(other, list) else [other]
+                for name in names:
+                    if name in ("villages", "minecraft:villages"):
+                        self.assertIn(engine_path, row["engine"])
+                        self.assertEqual(report["engine_resources"][engine_path], hashlib.sha256(b"{}").hexdigest())
+                    else:
+                        self.assertIn(structures.resource(structures.SET, name), row["resources"])
+                output = self.root / f"distinct-exclusion-{index}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    raw = archive.read("data/" + town)
+                    self.assertEqual(raw, release.data[town][1])
+                    self.assertEqual(json.loads(raw)["placement"]["exclusion_zone"]["other_set"], other)
+
+        refused = [
+            (distinct, "review structure exclusion selectors above bounded admission"),
+            (["demo:other_0", "demo:other_0"], "review duplicate structure exclusion selector"),
+            (["villages", "minecraft:villages"], "review duplicate structure exclusion selector"),
+            (["minecraft:villages", "villages"], "review duplicate structure exclusion selector"),
+            ([None], "invalid structure reference"),
+            (["#demo:unknown"], "review structure-set exclusion tag"),
+        ]
+        for index, (other, diagnostic) in enumerate(refused):
+            with self.subTest(other=other):
+                release = self.jar(f"refused-exclusion-{index}.jar", fixture(other))
+                report, files = structures.inspect(release, patterns=(town,))
+                row, = report["sets"]
+                self.assertIn(diagnostic, row["review"][town])
+                output = self.root / f"blocked-selectors-{index}.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
+
     def test_local_structure_exclusion_cycles_block_dependent_sets_and_staging(self):
         rows = data()
         town = "demo/worldgen/structure_set/town.json"
@@ -606,6 +560,84 @@ class TestStructures(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unresolved"):
             structures.stage(self.root / "blocked-cycle.zip", release, report, files)
         self.assertEqual(structures.cyclic_exclusions({town: {town: structures.SET}}), {town})
+
+    def test_known_local_exclusion_depth_bounds_longest_path_and_preserves_opaque_tail(self):
+        engine = self.root / "minecraft/worldgen/structure_set/villages.json"
+        engine.parent.mkdir(parents=True)
+        engine.write_bytes(b"{}")
+        limit = structures.MAX_LOCAL_EXCLUSION_DEPTH
+        self.assertEqual(limit, 32)
+
+        def member(index):
+            return f"worldgen/structure_set/chain_{index}.json"
+
+        def path(index):
+            return "demo/" + member(index)
+
+        def fixture(depth, *, shared=False):
+            rows = data()
+            root = rows["worldgen/structure_set/town.json"]
+            for index in range(depth + 1):
+                target = f"demo:chain_{index + 1}" if index < depth else "minecraft:villages"
+                if shared and index == 0:
+                    target = ["demo:chain_1", "demo:chain_2"]
+                rows[member(index)] = dict(root, placement=dict(
+                    root["placement"], spacing=1, separation=0, frequency=1.0,
+                    exclusion_zone=dict(other_set=target, chunk_count=0)))
+            return rows
+
+        for depth, shared in ((1, False), (limit, False), (limit, True)):
+            with self.subTest(depth=depth, shared=shared):
+                rows = fixture(depth, shared=shared)
+                release = self.jar("local-exclusion-depth.jar", rows)
+                report, files = structures.inspect(release, patterns=(path(0),))
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                self.assertIn("minecraft/worldgen/structure_set/villages.json", row["engine"])
+                output = self.root / f"local-exclusion-depth-{depth}-{shared}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    for index in range(depth + 1):
+                        self.assertEqual(archive.read("data/" + path(index)),
+                                         json.dumps(rows[member(index)]).encode())
+
+        output = self.root / "blocked-local-exclusion-depth.zip"
+        diagnostic = "local structure-set exclusion depth above bounded admission"
+        for depth in (limit + 1, 70):
+            with self.subTest(depth=depth):
+                rows = fixture(depth)
+                release = self.jar("deep-local-exclusion.jar", rows)
+                report, files = structures.inspect(release, patterns=(path(0),))
+                row, = report["sets"]
+                self.assertIn(diagnostic, row["review"][path(0)])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
+
+                # The shared downstream suffix is still a legal independent
+                # selection: only its own longest known-local path matters.
+                tail = depth - limit
+                report, files = structures.inspect(release, patterns=(path(tail),))
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                self.assertNotIn(path(0), row["resources"])
+                tail_output = self.root / f"local-exclusion-tail-{depth}.zip"
+                structures.stage(tail_output, release, report, files)
+                with zipfile.ZipFile(tail_output) as archive:
+                    self.assertEqual(archive.read("data/" + path(tail)),
+                                     json.dumps(rows[member(tail)]).encode())
+
+        rows = fixture(limit + 1)
+        rows[member(limit + 1)]["placement"]["exclusion_zone"] = dict(
+            other_set="demo:chain_0", chunk_count=0)
+        release = self.jar("deep-local-exclusion-cycle.jar", rows)
+        report, files = structures.inspect(release, patterns=(path(0),))
+        row, = report["sets"]
+        self.assertIn("cyclic local structure-set", row["review"][path(0)])
+        self.assertNotIn(diagnostic, row["review"][path(0)])
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(output, release, report, files)
+        self.assertFalse(output.exists())
 
     def test_structure_exclusion_tags_remain_unresolved(self):
         rows = data()
@@ -657,7 +689,8 @@ class TestStructures(unittest.TestCase):
     def test_random_spread_parameters_require_positive_native_divisor_and_bound(self):
         town = "demo/worldgen/structure_set/town.json"
         maximum = structures.MAX_NATIVE_I32
-        for spacing, separation in ((1, 0), (30, 8), (maximum, 0), (maximum, maximum - 1)):
+        limit = structures.MAX_LOCATE_RANDOM_SPREAD_SPACING
+        for spacing, separation in ((1, 0), (30, 8), (limit, 0), (limit, limit - 1)):
             with self.subTest(spacing=spacing, separation=separation):
                 rows = data()
                 placement = rows["worldgen/structure_set/town.json"]["placement"]
@@ -670,7 +703,9 @@ class TestStructures(unittest.TestCase):
                 output.unlink(missing_ok=True)
                 structures.stage(output, release, report, files)
                 with zipfile.ZipFile(output) as archive:
-                    self.assertEqual(json.loads(archive.read("data/" + town))["placement"], placement)
+                    raw = archive.read("data/" + town)
+                    self.assertEqual(json.loads(raw)["placement"], placement)
+                    self.assertEqual(raw, json.dumps(rows["worldgen/structure_set/town.json"]).encode())
 
         invalid = [
             (dict(spacing=0, separation=-1), "spacing"),
@@ -699,6 +734,54 @@ class TestStructures(unittest.TestCase):
                 self.assertIn("invalid random-spread " + field, row["review"][town])
                 with self.assertRaisesRegex(ValueError, "unresolved"):
                     structures.stage(self.root / "blocked-spacing.zip", release, report, files)
+
+    def test_random_spread_spacing_requires_review_above_locator_arithmetic_bound(self):
+        minimum, maximum = -(1 << 31), (1 << 31) - 1
+        radius, chunk_limit = 100, 1 << 27
+        limit = structures.MAX_LOCATE_RANDOM_SPREAD_SPACING
+        self.assertEqual(limit, 19_933_325)
+        # Bound the entire signed multiplication/addition envelope, not
+        # just the typical world coordinate or one random draw.
+        self.assertGreaterEqual(-chunk_limit - (radius + 1) * limit + 1, minimum)
+        self.assertLessEqual(chunk_limit + (radius + 1) * limit - 2, maximum)
+        for origin in (minimum, -1, 0, maximum):
+            chunk = origin >> 4
+            region = chunk // limit
+            for offset in (-radius, 0, radius):
+                base = (region + offset) * limit
+                for draw in (0, limit - 1):
+                    self.assertGreaterEqual(base, minimum)
+                    self.assertLessEqual(base, maximum)
+                    self.assertGreaterEqual(base + draw, minimum)
+                    self.assertLessEqual(base + draw, maximum)
+        # The conservative envelope no longer covers limit+1; this is
+        # not a claim that the next spacing necessarily overflows.
+        self.assertLess(-chunk_limit - (radius + 1) * (limit + 1) + 1, minimum)
+        self.assertGreater(chunk_limit + (radius + 1) * (limit + 1) - 2, maximum)
+        # Previously admitted maximum spacing with separation=max-1
+        # has draw bound one. With no start found in earlier rings, both
+        # signed radius-two region products overflow even with draw zero.
+        for region in (-1, 0, 1):
+            self.assertGreaterEqual(region * maximum, minimum)
+            self.assertLessEqual(region * maximum, maximum)
+        self.assertLess(-2 * maximum, minimum)
+        self.assertGreater(2 * maximum, maximum)
+
+        town = "demo/worldgen/structure_set/town.json"
+        output = self.root / "blocked-locator-spacing.zip"
+        for spacing, separation in ((limit + 1, 0), (maximum, 0), (maximum, maximum - 1)):
+            with self.subTest(spacing=spacing, separation=separation):
+                rows = data()
+                rows["worldgen/structure_set/town.json"]["placement"].update(
+                    spacing=spacing, separation=separation, frequency=0.0)
+                release = self.jar("locator-spacing-overflow.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn("random-spread spacing above bounded locator admission",
+                              row["review"][town])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
 
     def test_direct_alias_closures_keep_shared_templates_contextual(self):
         rows = direct_alias_data()
@@ -1148,6 +1231,59 @@ class TestStructures(unittest.TestCase):
         with zipfile.ZipFile(output) as archive:
             self.assertEqual(json.loads(archive.read("data/" + path))["elements"][0]["weight"], 150)
 
+    def test_raw_template_pool_expanded_weight_has_bounded_admission(self):
+        def fixture(pool_name, total):
+            rows = data()
+            # Both pools remain distinct, with a genuine named fallback.
+            # The limit applies to each raw pool, not their combined weights.
+            rows["worldgen/template_pool/square.json"]["fallback"] = "demo:inn"
+            for name in ("square", "inn"):
+                row = rows[f"worldgen/template_pool/{name}.json"]
+                row["elements"][0]["weight"] = 150
+            row = rows[f"worldgen/template_pool/{pool_name}.json"]
+            element = row["elements"][0]["element"]
+            full, tail = divmod(total, 150)
+            row["elements"] = [dict(element=element, weight=150) for _ in range(full)]
+            if tail:
+                row["elements"].append(dict(element=element, weight=tail))
+            return rows
+
+        accepted = (("square", 150), ("square", 65535), ("square", 65536), ("inn", 65536))
+        for index, (pool_name, total) in enumerate(accepted):
+            with self.subTest(pool=pool_name, total=total):
+                path = f"demo/worldgen/template_pool/{pool_name}.json"
+                rows = fixture(pool_name, total)
+                release = self.jar(f"bounded-pool-weight-{index}.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                self.assertIn("demo/worldgen/template_pool/square.json", row["resources"])
+                self.assertIn("demo/worldgen/template_pool/inn.json", row["resources"])
+                self.assertIn("demo/worldgen/processor_list/processors.json", row["resources"])
+                output = self.root / f"bounded-pool-weight-{index}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    raw = archive.read("data/" + path)
+                    self.assertEqual(raw, release.data[path][1])
+                    self.assertEqual(sum(entry["weight"] for entry in json.loads(raw)["elements"]), total)
+                    self.assertEqual(archive.read("data/demo/worldgen/template_pool/inn.json"),
+                                     release.data["demo/worldgen/template_pool/inn.json"][1])
+                    self.assertEqual(archive.read("data/demo/structure/square.nbt"),
+                                     rows["structures/square.nbt"])
+
+        refused = (("square", 65537), ("inn", 65537), ("square", 131072))
+        for index, (pool_name, total) in enumerate(refused):
+            with self.subTest(pool=pool_name, total=total):
+                path = f"demo/worldgen/template_pool/{pool_name}.json"
+                release = self.jar(f"oversize-pool-weight-{index}.jar", fixture(pool_name, total))
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn("review template-pool expanded weight above bounded admission", row["review"][path])
+                output = self.root / f"blocked-pool-weight-{index}.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
+
     def test_empty_start_pool_is_review_but_shared_empty_fallback_is_allowed(self):
         rows = data()
         town = "demo/worldgen/structure_set/town.json"
@@ -1194,6 +1330,8 @@ class TestStructures(unittest.TestCase):
         rows = data()
         path = "demo/worldgen/processor_list/processors.json"
         rules = [
+            dict(input_predicate=dict(predicate_type="always_true"), output_state="minecraft:air",
+                 position_predicate=dict(predicate_type="minecraft:always_true")),
             dict(input_predicate=dict(predicate_type="always_true"), output_state="minecraft:air",
                  position_predicate=dict(predicate_type="linear_pos")),
             dict(input_predicate=dict(predicate_type="minecraft:block_match", block="stone"),
@@ -1258,6 +1396,19 @@ class TestStructures(unittest.TestCase):
             (dict(good, output_state=dict(id="stone", properties=None)), "expected an object"),
             (dict(good, location_predicate=dict(predicate_type="blockstate_match")), "exactly one"),
             (dict(good, position_predicate=dict(predicate_type="demo:custom")), "unsupported position rule"),
+            (dict(good, position_predicate=dict(predicate_type="always_true", min_chance=0.5)),
+             "unsupported position rule fields"),
+            (dict(good, position_predicate=dict(predicate_type="minecraft:linear_pos",
+                                                min_distance=20, max_dist=40)),
+             "unsupported position rule fields"),
+            (dict(good, position_predicate=dict(predicate_type="linear_pos", axis="x")),
+             "unsupported position rule fields"),
+            (dict(good, position_predicate=dict(predicate_type="axis_aligned_linear_pos",
+                                                axis="z", max_probability=0.5)),
+             "unsupported position rule fields"),
+            (dict(good, position_predicate=dict(predicate_type="minecraft:axis_aligned_linear_pos",
+                                                min_dist=2, max_dist=8, extra=None)),
+             "unsupported position rule fields"),
             (dict(good, position_predicate=[]), "expected an object"),
             (dict(good, position_predicate=dict(predicate_type="axis_aligned_linear_pos", axis="bad")),
              "invalid position rule axis"),
@@ -1327,12 +1478,99 @@ class TestStructures(unittest.TestCase):
             self.assertEqual(archive.read("data/" + path),
                              json.dumps(rows["worldgen/processor_list/processors.json"]).encode())
 
+    def test_raw_gravity_offset_keeps_bounded_authored_vertical_reach(self):
+        path = "demo/worldgen/processor_list/processors.json"
+        for index, fields in enumerate(({}, {"offset": 0}, {"offset": -2},
+                                        {"offset": -4064}, {"offset": 4064})):
+            with self.subTest(fields=fields):
+                rows = data()
+                processor = dict(processor_type="minecraft:gravity", **fields)
+                rows["worldgen/processor_list/processors.json"] = dict(processors=[processor])
+                release = self.jar(f"bounded-gravity-{index}.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                output = self.root / f"bounded-gravity-{index}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    raw = archive.read("data/" + path)
+                    self.assertEqual(raw, release.data[path][1])
+                    self.assertEqual(json.loads(raw)["processors"], [processor])
+
+        invalid = [
+            *[(value, "invalid processor gravity offset")
+              for value in (None, True, False, 1.5, "2", -(1 << 31) - 1, 1 << 31)],
+            *[(value, "review processor gravity offset outside bounded vertical reach")
+              for value in (-4065, 4065, -(1 << 31), (1 << 31) - 1)],
+        ]
+        for index, (offset, diagnostic) in enumerate(invalid):
+            with self.subTest(offset=offset):
+                rows = data()
+                rows["worldgen/processor_list/processors.json"] = dict(processors=[
+                    dict(processor_type="minecraft:gravity", offset=offset)])
+                release = self.jar(f"invalid-gravity-{index}.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn(diagnostic, row["review"][path])
+                output = self.root / f"blocked-gravity-{index}.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
+
+    def test_adopted_nested_caps_preserve_raw_definitions_and_loot_closure(self):
+        rows = data()
+        processor_path = "worldgen/processor_list/processors.json"
+
+        def capped(limit, delegate):
+            return dict(processor_type="minecraft:capped", limit=limit, delegate=delegate)
+
+        def loot_rule(name):
+            return dict(processor_type="minecraft:rule", rules=[
+                dict(input_predicate=dict(predicate_type="minecraft:always_true"),
+                     output_state="minecraft:chest",
+                     block_entity_modifier=dict(type="minecraft:append_loot", loot_table=name))])
+
+        deep = loot_rule("demo:deep_cap")
+        for _ in range(structures.MAX_CAPPED_CHAIN):
+            deep = capped(1, deep)
+        rows[processor_path] = dict(processors=[
+            capped(0, capped(dict(type="minecraft:constant", value=1), loot_rule("demo:nested_cap"))),
+            capped(1, loot_rule("demo:sibling_cap")),
+            deep,
+        ])
+        loot_paths = [f"loot_table/{name}.json" for name in ("nested_cap", "sibling_cap", "deep_cap")]
+        for path in loot_paths:
+            rows[path] = dict(type="minecraft:chest", pools=[])
+        release = self.jar("nested-caps.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        for path in [processor_path, *loot_paths]:
+            self.assertIn("demo/" + path, row["resources"])
+        output = self.root / "nested-caps.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            for path in [processor_path, *loot_paths]:
+                self.assertEqual(archive.read("data/demo/" + path), json.dumps(rows[path]).encode())
+
+        # Even a terminal under a zero limit must have its named definition.
+        del rows[loot_paths[0]]
+        release = self.jar("nested-caps-missing.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertEqual(row["review"]["demo/" + loot_paths[0]], "missing definition")
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(self.root / "nested-caps-missing.zip", release, report, files)
+
     def test_invalid_raw_processor_scalar_fields_and_providers_require_review(self):
         path = "demo/worldgen/processor_list/processors.json"
         nop = dict(processor_type="minecraft:nop")
         def capped(limit):
             return dict(processor_type="minecraft:capped", limit=limit, delegate=nop)
 
+        too_deep = nop
+        for _ in range(structures.MAX_CAPPED_CHAIN + 1):
+            too_deep = dict(processor_type="minecraft:capped", limit=1, delegate=too_deep)
         invalid = [
             (dict(processor_type="minecraft:block_rot"), "invalid processor integrity probability"),
             (dict(processor_type="minecraft:block_rot", integrity=False), "invalid processor integrity probability"),
@@ -1369,9 +1607,20 @@ class TestStructures(unittest.TestCase):
             (capped(dict(type="minecraft:weighted_list", distribution=[
                 dict(data=1, weight=(1 << 31) - 1), dict(data=2, weight=1)])), "total weight exceeds"),
             (capped(dict(type="minecraft:clamped", min_inclusive=1, max_inclusive=2)), "expected an object"),
+            (too_deep, "capped processor delegate nesting limit"),
+            (dict(processor_type="minecraft:capped", limit=1, delegate=capped(True)),
+             "expected an object"),
             (dict(processor_type="minecraft:capped", limit=1,
-                  delegate=dict(processor_type="minecraft:capped", limit=2, delegate=nop)),
-             "unsupported capped delegate minecraft:capped"),
+                  delegate=dict(processor_type="minecraft:capped", delegate=nop)),
+             "exactly one limit/value"),
+            (dict(processor_type="minecraft:capped", limit=1,
+                  delegate=dict(processor_type="minecraft:capped", limit=2,
+                                delegate=dict(processor_type="demo:unknown"))),
+             "custom processor demo:unknown"),
+            (dict(processor_type="minecraft:capped", limit=1,
+                  delegate=dict(processor_type="minecraft:capped", limit=2,
+                                delegate=dict(processor_type="minecraft:gravity", offset=2))),
+             "unsupported capped delegate minecraft:gravity"),
             (dict(processor_type="minecraft:capped", limit=1,
                   delegate=dict(processor_type="minecraft:gravity", offset=2)),
              "unsupported capped delegate minecraft:gravity"),
@@ -1426,6 +1675,142 @@ class TestStructures(unittest.TestCase):
         row, = report["sets"]
         self.assertNotIn("review", row)
 
+    def test_native_structure_json_size_boundary_and_stage_receipts(self):
+        limit = structures.MAX_NATIVE_STRUCTURE_JSON
+        for kind in (structures.SET, structures.STRUCTURE):
+            name = kind + "/town.json"
+            path = "demo/" + name
+            with self.subTest(kind=kind):
+                rows = data()
+                raw = json.dumps(rows[name]).encode()
+                self.assertLess(len(raw), limit)
+                raw += b" " * (limit - len(raw))
+                rows[name] = raw
+                accepted = self.jar("size-boundary.jar", rows)
+                report, files = structures.inspect(accepted)
+                self.assertNotIn("review", report["sets"][0])
+                output = self.root / (kind.split("/")[-1] + "-size-boundary.zip")
+                structures.stage(output, accepted, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/" + path), raw)
+
+                # The local port inspection sees the same runtime byte limit.
+                port = self.root / ("port-" + kind.split("/")[-1])
+                for member, (_, value) in accepted.data.items():
+                    dest = port / "resources/data" / member
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes(value)
+                local, local_files = structures.inspect(accepted, port=port)
+                self.assertNotIn("review", local["sets"][0])
+                self.assertEqual(local_files[path], raw)
+
+                too_large = raw + b" "
+                self.assertEqual(len(too_large), limit + 1)
+                rows[name] = too_large
+                rejected = self.jar("size-overflow.jar", rows)
+                diagnostic = "structure JSON exceeds native 8 MiB size limit"
+                unresolved, rejected_files = structures.inspect(rejected)
+                self.assertIn(diagnostic, unresolved["sets"][0]["review"][path])
+                refused_output = self.root / "oversized-structure.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(refused_output, rejected, unresolved, rejected_files)
+                self.assertFalse(refused_output.exists())
+
+                (port / "resources/data" / path).write_bytes(too_large)
+                local, _ = structures.inspect(accepted, port=port)
+                self.assertIn(diagnostic, local["sets"][0]["review"][path])
+
+                # The semantic hash is unchanged by whitespace, so an
+                # otherwise coherent forged/old report must still refuse raw
+                # publication even when its exact bytes match the new release.
+                self.assertEqual(accepted.hashes["data", path], rejected.hashes["data", path])
+                report["sha256"] = rejected.sha256
+                report["json_raw_hashes"][path] = hashlib.sha256(too_large).hexdigest()
+                files[path] = too_large
+                with self.assertRaisesRegex(ValueError, diagnostic):
+                    structures.stage(refused_output, rejected, report, files)
+                self.assertFalse(refused_output.exists())
+
+    def test_jigsaw_shared_optional_types_keep_exact_raw_absent_null_and_values(self):
+        path = "demo/worldgen/structure/town.json"
+        for i, values in enumerate((
+                {},
+                dict(is_beached=None, mineshaft_type=None, biome_temp=None,
+                     cluster_probability=None, large_probability=None, setups=[]),
+                dict(is_beached=True, mineshaft_type="normal", biome_temp="warm",
+                     cluster_probability=0, large_probability=0.25, setups=[]))):
+            with self.subTest(values=values):
+                rows = data()
+                rows["worldgen/structure/town.json"].update(values)
+                release = self.jar("jigsaw-shared-types.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                output = self.root / f"jigsaw-shared-types-{i}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/" + path),
+                                     json.dumps(rows["worldgen/structure/town.json"]).encode())
+
+    def test_jigsaw_malformed_shared_fields_require_review_before_staging(self):
+        path = "demo/worldgen/structure/town.json"
+        invalid = [
+            ("is_beached", "false"), ("is_beached", 0),
+            ("mineshaft_type", 1), ("mineshaft_type", []),
+            ("biome_temp", True), ("biome_temp", {}),
+            ("cluster_probability", "0.1"), ("cluster_probability", False),
+            ("large_probability", []), ("large_probability", "1"),
+            ("setups", None), ("setups", {}), ("setups", [{}]),
+            ("setups", [dict(placement="on_land_surface", air_pocket_probability=0.0,
+                             mossiness=0.0, overgrown=False, vines=False,
+                             can_be_cold=False, replace_with_blackstone=False, weight=1.0)]),
+        ]
+        output = self.root / "bad-jigsaw-shared-types.zip"
+        for field, value in invalid:
+            with self.subTest(field=field, value=value):
+                rows = data()
+                rows["worldgen/structure/town.json"][field] = value
+                release = self.jar("bad-jigsaw-shared-types.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                message = ("unsupported Jigsaw setups" if field == "setups"
+                           else f"invalid shared structure field {field}")
+                self.assertIn(message, row["review"][path])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
+
+    def test_jigsaw_shared_float_fields_admit_finite_boundary_and_refuse_overflow(self):
+        path = "demo/worldgen/structure/town.json"
+        source = "worldgen/structure/town.json"
+        boundary = float.fromhex("0x1.fffffep+127")  # exact maximum finite binary32
+        for i, pair in enumerate(((boundary, -boundary), (-boundary, boundary))):
+            with self.subTest(pair=pair):
+                rows = data()
+                rows[source].update(cluster_probability=pair[0], large_probability=pair[1])
+                release = self.jar("jigsaw-f32-boundary.jar", rows)
+                report, files = structures.inspect(release)
+                self.assertNotIn("review", report["sets"][0])
+                output = self.root / f"jigsaw-f32-boundary-{i}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/" + path),
+                                     json.dumps(rows[source]).encode())
+
+        output = self.root / "jigsaw-f32-overflow.zip"
+        for field in ("cluster_probability", "large_probability"):
+            for value in (1e39, -1e39, 10 ** 309, -(10 ** 309)):
+                with self.subTest(field=field, value=value):
+                    rows = data()
+                    rows[source][field] = value
+                    release = self.jar("jigsaw-f32-overflow.jar", rows)
+                    report, files = structures.inspect(release)
+                    diagnostic = f"shared structure field {field} outside finite f32 admission"
+                    self.assertIn(diagnostic, report["sets"][0]["review"][path])
+                    with self.assertRaisesRegex(ValueError, "unresolved"):
+                        structures.stage(output, release, report, files)
+                    self.assertFalse(output.exists())
+
     def test_native_height_provider_shapes_and_optional_defaults(self):
         for provider in (
                 -80, -(1 << 15), (1 << 15) - 1,
@@ -1455,6 +1840,51 @@ class TestStructures(unittest.TestCase):
                       row["review"]["demo/worldgen/structure/town.json"])
         with self.assertRaisesRegex(ValueError, "unresolved"):
             structures.stage(self.root / "two-heights.zip", release, report, files)
+
+    def test_same_kind_height_order_before_staging(self):
+        path = "demo/worldgen/structure/town.json"
+        # Dimension-independent order. Below-top offsets run in the opposite
+        # direction from absolute, above-bottom and relative-to-sea-level.
+        valid = [
+            ("uniform", -10, dict(absolute=0)),
+            ("trapezoid", dict(below_top=5), dict(below_top=2)),
+            ("very_biased_to_bottom", dict(above_bottom=10), dict(above_bottom=20)),
+            ("uniform", dict(relative_to_sea_level=-2), dict(relative_to_sea_level=1)),
+            ("trapezoid", dict(below_top=2), dict(below_top=2)),
+            ("uniform", 4, dict(absolute=4)),
+            # Mixed anchors cannot be ordered without the dimension.
+            ("very_biased_to_bottom", dict(above_bottom=20), dict(below_top=40)),
+        ]
+        invalid = [
+            ("uniform", 12, 11),
+            ("trapezoid", dict(absolute=12), 11),
+            ("uniform", 12, dict(absolute=11)),
+            ("very_biased_to_bottom", dict(above_bottom=3), dict(above_bottom=2)),
+            ("uniform", dict(below_top=2), dict(below_top=3)),
+            ("trapezoid", dict(below_top=2), dict(below_top=3)),
+            ("very_biased_to_bottom", dict(relative_to_sea_level=3), dict(relative_to_sea_level=2)),
+        ]
+        for i, (kind, low, high) in enumerate(valid + invalid):
+            allowed = i < len(valid)
+            with self.subTest(kind=kind, low=low, high=high, allowed=allowed):
+                rows = data()
+                rows["worldgen/structure/town.json"]["start_height"] = dict(
+                    type="minecraft:" + kind, min_inclusive=low, max_inclusive=high)
+                release = self.jar("height-order.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                output = self.root / f"height-order-{i}.zip"
+                if allowed:
+                    self.assertNotIn("review", row)
+                    structures.stage(output, release, report, files)
+                    with zipfile.ZipFile(output) as archive:
+                        self.assertEqual(archive.read("data/" + path),
+                                         json.dumps(rows[path.removeprefix("demo/")]).encode())
+                else:
+                    self.assertIn("inverted structure height range", row["review"][path])
+                    with self.assertRaisesRegex(ValueError, "unresolved"):
+                        structures.stage(output, release, report, files)
+                    self.assertFalse(output.exists())
 
     def test_raw_placement_metadata_requires_native_field_types_before_staging(self):
         path = "demo/worldgen/structure_set/town.json"
@@ -1541,6 +1971,43 @@ class TestStructures(unittest.TestCase):
                 self.assertIn(message, row["review"][path])
                 with self.assertRaisesRegex(ValueError, "unresolved"):
                     structures.stage(self.root / "bad-jigsaw-meta.zip", release, report, files)
+
+    def test_explicit_jigsaw_placement_predicates_need_review(self):
+        path = "demo/worldgen/structure/town.json"
+        # Native Jigsaw has no consumer for these top-level fields. A source
+        # condition cannot be treated as honored just because its JSON parses.
+        for field, value in [
+            ("predicate", {"type": "demo:substrate", "block": "minecraft:stone"}),
+            ("predicates", [{"condition": "demo:block", "inverse": True}]),
+            ("predicate", {}),
+            ("predicates", []),
+        ]:
+            with self.subTest(field=field, value=value):
+                rows = data()
+                rows["worldgen/structure/town.json"][field] = value
+                release = self.jar("unhandled-jigsaw-predicate.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn("unsupported Jigsaw placement predicates", row["review"][path])
+                output = self.root / "unhandled-jigsaw-predicate.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
+
+        # No predicate and explicit nulls remain as before; do not impose
+        # a new generic unknown-field policy or normalize the staged bytes.
+        rows = data()
+        rows["worldgen/structure/town.json"].update(
+            predicate=None, predicates=None, tags="demo:descriptive_tag")
+        release = self.jar("null-jigsaw-predicates.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        output = self.root / "null-jigsaw-predicates.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(archive.read("data/" + path),
+                             json.dumps(rows[path.removeprefix("demo/")]).encode())
 
     def test_structure_spawn_override_preserves_modern_legacy_and_empty_pools(self):
         rows = data()
@@ -1661,6 +2128,45 @@ class TestStructures(unittest.TestCase):
                 self.assertIn(problem, row["review"][path])
                 with self.assertRaisesRegex(ValueError, "unresolved"):
                     structures.stage(self.root / "nested-feature.zip", release, report, files)
+
+    def test_jigsaw_list_nesting_has_conservative_raw_admission_bound(self):
+        pool_path = "demo/worldgen/template_pool/square.json"
+
+        def wrapped_rows(depth):
+            rows = data()
+            square = rows["worldgen/template_pool/square.json"]["elements"][0]
+            element = square["element"]
+            for _ in range(depth):
+                element = dict(element_type="minecraft:list_pool_element",
+                               projection="rigid", elements=[element])
+            square["element"] = element
+            return rows
+
+        for depth in (1, 32):
+            with self.subTest(depth=depth):
+                release = self.jar(f"bounded-list-{depth}.jar", wrapped_rows(depth))
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                self.assertIn("demo/structure/square.nbt", row["resources"])
+                self.assertIn("demo/worldgen/processor_list/processors.json", row["resources"])
+                output = self.root / f"bounded-list-{depth}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/" + pool_path), release.data[pool_path][1])
+
+        # The deep shape also exceeds the native parser's normal JSON
+        # container nesting; never certify or flatten it during import.
+        for depth in (33, 70):
+            with self.subTest(depth=depth):
+                release = self.jar(f"deep-list-{depth}.jar", wrapped_rows(depth))
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn("review Jigsaw list nesting limit", row["review"][pool_path])
+                output = self.root / f"blocked-list-{depth}.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
 
     def test_structure_archive_stays_private_until_receipt_iteration_finishes(self):
         release = self.jar("atomic-stage.jar", data())
@@ -1788,6 +2294,175 @@ class TestStructures(unittest.TestCase):
         with zipfile.ZipFile(output) as archive:
             for path in expected:
                 self.assertEqual(archive.read("data/" + path), files[path])
+
+    def test_structure_loot_reviews_unsupported_effective_native_entry_kinds(self):
+        path = "demo/loot_table/chests/inn.json"
+        linked = "demo/loot_table/linked.json"
+
+        def table(*values):
+            return {"pools": [{"entries": list(values)}]}
+
+        # Cover every actual native entry discriminator, its existing short
+        # spellings and explicit precedence, without validating leaf payloads.
+        valid = table(
+            {"type": "minecraft:item", "name": "minecraft:stone"},
+            {"type": "dynamic", "name": "minecraft:contents"},
+            {"type": "minecraft:empty", "function": "demo:unknown",
+             "opaque_payload": {"type": "demo:unknown"}},
+            {"type": "alternatives", "children": [{"type": "empty"}]},
+            {"type": "minecraft:group", "children": [{"type": "empty"}]},
+            {"type": "sequence", "children": [{"type": "empty"}]},
+            {"type": "minecraft:tag", "name": "minecraft:logs"},
+            {"type": "loot_table", "name": "demo:linked"},
+            {"function": "empty"},
+            {"function": "loot_table", "value": table({"type": "empty"})},
+        )
+        rows = data()
+        rows["loot_table/linked.json"] = {"pools": []}
+        raw = json.dumps(valid, indent=2).encode() + b"\n"
+        rows["loot_tables/chests/inn.json"] = raw
+        release = self.jar("native-loot-entry-kind.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        self.assertIn(linked, row["resources"])
+        output = self.root / "native-loot-entry-kind-valid.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(archive.read("data/" + path), raw)
+            self.assertEqual(archive.read("data/" + linked), files[linked])
+
+        for entry, kind in (
+                ({"type": "demo:custom_entry"}, "demo:custom_entry"),
+                ({"type": "minecraft:unknown"}, "unknown"),
+                ({}, ""),
+                ({"type": None, "function": "empty"}, ""),
+                ({"type": "demo:custom_entry", "function": "empty"}, "demo:custom_entry"),
+                ({"function": "demo:unknown"}, "demo:unknown"),
+                ({"type": "minecraft:alternatives", "children": [
+                    {"type": "empty"}, {"type": "demo:custom_entry"}]}, "demo:custom_entry"),
+                ({"type": "minecraft:loot_table",
+                  "value": table({"type": "demo:custom_entry"})}, "demo:custom_entry")):
+            with self.subTest(entry=entry):
+                rows = data()
+                rows["loot_tables/chests/inn.json"] = table({"type": "empty"}, entry)
+                release = self.jar("native-loot-entry-kind.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertEqual(row["review"][path], f"review unsupported native loot entry kind {kind!r}")
+                rejected = self.root / "native-loot-entry-kind-rejected.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(rejected, release, report, files)
+                self.assertFalse(rejected.exists())
+
+    def test_structure_loot_reviews_implicit_named_entry_discriminators_only(self):
+        path = "demo/loot_table/chests/inn.json"
+        linked = "demo/loot_table/linked.json"
+        diagnostic = "review implicit named loot table entry discriminator"
+        # A condition discriminator is also a native named predicate lookup.
+        predicate = self.root / "minecraft/predicate/loot_table.json"
+        predicate.parent.mkdir(parents=True)
+        predicate.write_bytes(b'{"condition":"minecraft:random_chance","chance":1.0}')
+        builtin = self.root / "minecraft/loot_table/fixture.json"
+        builtin.parent.mkdir(parents=True)
+        builtin.write_bytes(b'{"pools":[]}')
+
+        def table(entry):
+            return {"pools": [{"entries": [entry]}]}
+
+        for entry in (
+                {"function": "minecraft:loot_table", "value": "demo:linked"},
+                {"type": "minecraft:group", "children": [
+                    {"function": "loot_table", "name": "demo:linked"}]},
+                {"condition": "minecraft:loot_table", "value": "demo:linked"},
+                {"condition": "loot_table", "function": "empty", "name": "demo:linked"},
+                {"function": "loot_table", "value": "fixture", "name": {"pools": []}},
+                {"type": "minecraft:loot_table", "value": table(
+                    {"function": "loot_table", "name": "demo:linked"})}):
+            with self.subTest(implicit=entry):
+                rows = data()
+                rows["loot_table/linked.json"] = {"pools": []}
+                rows["loot_tables/chests/inn.json"] = table(entry)
+                release = self.jar("implicit-loot-entry.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertEqual(row["review"][path], diagnostic)
+                output = self.root / "implicit-loot-entry-rejected.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
+
+        for ordinal, (entry, expected, engine) in enumerate((
+                ({"type": "minecraft:loot_table", "value": "demo:linked",
+                  "name": "demo:unselected", "function": "empty"}, True, False),
+                ({"type": "loot_table", "name": "fixture"}, False, True),
+                ({"type": "empty", "function": "loot_table", "value": "demo:unselected"},
+                 False, False),
+                ({"type": "empty", "opaque": {"function": "loot_table", "value": "demo:unselected"}},
+                 False, False),
+                ({"function": "loot_table", "value": table({"type": "empty"}),
+                  "name": "demo:unselected"}, False, False))):
+            with self.subTest(explicit_or_inline=entry):
+                rows = data()
+                rows["loot_table/linked.json"] = {"pools": []}
+                raw = json.dumps(table(entry), indent=2).encode() + b"\n"
+                rows["loot_tables/chests/inn.json"] = raw
+                release = self.jar("implicit-loot-entry.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                self.assertEqual(linked in row["resources"], expected)
+                self.assertEqual("minecraft/loot_table/fixture.json" in row["engine"], engine)
+                self.assertNotIn("demo/loot_table/unselected.json", row["resources"])
+                output = self.root / f"implicit-loot-entry-valid-{ordinal}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/" + path), raw)
+                    self.assertEqual("data/" + linked in archive.namelist(), expected)
+
+    def test_structure_loot_requires_entries_array_in_each_present_pool(self):
+        path = "demo/loot_table/chests/inn.json"
+
+        def inline(table):
+            return {"pools": [{"entries": [{"type": "minecraft:loot_table", "value": table}]}]}
+
+        for ordinal, table in enumerate((
+                {}, {"pools": []}, {"pools": [{"entries": []}]},
+                {"pools": [{"entries": [{"type": "minecraft:empty"}]}]},
+                inline({}), inline({"pools": []}), inline({"pools": [{"entries": []}]}))):
+            with self.subTest(valid=table):
+                rows = data()
+                # Preserve the exact authored raw bytes, not a rewritten empty pool.
+                raw = json.dumps(table, indent=2).encode() + b"\n"
+                rows["loot_tables/chests/inn.json"] = raw
+                release = self.jar("loot-pool-required.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                self.assertIn(path, row["resources"])
+                self.assertEqual(files[path], raw)
+                output = self.root / f"loot-pool-valid-{ordinal}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/" + path), raw)
+
+        for table, diagnostic in (
+                ({"pools": [{}]}, "missing loot pool entries"),
+                ({"pools": [{"entries": []}, {"rolls": 1}]}, "missing loot pool entries"),
+                (inline({"pools": [{"rolls": 1}]}), "missing loot pool entries"),
+                ({"pools": [{"entries": None}]}, "expected a list"),
+                (inline({"pools": [{"entries": {}}]}), "expected a list")):
+            with self.subTest(invalid=table):
+                rows = data()
+                rows["loot_tables/chests/inn.json"] = table
+                release = self.jar("loot-pool-required.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertEqual(row["review"][path], diagnostic)
+                output = self.root / "loot-pool-rejected.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
 
     def test_structure_loot_missing_or_cyclic_predicates_refuse_staging(self):
         rows = data()
@@ -2666,7 +3341,10 @@ class TestStructures(unittest.TestCase):
             self.assertIn("trial_chamber/breeze/normal", modes)
             self.assertIn("trial_chamber/breeze/ominous", modes)
             self.assertEqual(digest, hashlib.sha256(raw).hexdigest())
-            registry.write_bytes(raw + b"\n")
+            alternate = other_newlines(raw)
+            registry.write_bytes(alternate)
+            self.assertEqual(structures.native_trial_registry(),
+                             (full, modes, hashlib.sha256(alternate).hexdigest()))
             output = self.root / "named-trial-receipt.zip"
             with self.assertRaisesRegex(ValueError, "engine dependency changed"):
                 structures.stage(output, release, report, files)
@@ -3696,11 +4374,11 @@ class TestStructures(unittest.TestCase):
             loader.write_bytes(loader_raw)
             # The loader receipt also binds LF vs CRLF bytes, while the
             # actual syntax remains readable under either checkout.
-            loader.write_bytes(loader_raw.replace(b"\n", b"\r\n"))
-            fallback.write_bytes(fallback_raw.replace(b"\n", b"\r\n"))
-            crlf = structures.native_loot_registry()
-            self.assertEqual(crlf[:2], (names, keys))
-            self.assertNotEqual(crlf[2:], (bundle_digest, source_digest))
+            loader.write_bytes(other_newlines(loader_raw))
+            fallback.write_bytes(other_newlines(fallback_raw))
+            alternate = structures.native_loot_registry()
+            self.assertEqual(alternate[:2], (names, keys))
+            self.assertNotEqual(alternate[2:], (bundle_digest, source_digest))
             with self.assertRaisesRegex(ValueError, "engine dependency changed"):
                 structures.stage(changed, release, report, files)
             self.assertFalse(changed.exists())
@@ -3803,8 +4481,8 @@ class TestStructures(unittest.TestCase):
             with zipfile.ZipFile(output) as archive:
                 self.assertNotIn("data/" + path, archive.namelist())
 
-            generated.write_bytes(generated_raw.replace(b"\n", b"\r\n"))
-            loader.write_bytes(loader_raw.replace(b"\n", b"\r\n"))
+            generated.write_bytes(other_newlines(generated_raw))
+            loader.write_bytes(other_newlines(loader_raw))
             names, changed = structures.native_processor_registry()
             self.assertEqual(names, actual)
             self.assertNotEqual(changed, digest)
@@ -3818,8 +4496,8 @@ class TestStructures(unittest.TestCase):
             for bad in (
                     generated_raw.replace(b"Some(Self::MOSSIFY_10_PERCENT)",
                                           b"Some(Self::MOSSIFY_70_PERCENT)", 1),
-                    generated_raw.replace(b'"minecraft:mossify_10_percent",\n',
-                                          b'"minecraft:mossify_70_percent",\n', 1)):
+                    generated_raw.replace(b'"minecraft:mossify_10_percent",',
+                                          b'"minecraft:mossify_70_percent",', 1)):
                 self.assertNotEqual(bad, generated_raw)
                 generated.write_bytes(bad)
                 with self.assertRaisesRegex(ValueError, "invalid pinned engine processor registry"):
@@ -3940,8 +4618,8 @@ class TestStructures(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     structures.native_pool_registry()
             bundle.write_bytes(original)
-            source.write_bytes(generated_raw.replace(b"\n", b"\r\n"))
-            loader.write_bytes(loader_raw.replace(b"\n", b"\r\n"))
+            source.write_bytes(other_newlines(generated_raw))
+            loader.write_bytes(other_newlines(loader_raw))
             names, changed = structures.native_pool_registry()
             self.assertEqual(names, known)
             self.assertNotEqual(changed, receipt)
@@ -4011,3 +4689,30 @@ class TestStructures(unittest.TestCase):
         rows["structure/square.nbt"] = template("demo:other")
         with self.assertRaisesRegex(ValueError, "duplicate structure template"):
             structures.inspect(self.jar("collision.jar", rows))
+
+    def test_warm_structure_reader_matches_cold_and_recovers_after_bad_frame(self):
+        good = template("demo:inn", loot="demo:chests/inn")
+        bad_nbt = gzip.compress(b"\x0a\0\0\x09" + name("blocks") + b"\x0a\xff\xff\xff\xff")
+        f1 = bytearray(struct.pack(">I", len(good)) + good)
+        f2 = bytearray(struct.pack(">I", len(bad_nbt)) + bad_nbt)
+        # Temporarily clear the class-level warm scope so we measure true cold output.
+        token = port_classfile._REGISTRATION_PROCESS.set(None)
+        try:
+            cold1 = port_classfile.read_classes("ReadStructureRefs", f1)
+            cold2 = port_classfile.read_classes("ReadStructureRefs", f2)
+            with patch.object(port_classfile.subprocess, "Popen", wraps=port_classfile.subprocess.Popen) as launches:
+                with port_classfile.reuse_registration_process():
+                    warm1 = port_classfile.read_classes("ReadStructureRefs", f1)
+                    warm2 = port_classfile.read_classes("ReadStructureRefs", f2)
+                    self.assertEqual(warm1, cold1)
+                    self.assertEqual(warm2, cold2)
+                    self.assertEqual(launches.call_count, 1)
+                    # Oversized frame length terminates the stream worker; next valid request restarts cleanly.
+                    oversized = bytearray(struct.pack(">I", (9 << 20)))
+                    with self.assertRaisesRegex(ValueError, "ReadStructureRefs failed"):
+                        port_classfile.read_classes("ReadStructureRefs", oversized)
+                    recovered = port_classfile.read_classes("ReadStructureRefs", f1)
+                    self.assertEqual(recovered, cold1)
+                    self.assertEqual(launches.call_count, 2)
+        finally:
+            port_classfile._REGISTRATION_PROCESS.reset(token)

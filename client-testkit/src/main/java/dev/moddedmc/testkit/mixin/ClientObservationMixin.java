@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Minecraft.class)
 abstract class ClientObservationMixin {
     @Inject(method = "tick", at = @At("HEAD"))
-    private void testkitTick(CallbackInfo ci) { Observations.tick(); }
+    private void testkitTick(CallbackInfo ci) { Observations.tick((Minecraft)(Object)this); }
 
     @Inject(method = "pick", at = @At("RETURN"))
     private void testkitPick(float partialTick, CallbackInfo ci) {

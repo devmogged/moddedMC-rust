@@ -1,0 +1,307 @@
+# packages: sophisticated-storage.mmc
+# Exact released placed Feeding body intersection. Ordinary standalone paid barrel, marked real food/upgrade/cargo, actual negative fully-out and equality and positive center-outside/body-overlap, exact clocks and three cold boots. No linked/broad geometry or old game proof.
+seed 2097
+area 0 149 0 15 159 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd difficulty easy
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setblock 6 153 4 minecraft:smooth_stone
+cmd setworldspawn 4 150 1
+cmd execute if loaded 4 150 4 if block 4 149 4 minecraft:smooth_stone if block 4 150 4 minecraft:air if block 6 153 4 minecraft:smooth_stone if block 6 154 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say FEED_EDGE_ARENA_LOADED
+expect \bFEED_EDGE_ARENA_LOADED$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 150 1.5 0 25
+client wait_position {"pos":[4.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+tick 5
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:iron_barrel 1
+expect Replaced a slot on TestClient with \[Iron Barrel\]$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:feeding_upgrade[minecraft:custom_data={FeedBoundary:6210}] 1
+expect Replaced a slot on TestClient with \[Feeding Upgrade\]$
+cmd item replace entity TestClient hotbar.1 with minecraft:mushroom_stew[minecraft:custom_data={FeedBoundary:6211}] 1
+expect Replaced a slot on TestClient with \[Mushroom Stew\]$
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={FeedBoundary:6212}] 2
+expect Replaced a slot on TestClient with \[Diamond\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {foodLevel:20,Pos:[4.5d,150d,1.5d]} if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:iron_barrel",count:1}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedBoundary:6210}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:mushroom_stew",count:1,components:{"minecraft:custom_data":{FeedBoundary:6211}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{FeedBoundary:6212}}}] unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say FEED_EDGE_REAL_FUNDING
+expect \bFEED_EDGE_REAL_FUNDING$
+client hotbar_select {"slot":4}
+client look_at {"pos":[4.5,149.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,4]}
+client-step 24 use {"ticks":1}
+cmd execute if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:4b}] unless data block 4 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say FEED_EDGE_BARREL_PAID
+expect \bFEED_EDGE_BARREL_PAID$
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client-step 24 use {"ticks":1}
+cmd execute if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedBoundary:6210}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data block 4 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say FEED_EDGE_WRAPPER_PAID
+expect \bFEED_EDGE_WRAPPER_PAID$
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:mushroom_stew"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 20 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:mushroom_stew"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/82/count","equals":0}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:mushroom_stew"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/83/count","equals":2}
+client-step 20 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client-step 20 slot_click {"slot":5,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/5/count","equals":2}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {foodLevel:20} if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedBoundary:6210}}}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:mushroom_stew",count:1,components:{"minecraft:custom_data":{FeedBoundary:6211}}}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{FeedBoundary:6212}}}] unless data block 4 150 4 Items[2] unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say FEED_EDGE_CARGO_PAID
+expect \bFEED_EDGE_CARGO_PAID$
+cmd data get block 4 150 4
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+cmd tp TestClient 8.5 150 4.5 0 0
+client wait_position {"pos":[8.5,150,4.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd effect give TestClient minecraft:hunger 60 255 true
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 360
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd effect clear TestClient minecraft:hunger
+cmd data get entity TestClient foodLevel
+expect following entity data: [0-9]+$
+cmd data get entity TestClient Pos
+expect following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity TestClient Health
+expect following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {foodLevel:0,Pos:[8.5d,150d,4.5d]} if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedBoundary:6210}}}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:mushroom_stew",count:1,components:{"minecraft:custom_data":{FeedBoundary:6211}}}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{FeedBoundary:6212}}}] unless data block 4 150 4 Items[2] unless data entity TestClient Inventory[0] unless data entity TestClient active_effects[{id:"minecraft:hunger"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say FEED_EDGE_FULLY_OUT_REFUSED
+expect \bFEED_EDGE_FULLY_OUT_REFUSED$
+cmd data get block 4 150 4
+expect following block data: \{.*\}$
+cmd tp TestClient 6.5 154 4.5 0 0
+client wait_position {"pos":[6.5,154,4.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 110
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient foodLevel
+expect following entity data: [0-9]+$
+cmd data get entity TestClient Pos
+expect following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity TestClient Health
+expect following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {foodLevel:0,Pos:[6.5d,154d,4.5d]} if block 6 153 4 minecraft:smooth_stone if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedBoundary:6210}}}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:mushroom_stew",count:1,components:{"minecraft:custom_data":{FeedBoundary:6211}}}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{FeedBoundary:6212}}}] unless data block 4 150 4 Items[2] unless data entity TestClient Inventory[0] unless data entity TestClient active_effects[{id:"minecraft:hunger"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say FEED_EDGE_TOUCH_ONLY_REFUSED
+expect \bFEED_EDGE_TOUCH_ONLY_REFUSED$
+cmd data get block 4 150 4
+expect following block data: \{.*\}$
+cmd tp TestClient 8.125 150 4.5 0 0
+client wait_position {"pos":[8.125,150,4.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 110
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient foodLevel
+expect following entity data: [0-9]+$
+cmd data get entity TestClient Pos
+expect following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity TestClient Health
+expect following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {foodLevel:6,Pos:[8.125d,150d,4.5d]} if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedBoundary:6210}}}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:bowl",count:1}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{FeedBoundary:6212}}}] unless data block 4 150 4 Items[{id:"minecraft:mushroom_stew"}] unless data block 4 150 4 Items[2] unless data entity TestClient Inventory[0] unless data entity TestClient active_effects[{id:"minecraft:hunger"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say FEED_EDGE_BODY_OVERLAP_PAID
+expect \bFEED_EDGE_BODY_OVERLAP_PAID$
+cmd data get block 4 150 4
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 8.125 150 4.5 0 0
+client wait_position {"pos":[8.125,150,4.5],"tolerance":0.01}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 110
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient foodLevel
+expect following entity data: [0-9]+$
+cmd data get entity TestClient Pos
+expect following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity TestClient Health
+expect following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd execute if loaded 4 150 4 if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {foodLevel:6,Pos:[8.125d,150d,4.5d]} if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedBoundary:6210}}}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:bowl",count:1}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{FeedBoundary:6212}}}] unless data block 4 150 4 Items[{id:"minecraft:mushroom_stew"}] unless data block 4 150 4 Items[2] unless data entity TestClient Inventory[0] unless data entity TestClient active_effects[{id:"minecraft:hunger"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say FEED_EDGE_COLD_SAME_CUSTODY
+expect \bFEED_EDGE_COLD_SAME_CUSTODY$
+cmd data get block 4 150 4
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+cmd tp TestClient 4.5 150 1.5 0 25
+client wait_position {"pos":[4.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bowl"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/5/count","equals":2}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/87/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/88/count","equals":0}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bowl"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 20 slot_click {"slot":87,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:bowl"}
+client assert_result {"pointer":"/slots/87/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 20 slot_click {"slot":5,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 20 slot_click {"slot":88,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/88/count","equals":2}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client close_screen
+cmd execute if loaded 4 150 4 if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {foodLevel:6} if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedBoundary:6210}}}] unless data block 4 150 4 Items[0] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bowl",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{FeedBoundary:6212}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say FEED_EDGE_COLD_RETURN
+expect \bFEED_EDGE_COLD_RETURN$
+cmd data get block 4 150 4
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 8.125 150 4.5 0 0
+client wait_position {"pos":[8.125,150,4.5],"tolerance":0.01}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 110
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient foodLevel
+expect following entity data: [0-9]+$
+cmd data get entity TestClient Pos
+expect following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity TestClient Health
+expect following entity data: [0-9]+(?:\.[0-9]+)?f$
+cmd execute if loaded 4 150 4 if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {foodLevel:6,Pos:[8.125d,150d,4.5d]} if block 4 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedBoundary:6210}}}] unless data block 4 150 4 Items[0] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bowl",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{FeedBoundary:6212}}}] unless data entity TestClient Inventory[2] unless data entity TestClient active_effects[{id:"minecraft:hunger"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say FEED_EDGE_FINAL_COLD_NO_COPY
+expect \bFEED_EDGE_FINAL_COLD_NO_COPY$
+cmd data get block 4 150 4
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+stop

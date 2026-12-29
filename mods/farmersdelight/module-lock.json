@@ -7,9 +7,9 @@
     "maps": {
       "path": "src/release_item_maps.rs",
       "rules": {
-        "maps-rules.json": "54bb2cfcd89e8541d00aa6c567f3511140b334d6674ac84fc1f6d925bdd75d62"
+        "maps-rules.json": "012c72a2c737d89bc7355ae3bd6958e7e6aad52a435122a3141a832e72c127f3"
       },
-      "sha256": "a9106c81ee0cbeb3f7e697597ed29a4c24d6b84bd95814579e5c500e73bb05aa"
+      "sha256": "727d9709a77fe1517586bfc0195611b92699ce43942c0ac1f3dd42829171ca3f"
     }
   },
   "package": "farmersdelight",

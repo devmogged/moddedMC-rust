@@ -12,8 +12,14 @@ use uuid::Uuid;
 
 use crate::scenario::{Area, Position};
 
+mod canonical;
 mod light;
+mod portal;
+mod saved_biome_cells;
+pub use canonical::{USAGE as CANONICAL_TERRAIN_USAGE, cli as canonical_cli};
 pub use light::compare_lights;
+pub use portal::portal_materials;
+pub use saved_biome_cells::{USAGE as BIOME_CELLS_USAGE, cli as biome_cells_cli};
 
 const PLAYER_FIELDS: &[&str] = &[
     "Pos",
@@ -134,7 +140,7 @@ fn collect_biomes(
         let palette = section
             .get_compound("biomes")
             .ok_or("section with no biomes")?;
-        let (names, indices) = decode_named_palette::<4>(palette, 0, |tag| {
+        let name = |tag: &NbtTag| {
             let NbtTag::String(name) = tag else {
                 return Err("biome palette entries must be registry names".into());
             };
@@ -144,8 +150,25 @@ fn collect_biomes(
             } else {
                 format!("minecraft:{name}")
             })
-        })?;
-        for (index, id) in (&indices).into_iter().enumerate() {
+        };
+        // Java 26.4 saves a biome per block. The middle block of a quart nearly always holds the
+        // quart's own biome; next to a border, the zoom can pick a neighbour.
+        let per_block = palette
+            .get_long_array("data")
+            .is_some_and(|data| data.len() >= 4096 / 64);
+        let (names, indices) = if per_block {
+            let (names, blocks) = decode_named_palette::<16>(palette, 0, name)?;
+            let blocks: Vec<_> = (&blocks).into_iter().collect();
+            let quarts = (0..64).map(|index| {
+                let (x, y, z) = (index & 3, index >> 4, index >> 2 & 3);
+                blocks[(y * 4 + 2) * 256 + (z * 4 + 2) * 16 + x * 4 + 2]
+            });
+            (names, quarts.collect::<Vec<_>>())
+        } else {
+            let (names, quarts) = decode_named_palette::<4>(palette, 0, name)?;
+            (names, (&quarts).into_iter().collect())
+        };
+        for (index, id) in indices.into_iter().enumerate() {
             let quart = [
                 x * 4 + (index & 3) as i32,
                 y + (index >> 4) as i32,
@@ -212,13 +235,18 @@ fn validate_terrain_chunk(data: &NbtCompound, x: i32, z: i32) -> Result<(), Stri
     if data.get_int("xPos") != Some(x) || data.get_int("zPos") != Some(z) {
         return Err("stored coordinates do not match the region slot".into());
     }
-    if !data
-        .get_string("Status")
-        .is_some_and(|state| matches!(state, "minecraft:full" | "full"))
+    // 26.4 renamed Status to status; the native Anvil writer still uses
+    // Status. A valid spelling must not mask an invalid conflicting field.
+    let current = data.get("status");
+    let legacy = data.get("Status");
+    if current.or(legacy).is_none()
+        || ["status", "Status"].into_iter().any(|key| {
+            data.get(key).is_some()
+                && !matches!(data.get_string(key), Some("minecraft:full" | "full"))
+        })
     {
         return Err(format!(
-            "expected a full chunk, got {:?}",
-            data.get("Status")
+            "expected a full chunk, got status={current:?}, Status={legacy:?}"
         ));
     }
     Ok(())
@@ -339,16 +367,26 @@ fn state_name(state: &NbtTag) -> Result<String, String> {
     let (name, properties) = match state {
         NbtTag::String(name) => (name.as_ref(), None),
         NbtTag::Compound(state) => {
-            if let Some(name) = state.get_string("id") {
-                (name, state.get("properties"))
-            } else {
-                (
-                    state
-                        .get_string("Name")
-                        .ok_or("palette entry without a block ID")?,
-                    state.get("Properties"),
-                )
+            // A mixed key family has no unambiguous saved-state meaning:
+            // the native stock and custom readers do not resolve it alike.
+            let current = state.get("id").is_some();
+            let legacy = state.get("Name").is_some();
+            if (current && (legacy || state.get("Properties").is_some()))
+                || (legacy && state.get("properties").is_some())
+            {
+                return Err("ambiguous block palette field families".into());
             }
+            let (id, properties) = if current {
+                ("id", "properties")
+            } else {
+                ("Name", "Properties")
+            };
+            (
+                state
+                    .get_string(id)
+                    .ok_or("palette entry without a block ID")?,
+                state.get(properties),
+            )
         }
         _ => return Err("palette entry must be a registry string or a state compound".into()),
     };
@@ -443,5 +481,179 @@ fn compound(tag: &NbtTag) -> Result<&NbtCompound, String> {
     match tag {
         NbtTag::Compound(data) => Ok(data),
         _ => Err("expected an NBT compound".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const AREA: Area = Area {
+        min: [-16, 0, 32],
+        max: [-16, 0, 32],
+    };
+
+    fn chunk(current: Option<NbtTag>, legacy: Option<NbtTag>) -> NbtCompound {
+        let mut data = NbtCompound::new();
+        data.put_int("xPos", -1);
+        data.put_int("zPos", 2);
+        if let Some(status) = current {
+            data.put("status", status);
+        }
+        if let Some(status) = legacy {
+            data.put("Status", status);
+        }
+        let mut states = NbtCompound::new();
+        states.put_list("palette", vec![NbtTag::String("minecraft:stone".into())]);
+        let mut section = NbtCompound::new();
+        section.put_byte("Y", 0);
+        section.put_compound("block_states", states);
+        data.put_list("sections", vec![NbtTag::Compound(section)]);
+        data
+    }
+
+    fn text(value: &str) -> NbtTag {
+        NbtTag::String(value.into())
+    }
+
+    #[test]
+    fn reads_full_legacy_and_current_terrain_status() -> Result<(), String> {
+        for (current, legacy) in [
+            (None, Some(text("minecraft:full"))),
+            (None, Some(text("full"))),
+            (Some(text("minecraft:full")), None),
+            (Some(text("full")), None),
+            (Some(text("full")), Some(text("minecraft:full"))),
+        ] {
+            let data = chunk(current, legacy);
+            let mut blocks = BTreeMap::new();
+            collect_block_states(&data, &mut blocks, AREA, -1, 2)?;
+            assert_eq!(
+                blocks,
+                BTreeMap::from([([-16, 0, 32], String::from("minecraft:stone"))])
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_missing_partial_conflicting_and_malformed_terrain_status() {
+        for (current, legacy) in [
+            (None, None),
+            (Some(text("minecraft:noise_biomes")), None),
+            (None, Some(text("minecraft:spawn"))),
+            (Some(text("minecraft:full")), Some(text("minecraft:empty"))),
+            (Some(text("minecraft:spawn")), Some(text("minecraft:full"))),
+            (Some(NbtTag::Int(1)), Some(text("full"))),
+            (Some(text("minecraft:full")), Some(NbtTag::Int(1))),
+            (Some(text("other:full")), None),
+        ] {
+            let data = chunk(current, legacy);
+            let mut blocks = BTreeMap::new();
+            assert!(collect_block_states(&data, &mut blocks, AREA, -1, 2).is_err());
+            assert!(blocks.is_empty());
+        }
+
+        let mut data = chunk(Some(text("minecraft:noise_biomes")), None);
+        let mut retrogen = NbtCompound::new();
+        retrogen.put_string("target_status", "minecraft:full".into());
+        data.put_compound("retrogen", retrogen);
+        assert!(validate_terrain_chunk(&data, -1, 2).is_err());
+
+        let data = chunk(Some(text("full")), None);
+        assert!(validate_terrain_chunk(&data, 0, 2).is_err());
+    }
+
+    fn palette_names(entry: NbtTag) -> Result<Vec<String>, String> {
+        let mut states = NbtCompound::new();
+        states.put_list("palette", vec![entry]);
+        decode_palette(&states).map(|(names, _)| names)
+    }
+
+    #[test]
+    fn saved_palette_names_preserve_each_supported_field_family() -> Result<(), String> {
+        assert_eq!(
+            palette_names(text("minecraft:stone"))?,
+            vec![String::from("minecraft:stone")]
+        );
+        assert_eq!(
+            palette_names(text("demo:fixture_block"))?,
+            vec![String::from("demo:fixture_block")]
+        );
+        for id in ["Name", "id"] {
+            let mut default = NbtCompound::new();
+            default.put_string(id, "minecraft:stone".into());
+            assert_eq!(
+                palette_names(NbtTag::Compound(default))?,
+                vec![String::from("minecraft:stone")]
+            );
+        }
+        for (name, property, value, fragment) in [
+            ("minecraft:lever", "powered", "true", "powered=true"),
+            ("demo:fixture_block", "axis", "x", "axis=x"),
+        ] {
+            let mut legacy = NbtCompound::new();
+            legacy.put_string("Name", name.into());
+            let mut properties = NbtCompound::new();
+            properties.put_string(property, value.into());
+            legacy.put_compound("Properties", properties.clone());
+            // Other unrelated metadata has never selected a field family.
+            legacy.put_int("unrelated", 1);
+            let mut current = NbtCompound::new();
+            current.put_string("id", name.into());
+            current.put_compound("properties", properties);
+            let upper = palette_names(NbtTag::Compound(legacy))?;
+            let lower = palette_names(NbtTag::Compound(current))?;
+            assert_eq!(upper, lower);
+            assert_eq!(lower.len(), 1);
+            assert!(lower[0].contains(fragment), "{lower:?}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn saved_palette_names_refuse_mixed_families_and_invalid_selected_fields() {
+        for (id, opposite_id, properties, opposite_properties) in [
+            ("id", "Name", "properties", "Properties"),
+            ("Name", "id", "Properties", "properties"),
+        ] {
+            let mut valid = NbtCompound::new();
+            valid.put_string(id, "minecraft:lever".into());
+            let mut values = NbtCompound::new();
+            values.put_string("powered", "true".into());
+
+            // Conflicting, equal and malformed opposite identifiers are
+            // all mixed families, not a reason to prefer one spelling.
+            for other in [
+                text("minecraft:air"),
+                text("minecraft:lever"),
+                NbtTag::Int(1),
+            ] {
+                let mut mixed = valid.clone();
+                mixed.put(opposite_id, other);
+                assert!(palette_names(NbtTag::Compound(mixed)).is_err());
+            }
+
+            let mut wrong_id = valid.clone();
+            wrong_id.put(id, NbtTag::Int(1));
+            assert!(palette_names(NbtTag::Compound(wrong_id)).is_err());
+
+            let mut wrong_family = valid.clone();
+            wrong_family.put_compound(opposite_properties, values.clone());
+            assert!(palette_names(NbtTag::Compound(wrong_family.clone())).is_err());
+            wrong_family.put_compound(properties, values.clone());
+            assert!(palette_names(NbtTag::Compound(wrong_family)).is_err());
+
+            let mut wrong_type = valid;
+            wrong_type.put(properties, NbtTag::Int(1));
+            assert!(palette_names(NbtTag::Compound(wrong_type)).is_err());
+        }
+
+        // A custom native reader uses Name, whereas the stock resolver
+        // prefers id. Do not report the latter as a geometry observation.
+        let mut custom = NbtCompound::new();
+        custom.put_string("Name", "demo:fixture_block".into());
+        custom.put_string("id", "minecraft:air".into());
+        assert!(palette_names(NbtTag::Compound(custom)).is_err());
     }
 }

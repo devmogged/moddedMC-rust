@@ -329,6 +329,30 @@ impl WitchCarrier {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct MobFallDamageReduction(&'static abi::MobLifecycleV1FallDamageReduction);
+
+pub fn require_fall_damage_reduction() -> Result<MobFallDamageReduction, InterfaceUnavailable> {
+    // SAFETY: require_interface negotiates the complete appended table by size.
+    unsafe { crate::require_interface(abi::MOB_LIFECYCLE, 1) }.map(MobFallDamageReduction)
+}
+
+impl MobFallDamageReduction {
+    /// Reduce the already calculated physical fall integer, before native positivity,
+    /// landing sound and damage. Raw DamageType::FALL attacks are unchanged.
+    pub fn configure(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        reduction: u8,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the staged registry and logical kind are borrowed for registration.
+        RegistrationError::from_code(unsafe {
+            (self.0.set_fall_damage_reduction)(reg.reg, s(kind), reduction)
+        })
+    }
+}
+
 unsafe extern "C" fn lifecycle_tick(world: abi::WorldRef, mob: abi::EntityRef) {
     guard("mob lifecycle tick", (), || {
         if let (Some(callback), Some(world), Some(mob)) = (
@@ -1508,6 +1532,30 @@ impl MobClone {
             (self.0.clone_snapshot)(s(kind), abi::Str::new(nbt), &original, &raw mut uuid, sink)
         }
         .then_some((uuid, bytes))
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct LivingRootSnapshot(&'static abi::MobStorageV3);
+
+pub fn require_living_root_snapshot() -> Result<LivingRootSnapshot, InterfaceUnavailable> {
+    // SAFETY: this is the published read-only extension of moddedmc:mob_storage.
+    unsafe { crate::require_interface(abi::MOB_STORAGE, 3) }.map(LivingRootSnapshot)
+}
+
+impl LivingRootSnapshot {
+    /// Serialize an ordinary live, unmounted non-player root without changing it.
+    /// Registered logical mobs keep their saved native carrier data and identity.
+    pub fn snapshot(self, mob: Entity<'_>) -> Option<Vec<u8>> {
+        let mut bytes = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut bytes).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the borrowed mob and local sink remain live for this call.
+        unsafe { (self.0.snapshot_living_root)(mob.raw(), sink) }
+            .then_some(bytes)
+            .filter(|bytes| !bytes.is_empty() && bytes.len() <= abi::MAX_STACK_BYTES)
     }
 }
 

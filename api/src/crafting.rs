@@ -9,6 +9,9 @@ use crate::{
     content::World, guard,
 };
 
+mod catalog;
+use catalog::{SourcedCatalogCollector, collect_definition, collect_sourced_definition};
+
 pub use abi::{MAX_CRAFTING_CHOICES, MAX_CRAFTING_SIDE};
 
 #[derive(Clone, Copy)]
@@ -58,6 +61,28 @@ pub struct RecipeCatalogEntry {
     pub recipe: RecipeDefinition,
     /// The fixed crafting output item, when exposed by the host.
     pub output: Option<String>,
+}
+
+/// The origin of a fixed crafting row in the native provider.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NativeCraftingCatalogSource {
+    Compiled,
+    Dynamic,
+}
+
+/// Ordered, membership-checked operands when their exact native source is known.
+#[derive(Debug, PartialEq, Eq)]
+pub struct OrderedCraftingCatalogSource {
+    pub origin: NativeCraftingCatalogSource,
+    /// None means order unavailable for that cell, an empty vector means an empty cell.
+    pub ordered_ingredients: Vec<Option<Vec<String>>>,
+}
+
+#[derive(Debug)]
+pub struct SourcedRecipeCatalogEntry {
+    pub entry: RecipeCatalogEntry,
+    /// Absent when the host does not supply this optional catalog extension.
+    pub source: Option<OrderedCraftingCatalogSource>,
 }
 
 /// Ingredient alternatives and effective remainder for an original grid cell.
@@ -870,49 +895,6 @@ unsafe extern "C" fn matched_choice(ctx: *mut std::ffi::c_void, key: u64, value:
             }
         }
         _ => unreachable!(),
-    }
-}
-
-unsafe extern "C" fn collect_definition(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
-    // SAFETY: the caller lends a local Vec and the host lends the buffer during the call.
-    let (recipes, value) = unsafe { (&mut *ctx.cast::<Vec<RecipeCatalogEntry>>(), value.bytes()) };
-    if key == 0 {
-        let [kind, width, height, cells, id @ ..] = value else {
-            return;
-        };
-        let kind = match kind {
-            0 => RecipeKind::Crafting,
-            1 => RecipeKind::Smelting,
-            2 => RecipeKind::Blasting,
-            3 => RecipeKind::Smoking,
-            4 => RecipeKind::Smithing,
-            _ => return,
-        };
-        let Ok(id) = std::str::from_utf8(id) else {
-            return;
-        };
-        recipes.push(RecipeCatalogEntry {
-            recipe: RecipeDefinition {
-                id: id.to_owned(),
-                kind,
-                shape: (*width != 0 && *height != 0).then_some((*width, *height)),
-                ingredients: vec![Some(Vec::new()); usize::from(*cells)],
-            },
-            output: None,
-        });
-    } else if key == abi::RECIPE_CATALOG_OUTPUT_KEY {
-        if let (Some(recipe), Ok(id)) = (recipes.last_mut(), std::str::from_utf8(value)) {
-            recipe.output = Some(id.to_owned());
-        }
-    } else if let Some(cell) = recipes
-        .last_mut()
-        .and_then(|entry| entry.recipe.ingredients.get_mut((key - 1) as usize))
-    {
-        if value.is_empty() {
-            *cell = None;
-        } else if let (Some(alternatives), Ok(id)) = (cell, std::str::from_utf8(value)) {
-            alternatives.push(id.to_owned());
-        }
     }
 }
 
@@ -1732,6 +1714,24 @@ impl Crafting {
         };
         // SAFETY: the field exists and the sink borrows this local vector synchronously.
         unsafe { ((&raw const (*table).recipe_catalog).read())(out) }.then_some(recipes)
+    }
+
+    /// Collect the same fixed catalog with optional native origin and exact ordered operands.
+    /// The existing callback table is unchanged. Hosts without the extension return the
+    /// previous catalog and no source metadata; malformed extensions are never trusted.
+    pub fn recipe_catalog_with_ordered_sources(self) -> Option<Vec<SourcedRecipeCatalogEntry>> {
+        let table = self.0.upto(offset_of!(abi::CraftingV1, recipe_catalog))?;
+        let mut rows = SourcedCatalogCollector::default();
+        let out = abi::Sink {
+            ctx: (&raw mut rows).cast(),
+            put: collect_sourced_definition,
+        };
+        // SAFETY: the existing field and local collector remain live for the synchronous call.
+        if unsafe { ((&raw const (*table).recipe_catalog).read())(out) } {
+            rows.finish()
+        } else {
+            None
+        }
     }
 
     /// Does not treat an ordinary player crafting grid as an automated machine.

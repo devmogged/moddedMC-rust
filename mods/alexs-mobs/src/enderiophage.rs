@@ -23,7 +23,7 @@ const ATTRIBUTES: &[(&str, f64)] = &[
     ("minecraft:attack_damage", 2.),
 ];
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
     flying: bool,
@@ -67,10 +67,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        crate::save_mob_state(mob, self);
+        crate::save_mob_state_cached(mob, self);
     }
 }
 fn unit() -> f64 {
@@ -585,10 +585,24 @@ fn ride(world: World<'_>, mob: Entity<'_>, s: &mut State, id: i32) {
         s.attach = 0;
     }
 }
+// The release damps a descent before applying horizontal wall lift.
+fn vertical_flight_motion(
+    mut vertical: f64,
+    on_ground: bool,
+    flying: bool,
+    horizontal: Option<bool>,
+) -> f64 {
+    if !on_ground && vertical < 0. {
+        vertical *= 0.6;
+    }
+    if flying && horizontal == Some(true) {
+        vertical += f64::from(0.2_f32);
+    }
+    vertical
+}
+
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
-    let (Ok(m), Some(v)) = (mobs::require(), mob.view()) else {
-        return;
-    };
+    let Some(v) = mob.view() else { return };
     if mob.age() == Some(1)
         && let Ok(g) = mob_ai::require_goal_control()
     {
@@ -633,16 +647,11 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         if v.on_ground && s.time_flying > 100 {
             s.flying = false;
         }
-        // The host reports a movement collision without its axis.
-        if !v.on_ground && m.movement_collided(mob) == Some(true) {
-            motion[1] += 0.2;
-        }
     } else {
         s.time_flying = 0;
     }
-    if !v.on_ground && motion[1] < 0. {
-        motion[1] *= 0.6;
-    }
+    let horizontal = s.flying.then(|| mob.horizontal_collision()).flatten();
+    motion[1] = vertical_flight_motion(motion[1], v.on_ground, s.flying, horizontal);
     if motion != v.motion {
         mob.change(&EntityChange {
             mask: entities::SET_MOTION,
@@ -687,7 +696,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         MobsExtension::Taming,
         MobsExtension::SuccessfulSpawns,
         MobsExtension::SpawnContext,
-        MobsExtension::MovementCollision,
     ] {
         m.require_extension(ext)?;
     }
@@ -771,4 +779,37 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "alexsmobs:enderiophage_walk",
     )?;
     fx.register_custom_effect(reg, FLU, EffectCategory::Harmful, 0x6836aa, &[], flu_tick)
+}
+
+#[cfg(test)]
+mod vertical_flight_tests {
+    use super::vertical_flight_motion;
+
+    #[test]
+    fn descent_is_damped_before_the_promoted_horizontal_lift() {
+        let lift = f64::from(0.2_f32);
+        assert_eq!(
+            vertical_flight_motion(-1.0, false, true, Some(true)),
+            -0.6 + lift
+        );
+        assert_eq!(vertical_flight_motion(-1.0, false, true, Some(false)), -0.6);
+        assert_eq!(vertical_flight_motion(-1.0, false, true, None), -0.6);
+        assert_eq!(
+            vertical_flight_motion(0.25, false, true, Some(true)),
+            0.25 + lift
+        );
+    }
+
+    #[test]
+    fn lift_requires_current_flight_but_not_an_airborne_flag() {
+        let lift = f64::from(0.2_f32);
+        assert_eq!(vertical_flight_motion(0., true, true, Some(true)), lift);
+        assert_eq!(
+            vertical_flight_motion(-1., true, true, Some(true)),
+            -1. + lift
+        );
+        assert_eq!(vertical_flight_motion(-1., false, false, Some(true)), -0.6);
+        assert_eq!(vertical_flight_motion(-1., true, false, Some(true)), -1.);
+        assert_eq!(vertical_flight_motion(0.25, false, true, None), 0.25);
+    }
 }

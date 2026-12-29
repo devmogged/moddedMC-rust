@@ -170,6 +170,21 @@ fn slam_bounds(at: [f64; 3], height: f64) -> ([f64; 3], [f64; 3]) {
     )
 }
 
+// The original leap queries every living entity intersecting this box.
+fn slam_candidates(
+    at: [f64; 3],
+    height: f64,
+    except: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    let (min, max) = slam_bounds(at, height);
+    query(min, max, except, moddedmc_api::abi::ENTITY_NON_LIVING)
+}
+
+fn slam_target_allowed(attackable: Option<bool>, enemy: impl FnOnce() -> bool) -> bool {
+    attackable == Some(true) && enemy()
+}
+
 fn slam_push(delta: [f64; 3]) -> [f64; 3] {
     let direction = if length(delta).powi(2) < 1.0e-4 {
         [0.0, 0.0, 1.0]
@@ -184,10 +199,17 @@ fn slam(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) {
     let (Some(body), Some(entities)) = (mob.body(), ENTITIES.get()) else {
         return;
     };
-    let (min, max) = slam_bounds(at, body.max[1] - body.min[1]);
-    for id in entities.entities_in(world, min, max, mob.id()) {
+    let candidates = slam_candidates(
+        at,
+        body.max[1] - body.min[1],
+        mob.id(),
+        |min, max, except, exclude| entities.entities_matching(world, min, max, except, exclude),
+    );
+    for id in candidates {
         entities.with_entity(world, id, |target| {
-            if !abilities::enemy(world, mob, target) {
+            if !slam_target_allowed(target.is_attackable(), || {
+                abilities::enemy(world, mob, target)
+            }) {
                 return;
             }
             let Some(view) = target.view() else { return };
@@ -250,5 +272,32 @@ fn particles(world: World<'_>, at: [f64; 3]) {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{slam_candidates, slam_target_allowed};
+
+    #[test]
+    fn slam_query_keeps_the_box_and_all_returned_living_candidates() {
+        let ids: Vec<_> = (1000..1300).collect();
+        let actual = slam_candidates([3.0, 64.0, -5.0], 8.0, 42, |min, max, except, exclude| {
+            assert_eq!(min, [-17.0, 63.0, -25.0]);
+            assert_eq!(max, [23.0, 73.0, 15.0]);
+            assert_eq!(except, 42);
+            assert_eq!(exclude, moddedmc_api::abi::ENTITY_NON_LIVING);
+            ids.clone()
+        });
+        assert_eq!(actual, ids);
+    }
+
+    #[test]
+    fn slam_requires_attackable_and_the_existing_enemy_filter() {
+        let unused_enemy = || panic!("unattackable or unreadable target must be skipped");
+        assert!(!slam_target_allowed(Some(false), unused_enemy));
+        assert!(!slam_target_allowed(None, unused_enemy));
+        assert!(!slam_target_allowed(Some(true), || false));
+        assert!(slam_target_allowed(Some(true), || true));
     }
 }

@@ -2,11 +2,11 @@
   "pack": {
     "description": "Single-mob Colossus sleep probe (synthetic)",
     "min_format": [
-      121,
+      129,
       0
     ],
     "max_format": [
-      121,
+      129,
       0
     ]
   }

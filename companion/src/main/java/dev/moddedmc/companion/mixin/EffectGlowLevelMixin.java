@@ -8,7 +8,6 @@ import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.ShaderManager;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
-import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -24,13 +23,13 @@ abstract class EffectGlowLevelMixin {
 
     @Inject(method = "render", at = @At("HEAD"))
     private void moddedmc$startEffectGlow(GraphicsResourceAllocator allocator, boolean blockOutline,
-            CameraRenderState camera, GpuBufferSlice fog, Vector4f fogColor, boolean sky, boolean translucent, CallbackInfo ci) {
+            CameraRenderState camera, GpuBufferSlice fog, boolean consistentDepth, CallbackInfo ci) {
         CustomEffectGlows.begin();
     }
 
     @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;close()V", shift = At.Shift.AFTER))
     private void moddedmc$finishEffectGlow(GraphicsResourceAllocator allocator, boolean blockOutline,
-            CameraRenderState camera, GpuBufferSlice fog, Vector4f fogColor, boolean sky, boolean translucent, CallbackInfo ci) {
+            CameraRenderState camera, GpuBufferSlice fog, boolean consistentDepth, CallbackInfo ci) {
         CustomEffectGlows.render(allocator, featureRenderDispatcher, shaderManager, gameRenderer.mainRenderTarget(), camera);
     }
 

@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use moddedmc_api::abi::{self, Str, WorldRef};
 use pumpkin_core::{
+    block::blocks::redstone::dispenser::DispenserBlock,
     entity::{
         Entity, EntityBase,
         projectile::{
@@ -139,22 +140,23 @@ unsafe extern "C" fn dispense(
     let Some((direction, archive)) = mounted_archive(raw, site.normal, archive) else {
         return false;
     };
-    let pos = block_pos(site.activation).to_centered_f64() + direction * 0.7;
+    let activation = block_pos(site.activation);
+    let pos = activation.to_centered_f64() + direction * 0.7;
+    let projectile = (stack.item != &Item::TNT).then(|| DispenserBlock::shoot_config(&stack));
     let Some(plan) = stage(world, pos, direction, motion, stack) else {
         return false;
     };
     if commit_archive_drop(world, archive, &plan).is_none() {
         return false;
     }
-    let event = match plan.record.get_string("id") {
-        Some("minecraft:small_fireball") => WorldEvent::SoundBlazeFireball,
-        Some("minecraft:tnt") => {
-            world.play_sound(Sound::EntityTntPrimed, SoundCategory::Blocks, &pos);
-            WorldEvent::SoundDispenserDispense
-        }
-        _ => WorldEvent::SoundDispenserProjectileLaunch,
-    };
-    cues(world, block_pos(site.activation), direction, event);
+    if let Some(config) = projectile {
+        let outlet = activation.to_centered_f64() + direction * 0.5;
+        DispenserBlock::play_projectile_sound(world, &outlet, config);
+    } else {
+        world.play_sound(Sound::EntityTntPrimed, SoundCategory::Blocks, &pos);
+        world.sync_world_event(WorldEvent::SoundDispenserDispense, activation, 0);
+    }
+    shoot_smoke(world, activation, direction);
     true
 }
 
@@ -208,17 +210,12 @@ unsafe extern "C" fn spawn_egg(
         return false;
     }
     world.emit_game_event(GameEvent::EntityPlace.name(), mob.get_entity().pos.load());
-    cues(
-        world,
-        activation,
-        direction,
-        WorldEvent::SoundDispenserDispense,
-    );
+    world.sync_world_event(WorldEvent::SoundDispenserDispense, activation, 0);
+    shoot_smoke(world, activation, direction);
     true
 }
 
-fn cues(world: &World, pos: BlockPos, direction: Vector3<f64>, event: WorldEvent) {
-    world.sync_world_event(event, pos, 0);
+fn shoot_smoke(world: &World, pos: BlockPos, direction: Vector3<f64>) {
     let mut best = f64::NEG_INFINITY;
     let mut facing = 0;
     for index in 0..6 {

@@ -1,6 +1,6 @@
 //! Released Fabric Controller's receive-only external FE storage. The network
 //! consumption policy is separate from the external capability.
-use crate::release_saved_fields::{CHARGE_KEY, SavedFields as Charge};
+use crate::release_saved_fields::SavedFields as Charge;
 use crate::{
     RUNTIME, Runtime, autocrafting, blocks, destructor, disk,
     network::{Network, Role},
@@ -32,6 +32,32 @@ static USAGE: OnceLock<Usage> = OnceLock::new();
 static CONTROLLERS: LazyLock<Mutex<HashMap<String, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 static HAS_CONTROLLERS: AtomicBool = AtomicBool::new(false);
+
+const MAX_NODE_USAGE_CACHE: usize = 4096;
+
+#[derive(Clone)]
+enum CachedUsageKind {
+    Invalid,
+    Fixed {
+        redstone: storage_policy::Redstone,
+        cost: i64,
+    },
+    Transmitter {
+        redstone: storage_policy::Redstone,
+        target: Option<crate::bridge::Location>,
+    },
+}
+
+struct CachedNodeUsage {
+    role: Role,
+    state: u32,
+    incarnation: u64,
+    nbt: Vec<u8>,
+    kind: CachedUsageKind,
+}
+
+static NODE_USAGE_CACHE: LazyLock<Mutex<HashMap<(usize, Pos), CachedNodeUsage>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub(crate) use crate::release_models::EnergyType as DisplayState;
 
@@ -167,78 +193,92 @@ impl Usage {
             .saturating_add(self.upgrade_cost(upgrades))
     }
 
-    /// None means disabled by redstone or invalid persisted settings.
-    fn node(&self, api: Runtime, world: World<'_>, pos: Pos, role: Role) -> Option<i64> {
+    /// Decode static energy metadata and redstone mode from a single NBT root.
+    fn decode_node_usage(
+        &self,
+        api: Runtime,
+        role: Role,
+        state: u32,
+        nbt: &[u8],
+    ) -> CachedUsageKind {
+        let Ok(root) = fastnbt::from_bytes::<Compound>(nbt) else {
+            return CachedUsageKind::Invalid;
+        };
         let c = &self.costs;
-        Some(match role {
-            Role::Controller => 0,
-            Role::Cable => c[0],
-            Role::Relay => c[45],
-            Role::Interface => {
-                let state = settings::load::<crate::interface::Interface>(world, pos)?;
-                if !state.redstone.active(world.has_neighbor_signal(pos)) {
-                    return None;
-                }
-                c[46].saturating_add(self.upgrade_cost(state.upgrade.as_slice()))
-            }
-            Role::Importer | Role::Exporter => {
-                let port = transfer::load(world, pos, role == Role::Exporter)?;
-                if !port.enabled(world.has_neighbor_signal(pos)) {
-                    return None;
-                }
-                c[if role == Role::Importer { 1 } else { 2 }]
-                    .saturating_add(self.upgrade_cost(&port.upgrades))
-            }
-            Role::External => {
-                if !transfer::load_external(world, pos)?.enabled(world.has_neighbor_signal(pos)) {
-                    return None;
-                }
-                c[3]
-            }
-            Role::Detector => c[4],
-            Role::Grid => c[5],
-            Role::PatternGrid => c[6],
-            Role::CraftingGrid => c[7],
+        let fixed = |redstone, cost| CachedUsageKind::Fixed { redstone, cost };
+        match role {
+            Role::Interface => crate::interface::Interface::decode(&root).map_or(
+                CachedUsageKind::Invalid,
+                |state| {
+                    fixed(
+                        state.redstone,
+                        c[46].saturating_add(self.upgrade_cost(state.upgrade.as_slice())),
+                    )
+                },
+            ),
+            Role::Importer | Role::Exporter => transfer::Port::decode(
+                &root,
+                role == Role::Exporter,
+            )
+            .map_or(CachedUsageKind::Invalid, |port| {
+                fixed(
+                    port.redstone,
+                    c[if role == Role::Importer { 1 } else { 2 }]
+                        .saturating_add(self.upgrade_cost(&port.upgrades)),
+                )
+            }),
+            Role::External => transfer::External::decode(&root)
+                .map_or(CachedUsageKind::Invalid, |ext| fixed(ext.redstone, c[3])),
             Role::Drive => {
-                if !storage_policy::load(world, pos)?
-                    .redstone
-                    .active(world.has_neighbor_signal(pos))
-                {
-                    return None;
-                }
-                let disks = disk::load(world, pos)?.disks.iter().flatten().count() as i64;
-                c[8].saturating_add(c[9].saturating_mul(disks))
+                let Some(policy) = storage_policy::Policy::decode(&root) else {
+                    return CachedUsageKind::Invalid;
+                };
+                let Some(drive) = disk::Drive::decode(&root) else {
+                    return CachedUsageKind::Invalid;
+                };
+                let disks = drive.disks.iter().flatten().count() as i64;
+                fixed(
+                    policy.redstone,
+                    c[8].saturating_add(c[9].saturating_mul(disks)),
+                )
             }
-            Role::DiskInterface => {
-                let interface = settings::load::<crate::disk_interface::Interface>(world, pos)?;
-                if !interface.policy.enabled(world.has_neighbor_signal(pos)) {
-                    return None;
-                }
-                let disks = interface.disks.iter().flatten().count() as i64;
-                self.disk_interface_cost(disks, &interface.policy.upgrades)
-            }
-            Role::Constructor => {
-                let config = settings::load::<crate::constructor::Constructor>(world, pos)?;
-                if !config.redstone.active(world.has_neighbor_signal(pos)) {
-                    return None;
-                }
-                c[41].saturating_add(self.upgrade_cost(&config.upgrades))
-            }
+            Role::DiskInterface => crate::disk_interface::Interface::decode(&root).map_or(
+                CachedUsageKind::Invalid,
+                |interface| {
+                    let disks = interface.disks.iter().flatten().count() as i64;
+                    fixed(
+                        interface.policy.redstone,
+                        self.disk_interface_cost(disks, &interface.policy.upgrades),
+                    )
+                },
+            ),
+            Role::Constructor => crate::constructor::Constructor::decode(&root).map_or(
+                CachedUsageKind::Invalid,
+                |config| {
+                    fixed(
+                        config.redstone,
+                        c[41].saturating_add(self.upgrade_cost(&config.upgrades)),
+                    )
+                },
+            ),
             Role::Destructor => {
-                let config = destructor::load(world, pos)?;
-                if !config.redstone.active(world.has_neighbor_signal(pos)) {
-                    return None;
-                }
-                c[10].saturating_add(self.upgrade_cost(&config.upgrades))
+                destructor::Destructor::decode(&root).map_or(CachedUsageKind::Invalid, |config| {
+                    fixed(
+                        config.redstone,
+                        c[10].saturating_add(self.upgrade_cost(&config.upgrades)),
+                    )
+                })
             }
             Role::Storage => {
-                if !storage_policy::load(world, pos)?
-                    .redstone
-                    .active(world.has_neighbor_signal(pos))
-                {
-                    return None;
-                }
-                c[match crate::storage_block_tier(api, world, pos)? {
+                let Some(policy) = storage_policy::Policy::decode(&root) else {
+                    return CachedUsageKind::Invalid;
+                };
+                let Some(tier) = blocks::kind(api.content, state)
+                    .and_then(|(def, _)| disk::Tier::from_block(def.id))
+                else {
+                    return CachedUsageKind::Invalid;
+                };
+                let cost = c[match tier {
                     disk::Tier::OneK => 11,
                     disk::Tier::FourK => 12,
                     disk::Tier::SixteenK => 13,
@@ -249,65 +289,121 @@ impl Usage {
                     disk::Tier::Fluid1024 => 33,
                     disk::Tier::Fluid4096 => 34,
                     disk::Tier::FluidCreative => 35,
-                }]
+                }];
+                fixed(policy.redstone, cost)
             }
             Role::Autocrafter => {
-                let state = autocrafting::load(world, pos)?;
-                if !state.enabled(world.has_neighbor_signal(pos)) {
-                    return None;
-                }
-                c[15]
-                    .saturating_add(c[16].saturating_mul(state.patterns.len() as i64))
-                    .saturating_add(c[19].saturating_mul(i64::from(state.speed_upgrades())))
+                autocrafting::Autocrafter::decode(&root).map_or(CachedUsageKind::Invalid, |state| {
+                    let cost = c[15]
+                        .saturating_add(c[16].saturating_mul(state.patterns.len() as i64))
+                        .saturating_add(c[19].saturating_mul(i64::from(state.speed_upgrades())));
+                    fixed(state.redstone, cost)
+                })
             }
-            Role::Monitor => c[17],
-            Role::AutocrafterManager => {
-                let settings = crate::settings::load::<crate::manager::Settings>(world, pos)?;
-                if !settings.redstone.active(world.has_neighbor_signal(pos)) {
-                    return None;
+            Role::AutocrafterManager => crate::manager::Settings::decode(&root)
+                .map_or(CachedUsageKind::Invalid, |settings| {
+                    fixed(settings.redstone, c[44])
+                }),
+            Role::StorageMonitor => crate::storage_monitor::Monitor::decode(&root)
+                .map_or(CachedUsageKind::Invalid, |monitor| {
+                    fixed(monitor.redstone, c[38])
+                }),
+            Role::NetworkTransmitter => crate::bridge::Transmitter::decode(&root).map_or(
+                CachedUsageKind::Invalid,
+                |state| CachedUsageKind::Transmitter {
+                    redstone: state.redstone,
+                    target: state.target(),
+                },
+            ),
+            Role::SecurityManager => crate::security_manager::Manager::decode(&root).map_or(
+                CachedUsageKind::Invalid,
+                |manager| {
+                    let (cards, fallback) = manager.installed();
+                    let cost = c[28]
+                        .saturating_add(c[29].saturating_mul(cards))
+                        .saturating_add(if fallback { c[30] } else { 0 });
+                    fixed(manager.redstone, cost)
+                },
+            ),
+            Role::Wireless => wireless::Transmitter::decode(&root).map_or(
+                CachedUsageKind::Invalid,
+                |transmitter| {
+                    fixed(
+                        transmitter.redstone,
+                        c[18].saturating_add(self.upgrade_cost(&transmitter.upgrades)),
+                    )
+                },
+            ),
+            _ => CachedUsageKind::Invalid,
+        }
+    }
+
+    /// None means disabled by redstone or invalid persisted settings.
+    fn node(&self, api: Runtime, world: World<'_>, pos: Pos, role: Role) -> Option<i64> {
+        let c = &self.costs;
+        let constant = match role {
+            Role::Controller => Some(0),
+            Role::Cable => Some(c[0]),
+            Role::Relay => Some(c[45]),
+            Role::Detector => Some(c[4]),
+            Role::Grid => Some(c[5]),
+            Role::PatternGrid => Some(c[6]),
+            Role::CraftingGrid => Some(c[7]),
+            Role::Monitor => Some(c[17]),
+            Role::NetworkReceiver => Some(c[36]),
+            _ => None,
+        };
+        if let Some(cost) = constant {
+            return Some(cost);
+        }
+        let snapshot = world.entity_snapshot(pos)?;
+        let key = (world.id(), pos);
+        let cached = NODE_USAGE_CACHE.lock().ok().and_then(|cache| {
+            let entry = cache.get(&key)?;
+            (entry.role == role
+                && entry.state == snapshot.state
+                && entry.incarnation == snapshot.incarnation
+                && entry.nbt == snapshot.nbt)
+                .then(|| entry.kind.clone())
+        });
+        let kind = match cached {
+            Some(kind) => kind,
+            None => {
+                let kind = self.decode_node_usage(api, role, snapshot.state, &snapshot.nbt);
+                if let Ok(mut cache) = NODE_USAGE_CACHE.lock() {
+                    if cache.len() >= MAX_NODE_USAGE_CACHE && !cache.contains_key(&key) {
+                        cache.clear();
+                    }
+                    cache.insert(
+                        key,
+                        CachedNodeUsage {
+                            role,
+                            state: snapshot.state,
+                            incarnation: snapshot.incarnation,
+                            nbt: snapshot.nbt,
+                            kind: kind.clone(),
+                        },
+                    );
                 }
-                c[44]
+                kind
             }
-            Role::StorageMonitor => {
-                if !crate::storage_monitor::load(world, pos)?
-                    .redstone
-                    .active(world.has_neighbor_signal(pos))
-                {
-                    return None;
-                }
-                c[38]
-            }
-            Role::NetworkReceiver => c[36],
-            Role::NetworkTransmitter => {
-                let state = settings::load::<crate::bridge::Transmitter>(world, pos)?;
-                if !state.redstone.active(world.has_neighbor_signal(pos)) {
-                    return None;
-                }
+        };
+        let active = |redstone: storage_policy::Redstone| {
+            redstone == storage_policy::Redstone::Ignore
+                || redstone.active(world.has_neighbor_signal(pos))
+        };
+        match kind {
+            CachedUsageKind::Invalid => None,
+            CachedUsageKind::Fixed { redstone, cost } => active(redstone).then_some(cost),
+            CachedUsageKind::Transmitter { redstone, target } => active(redstone).then(|| {
                 c[37].saturating_add(
-                    state
-                        .target()
-                        .and_then(|target| crate::bridge::remote_usage(api, world, pos, &target))
+                    target
+                        .as_ref()
+                        .and_then(|target| crate::bridge::remote_usage(api, world, pos, target))
                         .unwrap_or(0),
                 )
-            }
-            Role::SecurityManager => {
-                let manager = settings::load::<crate::security_manager::Manager>(world, pos)?;
-                if !manager.redstone.active(world.has_neighbor_signal(pos)) {
-                    return None;
-                }
-                let (cards, fallback) = manager.installed();
-                c[28]
-                    .saturating_add(c[29].saturating_mul(cards))
-                    .saturating_add(if fallback { c[30] } else { 0 })
-            }
-            Role::Wireless => {
-                let transmitter = wireless::load(world, pos)?;
-                if !transmitter.enabled(world, pos) {
-                    return None;
-                }
-                c[18].saturating_add(self.upgrade_cost(&transmitter.upgrades))
-            }
-        })
+            }),
+        }
     }
 }
 
@@ -572,21 +668,31 @@ impl Buffer {
     }
 }
 
+// The released ItemBlockEnergyStorage codec is shared by the Controller
+// and Portable Grid, both on disk and in their carried block-item data.
+pub(super) fn stored_energy(root: &Compound, capacity: i64) -> Option<i64> {
+    match Charge::read_optional(root)? {
+        None => Some(0),
+        Some(charge) if charge.charge >= 0 => Some(charge.charge.min(capacity)),
+        Some(_) => None,
+    }
+}
+
+pub(super) fn write_stored_energy(root: &mut Compound, stored: i64) {
+    Charge { charge: stored }.write_to(root);
+}
+
 impl Settings for Buffer {
     fn decode(root: &Compound) -> Option<Self> {
         let capacity = capacity();
-        let stored = match root.get("stored") {
-            None => 0,
-            Some(Value::Long(value)) if *value >= 0 => (*value).min(capacity),
-            _ => return None,
-        };
+        let stored = stored_energy(root, capacity)?;
         Some(Self { stored, capacity })
     }
     fn encode(&self, root: &mut Compound) -> Option<()> {
         if self.capacity <= 0 || !(0..=self.capacity).contains(&self.stored) {
             return None;
         }
-        root.insert("stored".into(), Value::Long(self.stored));
+        write_stored_energy(root, self.stored);
         root.insert("capacity".into(), Value::Long(self.capacity));
         Some(())
     }
@@ -619,13 +725,10 @@ pub(super) fn block_item_data<'a>(item: &'a Compound, id: &str) -> Option<Option
 }
 
 pub(super) fn block_item_charge(root: &Compound, block_type: &str, limit: i64) -> Option<i64> {
-    let Some(data) =
-        block_item_data(root, block_type)?.filter(|data| data.contains_key(CHARGE_KEY))
-    else {
+    let Some(data) = block_item_data(root, block_type)? else {
         return Some(0);
     };
-    let charge = Charge::read(data)?.charge;
-    (charge >= 0).then_some(charge.min(limit))
+    stored_energy(data, limit)
 }
 
 fn item_charge(stack: &Stack, limit: i64) -> Option<i64> {
@@ -661,7 +764,7 @@ pub(super) fn set_block_item_charge(
     };
     // Energy-only adapters never reserialize the contained disk or rewrite
     // unrelated portable flags. The existing item payload owns its contents.
-    Charge { charge: stored }.write_to(data);
+    write_stored_energy(data, stored);
     Some(())
 }
 
@@ -677,10 +780,9 @@ fn charged_drop(stack: &Stack, stored: i64) -> Option<Vec<u8>> {
     else {
         return None;
     };
-    parts.insert(
-        BLOCK_ENTITY_DATA.into(),
-        fastnbt::nbt!({"id": CONTROLLER, "stored": stored}),
-    );
+    let mut data = Compound::from([("id".into(), Value::String(CONTROLLER.into()))]);
+    write_stored_energy(&mut data, stored);
+    parts.insert(BLOCK_ENTITY_DATA.into(), Value::Compound(data));
     fastnbt::to_bytes(&root).ok()
 }
 
@@ -935,4 +1037,42 @@ pub fn register() -> Result<(), RegistrationError> {
         moddedmc_api::info("refinedstorage: stationary controller FE endpoint registered");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn released_charge_keeps_absent_invalid_and_clamped_native_states() {
+        let mut root = Compound::from([("marker".into(), Value::Int(59))]);
+        assert_eq!(stored_energy(&root, 10), Some(0));
+        assert_eq!(stored_energy(&root, -1), Some(0));
+        for invalid in [Value::Int(7), Value::Long(-1), Value::String("7".into())] {
+            root.insert("stored".into(), invalid);
+            assert_eq!(stored_energy(&root, 10), None);
+            assert_eq!(Buffer::decode(&root), None);
+        }
+        write_stored_energy(&mut root, 17);
+        assert_eq!(stored_energy(&root, 10), Some(10));
+        assert_eq!(stored_energy(&root, 20), Some(17));
+        assert_eq!(root.get("stored"), Some(&Value::Long(17)));
+        assert_eq!(root.get("marker"), Some(&Value::Int(59)));
+
+        let buffer = Buffer {
+            stored: 7,
+            capacity: 100,
+        };
+        assert_eq!(buffer.encode(&mut root), Some(()));
+        assert_eq!(root.get("stored"), Some(&Value::Long(7)));
+        assert_eq!(root.get("capacity"), Some(&Value::Long(100)));
+        assert_eq!(root.get("marker"), Some(&Value::Int(59)));
+        assert_eq!(
+            Buffer::decode(&root),
+            Some(Buffer {
+                stored: 7.min(capacity()),
+                capacity: capacity(),
+            })
+        );
+    }
 }

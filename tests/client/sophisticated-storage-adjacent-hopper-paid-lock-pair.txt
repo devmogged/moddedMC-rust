@@ -1,0 +1,376 @@
+# Paid ordinary same-mod Hopper resource-handler lock, Memory, pair and target-contents controls.
+seed 26071
+properties save-player-data=true
+area 1024 99 1024 1055 108 1037
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+tick 20
+cmd execute if loaded 1027 100 1028 if loaded 1052 100 1033 run say PEER_CDE_ARENA_LOADED
+expect \bPEER_CDE_ARENA_LOADED$
+cmd fill 1024 99 1024 1055 99 1037 minecraft:smooth_stone
+cmd fill 1024 100 1024 1055 108 1037 minecraft:air
+cmd setworldspawn 1027 100 1025
+client join {"timeout_ms":300000}
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":8}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] run say PEER_CDE_REAL_SURVIVAL
+expect \bPEER_CDE_REAL_SURVIVAL$
+cmd setblock 1045 100 1028 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1044 100 1028 sophisticatedstorage:gold_barrel[facing=north]
+cmd setblock 1030 100 1033 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1031 100 1033 sophisticatedstorage:barrel[facing=north]
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:stack_downgrade_tier_3[minecraft:custom_data={PeerHopper:310}] 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_3",count:1,components:{"minecraft:custom_data":{PeerHopper:310}}}] run say PEER_C_DOWNGRADE_PAYER
+expect \bPEER_C_DOWNGRADE_PAYER$
+cmd tp TestClient 1044.5 100 1025.5 0 25
+client wait_position {"pos":[1044.5,100,1025.5],"tolerance":0.15}
+client look_at {"pos":[1044.5,100.45,1028.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1044,100,1028]}
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+cmd execute if data block 1044 100 1028 UpgradeItems[{id:"sophisticatedstorage:stack_downgrade_tier_3",count:1,components:{"minecraft:custom_data":{PeerHopper:310}}}] unless data entity TestClient Inventory[{Slot:0b}] run say PEER_C_DOWNGRADE_INSTALLED
+expect \bPEER_C_DOWNGRADE_INSTALLED$
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"LOCK"}]
+cmd tp TestClient 1044.5 100 1025.5 0 25
+client wait_position {"pos":[1044.5,100,1025.5],"tolerance":0.15}
+client look_at {"pos":[1044.5,100.45,1028.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1044,100,1028]}
+client hotbar_select {"slot":4}
+client-step 20 use {"ticks":1}
+cmd execute if data block 1044 100 1028 {locked:1b} if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:storage_tool",count:1}] run say PEER_C_TARGET_LOCKED
+expect \bPEER_C_TARGET_LOCKED$
+client hotbar_select {"slot":8}
+cmd data merge block 1044 100 1028 {"sophisticatedstorage:memorySlots":{"2":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:301}}}}}
+cmd item replace entity TestClient hotbar.0 with minecraft:emerald[minecraft:custom_data={PeerHopper:302}] 2
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PeerHopper:302}}}] run say PEER_C_EMERALD_PAYER
+expect \bPEER_C_EMERALD_PAYER$
+client hotbar_select {"slot":8}
+cmd tp TestClient 1045.5 100 1025.5 0 25
+client wait_position {"pos":[1045.5,100,1025.5],"tolerance":0.15}
+client look_at {"pos":[1045.5,100.45,1028.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1045,100,1028]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/63/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/63/count","equals":2}
+client-step 20 slot_click {"slot":63,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client close_screen
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if data block 1045 100 1028 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PeerHopper:302}}}] run say PEER_C_EMERALD_BANK_PAID
+expect \bPEER_C_EMERALD_BANK_PAID$
+cmd item replace entity TestClient hotbar.0 with minecraft:gold_ingot[minecraft:custom_data={PeerHopper:301}] 7
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{PeerHopper:301}}}] run say PEER_C_GOLD_PAYER
+expect \bPEER_C_GOLD_PAYER$
+client hotbar_select {"slot":8}
+cmd tp TestClient 1045.5 100 1025.5 0 25
+client wait_position {"pos":[1045.5,100,1025.5],"tolerance":0.15}
+client look_at {"pos":[1045.5,100.45,1028.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1045,100,1028]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/63/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/63/count","equals":7}
+client-step 20 slot_click {"slot":63,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":7}
+client-step 20 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":7}
+client close_screen
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if data block 1045 100 1028 Items[{Slot:1b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{PeerHopper:301}}}] run say PEER_C_GOLD_BANK_PAID
+expect \bPEER_C_GOLD_BANK_PAID$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={PeerHopper:311,"sophisticatedstorage:filter_settings":{pull_directions:[],push_directions:[4b]}}] 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:311}}}] run say PEER_C_ADVANCED_PAYER
+expect \bPEER_C_ADVANCED_PAYER$
+cmd tp TestClient 1045.5 100 1025.5 0 25
+client wait_position {"pos":[1045.5,100,1025.5],"tolerance":0.15}
+client look_at {"pos":[1045.5,100.45,1028.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1045,100,1028]}
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+cmd execute if data block 1045 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:311,"sophisticatedstorage:filter_settings":{pull_directions:[],push_directions:[4b]}}}}] unless data entity TestClient Inventory[{Slot:0b}] run say PEER_C_ADVANCED_INSTALLED
+expect \bPEER_C_ADVANCED_INSTALLED$
+tick 80
+cmd execute if data block 1044 100 1028 Items[{Slot:2b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{PeerHopper:301}}}] if data block 1044 100 1028 Items[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{PeerHopper:301}}}] if data block 1044 100 1028 Items[{Slot:1b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{PeerHopper:301}}}] if data block 1044 100 1028 Items[{Slot:3b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:301}}}] if data block 1045 100 1028 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PeerHopper:302}}}] unless data block 1045 100 1028 Items[{Slot:1b}] unless data block 1044 100 1028 Items[{id:"minecraft:emerald"}] if data block 1044 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"2":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:301}}}}} run say PEER_C_MEMORY_LOCK_AND_SPLIT
+expect \bPEER_C_MEMORY_LOCK_AND_SPLIT$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:iron_chest 2
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:iron_chest",count:2}] run say PEER_D_SHELL_PAYER
+expect \bPEER_D_SHELL_PAYER$
+client hotbar_select {"slot":0}
+cmd tp TestClient 1051.5 100 1025.5 0 25
+client wait_position {"pos":[1051.5,100,1025.5],"tolerance":0.15}
+client look_at {"pos":[1051.5,99.99,1028.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1051,99,1028]}
+client-step 20 use {"ticks":1}
+cmd tp TestClient 1052.5 100 1025.5 0 25
+client wait_position {"pos":[1052.5,100,1025.5],"tolerance":0.15}
+client look_at {"pos":[1052.5,99.99,1028.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1052,99,1028]}
+client-step 20 use {"ticks":1}
+cmd execute if block 1051 100 1028 sophisticatedstorage:iron_chest[facing=north,type=left] if block 1052 100 1028 sophisticatedstorage:iron_chest[facing=north,type=right] unless data entity TestClient Inventory[{Slot:0b}] run say PEER_D_PAIR_PAID
+expect \bPEER_D_PAIR_PAID$
+cmd setblock 1051 101 1028 sophisticatedstorage:barrel[facing=north]
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={PeerHopper:410,"sophisticatedstorage:filter_settings":{pull_directions:[],push_directions:[4b]}}] 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:410}}}] run say PEER_D_SELF_HOPPER_PAYER
+expect \bPEER_D_SELF_HOPPER_PAYER$
+cmd tp TestClient 1052.5 100 1025.5 0 25
+client wait_position {"pos":[1052.5,100,1025.5],"tolerance":0.15}
+client look_at {"pos":[1052.5,100.45,1028.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1052,100,1028]}
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+cmd execute if data block 1052 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:410,"sophisticatedstorage:filter_settings":{pull_directions:[],push_directions:[4b]}}}}] unless data entity TestClient Inventory[{Slot:0b}] run say PEER_D_SELF_HOPPER_INSTALLED
+expect \bPEER_D_SELF_HOPPER_INSTALLED$
+cmd data merge block 1051 100 1028 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond"}}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond[minecraft:custom_data={PeerHopper:401}] 4
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{PeerHopper:401}}}] run say PEER_D_SOURCE_PAYER
+expect \bPEER_D_SOURCE_PAYER$
+client hotbar_select {"slot":8}
+cmd tp TestClient 1051.5 100 1025.5 0 25
+client wait_position {"pos":[1051.5,100,1025.5],"tolerance":0.15}
+client look_at {"pos":[1051.5,101.45,1028.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1051,101,1028]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/63/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/63/count","equals":4}
+client-step 20 slot_click {"slot":63,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":4}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client close_screen
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if data block 1051 101 1028 Items[{Slot:0b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{PeerHopper:401}}}] run say PEER_D_SOURCE_BANK_PAID
+expect \bPEER_D_SOURCE_BANK_PAID$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={PeerHopper:411,"sophisticatedstorage:filter_settings":{pull_directions:[],push_directions:[0b]}}] 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:411}}}] run say PEER_D_FEEDER_PAYER
+expect \bPEER_D_FEEDER_PAYER$
+cmd tp TestClient 1051.5 100 1025.5 0 25
+client wait_position {"pos":[1051.5,100,1025.5],"tolerance":0.15}
+client look_at {"pos":[1051.5,101.45,1028.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1051,101,1028]}
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+cmd execute if data block 1051 101 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:411,"sophisticatedstorage:filter_settings":{pull_directions:[],push_directions:[0b]}}}}] unless data entity TestClient Inventory[{Slot:0b}] run say PEER_D_FEEDER_INSTALLED
+expect \bPEER_D_FEEDER_INSTALLED$
+tick 80
+cmd execute if block 1051 100 1028 sophisticatedstorage:iron_chest[facing=north,type=left] if block 1052 100 1028 sophisticatedstorage:iron_chest[facing=north,type=right] if data block 1051 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{PeerHopper:401}}}] unless data block 1052 100 1028 Items[0] unless data block 1051 101 1028 Items[0] if data block 1052 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:410}}}] if data block 1051 101 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:411}}}] if data block 1051 100 1028 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond"}} run say PEER_D_LEFT_PHYSICAL_NO_SELF_COPY
+expect \bPEER_D_LEFT_PHYSICAL_NO_SELF_COPY$
+cmd data merge block 1031 100 1033 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:501}}}}}
+cmd item replace entity TestClient hotbar.0 with minecraft:gold_ingot[minecraft:custom_data={PeerHopper:501}] 3
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{PeerHopper:501}}}] run say PEER_E_OWNER_PAYER
+expect \bPEER_E_OWNER_PAYER$
+client hotbar_select {"slot":8}
+cmd tp TestClient 1030.5 100 1030.5 0 25
+client wait_position {"pos":[1030.5,100,1030.5],"tolerance":0.15}
+client look_at {"pos":[1030.5,100.45,1033.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,100,1033]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/63/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/63/count","equals":3}
+client-step 20 slot_click {"slot":63,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client close_screen
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if data block 1030 100 1033 Items[{Slot:0b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{PeerHopper:501}}}] run say PEER_E_OWNER_BANK_PAID
+expect \bPEER_E_OWNER_BANK_PAID$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={PeerHopper:510,"sophisticatedstorage:filter_settings":{pull_directions:[],push_directions:[5b],output_filter:{filter_by_storage:1b,match_components:1b}}}] 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:510}}}] run say PEER_E_HOPPER_PAYER
+expect \bPEER_E_HOPPER_PAYER$
+cmd tp TestClient 1030.5 100 1030.5 0 25
+client wait_position {"pos":[1030.5,100,1030.5],"tolerance":0.15}
+client look_at {"pos":[1030.5,100.45,1033.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,100,1033]}
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+cmd execute if data block 1030 100 1033 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:510,"sophisticatedstorage:filter_settings":{pull_directions:[],push_directions:[5b],output_filter:{filter_by_storage:1b,match_components:1b}}}}}] unless data entity TestClient Inventory[{Slot:0b}] run say PEER_E_HOPPER_INSTALLED
+expect \bPEER_E_HOPPER_INSTALLED$
+tick 40
+cmd execute if data block 1030 100 1033 Items[{Slot:0b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{PeerHopper:501}}}] unless data block 1031 100 1033 Items[0] if data block 1031 100 1033 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:501}}}}} run say PEER_E_GHOST_NOT_CONTENTS
+expect \bPEER_E_GHOST_NOT_CONTENTS$
+cmd item replace entity TestClient hotbar.0 with minecraft:gold_ingot[minecraft:custom_data={PeerHopper:502}] 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:502}}}] run say PEER_E_DIFFERENT_REAL_PAYER
+expect \bPEER_E_DIFFERENT_REAL_PAYER$
+client hotbar_select {"slot":8}
+cmd tp TestClient 1031.5 100 1030.5 0 25
+client wait_position {"pos":[1031.5,100,1030.5],"tolerance":0.15}
+client look_at {"pos":[1031.5,100.45,1033.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1031,100,1033]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/63/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/63/count","equals":1}
+client-step 20 slot_click {"slot":63,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 20 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client close_screen
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if data block 1031 100 1033 Items[{Slot:1b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:502}}}] run say PEER_E_DIFFERENT_REAL_BANK_PAID
+expect \bPEER_E_DIFFERENT_REAL_BANK_PAID$
+tick 40
+cmd execute if data block 1030 100 1033 Items[{Slot:0b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{PeerHopper:501}}}] if data block 1031 100 1033 Items[{Slot:1b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:502}}}] unless data block 1031 100 1033 Items[{Slot:0b}] run say PEER_E_DISTINCT_NOT_CONTENTS
+expect \bPEER_E_DISTINCT_NOT_CONTENTS$
+cmd item replace entity TestClient hotbar.0 with minecraft:gold_ingot[minecraft:custom_data={PeerHopper:501}] 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:501}}}] run say PEER_E_MATCH_REAL_PAYER
+expect \bPEER_E_MATCH_REAL_PAYER$
+client hotbar_select {"slot":8}
+cmd tp TestClient 1031.5 100 1030.5 0 25
+client wait_position {"pos":[1031.5,100,1030.5],"tolerance":0.15}
+client look_at {"pos":[1031.5,100.45,1033.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1031,100,1033]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/63/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/63/count","equals":1}
+client-step 20 slot_click {"slot":63,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] run say PEER_E_MATCH_REAL_BANK_PAID
+expect \bPEER_E_MATCH_REAL_BANK_PAID$
+tick 40
+cmd execute unless data block 1030 100 1033 Items[0] if data block 1031 100 1033 Items[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{PeerHopper:501}}}] if data block 1031 100 1033 Items[{Slot:1b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:502}}}] if data block 1030 100 1033 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:510}}}] run say PEER_E_ACTUAL_CONTENTS_PAID
+expect \bPEER_E_ACTUAL_CONTENTS_PAID$
+client disconnect
+restart
+cmd forceload add 1024 1024 1055 1039
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client wait_chunks
+cmd execute if data block 1044 100 1028 Items[{Slot:2b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{PeerHopper:301}}}] if data block 1044 100 1028 Items[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{PeerHopper:301}}}] if data block 1044 100 1028 Items[{Slot:1b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{PeerHopper:301}}}] if data block 1044 100 1028 Items[{Slot:3b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:301}}}] if data block 1045 100 1028 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PeerHopper:302}}}] unless data block 1045 100 1028 Items[{Slot:1b}] unless data block 1044 100 1028 Items[{id:"minecraft:emerald"}] if data block 1044 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"2":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:301}}}}} if block 1051 100 1028 sophisticatedstorage:iron_chest[facing=north,type=left] if block 1052 100 1028 sophisticatedstorage:iron_chest[facing=north,type=right] if data block 1051 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{PeerHopper:401}}}] unless data block 1052 100 1028 Items[0] unless data block 1051 101 1028 Items[0] if data block 1052 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:410}}}] if data block 1051 101 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:411}}}] if data block 1051 100 1028 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond"}} unless data block 1030 100 1033 Items[0] if data block 1031 100 1033 Items[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{PeerHopper:501}}}] if data block 1031 100 1033 Items[{Slot:1b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:502}}}] if data block 1030 100 1033 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:510}}}] if loaded 1044 100 1028 if loaded 1051 100 1028 if loaded 1031 100 1033 if data block 1045 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:311}}}] if data block 1044 100 1028 UpgradeItems[{id:"sophisticatedstorage:stack_downgrade_tier_3",count:1,components:{"minecraft:custom_data":{PeerHopper:310}}}] unless entity @e[type=minecraft:item] run say PEER_CDE_COLD
+expect \bPEER_CDE_COLD$
+tick 64
+cmd execute if data block 1044 100 1028 Items[{Slot:2b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{PeerHopper:301}}}] if data block 1044 100 1028 Items[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{PeerHopper:301}}}] if data block 1044 100 1028 Items[{Slot:1b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{PeerHopper:301}}}] if data block 1044 100 1028 Items[{Slot:3b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:301}}}] if data block 1045 100 1028 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PeerHopper:302}}}] unless data block 1045 100 1028 Items[{Slot:1b}] unless data block 1044 100 1028 Items[{id:"minecraft:emerald"}] if data block 1044 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"2":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:301}}}}} if block 1051 100 1028 sophisticatedstorage:iron_chest[facing=north,type=left] if block 1052 100 1028 sophisticatedstorage:iron_chest[facing=north,type=right] if data block 1051 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{PeerHopper:401}}}] unless data block 1052 100 1028 Items[0] unless data block 1051 101 1028 Items[0] if data block 1052 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:410}}}] if data block 1051 101 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:411}}}] if data block 1051 100 1028 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond"}} unless data block 1030 100 1033 Items[0] if data block 1031 100 1033 Items[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{PeerHopper:501}}}] if data block 1031 100 1033 Items[{Slot:1b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:502}}}] if data block 1030 100 1033 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:510}}}] run say PEER_CDE_COLD_NO_COPY
+expect \bPEER_CDE_COLD_NO_COPY$
+client hotbar_select {"slot":8}
+cmd tp TestClient 1044.5 100 1025.5 0 25
+client wait_position {"pos":[1044.5,100,1025.5],"tolerance":0.15}
+client look_at {"pos":[1044.5,100.45,1028.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1044,100,1028]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client-step 20 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":2}
+client-step 20 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client-step 20 slot_click {"slot":3,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client close_screen
+# PEER_C: physical cargo withdrawal complete.
+client hotbar_select {"slot":8}
+cmd tp TestClient 1052.5 100 1025.5 0 25
+client wait_position {"pos":[1052.5,100,1025.5],"tolerance":0.15}
+client look_at {"pos":[1052.5,100.45,1028.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1052,100,1028]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/53/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/53/count","equals":1}
+client-step 20 slot_click {"slot":53,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/9/count","equals":4}
+client-step 20 slot_click {"slot":9,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client close_screen
+# PEER_D: physical cargo withdrawal complete.
+client hotbar_select {"slot":8}
+cmd tp TestClient 1031.5 100 1030.5 0 25
+client wait_position {"pos":[1031.5,100,1030.5],"tolerance":0.15}
+client look_at {"pos":[1031.5,100.45,1033.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1031,100,1033]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 20 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client close_screen
+# PEER_E: physical cargo withdrawal complete.
+cmd execute if block 1051 100 1028 sophisticatedstorage:iron_chest[facing=north,type=left] if block 1052 100 1028 sophisticatedstorage:iron_chest[facing=north,type=right] unless data block 1044 100 1028 Items[0] if data block 1045 100 1028 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PeerHopper:302}}}] unless data block 1051 100 1028 Items[0] unless data block 1052 100 1028 Items[0] unless data block 1051 101 1028 Items[0] unless data block 1030 100 1033 Items[0] unless data block 1031 100 1033 Items[0] if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{PeerHopper:301}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{PeerHopper:401}}}] if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{PeerHopper:501}}}] if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:502}}}] unless entity @e[type=minecraft:item] run say PEER_CDE_FINAL
+expect \bPEER_CDE_FINAL$
+cmd clear TestClient minecraft:gold_ingot 0
+expect Found 12 matching item\(s\) on player TestClient\b
+cmd clear TestClient minecraft:diamond 0
+expect Found 4 matching item\(s\) on player TestClient\b
+client assert_no_render_errors
+client disconnect
+stop
