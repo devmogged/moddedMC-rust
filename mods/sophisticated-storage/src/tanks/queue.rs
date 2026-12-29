@@ -13,6 +13,9 @@ pub(super) struct Contents<'a> {
     components: Option<&'a Compound>,
     amount: u32,
     capacity: u32,
+    // Only a complete, ordinary placed single Tank opts into the released
+    // vanilla name-only water bucket swap. Keep linked/column paths unchanged.
+    named_water: bool,
 }
 
 impl<'a> Contents<'a> {
@@ -23,6 +26,7 @@ impl<'a> Contents<'a> {
             components: column.components(),
             amount,
             capacity,
+            named_water: column.len() == 1 && column.fully_loaded(),
         })
     }
 
@@ -32,6 +36,7 @@ impl<'a> Contents<'a> {
             components: Some(&tank.components),
             amount: tank.amount,
             capacity: tank.capacity(1),
+            named_water: false,
         }
     }
 
@@ -149,6 +154,31 @@ pub(super) fn unmodified_single_stack(item: &Compound) -> bool {
     count(item) == Some(1) && plain(item)
 }
 
+/// NeoForge's ordinary BucketItem fluid handler creates the default result
+/// resource on a successful swap. Admit only the exact literal-name-only
+/// water/empty bucket singleton; no arbitrary component is discarded.
+fn named_water_bucket(item: &Compound, lane: usize, contents: Contents<'_>) -> bool {
+    if !contents.named_water
+        || !contents.plain()
+        || (contents.amount != 0 && contents.fluid != "minecraft:water")
+        || count(item) != Some(1)
+        || !item
+            .keys()
+            .all(|key| matches!(key.as_str(), "id" | "count" | "components"))
+    {
+        return false;
+    }
+    let Some(Value::Compound(parts)) = item.get("components") else {
+        return false;
+    };
+    parts.len() == 1
+        && matches!(parts.get("minecraft:custom_name"), Some(Value::String(name)) if !name.is_empty())
+        && matches!(
+            (lane, filters::item_id(item)),
+            (0, Some("minecraft:water_bucket")) | (1, Some(EMPTY_BUCKET))
+        )
+}
+
 fn water_components() -> Value {
     Value::Compound(Compound::from([(
         "minecraft:potion_contents".into(),
@@ -198,7 +228,7 @@ fn registered(item: &Compound, lane: usize, contents: Contents<'_>) -> bool {
         return false;
     };
     if contents.plain()
-        && plain(item)
+        && (plain(item) || named_water_bucket(item, lane, contents))
         && fluid_world::require_registration()
             .ok()
             .is_some_and(|registry| {
@@ -264,7 +294,7 @@ fn plan(item: &Compound, lane: usize, contents: Contents<'_>) -> Option<Transfer
         return None;
     }
     if contents.plain()
-        && unmodified_single_stack(&one)
+        && (unmodified_single_stack(&one) || named_water_bucket(item, lane, contents))
         && limit == BUCKET
         && let Some((fluid, result)) =
             fluid_world::require_registration()
@@ -609,6 +639,91 @@ pub(super) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn literal_water_bucket_grant_is_single_named_ordinary_and_directional() {
+        let water = Contents {
+            fluid: "minecraft:water",
+            components: None,
+            amount: BUCKET,
+            capacity: 8 * BUCKET,
+            named_water: true,
+        };
+        let empty = Contents {
+            fluid: "",
+            amount: 0,
+            ..water
+        };
+        let named = |id| {
+            let mut item = decode_stack(&stack(id).unwrap()).unwrap();
+            item.insert(
+                "components".into(),
+                Value::Compound(Compound::from([(
+                    "minecraft:custom_name".into(),
+                    Value::String("paid literal".into()),
+                )])),
+            );
+            item
+        };
+        let water_bucket = named("minecraft:water_bucket");
+        let bucket = named(EMPTY_BUCKET);
+        assert!(named_water_bucket(&water_bucket, 0, empty));
+        assert!(named_water_bucket(&water_bucket, 0, water));
+        assert!(named_water_bucket(&bucket, 1, water));
+        assert!(named_water_bucket(&bucket, 1, empty));
+        assert!(!unmodified_single_stack(&water_bucket));
+        assert!(!named_water_bucket(&water_bucket, 1, water));
+        assert!(!named_water_bucket(&bucket, 0, water));
+        assert!(!named_water_bucket(&named("minecraft:lava_bucket"), 0, empty));
+        assert!(!named_water_bucket(&counted(bucket.clone(), 2), 1, water));
+        assert!(!named_water_bucket(
+            &bucket,
+            1,
+            Contents {
+                fluid: "minecraft:lava",
+                ..water
+            }
+        ));
+        assert!(!named_water_bucket(
+            &bucket,
+            1,
+            Contents {
+                named_water: false,
+                ..water
+            }
+        ));
+        let mut marked = water_bucket.clone();
+        {
+            let Value::Compound(parts) = marked.get_mut("components").unwrap() else {
+                unreachable!()
+            };
+            parts.insert(
+                "minecraft:custom_data".into(),
+                Value::Compound(Compound::new()),
+            );
+        }
+        assert!(!named_water_bucket(&marked, 0, empty));
+        {
+            let Value::Compound(parts) = marked.get_mut("components").unwrap() else {
+                unreachable!()
+            };
+            parts.remove("minecraft:custom_data");
+            parts.insert(
+                "minecraft:custom_name".into(),
+                Value::Compound(Compound::new()),
+            );
+        }
+        assert!(!named_water_bucket(&marked, 0, empty));
+        let patch = Compound::from([("kind".into(), Value::String("typed".into()))]);
+        assert!(!named_water_bucket(
+            &bucket,
+            1,
+            Contents {
+                components: Some(&patch),
+                ..water
+            }
+        ));
+    }
 
     #[test]
     fn blocked_output_never_consumes_one_member_of_an_input_stack() {
