@@ -18,7 +18,7 @@ const WIDTH: f64 = 1.42_f32 as f64;
 const RED: &str = "#alexsmobs:spawns_red_gusters";
 const SOUL: &str = "#alexsmobs:spawns_soul_gusters";
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 struct State {
     variant: u8,
     initialized: bool,
@@ -41,10 +41,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        crate::save_mob_state(mob, self)
+        crate::save_mob_state_cached(mob, self)
     }
     fn lift(&mut self, uuid: [u8; 16]) {
         self.lifted = Some(uuid);

@@ -157,6 +157,29 @@ policies: `energy` (Int), `Energy` (Long) and `stored` (Long) are distinct. A re
 one side, conditional or computed IO, multiple writes and transformed optional values stop
 generation. Capacity, component nesting, malformed-data handling and payment stay with the port.
 
+Direct modern block fields can use `value_defaults: true`: select a void instance
+`ValueInput.getBooleanOr/getIntOr` literal-default assignment and the same key, type and field
+written by `ValueOutput.putBoolean/putInt`. The writer must be unconditional on normal exits
+or a single same-boolean branch that omits precisely its released default. Computed defaults,
+ambiguous writes, reassigned arguments, opaque control and unrelated conditional stores are refused.
+For each field, choose the existing native behavior explicitly: `native_read` is `default`,
+`reject` (absent defaults, wrong type rejects), `required` (both absent and wrong type reject),
+or `none`; boolean readers require `boolean: "nonzero"`. `native_write` is `explicit`,
+`omit_default` only for a proved nondefault Java store, or `none` when the caller owns writing.
+Optional `expected_key` and typed `expected_default` guards refuse changes to reviewed literals.
+An explicit `child` may select one same-literal `ValueInput.childOrEmpty/ValueOutput.child`
+of the original tag, stored once to a local that dominates each selected operation. Reassignment,
+conditional initialization, alternate receiver, copied/nested alias and mismatched child/key
+are refused; exception-containing methods stay opaque.
+Refined Storage's Autocrafter `locked`, `wp`, and `vaum`, Easy Villagers' Auto Trader `Trade`,
+and Simple Storage Network's import/export `operation.limit` use this form. The native caller
+retains visibility inversion, required versioned fields, absent outer defaults, index/range
+checks, item/slot data and transactional ownership. The SSN connectable class has an unrelated
+exception handler and is not a generated owner; its independently reviewed matching literal
+is guarded by the exact raw `peer_class` member SHA-256, with missing, changed or active
+version-specific definitions refused without interpreting opaque methods. Do not infer Java
+coercion, field layout, or payment from these direct operations.
+
 A port can add a `profiles` map to the existing policy for additional block entities.
 Each named entry is another complete persisted-field policy, emitted in its own Rust module.
 The importer checks one release digest and batches all selected class reads. Create's gauge dial
