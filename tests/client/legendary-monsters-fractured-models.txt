@@ -54,7 +54,8 @@ expect ^Test passed[.]?$
 
 # Cast from a fixed position. The arrow appears above the caster at frame 18,
 # travels for several ticks and deals 4 + 1% max health to an actual contact.
-cmd summon minecraft:iron_golem 6.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,3313]}
+# Keep the target player-created so Recruits cannot replace it during the cast.
+cmd summon minecraft:iron_golem 6.5 150 0.5 {NoAI:1b,PlayerCreated:1b,PersistenceRequired:1b,UUID:[I;0,0,0,3313]}
 cmd summon minecraft:wither_skeleton 0.5 150 0.5 {PersistenceRequired:1b,UUID:[I;0,0,0,3312],Rotation:[180.0f,0.0f],data:{moddedmc:{mob:"legendary_monsters:fractured_apostle",state:[B;76B,77B,70B,65B,2B,1B,2B]}}}
 cmd attribute 00000000-0000-0000-0000-000000000cf0 minecraft:movement_speed base set 0
 client-step 12 wait_chunks

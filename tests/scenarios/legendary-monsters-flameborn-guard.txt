@@ -21,11 +21,18 @@ cmd damage @e[type=minecraft:wither_skeleton,tag=flameborn_guard_probe,limit=1] 
 cmd damage @e[type=minecraft:wither_skeleton,tag=flameborn_guard_probe,limit=1] 8 minecraft:trident
 await 8 \[bot\] sound: entity[.]shulker[.]teleport
 await-cmd 8 Flameborn Guard found 1: id=[0-9]+ health=60[.]0/60[.]0 target=None && legendary flameborn-guard find 1025 101 1025
+# Let the Guard enter its normal alternating goal schedule before it can
+# acquire the golem. Its first AI tick always runs a full goal selection.
+cmd tick step 2t
+await-cmd 8 ^Completed overworld game time 1002: \d+ tick\(s\)$ && tick query completed 1002
+await-cmd 8 health=60[.]0/60[.]0 target=None state=Some\(\[76, 77, 70, 71, 1, 0, 0, 1, 58, && legendary flameborn-guard find 1025 101 1025
 # A projectile dodge chooses a random landing. Restore the melee pair
 # two blocks apart, facing away so the sweep must turn its body.
 cmd tp @e[tag=flameborn_guard_probe,limit=1] 1025.5 101 1025.5 90 0
 await-cmd 8 ^Test passed[.] Count: 1$ && execute positioned 1025.5 101 1025.5 if entity @e[tag=flameborn_guard_probe,distance=..0.01]
-cmd summon minecraft:iron_golem 1027.5 101 1025.5 {NoAI:1b,Health:100.0f,Tags:["flameborn_guard_target"]}
+# Use a player-built golem so village defenders cannot replace the target mid-sweep.
+cmd summon minecraft:iron_golem 1027.5 101 1025.5 {NoAI:1b,PlayerCreated:1b,Health:100.0f,Tags:["flameborn_guard_target"]}
+await-cmd 8 following entity data: 1b$ && data get entity @e[type=minecraft:iron_golem,tag=flameborn_guard_target,limit=1] PlayerCreated
 await-cmd 8 following entity data: 100f$ && data get entity @e[type=minecraft:iron_golem,tag=flameborn_guard_target,limit=1] Health
 cmd tick unfreeze
 await-all 7 \[bot\] sound: legendary_monsters:generic_arm_swing && \[bot\] sound: entity[.]iron_golem[.]hurt
