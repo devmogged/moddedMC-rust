@@ -616,10 +616,11 @@ fn within_reach(player: &Player<'_>, dim: &str, at: Pos) -> bool {
     squared.is_finite() && squared <= 64.0
 }
 fn raw_graph(api: Runtime, world: World<'_>, start: Pos) -> Result<Network, network::Error> {
-    network::discover_with_bridges(
-        |at| loaded_node(api, world, at),
+    let bridges = bridge::links(api, world);
+    network::discover_with_bridges_batched(
+        |positions, out| loaded_nodes_batch(api, world, positions, out),
         start,
-        &bridge::links(api, world),
+        &bridges,
     )
 }
 
@@ -1064,6 +1065,39 @@ fn loaded_node(api: Runtime, world: World<'_>, at: Pos) -> Result<Option<network
         }
         node
     }))
+}
+
+fn loaded_nodes_batch(
+    api: Runtime,
+    world: World<'_>,
+    positions: &[Pos],
+    out: &mut Vec<Result<Option<network::Node>, ()>>,
+) {
+    out.clear();
+    let mut states = [content::UNLOADED_STATE; 6];
+    let len = positions.len();
+    if len <= states.len() {
+        if !world.read(positions, &mut states[..len]) {
+            out.resize(len, Err(()));
+            return;
+        }
+        for (&at, &state) in positions.iter().zip(&states[..len]) {
+            if state == content::UNLOADED_STATE {
+                out.push(Err(()));
+            } else {
+                out.push(Ok(blocks::node(api.content, state).map(|mut node| {
+                    if node.role == Role::Relay {
+                        node.relay_open = relay::open(world, at);
+                    }
+                    node
+                })));
+            }
+        }
+    } else {
+        for &at in positions {
+            out.push(loaded_node(api, world, at));
+        }
+    }
 }
 
 /// The released physical screen keeps the whole persisted display component, not
