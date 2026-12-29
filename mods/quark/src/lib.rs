@@ -27,6 +27,7 @@ mod chains_connect_blocks;
 mod chorus_behavior;
 mod chorus_generation;
 mod chute;
+mod color_runes_loot;
 mod compressed_properties;
 mod corundum;
 mod crab_items;
@@ -501,6 +502,7 @@ impl Mod for Quark {
         bookshelves::require()?;
         anvil_tweaks::require()?;
         ancient_tomes::require()?;
+        color_runes_loot::require()?;
         trowel::require()?;
         torch_arrow::require(content)?;
         environmental_rules::require()?;
@@ -702,6 +704,7 @@ impl Mod for Quark {
         spawner_replacer::register(registry)?;
         villagers_follow_emeralds::register(registry)?;
         catalog_items::register(registry)?;
+        color_runes_loot::register(registry)?;
         ancient_tomes::register(registry)?;
         slime_bucket::register(registry)?;
         seed_pouch::register(registry)?;
