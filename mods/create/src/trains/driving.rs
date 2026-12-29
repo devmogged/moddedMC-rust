@@ -2230,7 +2230,7 @@ fn tick_driver(
         .any(|point| point.edge(graph).is_some_and(|edge| edge.turn.is_some()))
     });
     if throttle != 0.0 {
-        fuel::burn(train, !forward);
+        fuel::burn(train, !forward, driver.speed);
     }
     if let Some(vehicle) = train.portable_definition()
         && driver.remote.is_none()

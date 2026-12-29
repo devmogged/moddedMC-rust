@@ -34,7 +34,17 @@ pub(super) fn declare(family: &str, amount: u32, require_fuel: bool, ticks: Fuel
         .is_ok()
 }
 
-pub(super) fn burn(train: &mut Train, backwards: bool) {
+fn carriage_order(count: usize, backwards: bool) -> impl Iterator<Item = usize> {
+    (0..count).map(move |index| if backwards { count - index - 1 } else { index })
+}
+
+fn solid_fuel_order(count: usize, current_speed: f64) -> impl Iterator<Item = usize> {
+    // Released Train.burnFuel chooses its first carriage from the actual
+    // signed speed before the new control/schedule acceleration.
+    carriage_order(count, current_speed < 0.0)
+}
+
+pub(super) fn burn(train: &mut Train, requested_backwards: bool, current_speed: f64) {
     if train.portable_definition().is_some() {
         return;
     }
@@ -43,10 +53,10 @@ pub(super) fn burn(train: &mut Train, backwards: bool) {
         return;
     }
     let count = train.carriages.len();
-    let order = (0..count).map(|index| if backwards { count - index - 1 } else { index });
     // Railways injects its liquid-fuel pass before Create's ordinary item scan.
+    // Preserve its existing requested-direction policy independently.
     if let Some(policy) = POLICY.get() {
-        for at in order.clone() {
+        for at in carriage_order(count, requested_backwards) {
             let ticks = mounted_tank::burn_fuel(
                 &mut train.carriages[at].blocks,
                 &policy.family,
@@ -59,7 +69,7 @@ pub(super) fn burn(train: &mut Train, backwards: bool) {
             train.fuel_ticks = train.fuel_ticks.saturating_add(ticks).min(i32::MAX as u32);
         }
     }
-    for at in order {
+    for at in solid_fuel_order(count, current_speed) {
         let ticks = portable_storage::burn_fuel(&mut train.carriages[at].blocks);
         if ticks > 0 {
             train.fuel_ticks = train.fuel_ticks.saturating_add(ticks).min(i32::MAX as u32);
@@ -113,5 +123,19 @@ pub(super) fn braking_distance(train: &Train, speed: f64) -> f64 {
         0.0
     } else {
         speed.powi(2) / (2.0 * acceleration(train, false))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::solid_fuel_order;
+
+    #[test]
+    fn solid_fuel_scans_from_the_front_at_rest_even_for_reverse_departure() {
+        for speed in [0.0, -0.0, 0.125] {
+            assert_eq!(solid_fuel_order(3, speed).collect::<Vec<_>>(), [0, 1, 2]);
+        }
+        assert_eq!(solid_fuel_order(3, -0.125).collect::<Vec<_>>(), [2, 1, 0]);
+        assert_eq!(solid_fuel_order(0, -0.125).count(), 0);
     }
 }
