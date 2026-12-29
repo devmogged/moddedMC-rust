@@ -442,8 +442,9 @@ mod tests {
                 let open = index & 4 != 0;
                 let powered = index & 2 != 0;
                 let visible = index & 1 == 0;
-                let physical =
-                    format!("facing={facing},half={half},hinge={hinge},open={open},powered={powered}");
+                let physical = format!(
+                    "facing={facing},half={half},hinge={hinge},open={open},powered={powered}"
+                );
                 let mut expected = format!("{physical},visible={visible}");
                 if windows {
                     expected.push_str(if ordinal % per_state != 0 {
