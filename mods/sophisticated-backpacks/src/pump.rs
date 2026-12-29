@@ -1015,6 +1015,9 @@ impl Pump {
     pub fn is_filter(tag: u64) -> bool {
         (FILTER..FILTER + MAX_FILTER_SLOTS as u64).contains(&tag)
     }
+    pub fn is_configuration(tag: u64) -> bool {
+        matches!(tag, DIRECTION | HAND | WORLD | HANDLERS) || Self::is_filter(tag)
+    }
     pub fn cursor_mask(&self) -> u64 {
         (0..self.filters.len()).fold(0, |mask, i| mask | (1u64 << filter_menu_slot(i)))
     }

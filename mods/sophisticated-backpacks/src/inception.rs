@@ -86,11 +86,68 @@ fn toggle_order(raw: &[u8], first: bool) -> Stack {
     )
 }
 
+fn guest_order_carrier(bag: &Bag) -> Option<(u64, u8)> {
+    let is_carrier = |raw: &[u8]| item_id(raw).is_some_and(|id| tier(&id).is_some());
+    if bag.upgrades.iter().flatten().any(|raw| is_carrier(raw)) {
+        return None;
+    }
+    let mut carriers = bag.items.iter().flatten().filter(|raw| is_carrier(raw));
+    let child = single_bag(carriers.next()?)?;
+    carriers.next().is_none().then_some(child)
+}
+
+pub(super) fn guest_order_child(store: &Store, root: u64, bag: &Bag) -> Option<(u64, u8)> {
+    let child = guest_order_carrier(bag)?;
+    if !active(bag)
+        || bag.infinity() != 0
+        || !inventories_enabled()
+        || children(store, root).as_slice() != [root, child.0]
+    {
+        return None;
+    }
+    let child_bag = store.bags.get(&child.0)?;
+    (!child_bag.has_inception() && !child_bag.has_children() && child_bag.infinity() == 0)
+        .then_some(child)
+}
+
 pub(super) fn toggle(event: &Action<'_>, ctx: Context) {
     let toggling_order = event.tag == ORDER;
     if toggling_order && !inventories_enabled() {
         return;
     }
+    let guest_sample = if ctx.guest_holder.is_some() {
+        if !guest_inception_order(ctx, event.tag) {
+            return;
+        }
+        let Some(&kind) = KIND.get() else { return };
+        let Some(cursor) = HOST
+            .get()
+            .and_then(|host| host.cursor.get(&event.player, kind, ctx.menu))
+        else {
+            return;
+        };
+        if !cursor.is_empty() {
+            return;
+        }
+        let Some((child, items, upgrades)) = ACTIVE.lock().ok().and_then(|views| {
+            let view = views.get(&ctx.bag)?;
+            if view.context != ctx || view.pending_upgrade_redraw {
+                return None;
+            }
+            let bag = view.bag.as_ref()?;
+            Some((guest_order_carrier(bag)?, bag.items.clone(), bag.upgrades.clone()))
+        }) else {
+            return;
+        };
+        // Observe physical child custody before the store lock, as with the
+        // actual guest wearer check at the authenticated menu-action boundary.
+        if !no_foreign_carrier(event.world, None, child.0) {
+            return;
+        }
+        Some((child, items, upgrades))
+    } else {
+        None
+    };
     let Ok(_lock) = STORE_LOCK.lock() else { return };
     let Some(snapshot) = ACTIVE.lock().ok().and_then(|views| {
         let view = views.get(&ctx.bag)?;
@@ -107,6 +164,19 @@ pub(super) fn toggle(event: &Action<'_>, ctx: Context) {
         return;
     }
     let bank = store.canonical(ctx.bag);
+    if let Some((child, items, upgrades)) = guest_sample
+        && (bank != ctx.bag
+            || snapshot.items != items
+            || snapshot.upgrades != upgrades
+            || !store.bags.get(&bank).is_some_and(|bag| {
+                bag.settings.another_player_can_open
+                    && bag.items == items
+                    && bag.upgrades == upgrades
+                    && guest_order_child(&store, bank, bag) == Some(child)
+            }))
+    {
+        return;
+    }
     let Some(bag) = store.bags.get_mut(&bank) else {
         return;
     };
@@ -330,6 +400,28 @@ pub(super) fn ordered(store: &Store, id: u64, allowed: &[u64], enabled: bool) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn guest_order_requires_one_ordinary_existing_child() -> Result<(), &'static str> {
+        let mut store = Store::default();
+        let mut root = Bag::new(3);
+        root.upgrades[0] = super::marker(INCEPTION);
+        let child = super::marker("sophisticatedbackpacks:backpack").ok_or("child item")?;
+        let child = with_new_identity(&child, 2).ok_or("child identity")?;
+        root.items[0] = Some(child.clone());
+        store.bags.insert(1, root);
+        store.bags.insert(2, Bag::new(0));
+        assert_eq!(
+            guest_order_child(&store, 1, &store.bags[&1]),
+            Some((2, 0))
+        );
+        store.bags.get_mut(&1).ok_or("root")?.items[1] = Some(child);
+        assert_eq!(guest_order_child(&store, 1, &store.bags[&1]), None);
+        store.bags.get_mut(&1).ok_or("root")?.items[1] = None;
+        store.bags.get_mut(&2).ok_or("child")?.upgrades[0] = super::marker(INCEPTION);
+        assert_eq!(guest_order_child(&store, 1, &store.bags[&1]), None);
+        Ok(())
+    }
 
     #[test]
     fn disabling_preserves_upgrade_order_and_stack_components() {

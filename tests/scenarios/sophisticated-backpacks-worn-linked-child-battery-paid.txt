@@ -1,0 +1,940 @@
+# Prospective paid ordinary worn Inception parent with one genuine linked child Battery; native-container guest only.
+# -Seed 2094
+mods target/mods/sophisticated-backpacks.mmc target/mods/refinedstorage.mmc target/mods/create.mmc target/mods/createaddition.mmc
+start frozen
+await 30 moddedmc: loaded sophisticated-backpacks
+await-cmd 45 ^Completed overworld game time 7001001: 0 tick\(s\)$ && tick query completed 7001001
+cmd difficulty peaceful
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:spawn_mobs false
+cmd setworldspawn 1029 100 1026
+cmd forceload add 1024 1024 1039 1039
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 7001002: 5 tick\(s\)$ && tick query completed 7001002
+await-cmd 45 \bGUEST_BATTERY_ARENA_LOADED$ && execute if loaded 1028 100 1026 if loaded 1038 100 1038 run say GUEST_BATTERY_ARENA_LOADED
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setblock 1028 100 1028 minecraft:crafting_table
+botstart Wearer
+await 40 \[bot\] joined as Wearer
+bot physics manual
+await 18 ^\[bot\] did: physics manual$
+cmd gamemode survival Wearer
+cmd tp Wearer 1028.5 100 1026.5 0 25
+await 25 \[bot\] teleported to .*
+cmd experience set Wearer 3 levels
+cmd experience set Wearer 2 points
+cmd item replace entity Wearer hotbar.0 with sophisticatedbackpacks:iron_backpack[minecraft:custom_data={GuestLinkParent:1900}]
+cmd item replace entity Wearer hotbar.1 with sophisticatedbackpacks:inception_upgrade[minecraft:custom_data={GuestLinkUpgrade:1901}]
+cmd item replace entity Wearer hotbar.2 with sophisticatedbackpacks:diamond_backpack[minecraft:custom_data={GuestLinkPrimary:1902}]
+cmd item replace entity Wearer hotbar.3 with minecraft:gold_ingot[minecraft:custom_data={GuestLinkCargo:1903}] 5
+cmd item replace entity Wearer hotbar.5 with sophisticatedcore:ender_linker[minecraft:custom_data={GuestLinkKey:1905}]
+await-cmd 45 \bGUEST_BATTERY_REAL_PAYERS$ && execute if data entity Wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:1b,id:"sophisticatedbackpacks:inception_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1901}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] if data entity Wearer Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{GuestLinkKey:1905}}}] run say GUEST_BATTERY_REAL_PAYERS
+# Actual paid key and returned primary, then a distinct paid alias.
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001003: 20 tick\(s\)$ && tick query completed 7001003
+bot use 1028 100 1028 north
+await 18 ^\[bot\] did: use 1028 100 1028 north$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001004: 35 tick\(s\)$ && tick query completed 7001004
+bot expect inventory-within 12 slot 42 minecraft:paper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 42 minecraft:paper 1$
+bot inventory-click 42 left
+await 18 ^\[bot\] did: inventory-click 42 left$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001005: 50 tick\(s\)$ && tick query completed 7001005
+bot inventory-click 1 left
+await 18 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001006: 65 tick\(s\)$ && tick query completed 7001006
+bot expect inventory-within 12 slot 1 minecraft:paper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:paper 1$
+bot inventory-click 39 left
+await 18 ^\[bot\] did: inventory-click 39 left$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001007: 80 tick\(s\)$ && tick query completed 7001007
+bot inventory-click 2 left
+await 18 ^\[bot\] did: inventory-click 2 left$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001008: 95 tick\(s\)$ && tick query completed 7001008
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot inventory-click 0 left
+await 18 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001009: 110 tick\(s\)$ && tick query completed 7001009
+bot expect inventory-within 12 cursor minecraft:paper 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:paper 1$
+bot inventory-click 42 left
+await 18 ^\[bot\] did: inventory-click 42 left$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001010: 125 tick\(s\)$ && tick query completed 7001010
+bot inventory-click 2 left
+await 18 ^\[bot\] did: inventory-click 2 left$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001011: 140 tick\(s\)$ && tick query completed 7001011
+bot inventory-click 39 left
+await 18 ^\[bot\] did: inventory-click 39 left$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001012: 155 tick\(s\)$ && tick query completed 7001012
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bGUEST_BATTERY_KEY_PAID$ && execute if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}].components."minecraft:custom_data"."moddedmc:data" if data entity Wearer Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{GuestLinkKey:1905}}}].components."minecraft:custom_data"."moddedmc:data" run say GUEST_BATTERY_KEY_PAID
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001013: 170 tick\(s\)$ && tick query completed 7001013
+cmd item replace entity Wearer hotbar.4 with sophisticatedbackpacks:backpack[minecraft:custom_data={GuestLinkAlias:1904}]
+bot use 1028 100 1028 north
+await 18 ^\[bot\] did: use 1028 100 1028 north$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001014: 185 tick\(s\)$ && tick query completed 7001014
+bot expect inventory-within 12 slot 42 minecraft:paper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 42 minecraft:paper 1$
+bot inventory-click 42 left
+await 18 ^\[bot\] did: inventory-click 42 left$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001015: 200 tick\(s\)$ && tick query completed 7001015
+bot inventory-click 1 left
+await 18 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001016: 215 tick\(s\)$ && tick query completed 7001016
+bot expect inventory-within 12 slot 1 minecraft:paper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:paper 1$
+bot inventory-click 41 left
+await 18 ^\[bot\] did: inventory-click 41 left$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001017: 230 tick\(s\)$ && tick query completed 7001017
+bot inventory-click 2 left
+await 18 ^\[bot\] did: inventory-click 2 left$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001018: 245 tick\(s\)$ && tick query completed 7001018
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot inventory-click 0 left
+await 18 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001019: 260 tick\(s\)$ && tick query completed 7001019
+bot expect inventory-within 12 cursor minecraft:paper 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:paper 1$
+bot inventory-click 41 left
+await 18 ^\[bot\] did: inventory-click 41 left$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001020: 275 tick\(s\)$ && tick query completed 7001020
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bGUEST_BATTERY_ALIAS_PAID$ && execute if data entity Wearer Inventory[{Slot:4b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{GuestLinkAlias:1904}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity Wearer Inventory[{Slot:5b}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}].components."minecraft:custom_data"."moddedmc:data" run say GUEST_BATTERY_ALIAS_PAID
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001021: 290 tick\(s\)$ && tick query completed 7001021
+bot hotbar 2
+await 18 ^\[bot\] did: hotbar 2$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001022: 305 tick\(s\)$ && tick query completed 7001022
+bot use-item main
+await 18 ^\[bot\] did: use-item main$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001023: 320 tick\(s\)$ && tick query completed 7001023
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 slot 84 minecraft:gold_ingot 5
+await 18 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:gold_ingot 5$
+bot inventory-click 84 shift-left
+await 18 ^\[bot\] did: inventory-click 84 shift-left$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001024: 335 tick\(s\)$ && tick query completed 7001024
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+await-cmd 45 \bGUEST_BATTERY_CANONICAL_CARGO_PAID$ && execute unless data entity Wearer Inventory[{Slot:3b}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}].components."minecraft:custom_data"."moddedmc:data" run say GUEST_BATTERY_CANONICAL_CARGO_PAID
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001025: 350 tick\(s\)$ && tick query completed 7001025
+cmd item replace entity Wearer hotbar.6 with minecraft:emerald[minecraft:custom_data={GuestLinkParentCargo:1906}] 2
+bot hotbar 0
+await 18 ^\[bot\] did: hotbar 0$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001026: 365 tick\(s\)$ && tick query completed 7001026
+bot use-item main
+await 18 ^\[bot\] did: use-item main$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001027: 380 tick\(s\)$ && tick query completed 7001027
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot inventory-click 49 left
+await 18 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001028: 395 tick\(s\)$ && tick query completed 7001028
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot inventory-click 82 shift-left
+await 18 ^\[bot\] did: inventory-click 82 shift-left$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001029: 410 tick\(s\)$ && tick query completed 7001029
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001030: 425 tick\(s\)$ && tick query completed 7001030
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+bot use-item main
+await 18 ^\[bot\] did: use-item main$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001031: 440 tick\(s\)$ && tick query completed 7001031
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 47 minecraft:bundle 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:bundle 1$
+bot inventory-click 85 shift-left
+await 18 ^\[bot\] did: inventory-click 85 shift-left$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001032: 455 tick\(s\)$ && tick query completed 7001032
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot inventory-click 87 shift-left
+await 18 ^\[bot\] did: inventory-click 87 shift-left$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001033: 470 tick\(s\)$ && tick query completed 7001033
+bot expect inventory-within 12 slot 1 minecraft:emerald 2
+await 18 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 2$
+await-cmd 45 \bGUEST_BATTERY_PARENT_NESTED$ && execute unless data entity Wearer Inventory[{Slot:1b}] unless data entity Wearer Inventory[{Slot:4b}] unless data entity Wearer Inventory[{Slot:6b}] if data entity Wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}].components."minecraft:custom_data"."moddedmc:data" if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}].components."minecraft:custom_data"."moddedmc:data" run say GUEST_BATTERY_PARENT_NESTED
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001034: 485 tick\(s\)$ && tick query completed 7001034
+bot inventory-click 36 left
+await 18 ^\[bot\] did: inventory-click 36 left$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001035: 500 tick\(s\)$ && tick query completed 7001035
+bot expect inventory-within 12 cursor minecraft:paper 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:paper 1$
+bot inventory-click 6 left
+await 18 ^\[bot\] did: inventory-click 6 left$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001036: 515 tick\(s\)$ && tick query completed 7001036
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bGUEST_BATTERY_WORN_ROOT$ && execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{Slot:0b}] run say GUEST_BATTERY_WORN_ROOT
+cmd tp Wearer 1028.5 100 1026.5 0 0
+await 25 \[bot\] teleported to .*
+botstart Guest
+await 40 \[bot\] joined as Guest
+bot physics manual
+await 18 ^\[bot\] did: physics manual$
+cmd gamemode survival Guest
+cmd experience set Guest 4 levels
+cmd experience set Guest 3 points
+cmd tp Guest 1028.5 100 1024.5 0 0
+await 25 \[bot\] teleported to .*
+cmd item replace entity Guest hotbar.0 with sophisticatedbackpacks:battery_upgrade[minecraft:custom_data={GuestBatteryUpgrade:7200}]
+cmd item replace entity Guest hotbar.1 with createaddition:capacitor[minecraft:custom_name="Linked donor",minecraft:custom_data={GuestBatteryDonor:7201,energy:37},minecraft:max_stack_size=1]
+cmd item replace entity Guest hotbar.2 with refinedstorage:wireless_grid[minecraft:custom_name="Linked receiver",minecraft:custom_data={GuestBatteryReceiver:7202,"refinedstorage:energy":3L}]
+cmd item replace entity Guest hotbar.3 with refinedstorage:portable_grid[minecraft:custom_name="Linked full grid",minecraft:custom_data={GuestBatteryGrid:7203},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}]
+cmd item replace entity Guest hotbar.4 with minecraft:iron_nugget[minecraft:custom_data={GuestBatteryDecoy:7204}]
+cmd item replace entity Guest hotbar.5 with refinedstorage:wireless_grid[minecraft:custom_data={GuestBatteryDecoy:7205,"refinedstorage:energy":7L}]
+await-cmd 45 \bGUEST_BATTERY_GUEST_REAL_PAYERS$ && execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity Guest Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity Guest Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity Guest Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] if data entity Guest Inventory[{Slot:0b,id:"sophisticatedbackpacks:battery_upgrade",count:1,components:{"minecraft:custom_data":{GuestBatteryUpgrade:7200}}}] if data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{GuestBatteryDonor:7201,energy:37}}}] if data entity Guest Inventory[{Slot:2b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryReceiver:7202,"refinedstorage:energy":3L}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_GUEST_REAL_PAYERS
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+bot expect entity-within 10 minecraft:player near 1028.5 100 1026.5 within 1 count 1
+await 18 ^\[bot\] did: expect entity-within 10 minecraft:player near 1028\.5 100 1026\.5 within 1 count 1$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001037: 520 tick\(s\)$ && tick query completed 7001037
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+await 18 ^\[bot\] did: use-entity player 1028\.5 100 1026\.5 main 0 1\.15 -0\.22$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001038: 544 tick\(s\)$ && tick query completed 7001038
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 1 minecraft:emerald 2
+await 18 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 2$
+bot expect inventory-within 12 slot 47 minecraft:bundle 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:bundle 1$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 47 left
+await 18 ^\[bot\] did: inventory-click 47 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001039: 568 tick\(s\)$ && tick query completed 7001039
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 47 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:air 0$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 0 left
+await 18 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001040: 592 tick\(s\)$ && tick query completed 7001040
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 47 minecraft:arrow 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:arrow 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bGUEST_BATTERY_WARM_CHILD_VIEW$ && execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Guest Inventory[{id:"sophisticatedbackpacks:backpack"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:backpack"}] run say GUEST_BATTERY_WARM_CHILD_VIEW
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 18 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001041: 616 tick\(s\)$ && tick query completed 7001041
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 81 minecraft:paper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 81 minecraft:paper 1$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 81 shift-left
+await 18 ^\[bot\] did: inventory-click 81 shift-left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7001042: 640 tick\(s\)$ && tick query completed 7001042
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 81 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 81 minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:redstone 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:redstone 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bGUEST_BATTERY_REAL_UPGRADE_PAID$ && execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity Guest Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity Guest Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity Guest Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] unless data entity Guest Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] if data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{GuestBatteryDonor:7201,energy:37}}}] if data entity Guest Inventory[{Slot:2b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryReceiver:7202,"refinedstorage:energy":3L}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_REAL_UPGRADE_PAID
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 10 left
+await 18 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201001: 664 tick\(s\)$ && tick query completed 7201001
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 13 minecraft:redstone 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:redstone 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 84 refinedstorage:portable_grid 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 84 refinedstorage:portable_grid 1$
+bot inventory-click 84 left
+await 18 ^\[bot\] did: inventory-click 84 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201002: 688 tick\(s\)$ && tick query completed 7201002
+bot expect inventory-within 12 cursor refinedstorage:portable_grid 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor refinedstorage:portable_grid 1$
+bot inventory-click 0 left
+await 18 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201003: 712 tick\(s\)$ && tick query completed 7201003
+bot expect inventory-within 12 cursor refinedstorage:portable_grid 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor refinedstorage:portable_grid 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-click 84 left
+await 18 ^\[bot\] did: inventory-click 84 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201004: 736 tick\(s\)$ && tick query completed 7201004
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 84 refinedstorage:portable_grid 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 84 refinedstorage:portable_grid 1$
+bot expect inventory-within 12 slot 84 refinedstorage:portable_grid 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 84 refinedstorage:portable_grid 1$
+bot inventory-click 84 left
+await 18 ^\[bot\] did: inventory-click 84 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201005: 760 tick\(s\)$ && tick query completed 7201005
+bot expect inventory-within 12 cursor refinedstorage:portable_grid 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor refinedstorage:portable_grid 1$
+bot inventory-click 1 left
+await 18 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201006: 784 tick\(s\)$ && tick query completed 7201006
+bot expect inventory-within 12 cursor refinedstorage:portable_grid 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor refinedstorage:portable_grid 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot inventory-click 84 left
+await 18 ^\[bot\] did: inventory-click 84 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201007: 808 tick\(s\)$ && tick query completed 7201007
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 84 refinedstorage:portable_grid 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 84 refinedstorage:portable_grid 1$
+bot expect inventory-within 12 slot 83 refinedstorage:wireless_grid 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 83 refinedstorage:wireless_grid 1$
+bot inventory-click 83 left
+await 18 ^\[bot\] did: inventory-click 83 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201008: 832 tick\(s\)$ && tick query completed 7201008
+bot expect inventory-within 12 cursor refinedstorage:wireless_grid 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor refinedstorage:wireless_grid 1$
+bot inventory-click 0 left
+await 18 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201009: 856 tick\(s\)$ && tick query completed 7201009
+bot expect inventory-within 12 cursor refinedstorage:wireless_grid 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor refinedstorage:wireless_grid 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-click 83 left
+await 18 ^\[bot\] did: inventory-click 83 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201010: 880 tick\(s\)$ && tick query completed 7201010
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 83 refinedstorage:wireless_grid 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 83 refinedstorage:wireless_grid 1$
+bot expect inventory-within 12 slot 85 minecraft:iron_nugget 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:iron_nugget 1$
+bot inventory-click 85 left
+await 18 ^\[bot\] did: inventory-click 85 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201011: 904 tick\(s\)$ && tick query completed 7201011
+bot expect inventory-within 12 cursor minecraft:iron_nugget 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:iron_nugget 1$
+bot inventory-click 1 left
+await 18 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201012: 928 tick\(s\)$ && tick query completed 7201012
+bot expect inventory-within 12 cursor minecraft:iron_nugget 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:iron_nugget 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot inventory-click 85 left
+await 18 ^\[bot\] did: inventory-click 85 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201013: 952 tick\(s\)$ && tick query completed 7201013
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 85 minecraft:iron_nugget 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:iron_nugget 1$
+bot expect inventory-within 12 slot 13 minecraft:redstone 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:redstone 1$
+await-cmd 45 \bGUEST_BATTERY_DIRECTION_AND_NONENERGY_REFUSED$ && execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity Guest Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity Guest Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity Guest Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] unless data entity Guest Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] if data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{GuestBatteryDonor:7201,energy:37}}}] if data entity Guest Inventory[{Slot:2b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryReceiver:7202,"refinedstorage:energy":3L}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_DIRECTION_AND_NONENERGY_REFUSED
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+bot expect inventory-within 12 slot 82 createaddition:capacitor 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 82 createaddition:capacitor 1$
+bot inventory-click 82 left
+await 18 ^\[bot\] did: inventory-click 82 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201014: 976 tick\(s\)$ && tick query completed 7201014
+bot expect inventory-within 12 cursor createaddition:capacitor 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor createaddition:capacitor 1$
+bot inventory-click 0 left
+await 18 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201015: 1000 tick\(s\)$ && tick query completed 7201015
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 createaddition:capacitor 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 createaddition:capacitor 1$
+bot expect inventory-within 12 slot 13 minecraft:redstone 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:redstone 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+await-cmd 45 \bGUEST_BATTERY_WARM_STORED_REAL_37$ && execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity Guest Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity Guest Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity Guest Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] unless data entity Guest Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] unless data entity Guest Inventory[{id:"createaddition:capacitor"}] if data entity Guest Inventory[{Slot:2b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryReceiver:7202,"refinedstorage:energy":3L}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_WARM_STORED_REAL_37
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+bot inventory-click 0 left
+await 18 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201016: 1024 tick\(s\)$ && tick query completed 7201016
+bot expect inventory-within 12 cursor createaddition:capacitor 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor createaddition:capacitor 1$
+bot inventory-click 82 left
+await 18 ^\[bot\] did: inventory-click 82 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201017: 1048 tick\(s\)$ && tick query completed 7201017
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 13 minecraft:redstone 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:redstone 1$
+await-cmd 45 \bGUEST_BATTERY_WARM_DONOR_RETURNED_EMPTY$ && execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity Guest Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity Guest Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity Guest Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] unless data entity Guest Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] if data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{GuestBatteryDonor:7201}}}] unless data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:custom_data".energy unless data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:max_stack_size" if data entity Guest Inventory[{Slot:2b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryReceiver:7202,"refinedstorage:energy":3L}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_WARM_DONOR_RETURNED_EMPTY
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+botselect Wearer
+bot hotbar 2
+await 18 ^\[bot\] did: hotbar 2$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201018: 1063 tick\(s\)$ && tick query completed 7201018
+bot use-item main
+await 18 ^\[bot\] did: use-item main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201019: 1087 tick\(s\)$ && tick query completed 7201019
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+botselect Guest
+bot expect inventory-within 12 slot 13 minecraft:redstone 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:redstone 1$
+await-cmd 45 \bGUEST_BATTERY_COMPETING_PRIMARY_REFUSED$ && execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity Guest Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity Guest Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity Guest Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] unless data entity Guest Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] if data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{GuestBatteryDonor:7201}}}] unless data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:custom_data".energy unless data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:max_stack_size" if data entity Guest Inventory[{Slot:2b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryReceiver:7202,"refinedstorage:energy":3L}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_COMPETING_PRIMARY_REFUSED
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201020: 1111 tick\(s\)$ && tick query completed 7201020
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+botselect Guest
+bot quit
+botselect Wearer
+bot quit
+reject \[bot\] error:|panicked
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-backpacks
+await-cmd 45 ^Completed overworld game time 7201021: 1111 tick\(s\)$ && tick query completed 7201021
+botstart Wearer
+await 40 \[bot\] joined as Wearer
+bot physics manual
+await 18 ^\[bot\] did: physics manual$
+botstart Guest
+await 40 \[bot\] joined as Guest
+bot physics manual
+await 18 ^\[bot\] did: physics manual$
+botselect Wearer
+cmd tp Wearer 1028.5 100 1026.5 0 0
+await 25 \[bot\] teleported to .*
+botselect Guest
+cmd tp Guest 1028.5 100 1024.5 0 0
+await 25 \[bot\] teleported to .*
+await-cmd 45 \bGUEST_BATTERY_COLD_WARM_PHYSICAL_CUSTODY$ && execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity Guest Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity Guest Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity Guest Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] unless data entity Guest Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] if data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{GuestBatteryDonor:7201}}}] unless data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:custom_data".energy unless data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:max_stack_size" if data entity Guest Inventory[{Slot:2b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryReceiver:7202,"refinedstorage:energy":3L}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_COLD_WARM_PHYSICAL_CUSTODY
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+bot expect entity-within 10 minecraft:player near 1028.5 100 1026.5 within 1 count 1
+await 18 ^\[bot\] did: expect entity-within 10 minecraft:player near 1028\.5 100 1026\.5 within 1 count 1$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201022: 1116 tick\(s\)$ && tick query completed 7201022
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+await 18 ^\[bot\] did: use-entity player 1028\.5 100 1026\.5 main 0 1\.15 -0\.22$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201023: 1140 tick\(s\)$ && tick query completed 7201023
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 1 minecraft:emerald 2
+await 18 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 2$
+bot expect inventory-within 12 slot 47 minecraft:bundle 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:bundle 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 47 left
+await 18 ^\[bot\] did: inventory-click 47 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201024: 1164 tick\(s\)$ && tick query completed 7201024
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 0 left
+await 18 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201025: 1188 tick\(s\)$ && tick query completed 7201025
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 47 minecraft:arrow 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:arrow 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 18 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201026: 1212 tick\(s\)$ && tick query completed 7201026
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 10 minecraft:redstone 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:redstone 1$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 10 left
+await 18 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201027: 1236 tick\(s\)$ && tick query completed 7201027
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 13 minecraft:redstone 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:redstone 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 83 refinedstorage:wireless_grid 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 83 refinedstorage:wireless_grid 1$
+bot inventory-click 83 left
+await 18 ^\[bot\] did: inventory-click 83 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201028: 1260 tick\(s\)$ && tick query completed 7201028
+bot expect inventory-within 12 cursor refinedstorage:wireless_grid 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor refinedstorage:wireless_grid 1$
+bot inventory-click 1 left
+await 18 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201029: 1284 tick\(s\)$ && tick query completed 7201029
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 refinedstorage:wireless_grid 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 1 refinedstorage:wireless_grid 1$
+bot expect inventory-within 12 slot 13 minecraft:redstone 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:redstone 1$
+await-cmd 45 \bGUEST_BATTERY_COLD_RECEIVER_PAID_IN_SLOT$ && execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity Guest Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity Guest Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity Guest Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] unless data entity Guest Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] if data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{GuestBatteryDonor:7201}}}] unless data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:custom_data".energy unless data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:max_stack_size" unless data entity Guest Inventory[{id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{GuestBatteryReceiver:7202}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_COLD_RECEIVER_PAID_IN_SLOT
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+bot inventory-click 1 left
+await 18 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201030: 1308 tick\(s\)$ && tick query completed 7201030
+bot expect inventory-within 12 cursor refinedstorage:wireless_grid 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor refinedstorage:wireless_grid 1$
+bot inventory-click 83 left
+await 18 ^\[bot\] did: inventory-click 83 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201031: 1332 tick\(s\)$ && tick query completed 7201031
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 13 minecraft:redstone 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:redstone 1$
+await-cmd 45 \bGUEST_BATTERY_COLD_RECEIVER_REAL_40$ && execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity Guest Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity Guest Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity Guest Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] unless data entity Guest Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] if data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{GuestBatteryDonor:7201}}}] unless data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:custom_data".energy unless data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:max_stack_size" if data entity Guest Inventory[{Slot:2b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryReceiver:7202,"refinedstorage:energy":40L}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_COLD_RECEIVER_REAL_40
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+bot inventory-click 82 left
+await 18 ^\[bot\] did: inventory-click 82 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201032: 1356 tick\(s\)$ && tick query completed 7201032
+bot expect inventory-within 12 cursor createaddition:capacitor 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor createaddition:capacitor 1$
+bot inventory-click 0 left
+await 18 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201033: 1380 tick\(s\)$ && tick query completed 7201033
+bot expect inventory-within 12 cursor createaddition:capacitor 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor createaddition:capacitor 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-click 82 left
+await 18 ^\[bot\] did: inventory-click 82 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201034: 1404 tick\(s\)$ && tick query completed 7201034
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 13 minecraft:redstone 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:redstone 1$
+await-cmd 45 \bGUEST_BATTERY_EMPTY_REPEAT_REFUSED$ && execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity Guest Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity Guest Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity Guest Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] unless data entity Guest Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] if data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{GuestBatteryDonor:7201}}}] unless data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:custom_data".energy unless data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:max_stack_size" if data entity Guest Inventory[{Slot:2b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryReceiver:7202,"refinedstorage:energy":40L}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_EMPTY_REPEAT_REFUSED
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 45 left
+await 18 ^\[bot\] did: inventory-click 45 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201035: 1428 tick\(s\)$ && tick query completed 7201035
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 81 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 81 minecraft:air 0$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 0 shift-left
+await 18 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201036: 1452 tick\(s\)$ && tick query completed 7201036
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+await-cmd 45 \bGUEST_BATTERY_MARKED_WRAPPER_RETURNED$ && execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity Guest Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity Guest Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity Guest Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] if data entity Guest Inventory[{id:"sophisticatedbackpacks:battery_upgrade",count:1,components:{"minecraft:custom_data":{GuestBatteryUpgrade:7200}}}] if data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{GuestBatteryDonor:7201}}}] unless data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:custom_data".energy unless data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:max_stack_size" if data entity Guest Inventory[{Slot:2b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryReceiver:7202,"refinedstorage:energy":40L}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_MARKED_WRAPPER_RETURNED
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201037: 1476 tick\(s\)$ && tick query completed 7201037
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+botselect Guest
+bot quit
+botselect Wearer
+bot quit
+reject \[bot\] error:|panicked
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-backpacks
+await-cmd 45 ^Completed overworld game time 7201038: 1476 tick\(s\)$ && tick query completed 7201038
+botstart Wearer
+await 40 \[bot\] joined as Wearer
+bot physics manual
+await 18 ^\[bot\] did: physics manual$
+botstart Guest
+await 40 \[bot\] joined as Guest
+bot physics manual
+await 18 ^\[bot\] did: physics manual$
+botselect Wearer
+cmd tp Wearer 1028.5 100 1026.5 0 0
+await 25 \[bot\] teleported to .*
+botselect Guest
+cmd tp Guest 1028.5 100 1024.5 0 0
+await 25 \[bot\] teleported to .*
+await-cmd 45 \bGUEST_BATTERY_FINAL_COLD_NO_COPY$ && execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity Guest Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity Guest Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity Guest Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] if data entity Guest Inventory[{id:"sophisticatedbackpacks:battery_upgrade",count:1,components:{"minecraft:custom_data":{GuestBatteryUpgrade:7200}}}] if data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{GuestBatteryDonor:7201}}}] unless data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:custom_data".energy unless data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:max_stack_size" if data entity Guest Inventory[{Slot:2b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryReceiver:7202,"refinedstorage:energy":40L}}}] unless data entity Guest Inventory[6] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_FINAL_COLD_NO_COPY
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+bot expect entity-within 10 minecraft:player near 1028.5 100 1026.5 within 1 count 1
+await 18 ^\[bot\] did: expect entity-within 10 minecraft:player near 1028\.5 100 1026\.5 within 1 count 1$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201039: 1481 tick\(s\)$ && tick query completed 7201039
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+await 18 ^\[bot\] did: use-entity player 1028\.5 100 1026\.5 main 0 1\.15 -0\.22$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201040: 1505 tick\(s\)$ && tick query completed 7201040
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 1 minecraft:emerald 2
+await 18 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 2$
+bot expect inventory-within 12 slot 47 minecraft:bundle 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:bundle 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 47 left
+await 18 ^\[bot\] did: inventory-click 47 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201041: 1529 tick\(s\)$ && tick query completed 7201041
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 0 left
+await 18 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201042: 1553 tick\(s\)$ && tick query completed 7201042
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 47 minecraft:arrow 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:arrow 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 18 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201043: 1577 tick\(s\)$ && tick query completed 7201043
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 45 left
+await 18 ^\[bot\] did: inventory-click 45 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201044: 1601 tick\(s\)$ && tick query completed 7201044
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 47 minecraft:arrow 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:arrow 1$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 47 left
+await 18 ^\[bot\] did: inventory-click 47 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201045: 1625 tick\(s\)$ && tick query completed 7201045
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 1 minecraft:emerald 2
+await 18 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bGUEST_BATTERY_FINAL_CARGO_UNCHANGED$ && execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity Guest Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity Guest Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity Guest Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] if data entity Guest Inventory[{id:"sophisticatedbackpacks:battery_upgrade",count:1,components:{"minecraft:custom_data":{GuestBatteryUpgrade:7200}}}] if data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{GuestBatteryDonor:7201}}}] unless data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:custom_data".energy unless data entity Guest Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:max_stack_size" if data entity Guest Inventory[{Slot:2b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryReceiver:7202,"refinedstorage:energy":40L}}}] unless data entity Guest Inventory[6] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_FINAL_CARGO_UNCHANGED
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7201046: 1649 tick\(s\)$ && tick query completed 7201046
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+botselect Guest
+bot quit
+botselect Wearer
+bot quit
+reject \[bot\] error:|panicked
+stop

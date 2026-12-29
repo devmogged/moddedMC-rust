@@ -1600,12 +1600,15 @@ pub(super) fn open(
         stacks[48] = processing::icon("minecraft:bookshelf", "Personal settings templates");
     }
     if guest_holder.is_some() {
+        let guest_order = guest_inception_order(ctx, inception::ORDER)
+            && inception::guest_order_child(&store, ctx.bag, &bag).is_some();
         for control in &controls {
             if guest_navigation(ctx, control.tag, false).is_none()
                 && !guest_settings_edit(ctx, control.tag)
                 && !guest_filter_edit(ctx, control.tag)
                 && !guest_cooking_edit(ctx, control.tag)
                 && !guest_tank_exchange(ctx, control.tag)
+                && !(guest_order && control.tag == inception::ORDER)
             {
                 stacks[usize::from(control.slot)] = None;
             }
@@ -1616,6 +1619,8 @@ pub(super) fn open(
                 || guest_filter_edit(ctx, control.tag)
                 || guest_cooking_edit(ctx, control.tag)
                 || guest_tank_exchange(ctx, control.tag)
+                || guest_pump_edit(ctx, control.tag)
+                || (guest_order && control.tag == inception::ORDER)
         });
     } else if ctx.settings_page().is_some()
         && !ctx.display_page()
@@ -2184,6 +2189,13 @@ pub(super) fn open(
         && previous.page == page
         && let Some(index) = processing::recipe_index(page)
             .or_else(|| previous.parent.and_then(|_| pump::index(page)))
+            .or_else(|| {
+                if guest_pump_page(previous, page) {
+                    pump::index(page)
+                } else {
+                    None
+                }
+            })
             .or_else(|| previous.guest_holder.and_then(|_| tank::index(page)))
             .or_else(|| {
                 // A paid filter sample stays on the visitor's cursor when a

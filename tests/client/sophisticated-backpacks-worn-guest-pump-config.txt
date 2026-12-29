@@ -1,0 +1,1173 @@
+# Prospective ordinary unlinked worn guest Pump configuration and wearer-only paid exchange.
+# packages: sophisticated-backpacks.mmc
+seed 7407
+area 1024 98 1024 1039 107 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd difficulty peaceful
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:spawn_mobs false
+cmd setworldspawn 1029 100 1026
+cmd forceload add 1024 1024 1039 1039
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+cmd execute if loaded 1028 100 1026 run say GUEST_PUMP_ARENA_LOADED
+expect \bGUEST_PUMP_ARENA_LOADED$
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+bot join Wearer
+bot Wearer physics manual
+cmd gamemode survival Wearer
+cmd tp Wearer 1028.5 100 1026.5 0 0
+bot Wearer await-teleport
+cmd item replace entity Wearer hotbar.0 with sophisticatedbackpacks:iron_backpack[minecraft:custom_data={GuestPumpBag:7401}]
+cmd item replace entity Wearer hotbar.1 with sophisticatedbackpacks:tank_upgrade[minecraft:custom_data={GuestPumpTank:7402}]
+cmd item replace entity Wearer hotbar.2 with sophisticatedbackpacks:advanced_pump_upgrade[minecraft:custom_data={GuestPumpUpgrade:7403}]
+cmd item replace entity Wearer hotbar.3 with minecraft:water_bucket
+cmd item replace entity Wearer hotbar.4 with minecraft:lava_bucket
+cmd item replace entity Wearer hotbar.5 with minecraft:gold_ingot[minecraft:custom_data={GuestPumpCargo:7404}] 5
+cmd execute if entity @a[name=Wearer,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:1b,id:"sophisticatedbackpacks:tank_upgrade",count:1,components:{"minecraft:custom_data":{GuestPumpTank:7402}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:advanced_pump_upgrade",count:1,components:{"minecraft:custom_data":{GuestPumpUpgrade:7403}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] if data entity Wearer Inventory[{Slot:5b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{GuestPumpCargo:7404}}}] run say GUEST_PUMP_WEARER_REAL_FUNDS
+expect \bGUEST_PUMP_WEARER_REAL_FUNDS$
+bot Wearer hotbar 0
+bot Wearer use-item main
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is 25 tick\(s\)$
+bot Wearer expect inventory-within 12 slot 49 minecraft:smithing_table 1
+bot Wearer inventory-click 49 left
+tick 18
+completed-clock
+cmd time query gametime
+expect ^The game time is 43 tick\(s\)$
+bot Wearer expect inventory-within 12 slot 45 minecraft:arrow 1
+bot Wearer inventory-click 82 shift-left
+tick 18
+completed-clock
+cmd time query gametime
+expect ^The game time is 61 tick\(s\)$
+bot Wearer expect inventory-within 12 slot 10 minecraft:bucket 1
+bot Wearer inventory-click 83 shift-left
+tick 18
+completed-clock
+cmd time query gametime
+expect ^The game time is 79 tick\(s\)$
+bot Wearer expect inventory-within 12 slot 11 minecraft:bucket 1
+bot Wearer inventory-click 45 left
+tick 18
+completed-clock
+cmd time query gametime
+expect ^The game time is 97 tick\(s\)$
+bot Wearer inventory-click 86 shift-left
+tick 18
+completed-clock
+cmd time query gametime
+expect ^The game time is 115 tick\(s\)$
+bot Wearer expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+bot Wearer inventory-close
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 130 tick\(s\)$
+bot Wearer inventory-click 36 left
+tick 18
+completed-clock
+cmd time query gametime
+expect ^The game time is 148 tick\(s\)$
+bot Wearer expect inventory-within 12 cursor sophisticatedbackpacks:iron_backpack 1
+bot Wearer inventory-click 6 left
+tick 18
+completed-clock
+cmd time query gametime
+expect ^The game time is 166 tick\(s\)$
+bot Wearer expect inventory-within 12 cursor minecraft:air 0
+bot Wearer hotbar 8
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 171 tick\(s\)$
+cmd execute if entity @a[name=Wearer,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] run say GUEST_PUMP_PAID_WORN_ROOT
+expect \bGUEST_PUMP_PAID_WORN_ROOT$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1028.5 100 1024.5 0 0
+client wait_position {"pos":[1028.5,100,1024.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+cmd item replace entity TestClient hotbar.1 with minecraft:lava_bucket
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_nugget[minecraft:custom_data={GuestPumpDecoy:7405}]
+cmd item replace entity TestClient hotbar.3 with minecraft:lava_bucket[minecraft:custom_data={GuestPumpDecoy:7406}]
+cmd execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7405}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7406}}}] run say GUEST_PUMP_BOTH_REAL_PAYERS
+expect \bGUEST_PUMP_BOTH_REAL_PAYERS$
+cmd data get entity Wearer Inventory
+expect Wearer has the following entity data: \[.*\]$
+cmd data get entity Wearer UUID
+expect Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client entity_bounds {"entity":{"pos":[1028.5,100,1026.5],"type":"minecraft:player"},"ranges":{"body_yaw":[-20,20],"head_yaw":[-20,20]}}
+client look_at {"pos":[1028.5,101.15,1026.26]}
+client assert_pick {"expected":{"type":"entity"}}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":5}
+completed-clock
+cmd time query gametime
+expect ^The game time is 176 tick\(s\)$
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 200 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 24 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 224 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client-step 24 slot_click {"slot":11,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 248 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/10/properties/name","equals":"Direction: Input"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/12/count","equals":1}
+client assert_result {"pointer":"/slots/12/properties/name","equals":"Held containers: true"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client assert_result {"pointer":"/slots/14/properties/name","equals":"World interaction: false"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:hopper"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"Adjacent handlers: true"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+client assert_result {"pointer":"/slots/28/properties/name","equals":"Fluid filter 1: Any (click with a filled container; empty cursor clears)"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/29/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/29/count","equals":1}
+client assert_result {"pointer":"/slots/29/properties/name","equals":"Fluid filter 2: Any (click with a filled container; empty cursor clears)"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/30/count","equals":1}
+client assert_result {"pointer":"/slots/30/properties/name","equals":"Fluid filter 3: Any (click with a filled container; empty cursor clears)"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/31/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/31/count","equals":1}
+client assert_result {"pointer":"/slots/31/properties/name","equals":"Fluid filter 4: Any (click with a filled container; empty cursor clears)"}
+client-step 24 slot_click {"slot":10,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 272 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/10/properties/name","equals":"Direction: Output"}
+client-step 24 slot_click {"slot":10,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 296 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/10/properties/name","equals":"Direction: Input"}
+client-step 24 slot_click {"slot":12,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 320 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/12/count","equals":1}
+client assert_result {"pointer":"/slots/12/properties/name","equals":"Held containers: false"}
+client-step 24 slot_click {"slot":12,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 344 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/12/count","equals":1}
+client assert_result {"pointer":"/slots/12/properties/name","equals":"Held containers: true"}
+client-step 24 slot_click {"slot":14,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 368 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client assert_result {"pointer":"/slots/14/properties/name","equals":"World interaction: true"}
+client-step 24 slot_click {"slot":14,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 392 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client assert_result {"pointer":"/slots/14/properties/name","equals":"World interaction: false"}
+client-step 24 slot_click {"slot":16,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 416 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:hopper"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"Adjacent handlers: false"}
+client-step 24 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 440 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 24 slot_click {"slot":28,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 464 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 24 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 488 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 24 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 512 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_nugget"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 24 slot_click {"slot":28,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 536 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_nugget"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 24 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 560 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 24 slot_click {"slot":84,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 584 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 24 slot_click {"slot":28,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 608 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 24 slot_click {"slot":84,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 632 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 24 slot_click {"slot":28,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 656 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 24 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 680 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 24 slot_click {"slot":28,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 704 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 24 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 728 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/10/properties/name","equals":"Direction: Input"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/12/count","equals":1}
+client assert_result {"pointer":"/slots/12/properties/name","equals":"Held containers: true"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client assert_result {"pointer":"/slots/14/properties/name","equals":"World interaction: false"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:hopper"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"Adjacent handlers: false"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+client assert_result {"pointer":"/slots/28/properties/name","equals":"Fluid filter 1: minecraft:water (click with a filled container; empty cursor clears)"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/29/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/29/count","equals":1}
+client assert_result {"pointer":"/slots/29/properties/name","equals":"Fluid filter 2: Any (click with a filled container; empty cursor clears)"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/30/count","equals":1}
+client assert_result {"pointer":"/slots/30/properties/name","equals":"Fluid filter 3: Any (click with a filled container; empty cursor clears)"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/31/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/31/count","equals":1}
+client assert_result {"pointer":"/slots/31/properties/name","equals":"Fluid filter 4: Any (click with a filled container; empty cursor clears)"}
+cmd execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7405}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7406}}}] run say GUEST_PUMP_GHOST_EDITS_NO_PAYMENT
+expect \bGUEST_PUMP_GHOST_EDITS_NO_PAYMENT$
+cmd data get entity Wearer Inventory
+expect Wearer has the following entity data: \[.*\]$
+cmd data get entity Wearer UUID
+expect Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client-step 12 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 740 tick\(s\)$
+bot Wearer hotbar 4
+tick 90
+completed-clock
+cmd time query gametime
+expect ^The game time is 830 tick\(s\)$
+cmd execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7405}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7406}}}] run say GUEST_PUMP_WRONG_WEARER_FLUID_REFUSED
+expect \bGUEST_PUMP_WRONG_WEARER_FLUID_REFUSED$
+client entity_bounds {"entity":{"pos":[1028.5,100,1026.5],"type":"minecraft:player"},"ranges":{"body_yaw":[-20,20],"head_yaw":[-20,20]}}
+client look_at {"pos":[1028.5,101.15,1026.26]}
+client assert_pick {"expected":{"type":"entity"}}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":5}
+completed-clock
+cmd time query gametime
+expect ^The game time is 835 tick\(s\)$
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 859 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 24 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 883 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client-step 24 slot_click {"slot":10,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 907 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"Empty: 0 / 24000 mB"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 919 tick\(s\)$
+bot Wearer hotbar 3
+tick 90
+completed-clock
+cmd time query gametime
+expect ^The game time is 1009 tick\(s\)$
+cmd execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7405}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7406}}}] run say GUEST_PUMP_ONLY_WEARER_BUCKET_PAID
+expect \bGUEST_PUMP_ONLY_WEARER_BUCKET_PAID$
+cmd data get entity Wearer Inventory
+expect Wearer has the following entity data: \[.*\]$
+cmd data get entity Wearer UUID
+expect Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client entity_bounds {"entity":{"pos":[1028.5,100,1026.5],"type":"minecraft:player"},"ranges":{"body_yaw":[-20,20],"head_yaw":[-20,20]}}
+client look_at {"pos":[1028.5,101.15,1026.26]}
+client assert_pick {"expected":{"type":"entity"}}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":5}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1014 tick\(s\)$
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1038 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 24 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1062 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client-step 24 slot_click {"slot":10,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1086 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"minecraft:water: 1000 / 24000 mB"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 1098 tick\(s\)$
+client entity_bounds {"entity":{"pos":[1028.5,100,1026.5],"type":"minecraft:player"},"ranges":{"body_yaw":[-20,20],"head_yaw":[-20,20]}}
+client look_at {"pos":[1028.5,101.15,1026.26]}
+client assert_pick {"expected":{"type":"entity"}}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":5}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1103 tick\(s\)$
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1127 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 24 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1151 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client-step 24 slot_click {"slot":11,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1175 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/10/properties/name","equals":"Direction: Input"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/12/count","equals":1}
+client assert_result {"pointer":"/slots/12/properties/name","equals":"Held containers: true"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client assert_result {"pointer":"/slots/14/properties/name","equals":"World interaction: false"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:hopper"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"Adjacent handlers: false"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+client assert_result {"pointer":"/slots/28/properties/name","equals":"Fluid filter 1: minecraft:water (click with a filled container; empty cursor clears)"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/29/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/29/count","equals":1}
+client assert_result {"pointer":"/slots/29/properties/name","equals":"Fluid filter 2: Any (click with a filled container; empty cursor clears)"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/30/count","equals":1}
+client assert_result {"pointer":"/slots/30/properties/name","equals":"Fluid filter 3: Any (click with a filled container; empty cursor clears)"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/31/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/31/count","equals":1}
+client assert_result {"pointer":"/slots/31/properties/name","equals":"Fluid filter 4: Any (click with a filled container; empty cursor clears)"}
+client-step 12 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 1187 tick\(s\)$
+cmd execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7405}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7406}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=9,dz=15] run say GUEST_PUMP_WARM_OWNED_STORAGE
+expect \bGUEST_PUMP_WARM_OWNED_STORAGE$
+cmd data get entity Wearer Inventory
+expect Wearer has the following entity data: \[.*\]$
+cmd data get entity Wearer UUID
+expect Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+bot Wearer quit
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 1187 tick\(s\)$
+bot join Wearer
+bot Wearer physics manual
+cmd gamemode survival Wearer
+cmd tp Wearer 1028.5 100 1026.5 0 0
+bot Wearer await-teleport
+bot Wearer hotbar 8
+client join
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1028.5 100 1024.5 0 0
+client wait_position {"pos":[1028.5,100,1024.5],"tolerance":0.2}
+client wait_chunks
+cmd execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7405}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7406}}}] run say GUEST_PUMP_COLD_INPUT_CUSTODY
+expect \bGUEST_PUMP_COLD_INPUT_CUSTODY$
+cmd data get entity Wearer Inventory
+expect Wearer has the following entity data: \[.*\]$
+cmd data get entity Wearer UUID
+expect Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client entity_bounds {"entity":{"pos":[1028.5,100,1026.5],"type":"minecraft:player"},"ranges":{"body_yaw":[-20,20],"head_yaw":[-20,20]}}
+client look_at {"pos":[1028.5,101.15,1026.26]}
+client assert_pick {"expected":{"type":"entity"}}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":5}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1192 tick\(s\)$
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1216 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 24 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1240 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client-step 24 slot_click {"slot":11,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1264 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/10/properties/name","equals":"Direction: Input"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/12/count","equals":1}
+client assert_result {"pointer":"/slots/12/properties/name","equals":"Held containers: true"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client assert_result {"pointer":"/slots/14/properties/name","equals":"World interaction: false"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:hopper"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"Adjacent handlers: false"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+client assert_result {"pointer":"/slots/28/properties/name","equals":"Fluid filter 1: minecraft:water (click with a filled container; empty cursor clears)"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/29/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/29/count","equals":1}
+client assert_result {"pointer":"/slots/29/properties/name","equals":"Fluid filter 2: Any (click with a filled container; empty cursor clears)"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/30/count","equals":1}
+client assert_result {"pointer":"/slots/30/properties/name","equals":"Fluid filter 3: Any (click with a filled container; empty cursor clears)"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/31/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/31/count","equals":1}
+client assert_result {"pointer":"/slots/31/properties/name","equals":"Fluid filter 4: Any (click with a filled container; empty cursor clears)"}
+client-step 24 slot_click {"slot":10,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1288 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/10/properties/name","equals":"Direction: Output"}
+client-step 24 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1312 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 24 slot_click {"slot":28,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1336 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 24 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1360 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/10/properties/name","equals":"Direction: Output"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/12/count","equals":1}
+client assert_result {"pointer":"/slots/12/properties/name","equals":"Held containers: true"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client assert_result {"pointer":"/slots/14/properties/name","equals":"World interaction: false"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:hopper"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"Adjacent handlers: false"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+client assert_result {"pointer":"/slots/28/properties/name","equals":"Fluid filter 1: minecraft:lava (click with a filled container; empty cursor clears)"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/29/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/29/count","equals":1}
+client assert_result {"pointer":"/slots/29/properties/name","equals":"Fluid filter 2: Any (click with a filled container; empty cursor clears)"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/30/count","equals":1}
+client assert_result {"pointer":"/slots/30/properties/name","equals":"Fluid filter 3: Any (click with a filled container; empty cursor clears)"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/31/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/31/count","equals":1}
+client assert_result {"pointer":"/slots/31/properties/name","equals":"Fluid filter 4: Any (click with a filled container; empty cursor clears)"}
+client-step 12 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 1372 tick\(s\)$
+bot Wearer hotbar 3
+tick 90
+completed-clock
+cmd time query gametime
+expect ^The game time is 1462 tick\(s\)$
+cmd execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7405}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7406}}}] run say GUEST_PUMP_WRONG_OUTPUT_FILTER_REFUSED
+expect \bGUEST_PUMP_WRONG_OUTPUT_FILTER_REFUSED$
+client entity_bounds {"entity":{"pos":[1028.5,100,1026.5],"type":"minecraft:player"},"ranges":{"body_yaw":[-20,20],"head_yaw":[-20,20]}}
+client look_at {"pos":[1028.5,101.15,1026.26]}
+client assert_pick {"expected":{"type":"entity"}}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":5}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1467 tick\(s\)$
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1491 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 24 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1515 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client-step 24 slot_click {"slot":10,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1539 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"minecraft:water: 1000 / 24000 mB"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 1551 tick\(s\)$
+client entity_bounds {"entity":{"pos":[1028.5,100,1026.5],"type":"minecraft:player"},"ranges":{"body_yaw":[-20,20],"head_yaw":[-20,20]}}
+client look_at {"pos":[1028.5,101.15,1026.26]}
+client assert_pick {"expected":{"type":"entity"}}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":5}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1556 tick\(s\)$
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1580 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 24 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1604 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client-step 24 slot_click {"slot":11,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1628 tick\(s\)$
+client-step 24 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1652 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 24 slot_click {"slot":28,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1676 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 24 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1700 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/10/properties/name","equals":"Direction: Output"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/12/count","equals":1}
+client assert_result {"pointer":"/slots/12/properties/name","equals":"Held containers: true"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client assert_result {"pointer":"/slots/14/properties/name","equals":"World interaction: false"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:hopper"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"Adjacent handlers: false"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+client assert_result {"pointer":"/slots/28/properties/name","equals":"Fluid filter 1: minecraft:water (click with a filled container; empty cursor clears)"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/29/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/29/count","equals":1}
+client assert_result {"pointer":"/slots/29/properties/name","equals":"Fluid filter 2: Any (click with a filled container; empty cursor clears)"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/30/count","equals":1}
+client assert_result {"pointer":"/slots/30/properties/name","equals":"Fluid filter 3: Any (click with a filled container; empty cursor clears)"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/31/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/31/count","equals":1}
+client assert_result {"pointer":"/slots/31/properties/name","equals":"Fluid filter 4: Any (click with a filled container; empty cursor clears)"}
+cmd execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7405}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7406}}}] run say GUEST_PUMP_OPEN_EDITOR_NO_WEARER_PAYMENT
+expect \bGUEST_PUMP_OPEN_EDITOR_NO_WEARER_PAYMENT$
+client-step 12 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 1712 tick\(s\)$
+bot Wearer hotbar 3
+tick 90
+completed-clock
+cmd time query gametime
+expect ^The game time is 1802 tick\(s\)$
+cmd execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7405}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7406}}}] run say GUEST_PUMP_ONLY_WEARER_BUCKET_RETURNED
+expect \bGUEST_PUMP_ONLY_WEARER_BUCKET_RETURNED$
+cmd data get entity Wearer Inventory
+expect Wearer has the following entity data: \[.*\]$
+cmd data get entity Wearer UUID
+expect Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client entity_bounds {"entity":{"pos":[1028.5,100,1026.5],"type":"minecraft:player"},"ranges":{"body_yaw":[-20,20],"head_yaw":[-20,20]}}
+client look_at {"pos":[1028.5,101.15,1026.26]}
+client assert_pick {"expected":{"type":"entity"}}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":5}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1807 tick\(s\)$
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1831 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 24 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1855 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client-step 24 slot_click {"slot":10,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1879 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"Empty: 0 / 24000 mB"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 1891 tick\(s\)$
+cmd execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7405}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7406}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=9,dz=15] run say GUEST_PUMP_WARM_FINAL_NO_COPY
+expect \bGUEST_PUMP_WARM_FINAL_NO_COPY$
+client assert_no_render_errors
+client disconnect
+bot Wearer quit
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 1891 tick\(s\)$
+bot join Wearer
+bot Wearer physics manual
+cmd gamemode survival Wearer
+cmd tp Wearer 1028.5 100 1026.5 0 0
+bot Wearer await-teleport
+bot Wearer hotbar 8
+client join
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1028.5 100 1024.5 0 0
+client wait_position {"pos":[1028.5,100,1024.5],"tolerance":0.2}
+client wait_chunks
+cmd execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7405}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7406}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=9,dz=15] run say GUEST_PUMP_FINAL_COLD_EXACT_PAYERS
+expect \bGUEST_PUMP_FINAL_COLD_EXACT_PAYERS$
+cmd data get entity Wearer Inventory
+expect Wearer has the following entity data: \[.*\]$
+cmd data get entity Wearer UUID
+expect Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client entity_bounds {"entity":{"pos":[1028.5,100,1026.5],"type":"minecraft:player"},"ranges":{"body_yaw":[-20,20],"head_yaw":[-20,20]}}
+client look_at {"pos":[1028.5,101.15,1026.26]}
+client assert_pick {"expected":{"type":"entity"}}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":5}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1896 tick\(s\)$
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1920 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 24 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1944 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client-step 24 slot_click {"slot":11,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1968 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/10/properties/name","equals":"Direction: Output"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/12/count","equals":1}
+client assert_result {"pointer":"/slots/12/properties/name","equals":"Held containers: true"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client assert_result {"pointer":"/slots/14/properties/name","equals":"World interaction: false"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:hopper"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"Adjacent handlers: false"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+client assert_result {"pointer":"/slots/28/properties/name","equals":"Fluid filter 1: minecraft:water (click with a filled container; empty cursor clears)"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/29/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/29/count","equals":1}
+client assert_result {"pointer":"/slots/29/properties/name","equals":"Fluid filter 2: Any (click with a filled container; empty cursor clears)"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/30/count","equals":1}
+client assert_result {"pointer":"/slots/30/properties/name","equals":"Fluid filter 3: Any (click with a filled container; empty cursor clears)"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/31/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/31/count","equals":1}
+client assert_result {"pointer":"/slots/31/properties/name","equals":"Fluid filter 4: Any (click with a filled container; empty cursor clears)"}
+client-step 12 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 1980 tick\(s\)$
+client entity_bounds {"entity":{"pos":[1028.5,100,1026.5],"type":"minecraft:player"},"ranges":{"body_yaw":[-20,20],"head_yaw":[-20,20]}}
+client look_at {"pos":[1028.5,101.15,1026.26]}
+client assert_pick {"expected":{"type":"entity"}}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":5}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1985 tick\(s\)$
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 2009 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 24 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 2033 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client-step 24 slot_click {"slot":10,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 2057 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"Empty: 0 / 24000 mB"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 2069 tick\(s\)$
+bot Wearer inventory-click 6 left
+tick 18
+completed-clock
+cmd time query gametime
+expect ^The game time is 2087 tick\(s\)$
+bot Wearer expect inventory-within 12 cursor sophisticatedbackpacks:iron_backpack 1
+bot Wearer inventory-click 36 left
+tick 18
+completed-clock
+cmd time query gametime
+expect ^The game time is 2105 tick\(s\)$
+bot Wearer expect inventory-within 12 slot 36 sophisticatedbackpacks:iron_backpack 1
+bot Wearer expect inventory-within 12 cursor minecraft:air 0
+bot Wearer hotbar 0
+bot Wearer use-item main
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is 2125 tick\(s\)$
+bot Wearer expect inventory-within 12 slot 49 minecraft:smithing_table 1
+bot Wearer expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+bot Wearer inventory-click 0 shift-left
+tick 18
+completed-clock
+cmd time query gametime
+expect ^The game time is 2143 tick\(s\)$
+bot Wearer inventory-click 49 left
+tick 18
+completed-clock
+cmd time query gametime
+expect ^The game time is 2161 tick\(s\)$
+bot Wearer inventory-click 1 shift-left
+tick 18
+completed-clock
+cmd time query gametime
+expect ^The game time is 2179 tick\(s\)$
+bot Wearer inventory-click 0 shift-left
+tick 18
+completed-clock
+cmd time query gametime
+expect ^The game time is 2197 tick\(s\)$
+bot Wearer inventory-close
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 2212 tick\(s\)$
+cmd execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] unless data entity Wearer Inventory[{Slot:102b}] if data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade",count:1,components:{"minecraft:custom_data":{GuestPumpTank:7402}}}] if data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade",count:1,components:{"minecraft:custom_data":{GuestPumpUpgrade:7403}}}] if data entity Wearer Inventory[{id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{GuestPumpCargo:7404}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7405}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7406}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=9,dz=15] run say GUEST_PUMP_ORIGINAL_WRAPPERS_AND_CARGO_RETURNED
+expect \bGUEST_PUMP_ORIGINAL_WRAPPERS_AND_CARGO_RETURNED$
+cmd data get entity Wearer Inventory
+expect Wearer has the following entity data: \[.*\]$
+cmd data get entity Wearer UUID
+expect Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+bot Wearer quit
+stop

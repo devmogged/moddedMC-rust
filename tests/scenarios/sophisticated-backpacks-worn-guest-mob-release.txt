@@ -1,0 +1,611 @@
+# Prospective ordinary worn guest release of the same real captured rabbit, bounded source/custody scope.
+# -Seed 7507
+mods target/mods/sophisticated-backpacks.mmc
+start frozen
+await 30 moddedmc: loaded sophisticated-backpacks
+await-cmd 45 ^Completed overworld game time 7500001: 0 tick\(s\)$ && tick query completed 7500001
+cmd difficulty peaceful
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:spawn_mobs false
+cmd setworldspawn 1029 100 1026
+cmd forceload add 1024 1024 1039 1039
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 7500002: 5 tick\(s\)$ && tick query completed 7500002
+await-cmd 45 \bGUEST_MOB_ARENA_LOADED$ && execute if loaded 1028 100 1026 run say GUEST_MOB_ARENA_LOADED
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+botstart Wearer
+await 40 \[bot\] joined as Wearer
+bot physics manual
+await 18 ^\[bot\] did: physics manual$
+cmd gamemode survival Wearer
+cmd tp Wearer 1028.5 100 1026.25 0 25
+await 25 \[bot\] teleported to .*
+cmd item replace entity Wearer hotbar.0 with sophisticatedbackpacks:iron_backpack[minecraft:custom_data={GuestMobBag:7501}]
+cmd item replace entity Wearer hotbar.1 with sophisticatedbackpacks:mob_catcher_upgrade[minecraft:custom_data={GuestMobUpgrade:7502}]
+cmd item replace entity Wearer hotbar.2 with minecraft:rabbit_spawn_egg[minecraft:custom_data={GuestMobEgg:7503},minecraft:custom_name={text:"GuestMobA"},minecraft:entity_data={id:"minecraft:rabbit",NoAI:1b,Tags:["GuestMobA"]}]
+cmd item replace entity Wearer hotbar.3 with minecraft:rabbit_spawn_egg[minecraft:custom_data={GuestMobEgg:7504},minecraft:custom_name={text:"GuestMobB"},minecraft:entity_data={id:"minecraft:rabbit",NoAI:1b,Tags:["GuestMobB"]}]
+cmd item replace entity Wearer hotbar.4 with minecraft:gold_ingot[minecraft:custom_data={GuestMobCargo:7505}] 5
+await-cmd 45 \bGUEST_MOB_REAL_FUNDS$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestMobBag:7501}}}] if data entity Wearer Inventory[{Slot:1b,id:"sophisticatedbackpacks:mob_catcher_upgrade",count:1,components:{"minecraft:custom_data":{GuestMobUpgrade:7502}}}] if data entity Wearer Inventory[{Slot:2b,id:"minecraft:rabbit_spawn_egg",count:1,components:{"minecraft:custom_data":{GuestMobEgg:7503}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:rabbit_spawn_egg",count:1,components:{"minecraft:custom_data":{GuestMobEgg:7504}}}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{GuestMobCargo:7505}}}] run say GUEST_MOB_REAL_FUNDS
+bot hotbar 0
+await 18 ^\[bot\] did: hotbar 0$
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+bot use-item main
+await 18 ^\[bot\] did: use-item main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500003: 29 tick\(s\)$ && tick query completed 7500003
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 18 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500004: 47 tick\(s\)$ && tick query completed 7500004
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot inventory-click 82 shift-left
+await 18 ^\[bot\] did: inventory-click 82 shift-left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500005: 65 tick\(s\)$ && tick query completed 7500005
+bot expect inventory-within 12 slot 10 minecraft:name_tag 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:name_tag 1$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 45 left
+await 18 ^\[bot\] did: inventory-click 45 left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500006: 83 tick\(s\)$ && tick query completed 7500006
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot inventory-click 85 left
+await 18 ^\[bot\] did: inventory-click 85 left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500007: 101 tick\(s\)$ && tick query completed 7500007
+bot expect inventory-within 12 cursor minecraft:gold_ingot 5
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:gold_ingot 5$
+bot inventory-click 44 left
+await 18 ^\[bot\] did: inventory-click 44 left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500008: 119 tick\(s\)$ && tick query completed 7500008
+bot expect inventory-within 12 slot 44 minecraft:gold_ingot 5
+await 18 ^\[bot\] did: expect inventory-within 12 slot 44 minecraft:gold_ingot 5$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500009: 131 tick\(s\)$ && tick query completed 7500009
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+await-cmd 45 \bGUEST_MOB_REAL_UPGRADE_CARGO_PAID$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestMobBag:7501}}}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:mob_catcher_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity Wearer Inventory[{Slot:2b,id:"minecraft:rabbit_spawn_egg",count:1,components:{"minecraft:custom_data":{GuestMobEgg:7503}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:rabbit_spawn_egg",count:1,components:{"minecraft:custom_data":{GuestMobEgg:7504}}}] run say GUEST_MOB_REAL_UPGRADE_CARGO_PAID
+cmd tp Wearer 1034.5 100 1026.25 0 25
+await 25 \[bot\] teleported to .*
+bot hotbar 3
+await 18 ^\[bot\] did: hotbar 3$
+bot look-at 1034.5 99.99 1028.5
+await 18 ^\[bot\] did: look-at 1034\.5 99\.99 1028\.5$
+await-cmd 45 \bGUEST_MOB_B_EGG_FUNDED$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:rabbit_spawn_egg",count:1,components:{"minecraft:custom_data":{GuestMobEgg:7504}}}] unless entity @e[type=minecraft:rabbit,tag=GuestMobB] run say GUEST_MOB_B_EGG_FUNDED
+bot use 1034 99 1028 up
+await 18 ^\[bot\] did: use 1034 99 1028 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500010: 155 tick\(s\)$ && tick query completed 7500010
+await-cmd 45 \bGUEST_MOB_B_EGG_SPENT$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] unless data entity Wearer Inventory[{components:{"minecraft:custom_data":{GuestMobEgg:7504}}}] if entity @e[type=minecraft:rabbit,tag=GuestMobB,x=1033,y=99,z=1027,dx=2,dy=3,dz=2,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=9,dz=15] run say GUEST_MOB_B_EGG_SPENT
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=GuestMobB]
+await-cmd 45 GuestMobB has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] UUID
+await-cmd 45 GuestMobB has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Pos
+await-cmd 45 GuestMobB has the following entity data: 3(?:\.0)?f$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Health
+await-cmd 45 GuestMobB has the following entity data: 0$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Age
+await-cmd 45 GuestMobB has the following entity data: 1b$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] NoAI
+await-cmd 45 GuestMobB has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Tags
+cmd tp Wearer 1028.5 100 1026.25 0 25
+await 25 \[bot\] teleported to .*
+bot hotbar 2
+await 18 ^\[bot\] did: hotbar 2$
+bot look-at 1028.5 99.99 1028.5
+await 18 ^\[bot\] did: look-at 1028\.5 99\.99 1028\.5$
+await-cmd 45 \bGUEST_MOB_A_EGG_FUNDED$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:2b,id:"minecraft:rabbit_spawn_egg",count:1,components:{"minecraft:custom_data":{GuestMobEgg:7503}}}] unless entity @e[type=minecraft:rabbit,tag=GuestMobA] run say GUEST_MOB_A_EGG_FUNDED
+bot use 1028 99 1028 up
+await 18 ^\[bot\] did: use 1028 99 1028 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500011: 179 tick\(s\)$ && tick query completed 7500011
+await-cmd 45 \bGUEST_MOB_A_EGG_SPENT$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] unless data entity Wearer Inventory[{components:{"minecraft:custom_data":{GuestMobEgg:7503}}}] if entity @e[type=minecraft:rabbit,tag=GuestMobA,x=1027,y=99,z=1027,dx=2,dy=3,dz=2,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=9,dz=15] run say GUEST_MOB_A_EGG_SPENT
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=GuestMobA]
+await-cmd 45 GuestMobA has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] UUID
+await-cmd 45 GuestMobA has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] Pos
+await-cmd 45 GuestMobA has the following entity data: 3(?:\.0)?f$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] Health
+await-cmd 45 GuestMobA has the following entity data: 0$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] Age
+await-cmd 45 GuestMobA has the following entity data: 1b$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] NoAI
+await-cmd 45 GuestMobA has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] Tags
+cmd tp Wearer 1028.5 100 1026.25 0 25
+await 25 \[bot\] teleported to .*
+bot hotbar 0
+await 18 ^\[bot\] did: hotbar 0$
+bot look-at 1028.5 100.3 1028.5
+await 18 ^\[bot\] did: look-at 1028\.5 100\.3 1028\.5$
+bot use-entity minecraft:rabbit 1028.5 100 1028.5 main
+await 18 ^\[bot\] did: use-entity minecraft:rabbit 1028\.5 100 1028\.5 main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500012: 203 tick\(s\)$ && tick query completed 7500012
+await-cmd 45 \bGUEST_MOB_A_CAPTURED_B_DECOY_LIVE$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestMobBag:7501}}}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:mob_catcher_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:rabbit_spawn_egg"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] unless entity @e[type=minecraft:rabbit,tag=GuestMobA] if entity @e[type=minecraft:rabbit,tag=GuestMobB,x=1033,y=99,z=1027,dx=2,dy=3,dz=2,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=9,dz=15] run say GUEST_MOB_A_CAPTURED_B_DECOY_LIVE
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=GuestMobB]
+await-cmd 45 GuestMobB has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] UUID
+await-cmd 45 GuestMobB has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Pos
+await-cmd 45 GuestMobB has the following entity data: 3(?:\.0)?f$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Health
+await-cmd 45 GuestMobB has the following entity data: 0$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Age
+await-cmd 45 GuestMobB has the following entity data: 1b$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] NoAI
+await-cmd 45 GuestMobB has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Tags
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+bot inventory-click 36 left
+await 18 ^\[bot\] did: inventory-click 36 left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500013: 221 tick\(s\)$ && tick query completed 7500013
+bot expect inventory-within 12 cursor sophisticatedbackpacks:iron_backpack 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedbackpacks:iron_backpack 1$
+bot inventory-click 6 left
+await 18 ^\[bot\] did: inventory-click 6 left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500014: 239 tick\(s\)$ && tick query completed 7500014
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500015: 244 tick\(s\)$ && tick query completed 7500015
+cmd tp Wearer 1028.5 100 1027.5 0 0
+await 25 \[bot\] teleported to .*
+await-cmd 45 \bGUEST_MOB_CAPTURED_WORN_PHYSICAL_ROOT$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestMobBag:7501}}}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:mob_catcher_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:rabbit_spawn_egg"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] unless entity @e[type=minecraft:rabbit,tag=GuestMobA] if entity @e[type=minecraft:rabbit,tag=GuestMobB,x=1033,y=99,z=1027,dx=2,dy=3,dz=2,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] run say GUEST_MOB_CAPTURED_WORN_PHYSICAL_ROOT
+botstart Guest
+await 40 \[bot\] joined as Guest
+bot physics manual
+await 18 ^\[bot\] did: physics manual$
+cmd gamemode survival Guest
+cmd tp Guest 1028.5 100 1024.5 0 0
+await 25 \[bot\] teleported to .*
+cmd item replace entity Guest hotbar.0 with minecraft:carrot[minecraft:custom_data={GuestMobCursor:7506}]
+await-cmd 45 \bGUEST_MOB_BOTH_REAL_SURVIVAL$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=Guest,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestMobBag:7501}}}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:mob_catcher_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:rabbit_spawn_egg"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GuestMobCursor:7506}}}] if entity @e[type=minecraft:rabbit,tag=GuestMobB,x=1033,y=99,z=1027,dx=2,dy=3,dz=2,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:rabbit,tag=GuestMobA] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=9,dz=15] run say GUEST_MOB_BOTH_REAL_SURVIVAL
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+botselect Guest
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+bot expect entity-within 10 minecraft:player near 1028.5 100 1027.5 within 1 count 1
+await 18 ^\[bot\] did: expect entity-within 10 minecraft:player near 1028\.5 100 1027\.5 within 1 count 1$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500016: 249 tick\(s\)$ && tick query completed 7500016
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+bot use-entity player 1028.5 100 1027.5 main 0 1.15 -0.22
+await 18 ^\[bot\] did: use-entity player 1028\.5 100 1027\.5 main 0 1\.15 -0\.22$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500017: 273 tick\(s\)$ && tick query completed 7500017
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 44 minecraft:gold_ingot 5
+await 18 ^\[bot\] did: expect inventory-within 12 slot 44 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 18 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500018: 297 tick\(s\)$ && tick query completed 7500018
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 10 minecraft:name_tag 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:name_tag 1$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 10 left
+await 18 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500019: 321 tick\(s\)$ && tick query completed 7500019
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:name_tag 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:name_tag 1$
+bot inventory-click 81 left
+await 18 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500020: 345 tick\(s\)$ && tick query completed 7500020
+bot expect inventory-within 12 cursor minecraft:carrot 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:carrot 1$
+bot inventory-click 0 left
+await 18 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500021: 369 tick\(s\)$ && tick query completed 7500021
+bot expect inventory-within 12 slot 0 minecraft:name_tag 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:name_tag 1$
+bot expect inventory-within 12 cursor minecraft:carrot 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:carrot 1$
+bot inventory-click 81 left
+await 18 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500022: 393 tick\(s\)$ && tick query completed 7500022
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bGUEST_MOB_OCCUPIED_CURSOR_REFUSED$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=Guest,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestMobBag:7501}}}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:mob_catcher_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:rabbit_spawn_egg"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GuestMobCursor:7506}}}] if entity @e[type=minecraft:rabbit,tag=GuestMobB,x=1033,y=99,z=1027,dx=2,dy=3,dz=2,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:rabbit,tag=GuestMobA] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=9,dz=15] run say GUEST_MOB_OCCUPIED_CURSOR_REFUSED
+cmd fill 1028 100 1025 1028 104 1026 minecraft:smooth_stone
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500023: 401 tick\(s\)$ && tick query completed 7500023
+await-cmd 45 \bGUEST_MOB_BLOCKED_TARGET_READY$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=Guest,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestMobBag:7501}}}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:mob_catcher_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:rabbit_spawn_egg"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GuestMobCursor:7506}}}] if entity @e[type=minecraft:rabbit,tag=GuestMobB,x=1033,y=99,z=1027,dx=2,dy=3,dz=2,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:rabbit,tag=GuestMobA] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=9,dz=15] if block 1028 100 1025 minecraft:smooth_stone if block 1028 104 1026 minecraft:smooth_stone run say GUEST_MOB_BLOCKED_TARGET_READY
+await-cmd 45 ^Wearer has the following entity data: \[1028\.5d,\s*100(?:\.0)?d,\s*1027\.5d\]$ && data get entity Wearer Pos
+await-cmd 45 ^Guest has the following entity data: \[1028\.5d,\s*100(?:\.0)?d,\s*1024\.5d\]$ && data get entity Guest Pos
+bot inventory-click 0 left
+await 18 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500024: 425 tick\(s\)$ && tick query completed 7500024
+bot expect inventory-within 12 slot 0 minecraft:name_tag 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:name_tag 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bGUEST_MOB_BLOCKED_RELEASE_REFUSED$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=Guest,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestMobBag:7501}}}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:mob_catcher_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:rabbit_spawn_egg"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GuestMobCursor:7506}}}] if entity @e[type=minecraft:rabbit,tag=GuestMobB,x=1033,y=99,z=1027,dx=2,dy=3,dz=2,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:rabbit,tag=GuestMobA] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=9,dz=15] if block 1028 100 1025 minecraft:smooth_stone if block 1028 100 1026 minecraft:smooth_stone run say GUEST_MOB_BLOCKED_RELEASE_REFUSED
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500025: 437 tick\(s\)$ && tick query completed 7500025
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+cmd fill 1028 100 1025 1028 104 1026 minecraft:air
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500026: 445 tick\(s\)$ && tick query completed 7500026
+await-cmd 45 \bGUEST_MOB_WARM_NO_DEBIT$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=Guest,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestMobBag:7501}}}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:mob_catcher_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:rabbit_spawn_egg"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GuestMobCursor:7506}}}] if entity @e[type=minecraft:rabbit,tag=GuestMobB,x=1033,y=99,z=1027,dx=2,dy=3,dz=2,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:rabbit,tag=GuestMobA] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=9,dz=15] if block 1028 100 1025 minecraft:air if block 1028 100 1026 minecraft:air run say GUEST_MOB_WARM_NO_DEBIT
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=GuestMobB]
+await-cmd 45 GuestMobB has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] UUID
+await-cmd 45 GuestMobB has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Pos
+await-cmd 45 GuestMobB has the following entity data: 3(?:\.0)?f$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Health
+await-cmd 45 GuestMobB has the following entity data: 0$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Age
+await-cmd 45 GuestMobB has the following entity data: 1b$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] NoAI
+await-cmd 45 GuestMobB has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Tags
+bot quit
+botselect Wearer
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-backpacks
+await-cmd 45 ^Completed overworld game time 7500027: 445 tick\(s\)$ && tick query completed 7500027
+botstart Wearer
+await 40 \[bot\] joined as Wearer
+bot physics manual
+await 18 ^\[bot\] did: physics manual$
+cmd gamemode survival Wearer
+cmd tp Wearer 1028.5 100 1027.5 0 0
+await 25 \[bot\] teleported to .*
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+botstart Guest
+await 40 \[bot\] joined as Guest
+bot physics manual
+await 18 ^\[bot\] did: physics manual$
+cmd gamemode survival Guest
+cmd tp Guest 1028.5 100 1024.5 0 0
+await 25 \[bot\] teleported to .*
+await-cmd 45 \bGUEST_MOB_COLD_CAPTURED_SAME_CUSTODY$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=Guest,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestMobBag:7501}}}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:mob_catcher_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:rabbit_spawn_egg"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GuestMobCursor:7506}}}] if entity @e[type=minecraft:rabbit,tag=GuestMobB,x=1033,y=99,z=1027,dx=2,dy=3,dz=2,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:rabbit,tag=GuestMobA] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=9,dz=15] run say GUEST_MOB_COLD_CAPTURED_SAME_CUSTODY
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=GuestMobB]
+await-cmd 45 GuestMobB has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] UUID
+await-cmd 45 GuestMobB has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Pos
+await-cmd 45 GuestMobB has the following entity data: 3(?:\.0)?f$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Health
+await-cmd 45 GuestMobB has the following entity data: 0$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Age
+await-cmd 45 GuestMobB has the following entity data: 1b$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] NoAI
+await-cmd 45 GuestMobB has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Tags
+botselect Guest
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+bot expect entity-within 10 minecraft:player near 1028.5 100 1027.5 within 1 count 1
+await 18 ^\[bot\] did: expect entity-within 10 minecraft:player near 1028\.5 100 1027\.5 within 1 count 1$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500028: 450 tick\(s\)$ && tick query completed 7500028
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+bot use-entity player 1028.5 100 1027.5 main 0 1.15 -0.22
+await 18 ^\[bot\] did: use-entity player 1028\.5 100 1027\.5 main 0 1\.15 -0\.22$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500029: 474 tick\(s\)$ && tick query completed 7500029
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 44 minecraft:gold_ingot 5
+await 18 ^\[bot\] did: expect inventory-within 12 slot 44 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 18 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500030: 498 tick\(s\)$ && tick query completed 7500030
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 10 minecraft:name_tag 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:name_tag 1$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 10 left
+await 18 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500031: 522 tick\(s\)$ && tick query completed 7500031
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:name_tag 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:name_tag 1$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 0 left
+await 18 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500032: 546 tick\(s\)$ && tick query completed 7500032
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 45 \bGUEST_MOB_GUEST_RELEASED_ORIGINAL_AT_GUEST$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=Guest,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestMobBag:7501}}}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:mob_catcher_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:rabbit_spawn_egg"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GuestMobCursor:7506}}}] if entity @e[type=minecraft:rabbit,tag=GuestMobB,x=1033,y=99,z=1027,dx=2,dy=3,dz=2,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] if entity @e[type=minecraft:rabbit,tag=GuestMobA,x=1028,y=99,z=1025,dx=0,dy=3,dz=1,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=9,dz=15] run say GUEST_MOB_GUEST_RELEASED_ORIGINAL_AT_GUEST
+await-cmd 45 ^Wearer has the following entity data: \[1028\.5d,\s*100(?:\.0)?d,\s*1027\.5d\]$ && data get entity Wearer Pos
+await-cmd 45 ^Guest has the following entity data: \[1028\.5d,\s*100(?:\.0)?d,\s*1024\.5d\]$ && data get entity Guest Pos
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=GuestMobA]
+await-cmd 45 GuestMobA has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] UUID
+await-cmd 45 GuestMobA has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] Pos
+await-cmd 45 GuestMobA has the following entity data: 3(?:\.0)?f$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] Health
+await-cmd 45 GuestMobA has the following entity data: 0$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] Age
+await-cmd 45 GuestMobA has the following entity data: 1b$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] NoAI
+await-cmd 45 GuestMobA has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] Tags
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=GuestMobB]
+await-cmd 45 GuestMobB has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] UUID
+await-cmd 45 GuestMobB has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Pos
+await-cmd 45 GuestMobB has the following entity data: 3(?:\.0)?f$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Health
+await-cmd 45 GuestMobB has the following entity data: 0$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Age
+await-cmd 45 GuestMobB has the following entity data: 1b$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] NoAI
+await-cmd 45 GuestMobB has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Tags
+bot inventory-click 0 left
+await 18 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500033: 570 tick\(s\)$ && tick query completed 7500033
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+await-cmd 45 \bGUEST_MOB_EMPTY_REPEAT_NO_COPY$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=Guest,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestMobBag:7501}}}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:mob_catcher_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:rabbit_spawn_egg"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GuestMobCursor:7506}}}] if entity @e[type=minecraft:rabbit,tag=GuestMobB,x=1033,y=99,z=1027,dx=2,dy=3,dz=2,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] if entity @e[type=minecraft:rabbit,tag=GuestMobA,x=1028,y=99,z=1025,dx=0,dy=3,dz=1,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=9,dz=15] run say GUEST_MOB_EMPTY_REPEAT_NO_COPY
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=GuestMobA]
+await-cmd 45 GuestMobA has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] UUID
+await-cmd 45 GuestMobA has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] Pos
+await-cmd 45 GuestMobA has the following entity data: 3(?:\.0)?f$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] Health
+await-cmd 45 GuestMobA has the following entity data: 0$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] Age
+await-cmd 45 GuestMobA has the following entity data: 1b$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] NoAI
+await-cmd 45 GuestMobA has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] Tags
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500034: 582 tick\(s\)$ && tick query completed 7500034
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+bot quit
+botselect Wearer
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-backpacks
+await-cmd 45 ^Completed overworld game time 7500035: 582 tick\(s\)$ && tick query completed 7500035
+botstart Wearer
+await 40 \[bot\] joined as Wearer
+bot physics manual
+await 18 ^\[bot\] did: physics manual$
+cmd gamemode survival Wearer
+cmd tp Wearer 1028.5 100 1027.5 0 0
+await 25 \[bot\] teleported to .*
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+botstart Guest
+await 40 \[bot\] joined as Guest
+bot physics manual
+await 18 ^\[bot\] did: physics manual$
+cmd gamemode survival Guest
+cmd tp Guest 1028.5 100 1024.5 0 0
+await 25 \[bot\] teleported to .*
+await-cmd 45 \bGUEST_MOB_FINAL_COLD_SAME_ONE$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=Guest,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestMobBag:7501}}}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:mob_catcher_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:rabbit_spawn_egg"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GuestMobCursor:7506}}}] if entity @e[type=minecraft:rabbit,tag=GuestMobB,x=1033,y=99,z=1027,dx=2,dy=3,dz=2,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] if entity @e[type=minecraft:rabbit,tag=GuestMobA,x=1028,y=99,z=1025,dx=0,dy=3,dz=1,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=9,dz=15] run say GUEST_MOB_FINAL_COLD_SAME_ONE
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=GuestMobA]
+await-cmd 45 GuestMobA has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] UUID
+await-cmd 45 GuestMobA has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] Pos
+await-cmd 45 GuestMobA has the following entity data: 3(?:\.0)?f$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] Health
+await-cmd 45 GuestMobA has the following entity data: 0$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] Age
+await-cmd 45 GuestMobA has the following entity data: 1b$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] NoAI
+await-cmd 45 GuestMobA has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] Tags
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=GuestMobB]
+await-cmd 45 GuestMobB has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] UUID
+await-cmd 45 GuestMobB has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Pos
+await-cmd 45 GuestMobB has the following entity data: 3(?:\.0)?f$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Health
+await-cmd 45 GuestMobB has the following entity data: 0$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Age
+await-cmd 45 GuestMobB has the following entity data: 1b$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] NoAI
+await-cmd 45 GuestMobB has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Tags
+botselect Guest
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+bot expect entity-within 10 minecraft:player near 1028.5 100 1027.5 within 1 count 1
+await 18 ^\[bot\] did: expect entity-within 10 minecraft:player near 1028\.5 100 1027\.5 within 1 count 1$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500036: 587 tick\(s\)$ && tick query completed 7500036
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+bot use-entity player 1028.5 100 1027.5 main 0 1.15 -0.22
+await 18 ^\[bot\] did: use-entity player 1028\.5 100 1027\.5 main 0 1\.15 -0\.22$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500037: 611 tick\(s\)$ && tick query completed 7500037
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 44 minecraft:gold_ingot 5
+await 18 ^\[bot\] did: expect inventory-within 12 slot 44 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 18 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500038: 635 tick\(s\)$ && tick query completed 7500038
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 10 minecraft:name_tag 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:name_tag 1$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 10 left
+await 18 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500039: 659 tick\(s\)$ && tick query completed 7500039
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-click 0 left
+await 18 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500040: 683 tick\(s\)$ && tick query completed 7500040
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500041: 695 tick\(s\)$ && tick query completed 7500041
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+botselect Wearer
+bot inventory-click 6 left
+await 18 ^\[bot\] did: inventory-click 6 left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500042: 713 tick\(s\)$ && tick query completed 7500042
+bot expect inventory-within 12 cursor sophisticatedbackpacks:iron_backpack 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedbackpacks:iron_backpack 1$
+bot inventory-click 36 left
+await 18 ^\[bot\] did: inventory-click 36 left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500043: 731 tick\(s\)$ && tick query completed 7500043
+bot expect inventory-within 12 slot 36 sophisticatedbackpacks:iron_backpack 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 36 sophisticatedbackpacks:iron_backpack 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot hotbar 0
+await 18 ^\[bot\] did: hotbar 0$
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+bot use-item main
+await 18 ^\[bot\] did: use-item main$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500044: 755 tick\(s\)$ && tick query completed 7500044
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 44 minecraft:gold_ingot 5
+await 18 ^\[bot\] did: expect inventory-within 12 slot 44 minecraft:gold_ingot 5$
+bot inventory-click 44 shift-left
+await 18 ^\[bot\] did: inventory-click 44 shift-left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500045: 773 tick\(s\)$ && tick query completed 7500045
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 18 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500046: 791 tick\(s\)$ && tick query completed 7500046
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot inventory-click 0 shift-left
+await 18 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500047: 809 tick\(s\)$ && tick query completed 7500047
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7500048: 821 tick\(s\)$ && tick query completed 7500048
+await-cmd 45 \bGUEST_MOB_FINAL_ORIGINAL_PHYSICAL_RETURN$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=Guest,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestMobBag:7501}}}] unless data entity Wearer Inventory[{Slot:102b}] if data entity Wearer Inventory[{id:"sophisticatedbackpacks:mob_catcher_upgrade",count:1,components:{"minecraft:custom_data":{GuestMobUpgrade:7502}}}] if data entity Wearer Inventory[{id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{GuestMobCargo:7505}}}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GuestMobCursor:7506}}}] unless data entity Wearer Inventory[{id:"minecraft:rabbit_spawn_egg"}] if entity @e[type=minecraft:rabbit,tag=GuestMobA,x=1028,y=99,z=1025,dx=0,dy=3,dz=1,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] if entity @e[type=minecraft:rabbit,tag=GuestMobB,x=1033,y=99,z=1027,dx=2,dy=3,dz=2,limit=1,nbt={Health:3.0f,Age:0,NoAI:1b}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=9,dz=15] run say GUEST_MOB_FINAL_ORIGINAL_PHYSICAL_RETURN
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=GuestMobA]
+await-cmd 45 GuestMobA has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] UUID
+await-cmd 45 GuestMobA has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] Pos
+await-cmd 45 GuestMobA has the following entity data: 3(?:\.0)?f$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] Health
+await-cmd 45 GuestMobA has the following entity data: 0$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] Age
+await-cmd 45 GuestMobA has the following entity data: 1b$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] NoAI
+await-cmd 45 GuestMobA has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobA,limit=1] Tags
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:rabbit,tag=GuestMobB]
+await-cmd 45 GuestMobB has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] UUID
+await-cmd 45 GuestMobB has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Pos
+await-cmd 45 GuestMobB has the following entity data: 3(?:\.0)?f$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Health
+await-cmd 45 GuestMobB has the following entity data: 0$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Age
+await-cmd 45 GuestMobB has the following entity data: 1b$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] NoAI
+await-cmd 45 GuestMobB has the following entity data: \[.*\]$ && data get entity @e[type=minecraft:rabbit,tag=GuestMobB,limit=1] Tags
+bot quit
+botselect Guest
+bot quit
+stop

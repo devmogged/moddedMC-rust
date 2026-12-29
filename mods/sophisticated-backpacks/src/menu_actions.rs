@@ -23,10 +23,14 @@ pub(super) fn action(event: Action<'_>) {
                 && e.as_player()
                     .is_some_and(|p| p.name() == event.player.name())
                 && authorized_context(event.world, e, ctx)
+                && (!guest_pump_edit(ctx, event.tag) || !host.menus.gamemaster(&event.player))
                 && ctx.guest_holder.is_none_or(|holder| {
                     !(guest_filter_edit(ctx, event.tag)
                         || guest_cooking_edit(ctx, event.tag)
-                        || guest_settings_edit(ctx, event.tag))
+                        || guest_settings_edit(ctx, event.tag)
+                        || guest_pump_edit(ctx, event.tag)
+                        || guest_mob_release(ctx, event.tag)
+                        || guest_inception_order(ctx, event.tag))
                         || guest_write_allowed(event.world, e, ctx, holder)
                 })
         })
@@ -54,8 +58,42 @@ pub(super) fn action(event: Action<'_>) {
         }
         return;
     }
+    if let Some(page) = mob_catcher::menu_page(ctx.page)
+        && (ctx.guest_holder.is_none() || guest_mob_page(ctx, ctx.page))
+    {
+        let request = if (mob_catcher::RELEASE..mob_catcher::RELEASE + PAGE_SIZE as u64)
+            .contains(&event.tag)
+        {
+            let uuid = ACTIVE.lock().ok().and_then(|views| {
+                let view = views
+                    .get(&ctx.root().0)
+                    .filter(|view| view.context == ctx)?;
+                let mobs = mob_catcher::menu_mobs(view.bag.as_ref()?, page);
+                Some(
+                    mobs.get((event.tag - mob_catcher::RELEASE) as usize)?
+                        .identity(),
+                )
+            });
+            let Some(uuid) = uuid else { return };
+            OpenRequest::ReleaseMob { context: ctx, uuid }
+        } else if let Ok(next) = u8::try_from(event.tag)
+            && (next == UPGRADES
+                || (mob_catcher::menu_page(next).is_some() && next.abs_diff(ctx.page) == 1))
+        {
+            OpenRequest::From {
+                context: ctx,
+                destination: Destination::Page(next),
+            }
+        } else {
+            return;
+        };
+        queue(event.world, ctx.owner, request);
+        return;
+    }
     if let Some(holder) = ctx.guest_holder {
-        if let Some(slot) = xp::index(ctx.page)
+        if guest_inception_order(ctx, event.tag) {
+            inception::toggle(&event, ctx);
+        } else if let Some(slot) = xp::index(ctx.page)
             && guest_resource_page(ctx, ctx.page)
             && xp::manual_action(event.tag)
         {
@@ -77,6 +115,10 @@ pub(super) fn action(event: Action<'_>) {
                     },
                 );
             }
+        } else if let Some(slot) = pump::index(ctx.page)
+            && guest_pump_edit(ctx, event.tag)
+        {
+            edit_pump(&event, ctx, slot);
         } else if let Some(kind) = processing::cooking_page_kind(ctx.page)
             && guest_cooking_edit(ctx, event.tag)
         {
@@ -129,36 +171,6 @@ pub(super) fn action(event: Action<'_>) {
         }
         return;
     }
-    if let Some(page) = mob_catcher::menu_page(ctx.page) {
-        let request = if (mob_catcher::RELEASE..mob_catcher::RELEASE + PAGE_SIZE as u64)
-            .contains(&event.tag)
-        {
-            let uuid = ACTIVE.lock().ok().and_then(|views| {
-                let view = views
-                    .get(&ctx.root().0)
-                    .filter(|view| view.context == ctx)?;
-                let mobs = mob_catcher::menu_mobs(view.bag.as_ref()?, page);
-                Some(
-                    mobs.get((event.tag - mob_catcher::RELEASE) as usize)?
-                        .identity(),
-                )
-            });
-            let Some(uuid) = uuid else { return };
-            OpenRequest::ReleaseMob { context: ctx, uuid }
-        } else if let Ok(next) = u8::try_from(event.tag)
-            && (next == UPGRADES
-                || (mob_catcher::menu_page(next).is_some() && next.abs_diff(ctx.page) == 1))
-        {
-            OpenRequest::From {
-                context: ctx,
-                destination: Destination::Page(next),
-            }
-        } else {
-            return;
-        };
-        queue(event.world, ctx.owner, request);
-        return;
-    }
     if ctx.page == UPGRADES
         && ctx.link.is_none()
         && (tool_swapper::TOGGLE..tool_swapper::TOGGLE + u64::from(MAX_UPGRADES))
@@ -206,52 +218,7 @@ pub(super) fn action(event: Action<'_>) {
             );
             return;
         }
-        let cursor = if pump::Pump::is_filter(event.tag) {
-            let Some(&kind) = KIND.get() else { return };
-            let Some(cursor) = host.cursor.get(&event.player, kind, ctx.menu) else {
-                return;
-            };
-            Some(cursor)
-        } else {
-            None
-        };
-        let Ok(_lock) = STORE_LOCK.lock() else { return };
-        let Some(expected) = displayed_child(ctx, 0) else {
-            return;
-        };
-        let Some(mut store) = read(event.world) else {
-            return;
-        };
-        if !store.live_context(event.world, ctx) {
-            return;
-        }
-        let Some(raw) = store.recipe_upgrade_mut(ctx, slot) else {
-            return;
-        };
-        if !same_stack(&Some(raw.clone()), &expected) {
-            return;
-        }
-        let bytes = raw.as_slice();
-        let Some(mut pump) = pump::Pump::decode(bytes) else {
-            return;
-        };
-        if !pump.edit(bytes, event.tag, cursor.as_deref()) {
-            return;
-        }
-        let Some(next) = pump.encode(bytes) else {
-            return;
-        };
-        *raw = next;
-        if write(event.world, &store) {
-            queue(
-                event.world,
-                ctx.owner,
-                OpenRequest::From {
-                    context: ctx,
-                    destination: Destination::Page(ctx.page),
-                },
-            );
-        }
+        edit_pump(&event, ctx, slot);
         return;
     }
     if let Some(slot) = xp::index(ctx.page) {
@@ -828,6 +795,65 @@ fn edit_auto_cooking(event: &Action<'_>, ctx: Context, kind: crafting::CookingKi
         return;
     };
     bag.upgrades[index] = Some(next);
+    if write(event.world, &store) {
+        queue(
+            event.world,
+            ctx.owner,
+            OpenRequest::From {
+                context: ctx,
+                destination: Destination::Page(ctx.page),
+            },
+        );
+    }
+}
+
+fn edit_pump(event: &Action<'_>, ctx: Context, slot: usize) {
+    let Some(host) = HOST.get() else { return };
+    let cursor = if pump::Pump::is_filter(event.tag) {
+        let Some(&kind) = KIND.get() else { return };
+        let Some(cursor) = host.cursor.get(&event.player, kind, ctx.menu) else {
+            return;
+        };
+        Some(cursor)
+    } else {
+        None
+    };
+    let Ok(_lock) = STORE_LOCK.lock() else { return };
+    let Some(expected) = displayed_child(ctx, 0) else {
+        return;
+    };
+    let Some(mut store) = read(event.world) else {
+        return;
+    };
+    if !store.live_context(event.world, ctx) {
+        return;
+    }
+    if ctx.guest_holder.is_some()
+        && (!guest_pump_page(ctx, ctx.page)
+            || !store
+                .bags
+                .get(&ctx.root().0)
+                .is_some_and(|bag| bag.settings.another_player_can_open))
+    {
+        return;
+    }
+    let Some(raw) = store.recipe_upgrade_mut(ctx, slot) else {
+        return;
+    };
+    if !same_stack(&Some(raw.clone()), &expected) {
+        return;
+    }
+    let bytes = raw.as_slice();
+    let Some(mut pump) = pump::Pump::decode(bytes) else {
+        return;
+    };
+    if !pump.edit(bytes, event.tag, cursor.as_deref()) {
+        return;
+    }
+    let Some(next) = pump.encode(bytes) else {
+        return;
+    };
+    *raw = next;
     if write(event.world, &store) {
         queue(
             event.world,

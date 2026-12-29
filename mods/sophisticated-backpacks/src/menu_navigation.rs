@@ -5,7 +5,8 @@ use super::{
     MEMORY_PAGE, MEMORY_TOGGLE, NOSORT_PAGE, NOSORT_TOGGLE, OPEN_CHILD, PAGE_SIZE, RETURN_PARENT,
     SELECTOR, SETTINGS_CLEAR_ALL, SETTINGS_SELECT_ALL, SORT_MODE, Store, TANK_OPEN, UPGRADES,
     World, XP_OPEN, alchemy, authorized_context, battery, guest_write_allowed, jukebox_slot, nerfs,
-    placed_page_supported, processing, recipe_output, stack_bag, tank, xp,
+    inception, mob_catcher, placed_page_supported, processing, pump, recipe_output, stack_bag, tank,
+    xp,
 };
 
 pub(super) fn guest_can_select_child(ctx: Context) -> bool {
@@ -104,11 +105,35 @@ pub(super) fn guest_resources(ctx: Context) -> bool {
         && (ctx.parent.is_none() || ctx.link.is_none())
 }
 
-// Manual XP already compares the exact displayed wrapper and the current
-// canonical Archive/physical payer. Do not authorize Tank or Battery pages.
+// A guest can configure the ordinary unlinked wearer's own Pump using a
+// borrowed sample. The existing closed-carrier pump never ticks on the guest.
+fn guest_pump_scope(ctx: Context) -> bool {
+    ctx.guest_holder.is_some()
+        && ctx.placed.is_none()
+        && ctx.link.is_none()
+        && ctx.parent.is_none_or(|parent| parent.link.is_none())
+        && ctx.infinity == 0
+        && !ctx.admin
+}
+
+pub(super) fn guest_pump_page(ctx: Context, page: u8) -> bool {
+    guest_pump_scope(ctx) && pump::index(page).is_some()
+}
+
+pub(super) fn guest_pump_edit(ctx: Context, tag: u64) -> bool {
+    guest_pump_page(ctx, ctx.page) && pump::Pump::is_configuration(tag)
+}
+
+// Manual XP and the ordinary linked child's Battery compare the exact
+// displayed wrapper and current physical payer. Tank is a separate route.
 pub(super) fn guest_resource_page(ctx: Context, page: u8) -> bool {
     (guest_resources(ctx) && resource_page(page))
         || (guest_linked_child(ctx) && xp::index(page).is_some())
+        || guest_linked_battery(ctx, page)
+}
+
+pub(super) fn guest_linked_battery(ctx: Context, page: u8) -> bool {
+    guest_linked_child(ctx) && ctx.infinity == 0 && !ctx.admin && battery::index(page).is_some()
 }
 
 // Compare physical identities only: carrying a different real Ender member
@@ -150,7 +175,12 @@ pub(super) fn resource_view_live(world: World<'_>, host: &Host, ctx: Context) ->
                 return false;
             }
             if let Some(holder) = ctx.guest_holder {
-                return guest_resources(ctx) && guest_write_allowed(world, viewer, ctx, holder);
+                let linked_battery = guest_linked_battery(ctx, ctx.page)
+                    && viewer
+                        .as_player()
+                        .is_some_and(|player| !host.menus.gamemaster(&player));
+                return (guest_resources(ctx) || linked_battery)
+                    && guest_write_allowed(world, viewer, ctx, holder);
             }
             let (id, tier) = ctx.root();
             ctx.placed.is_some() || nerfs::active_carrier(world, viewer, id, tier)
@@ -169,6 +199,35 @@ pub(super) fn guest_medicine(ctx: Context) -> bool {
     ctx.guest_holder.is_some()
         && ctx.placed.is_none()
         && (ctx.parent.is_none() || ctx.link.is_none() || guest_linked_child(ctx))
+}
+
+// The first guest capture-control route is the finite, ordinary worn root.
+pub(super) fn guest_mob_page(ctx: Context, page: u8) -> bool {
+    ctx.guest_holder.is_some()
+        && ctx.placed.is_none()
+        && ctx.parent.is_none()
+        && ctx.link.is_none()
+        && !ctx.inception
+        && !ctx.admin
+        && ctx.infinity == 0
+        && mob_catcher::menu_page(page).is_some()
+}
+
+pub(super) fn guest_mob_release(ctx: Context, tag: u64) -> bool {
+    guest_mob_page(ctx, ctx.page)
+        && (mob_catcher::RELEASE..mob_catcher::RELEASE + PAGE_SIZE as u64).contains(&tag)
+}
+
+pub(super) fn guest_inception_order(ctx: Context, tag: u64) -> bool {
+    ctx.guest_holder.is_some()
+        && ctx.placed.is_none()
+        && ctx.parent.is_none()
+        && ctx.link.is_none()
+        && ctx.inception
+        && !ctx.admin
+        && ctx.infinity == 0
+        && ctx.page == UPGRADES
+        && tag == inception::ORDER
 }
 
 pub(super) fn guest_filter_page(ctx: Context, page: u8) -> bool {
@@ -192,6 +251,15 @@ pub(super) fn guest_destination_supported(ctx: Context, destination: Destination
                 || guest_filter_page(ctx, ctx.page)
                 || workstation_page(ctx.page)
                 || guest_resource_page(ctx, ctx.page)
+                || guest_pump_page(ctx, ctx.page)
+                || guest_mob_page(ctx, ctx.page)
+        }
+        Destination::Page(page) if guest_pump_page(ctx, page) => {
+            ctx.page == UPGRADES || ctx.page == page
+        }
+        Destination::Page(page) if guest_mob_page(ctx, page) => {
+            (ctx.page == UPGRADES && page == mob_catcher::MENU)
+                || (guest_mob_page(ctx, ctx.page) && page.abs_diff(ctx.page) <= 1)
         }
         Destination::Page(page) if guest_resource_page(ctx, page) => {
             ctx.page == UPGRADES || ctx.page == page
@@ -296,6 +364,11 @@ pub(super) fn guest_navigation(ctx: Context, tag: u64, quick_move: bool) -> Opti
         destination
     } else if let Some(destination) = resource_navigation(ctx, tag) {
         destination
+    } else if ctx.page == UPGRADES
+        && guest_pump_scope(ctx)
+        && (pump::OPEN..pump::OPEN + u64::from(MAX_UPGRADES)).contains(&tag)
+    {
+        Destination::Page(pump::FIRST_PAGE + (tag - pump::OPEN) as u8)
     } else if guest_medicine(ctx)
         && guest_filter_page(ctx, ctx.page)
         && let Some(page) = ctx

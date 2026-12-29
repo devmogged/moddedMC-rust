@@ -1,5 +1,5 @@
 # Ordinary worn parent, paid linked child alias, exact guest XP and filter controls only.
-# No linked-child Tank/Battery/manual resource expansion or new automatic-work authority.
+# Tank remains private; the separate linked-child Battery control is visible but unused in this case.
 # -Seed 2094
 mods target/mods/sophisticated-backpacks.mmc
 config-file ../fixtures/sophisticated-backpacks-worn-medicine.json sophisticated-backpacks/alchemy.json
@@ -301,8 +301,8 @@ bot expect inventory-within 12 slot 11 minecraft:experience_bottle 1
 await 14 \[bot\] did: expect inventory-within 12 slot 11 minecraft:experience_bottle 1$
 bot expect inventory-within 12 slot 13 minecraft:smoker 1
 await 14 \[bot\] did: expect inventory-within 12 slot 13 minecraft:smoker 1$
-bot expect inventory-within 12 slot 14 minecraft:air 0
-await 14 \[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:redstone 1
+await 14 \[bot\] did: expect inventory-within 12 slot 14 minecraft:redstone 1$
 bot expect inventory-within 12 slot 22 minecraft:comparator 1
 await 14 \[bot\] did: expect inventory-within 12 slot 22 minecraft:comparator 1$
 bot inventory-click 11 left
@@ -505,8 +505,8 @@ bot expect inventory-within 12 slot 10 minecraft:air 0
 await 14 \[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
 bot expect inventory-within 12 slot 11 minecraft:experience_bottle 1
 await 14 \[bot\] did: expect inventory-within 12 slot 11 minecraft:experience_bottle 1$
-bot expect inventory-within 12 slot 14 minecraft:air 0
-await 14 \[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:redstone 1
+await 14 \[bot\] did: expect inventory-within 12 slot 14 minecraft:redstone 1$
 bot menu-mark
 await 10 ^\[bot\] did: menu-mark$
 bot inventory-click 11 left

@@ -8,7 +8,10 @@ pub(super) fn valid(event: Validity<'_>) -> bool {
     if context.menu != event.inventory || !active(context) {
         return false;
     }
-    if (context.page == UPGRADES || context.placed.is_some() || context.infinity == 2)
+    if (context.page == UPGRADES
+        || context.placed.is_some()
+        || context.infinity == 2
+        || guest_linked_battery(context, context.page))
         && context.admin
             != HOST
                 .get()
@@ -115,7 +118,11 @@ pub(super) fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     } else if processing::anvil_index(ctx.page).is_some() {
         processing::anvil_input(usize::from(slot), stack)
     } else if battery::index(ctx.page).is_some() {
-        battery::accepts(stack)
+        if guest_linked_battery(ctx, ctx.page) {
+            battery::accepts_directional(usize::from(slot), stack)
+        } else {
+            battery::accepts(stack)
+        }
     } else if ctx.page == UPGRADES {
         single_item_id(stack).is_some_and(|id| {
             upgrade(&id) && ((ctx.parent.is_none() && ctx.link.is_none()) || id != INCEPTION)
@@ -478,9 +485,14 @@ pub(super) fn changed(mut event: ManagedChange<'_>) {
         return;
     }
     if let Some(index) = battery::index(ctx.page) {
+        if !battery::linked_guest_preimage(&store, ctx, index) {
+            return;
+        }
+        let linked_guest = guest_linked_battery(ctx, ctx.page);
         let Some(bag) = store.recipe_bag_mut(ctx) else {
             return;
         };
+        let cap = linked_guest.then(|| battery::capacity(bag));
         let Some(raw) = bag.upgrades.get_mut(index).and_then(Option::as_mut) else {
             return;
         };
@@ -493,9 +505,20 @@ pub(super) fn changed(mut event: ManagedChange<'_>) {
                 .iter()
                 .zip(&state.slots)
                 .all(|(a, b)| same_stack(a, b))
-            || slots.iter().zip(&before).any(|(new, old)| {
-                !same_stack(new, old) && new.as_deref().is_some_and(|raw| !battery::accepts(raw))
-            })
+            || slots
+                .iter()
+                .zip(&before)
+                .enumerate()
+                .any(|(slot, (new, old))| {
+                    !same_stack(new, old)
+                        && new.as_deref().is_some_and(|raw| {
+                            if linked_guest {
+                                !battery::accepts_directional(slot, raw)
+                            } else {
+                                !battery::accepts(raw)
+                            }
+                        })
+                })
         {
             return;
         }
@@ -503,11 +526,14 @@ pub(super) fn changed(mut event: ManagedChange<'_>) {
         let Some(replacement) = state.encode(raw) else {
             return;
         };
+        let published = linked_guest.then(|| replacement.clone());
         *raw = replacement;
         if let Some(&key) = KEY.get()
             && let Some(bytes) = store.encode()
+            && event.change.commit(key, &bytes)
+            && let (Some(raw), Some(cap)) = (published, cap)
         {
-            event.change.commit(key, &bytes);
+            battery::linked_guest_committed(ctx, index, raw, &state, cap);
         }
         return;
     }

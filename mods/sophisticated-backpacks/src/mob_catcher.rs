@@ -945,6 +945,15 @@ pub(super) fn release_from_menu(
     {
         return false;
     }
+    if let Some(holder) = context.guest_holder
+        && (!guest_mob_page(context, context.page)
+            || !cursor.is_empty()
+            || !player.may_build()
+            || mobs::require().ok().and_then(|api| api.game_mode(player)) != Some(0)
+            || !guest_write_allowed(world, player, context, holder))
+    {
+        return false;
+    }
     let Ok(_lock) = STORE_LOCK.try_lock() else {
         return false;
     };
@@ -955,6 +964,9 @@ pub(super) fn release_from_menu(
         return false;
     };
     if !store.live_context(world, context) || store.canonical(context.bag) != context.bag {
+        return false;
+    }
+    if context.guest_holder.is_some() && !guest_release_current(&store, context, uuid) {
         return false;
     }
     let range = player
@@ -980,6 +992,38 @@ pub(super) fn release_from_menu(
         ),
         UseResult::Consume
     )
+}
+
+fn guest_release_current(store: &Store, context: Context, uuid: [u8; 16]) -> bool {
+    let Some(page) = menu_page(context.page) else {
+        return false;
+    };
+    let Some(bag) = store.bags.get(&context.bag) else {
+        return false;
+    };
+    if !guest_mob_page(context, context.page)
+        || !bag.settings.another_player_can_open
+        || bag.has_inception()
+        || bag.has_children()
+        || bag.infinity() != 0
+        || !installed(&bag.upgrades)
+    {
+        return false;
+    }
+    // The live physical wearer was validated before STORE_LOCK. The native
+    // restore transaction compares the exact canonical archive and saved
+    // entity. Do not acquire the native menu/cursor lock under STORE_LOCK.
+    ACTIVE.lock().ok().is_some_and(|views| {
+        views
+            .get(&context.root().0)
+            .filter(|view| view.context == context && !view.pending_upgrade_redraw)
+            .and_then(|view| {
+                menu_mobs(view.bag.as_ref()?, page)
+                    .iter()
+                    .find(|mob| mob.uuid == uuid)
+            })
+            .is_some_and(|displayed| menu_mobs(bag, page).contains(displayed))
+    })
 }
 
 fn release_stored(

@@ -78,10 +78,12 @@ use menu_actions::{action, no_sort_click};
 use menu_navigation::guest_medicine;
 use menu_navigation::{
     auto_cooking_control, guest_can_select_child, guest_cooking_edit, guest_destination_supported,
-    guest_filter_edit, guest_filter_page, guest_linked_child, guest_linked_child_consent,
-    guest_navigation, guest_resource_carrier, guest_resource_page, guest_resources,
-    guest_settings_edit, guest_tank_exchange, placed_destination_supported, resource_navigation,
-    resource_view_live, workstation_navigation, workstation_page,
+    guest_filter_edit, guest_filter_page, guest_inception_order, guest_linked_battery,
+    guest_linked_child, guest_linked_child_consent, guest_mob_page, guest_mob_release,
+    guest_navigation, guest_pump_edit, guest_pump_page, guest_resource_carrier,
+    guest_resource_page, guest_resources, guest_settings_edit, guest_tank_exchange,
+    placed_destination_supported, resource_navigation, resource_view_live, workstation_navigation,
+    workstation_page,
 };
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
@@ -2080,7 +2082,9 @@ fn authorized_context(world: World<'_>, entity: Entity<'_>, ctx: Context) -> boo
             || ctx.settings_page().is_some()
             || guest_filter_page(ctx, ctx.page)
             || workstation_page(ctx.page)
-            || guest_resource_page(ctx, ctx.page);
+            || guest_resource_page(ctx, ctx.page)
+            || guest_pump_page(ctx, ctx.page)
+            || guest_mob_page(ctx, ctx.page);
         return (cargo || guest_can_select_child(ctx) || public_menu)
             && worn::guest_can_view(world, entity, holder, ctx.root().0, ctx.root().1)
             && ((cargo && ctx.parent.is_none())

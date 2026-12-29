@@ -1,5 +1,6 @@
+# packages: sophisticated-backpacks.mmc
 # Genuine stock guest uses paid linked child XP and exact filter controls through ordinary worn parent.
-# Tank and Battery remain unavailable to this guest; existing primary-only medicine is a control.
+# Tank remains unavailable; the separate linked-child Battery control is visible but unused.
 seed 2094
 area 1024 98 1024 1039 107 1039
 properties gamemode=survival
@@ -228,8 +229,8 @@ client assert_result {"pointer":"/slots/11/item","equals":"minecraft:experience_
 client assert_result {"pointer":"/slots/11/count","equals":1}
 client assert_result {"pointer":"/slots/13/item","equals":"minecraft:smoker"}
 client assert_result {"pointer":"/slots/13/count","equals":1}
-client assert_result {"pointer":"/slots/14/item","equals":"minecraft:air"}
-client assert_result {"pointer":"/slots/14/count","equals":0}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
 client assert_result {"pointer":"/slots/22/item","equals":"minecraft:comparator"}
 client assert_result {"pointer":"/slots/22/count","equals":1}
 client-step 14 slot_click {"slot":11,"button":0}
@@ -390,8 +391,8 @@ client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
 client assert_result {"pointer":"/slots/10/count","equals":0}
 client assert_result {"pointer":"/slots/11/item","equals":"minecraft:experience_bottle"}
 client assert_result {"pointer":"/slots/11/count","equals":1}
-client assert_result {"pointer":"/slots/14/item","equals":"minecraft:air"}
-client assert_result {"pointer":"/slots/14/count","equals":0}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
 client-step 14 slot_click {"slot":11,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/34/item","equals":"minecraft:chest"}

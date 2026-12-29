@@ -182,6 +182,50 @@ pub(super) fn accepts(raw: &[u8]) -> bool {
         .is_some()
 }
 
+// Released BatteryIOSlot checks one simulated FE in the selected direction.
+// The service guarantees simulation has no replacement or world/inventory write.
+pub(super) fn accepts_directional(slot: usize, raw: &[u8]) -> bool {
+    if slot >= 2 {
+        return false;
+    }
+    single_item_id(raw)
+        .and_then(|id| item_energy::for_item(&id))
+        .and_then(|provider| provider.transfer(raw, 1, slot == 1, true))
+        .is_some_and(|(moved, replacement)| moved == 1 && replacement.is_none())
+}
+
+// Only the additional linked child route needs to prove the exact live wrapper
+// behind the two displayed item slots. Keep the original root/ordinary child
+// behavior and the existing external energy restrictions unchanged.
+pub(super) fn linked_guest_preimage(store: &Store, ctx: Context, slot: usize) -> bool {
+    !guest_linked_battery(ctx, ctx.page)
+        || (guest_linked_child_consent(store, ctx)
+            && store
+                .bags
+                .get(&store.canonical(ctx.bag))
+                .and_then(|bag| bag.upgrades.get(slot))
+                .is_some_and(|raw| displayed_cooking_wrapper(ctx, slot, raw)))
+}
+
+// Called only after the actual archive (and player, where applicable) commit,
+// while the existing native menu and STORE_LOCK are held. This is not a new
+// payment: the exact wrapper/projection follows the committed record.
+pub(super) fn linked_guest_committed(
+    ctx: Context,
+    slot: usize,
+    raw: Vec<u8>,
+    state: &Battery,
+    cap: u32,
+) {
+    if let Ok(mut views) = ACTIVE.lock()
+        && let Some(view) = views.get_mut(&ctx.root().0).filter(|v| v.context == ctx)
+        && let Some(wrapper) = view.bag.as_mut().and_then(|bag| bag.upgrades.get_mut(slot))
+    {
+        *wrapper = Some(raw);
+        view.projection = screen(state, cap);
+    }
+}
+
 fn transfer(raw: &[u8], amount: u32, receive: bool) -> Option<(u32, Vec<u8>)> {
     let id = single_item_id(raw)?;
     let provider = item_energy::for_item(&id)?;
@@ -306,7 +350,10 @@ pub(super) fn tick(world: World<'_>) {
         let Some((before, mut state, cap, max_rate)) = (|| {
             let _lock = STORE_LOCK.lock().ok()?;
             let store = read_shared(world)?;
-            if !active(ctx) || !store.live_context(world, ctx) {
+            if !active(ctx)
+                || !store.live_context(world, ctx)
+                || !linked_guest_preimage(&store, ctx, slot)
+            {
                 return None;
             }
             let bag = store.bags.get(&store.canonical(ctx.bag))?;
@@ -334,7 +381,10 @@ pub(super) fn tick(world: World<'_>) {
                 let Some(mut store) = read(world) else {
                     return false;
                 };
-                if !active(ctx) || !store.live_context(world, ctx) {
+                if !active(ctx)
+                    || !store.live_context(world, ctx)
+                    || !linked_guest_preimage(&store, ctx, slot)
+                {
                     return false;
                 }
                 let Some(bag) = store.recipe_bag_mut(ctx) else {
@@ -346,8 +396,15 @@ pub(super) fn tick(world: World<'_>) {
                 {
                     return false;
                 }
+                let published = guest_linked_battery(ctx, ctx.page).then(|| after.clone());
                 bag.upgrades[slot] = Some(after);
-                write(world, &store)
+                if !write(world, &store) {
+                    return false;
+                }
+                if let Some(raw) = published {
+                    linked_guest_committed(ctx, slot, raw, &state, cap);
+                }
+                true
             },
         );
     }

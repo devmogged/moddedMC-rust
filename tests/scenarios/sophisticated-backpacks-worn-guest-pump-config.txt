@@ -1,0 +1,1135 @@
+# Prospective ordinary unlinked worn guest Pump configuration and wearer-only paid exchange.
+# -Seed 7407
+mods target/mods/sophisticated-backpacks.mmc
+start frozen
+await 30 moddedmc: loaded sophisticated-backpacks
+await-cmd 45 ^Completed overworld game time 7400001: 0 tick\(s\)$ && tick query completed 7400001
+cmd difficulty peaceful
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:spawn_mobs false
+cmd setworldspawn 1029 100 1026
+cmd forceload add 1024 1024 1039 1039
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 7400002: 5 tick\(s\)$ && tick query completed 7400002
+await-cmd 45 \bGUEST_PUMP_ARENA_LOADED$ && execute if loaded 1028 100 1026 run say GUEST_PUMP_ARENA_LOADED
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+botstart Wearer
+await 40 \[bot\] joined as Wearer
+bot physics manual
+await 18 ^\[bot\] did: physics manual$
+cmd gamemode survival Wearer
+cmd tp Wearer 1028.5 100 1026.5 0 0
+await 25 \[bot\] teleported to .*
+cmd item replace entity Wearer hotbar.0 with sophisticatedbackpacks:iron_backpack[minecraft:custom_data={GuestPumpBag:7401}]
+cmd item replace entity Wearer hotbar.1 with sophisticatedbackpacks:tank_upgrade[minecraft:custom_data={GuestPumpTank:7402}]
+cmd item replace entity Wearer hotbar.2 with sophisticatedbackpacks:advanced_pump_upgrade[minecraft:custom_data={GuestPumpUpgrade:7403}]
+cmd item replace entity Wearer hotbar.3 with minecraft:water_bucket
+cmd item replace entity Wearer hotbar.4 with minecraft:lava_bucket
+cmd item replace entity Wearer hotbar.5 with minecraft:gold_ingot[minecraft:custom_data={GuestPumpCargo:7404}] 5
+await-cmd 45 \bGUEST_PUMP_WEARER_REAL_FUNDS$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:1b,id:"sophisticatedbackpacks:tank_upgrade",count:1,components:{"minecraft:custom_data":{GuestPumpTank:7402}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:advanced_pump_upgrade",count:1,components:{"minecraft:custom_data":{GuestPumpUpgrade:7403}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] if data entity Wearer Inventory[{Slot:5b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{GuestPumpCargo:7404}}}] run say GUEST_PUMP_WEARER_REAL_FUNDS
+bot hotbar 0
+await 18 ^\[bot\] did: hotbar 0$
+bot use-item main
+await 18 ^\[bot\] did: use-item main$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400003: 25 tick\(s\)$ && tick query completed 7400003
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot inventory-click 49 left
+await 18 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400004: 43 tick\(s\)$ && tick query completed 7400004
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot inventory-click 82 shift-left
+await 18 ^\[bot\] did: inventory-click 82 shift-left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400005: 61 tick\(s\)$ && tick query completed 7400005
+bot expect inventory-within 12 slot 10 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:bucket 1$
+bot inventory-click 83 shift-left
+await 18 ^\[bot\] did: inventory-click 83 shift-left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400006: 79 tick\(s\)$ && tick query completed 7400006
+bot expect inventory-within 12 slot 11 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:bucket 1$
+bot inventory-click 45 left
+await 18 ^\[bot\] did: inventory-click 45 left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400007: 97 tick\(s\)$ && tick query completed 7400007
+bot inventory-click 86 shift-left
+await 18 ^\[bot\] did: inventory-click 86 shift-left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400008: 115 tick\(s\)$ && tick query completed 7400008
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400009: 130 tick\(s\)$ && tick query completed 7400009
+bot inventory-click 36 left
+await 18 ^\[bot\] did: inventory-click 36 left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400010: 148 tick\(s\)$ && tick query completed 7400010
+bot expect inventory-within 12 cursor sophisticatedbackpacks:iron_backpack 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedbackpacks:iron_backpack 1$
+bot inventory-click 6 left
+await 18 ^\[bot\] did: inventory-click 6 left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400011: 166 tick\(s\)$ && tick query completed 7400011
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400012: 171 tick\(s\)$ && tick query completed 7400012
+await-cmd 45 \bGUEST_PUMP_PAID_WORN_ROOT$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] run say GUEST_PUMP_PAID_WORN_ROOT
+botstart Guest
+await 40 \[bot\] joined as Guest
+bot physics manual
+await 18 ^\[bot\] did: physics manual$
+cmd gamemode survival Guest
+cmd tp Guest 1028.5 100 1024.5 0 0
+await 25 \[bot\] teleported to .*
+cmd item replace entity Guest hotbar.0 with minecraft:water_bucket
+cmd item replace entity Guest hotbar.1 with minecraft:lava_bucket
+cmd item replace entity Guest hotbar.2 with minecraft:iron_nugget[minecraft:custom_data={GuestPumpDecoy:7405}]
+cmd item replace entity Guest hotbar.3 with minecraft:lava_bucket[minecraft:custom_data={GuestPumpDecoy:7406}]
+await-cmd 45 \bGUEST_PUMP_BOTH_REAL_PAYERS$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=Guest,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity Guest Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity Guest Inventory[{Slot:2b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7405}}}] if data entity Guest Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7406}}}] run say GUEST_PUMP_BOTH_REAL_PAYERS
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+botselect Guest
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+bot expect entity-within 10 minecraft:player near 1028.5 100 1026.5 within 1 count 1
+await 18 ^\[bot\] did: expect entity-within 10 minecraft:player near 1028\.5 100 1026\.5 within 1 count 1$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400013: 176 tick\(s\)$ && tick query completed 7400013
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+await 18 ^\[bot\] did: use-entity player 1028\.5 100 1026\.5 main 0 1\.15 -0\.22$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400014: 200 tick\(s\)$ && tick query completed 7400014
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 18 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400015: 224 tick\(s\)$ && tick query completed 7400015
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 10 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:bucket 1$
+bot expect inventory-within 12 slot 11 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:bucket 1$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 11 left
+await 18 ^\[bot\] did: inventory-click 11 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400016: 248 tick\(s\)$ && tick query completed 7400016
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 10 minecraft:comparator 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:comparator 1$
+bot expect inventory-within 12 slot 12 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 12 minecraft:bucket 1$
+bot expect inventory-within 12 slot 14 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:hopper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:hopper 1$
+bot expect inventory-within 12 slot 28 minecraft:gray_stained_glass_pane 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 28 minecraft:gray_stained_glass_pane 1$
+bot expect inventory-within 12 slot 29 minecraft:gray_stained_glass_pane 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 29 minecraft:gray_stained_glass_pane 1$
+bot expect inventory-within 12 slot 30 minecraft:gray_stained_glass_pane 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 30 minecraft:gray_stained_glass_pane 1$
+bot expect inventory-within 12 slot 31 minecraft:gray_stained_glass_pane 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 31 minecraft:gray_stained_glass_pane 1$
+bot inventory-click 10 left
+await 18 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400017: 272 tick\(s\)$ && tick query completed 7400017
+bot expect inventory-within 12 slot 10 minecraft:comparator 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:comparator 1$
+bot inventory-click 10 left
+await 18 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400018: 296 tick\(s\)$ && tick query completed 7400018
+bot expect inventory-within 12 slot 10 minecraft:comparator 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:comparator 1$
+bot inventory-click 12 left
+await 18 ^\[bot\] did: inventory-click 12 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400019: 320 tick\(s\)$ && tick query completed 7400019
+bot expect inventory-within 12 slot 12 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 12 minecraft:bucket 1$
+bot inventory-click 12 left
+await 18 ^\[bot\] did: inventory-click 12 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400020: 344 tick\(s\)$ && tick query completed 7400020
+bot expect inventory-within 12 slot 12 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 12 minecraft:bucket 1$
+bot inventory-click 14 left
+await 18 ^\[bot\] did: inventory-click 14 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400021: 368 tick\(s\)$ && tick query completed 7400021
+bot expect inventory-within 12 slot 14 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:water_bucket 1$
+bot inventory-click 14 left
+await 18 ^\[bot\] did: inventory-click 14 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400022: 392 tick\(s\)$ && tick query completed 7400022
+bot expect inventory-within 12 slot 14 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:water_bucket 1$
+bot inventory-click 16 left
+await 18 ^\[bot\] did: inventory-click 16 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400023: 416 tick\(s\)$ && tick query completed 7400023
+bot expect inventory-within 12 slot 16 minecraft:hopper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:hopper 1$
+bot inventory-click 81 left
+await 18 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400024: 440 tick\(s\)$ && tick query completed 7400024
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot inventory-click 28 left
+await 18 ^\[bot\] did: inventory-click 28 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400025: 464 tick\(s\)$ && tick query completed 7400025
+bot expect inventory-within 12 slot 28 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 28 minecraft:water_bucket 1$
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot inventory-click 81 left
+await 18 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400026: 488 tick\(s\)$ && tick query completed 7400026
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 83 left
+await 18 ^\[bot\] did: inventory-click 83 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400027: 512 tick\(s\)$ && tick query completed 7400027
+bot expect inventory-within 12 cursor minecraft:iron_nugget 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:iron_nugget 1$
+bot inventory-click 28 left
+await 18 ^\[bot\] did: inventory-click 28 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400028: 536 tick\(s\)$ && tick query completed 7400028
+bot expect inventory-within 12 slot 28 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 28 minecraft:water_bucket 1$
+bot expect inventory-within 12 cursor minecraft:iron_nugget 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:iron_nugget 1$
+bot inventory-click 83 left
+await 18 ^\[bot\] did: inventory-click 83 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400029: 560 tick\(s\)$ && tick query completed 7400029
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 84 left
+await 18 ^\[bot\] did: inventory-click 84 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400030: 584 tick\(s\)$ && tick query completed 7400030
+bot expect inventory-within 12 cursor minecraft:lava_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:lava_bucket 1$
+bot inventory-click 28 left
+await 18 ^\[bot\] did: inventory-click 28 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400031: 608 tick\(s\)$ && tick query completed 7400031
+bot expect inventory-within 12 slot 28 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 28 minecraft:water_bucket 1$
+bot expect inventory-within 12 cursor minecraft:lava_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:lava_bucket 1$
+bot inventory-click 84 left
+await 18 ^\[bot\] did: inventory-click 84 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400032: 632 tick\(s\)$ && tick query completed 7400032
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 28 left
+await 18 ^\[bot\] did: inventory-click 28 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400033: 656 tick\(s\)$ && tick query completed 7400033
+bot expect inventory-within 12 slot 28 minecraft:gray_stained_glass_pane 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 28 minecraft:gray_stained_glass_pane 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 81 left
+await 18 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400034: 680 tick\(s\)$ && tick query completed 7400034
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot inventory-click 28 left
+await 18 ^\[bot\] did: inventory-click 28 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400035: 704 tick\(s\)$ && tick query completed 7400035
+bot expect inventory-within 12 slot 28 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 28 minecraft:water_bucket 1$
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot inventory-click 81 left
+await 18 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400036: 728 tick\(s\)$ && tick query completed 7400036
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:comparator 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:comparator 1$
+bot expect inventory-within 12 slot 12 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 12 minecraft:bucket 1$
+bot expect inventory-within 12 slot 14 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:hopper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:hopper 1$
+bot expect inventory-within 12 slot 28 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 28 minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 29 minecraft:gray_stained_glass_pane 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 29 minecraft:gray_stained_glass_pane 1$
+bot expect inventory-within 12 slot 30 minecraft:gray_stained_glass_pane 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 30 minecraft:gray_stained_glass_pane 1$
+bot expect inventory-within 12 slot 31 minecraft:gray_stained_glass_pane 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 31 minecraft:gray_stained_glass_pane 1$
+await-cmd 45 \bGUEST_PUMP_GHOST_EDITS_NO_PAYMENT$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=Guest,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity Guest Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity Guest Inventory[{Slot:2b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7405}}}] if data entity Guest Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7406}}}] run say GUEST_PUMP_GHOST_EDITS_NO_PAYMENT
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400037: 740 tick\(s\)$ && tick query completed 7400037
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+botselect Wearer
+bot hotbar 4
+await 18 ^\[bot\] did: hotbar 4$
+cmd tick sprint 90t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400038: 830 tick\(s\)$ && tick query completed 7400038
+await-cmd 45 \bGUEST_PUMP_WRONG_WEARER_FLUID_REFUSED$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=Guest,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity Guest Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity Guest Inventory[{Slot:2b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7405}}}] if data entity Guest Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7406}}}] run say GUEST_PUMP_WRONG_WEARER_FLUID_REFUSED
+botselect Guest
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+bot expect entity-within 10 minecraft:player near 1028.5 100 1026.5 within 1 count 1
+await 18 ^\[bot\] did: expect entity-within 10 minecraft:player near 1028\.5 100 1026\.5 within 1 count 1$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400039: 835 tick\(s\)$ && tick query completed 7400039
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+await 18 ^\[bot\] did: use-entity player 1028\.5 100 1026\.5 main 0 1\.15 -0\.22$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400040: 859 tick\(s\)$ && tick query completed 7400040
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 18 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400041: 883 tick\(s\)$ && tick query completed 7400041
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 10 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:bucket 1$
+bot expect inventory-within 12 slot 11 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:bucket 1$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 10 left
+await 18 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400042: 907 tick\(s\)$ && tick query completed 7400042
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 13 minecraft:glass_bottle 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:glass_bottle 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400043: 919 tick\(s\)$ && tick query completed 7400043
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+botselect Wearer
+bot hotbar 3
+await 18 ^\[bot\] did: hotbar 3$
+cmd tick sprint 90t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400044: 1009 tick\(s\)$ && tick query completed 7400044
+await-cmd 45 \bGUEST_PUMP_ONLY_WEARER_BUCKET_PAID$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=Guest,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity Guest Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity Guest Inventory[{Slot:2b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7405}}}] if data entity Guest Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7406}}}] run say GUEST_PUMP_ONLY_WEARER_BUCKET_PAID
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+botselect Guest
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+bot expect entity-within 10 minecraft:player near 1028.5 100 1026.5 within 1 count 1
+await 18 ^\[bot\] did: expect entity-within 10 minecraft:player near 1028\.5 100 1026\.5 within 1 count 1$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400045: 1014 tick\(s\)$ && tick query completed 7400045
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+await 18 ^\[bot\] did: use-entity player 1028\.5 100 1026\.5 main 0 1\.15 -0\.22$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400046: 1038 tick\(s\)$ && tick query completed 7400046
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 18 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400047: 1062 tick\(s\)$ && tick query completed 7400047
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 10 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:bucket 1$
+bot expect inventory-within 12 slot 11 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:bucket 1$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 10 left
+await 18 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400048: 1086 tick\(s\)$ && tick query completed 7400048
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 13 minecraft:glass_bottle 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:glass_bottle 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400049: 1098 tick\(s\)$ && tick query completed 7400049
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+botselect Guest
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+bot expect entity-within 10 minecraft:player near 1028.5 100 1026.5 within 1 count 1
+await 18 ^\[bot\] did: expect entity-within 10 minecraft:player near 1028\.5 100 1026\.5 within 1 count 1$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400050: 1103 tick\(s\)$ && tick query completed 7400050
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+await 18 ^\[bot\] did: use-entity player 1028\.5 100 1026\.5 main 0 1\.15 -0\.22$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400051: 1127 tick\(s\)$ && tick query completed 7400051
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 18 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400052: 1151 tick\(s\)$ && tick query completed 7400052
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 10 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:bucket 1$
+bot expect inventory-within 12 slot 11 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:bucket 1$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 11 left
+await 18 ^\[bot\] did: inventory-click 11 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400053: 1175 tick\(s\)$ && tick query completed 7400053
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 10 minecraft:comparator 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:comparator 1$
+bot expect inventory-within 12 slot 12 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 12 minecraft:bucket 1$
+bot expect inventory-within 12 slot 14 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:hopper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:hopper 1$
+bot expect inventory-within 12 slot 28 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 28 minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 29 minecraft:gray_stained_glass_pane 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 29 minecraft:gray_stained_glass_pane 1$
+bot expect inventory-within 12 slot 30 minecraft:gray_stained_glass_pane 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 30 minecraft:gray_stained_glass_pane 1$
+bot expect inventory-within 12 slot 31 minecraft:gray_stained_glass_pane 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 31 minecraft:gray_stained_glass_pane 1$
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400054: 1187 tick\(s\)$ && tick query completed 7400054
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+await-cmd 45 \bGUEST_PUMP_WARM_OWNED_STORAGE$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=Guest,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity Guest Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity Guest Inventory[{Slot:2b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7405}}}] if data entity Guest Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7406}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=9,dz=15] run say GUEST_PUMP_WARM_OWNED_STORAGE
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+bot quit
+botselect Wearer
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-backpacks
+await-cmd 45 ^Completed overworld game time 7400055: 1187 tick\(s\)$ && tick query completed 7400055
+botstart Wearer
+await 40 \[bot\] joined as Wearer
+bot physics manual
+await 18 ^\[bot\] did: physics manual$
+cmd gamemode survival Wearer
+cmd tp Wearer 1028.5 100 1026.5 0 0
+await 25 \[bot\] teleported to .*
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+botstart Guest
+await 40 \[bot\] joined as Guest
+bot physics manual
+await 18 ^\[bot\] did: physics manual$
+cmd gamemode survival Guest
+cmd tp Guest 1028.5 100 1024.5 0 0
+await 25 \[bot\] teleported to .*
+await-cmd 45 \bGUEST_PUMP_COLD_INPUT_CUSTODY$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=Guest,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity Guest Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity Guest Inventory[{Slot:2b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7405}}}] if data entity Guest Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7406}}}] run say GUEST_PUMP_COLD_INPUT_CUSTODY
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+botselect Guest
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+bot expect entity-within 10 minecraft:player near 1028.5 100 1026.5 within 1 count 1
+await 18 ^\[bot\] did: expect entity-within 10 minecraft:player near 1028\.5 100 1026\.5 within 1 count 1$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400056: 1192 tick\(s\)$ && tick query completed 7400056
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+await 18 ^\[bot\] did: use-entity player 1028\.5 100 1026\.5 main 0 1\.15 -0\.22$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400057: 1216 tick\(s\)$ && tick query completed 7400057
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 18 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400058: 1240 tick\(s\)$ && tick query completed 7400058
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 10 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:bucket 1$
+bot expect inventory-within 12 slot 11 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:bucket 1$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 11 left
+await 18 ^\[bot\] did: inventory-click 11 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400059: 1264 tick\(s\)$ && tick query completed 7400059
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 10 minecraft:comparator 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:comparator 1$
+bot expect inventory-within 12 slot 12 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 12 minecraft:bucket 1$
+bot expect inventory-within 12 slot 14 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:hopper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:hopper 1$
+bot expect inventory-within 12 slot 28 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 28 minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 29 minecraft:gray_stained_glass_pane 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 29 minecraft:gray_stained_glass_pane 1$
+bot expect inventory-within 12 slot 30 minecraft:gray_stained_glass_pane 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 30 minecraft:gray_stained_glass_pane 1$
+bot expect inventory-within 12 slot 31 minecraft:gray_stained_glass_pane 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 31 minecraft:gray_stained_glass_pane 1$
+bot inventory-click 10 left
+await 18 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400060: 1288 tick\(s\)$ && tick query completed 7400060
+bot expect inventory-within 12 slot 10 minecraft:comparator 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:comparator 1$
+bot inventory-click 82 left
+await 18 ^\[bot\] did: inventory-click 82 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400061: 1312 tick\(s\)$ && tick query completed 7400061
+bot expect inventory-within 12 cursor minecraft:lava_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:lava_bucket 1$
+bot inventory-click 28 left
+await 18 ^\[bot\] did: inventory-click 28 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400062: 1336 tick\(s\)$ && tick query completed 7400062
+bot expect inventory-within 12 slot 28 minecraft:lava_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 28 minecraft:lava_bucket 1$
+bot expect inventory-within 12 cursor minecraft:lava_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:lava_bucket 1$
+bot inventory-click 82 left
+await 18 ^\[bot\] did: inventory-click 82 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400063: 1360 tick\(s\)$ && tick query completed 7400063
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:comparator 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:comparator 1$
+bot expect inventory-within 12 slot 12 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 12 minecraft:bucket 1$
+bot expect inventory-within 12 slot 14 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:hopper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:hopper 1$
+bot expect inventory-within 12 slot 28 minecraft:lava_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 28 minecraft:lava_bucket 1$
+bot expect inventory-within 12 slot 29 minecraft:gray_stained_glass_pane 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 29 minecraft:gray_stained_glass_pane 1$
+bot expect inventory-within 12 slot 30 minecraft:gray_stained_glass_pane 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 30 minecraft:gray_stained_glass_pane 1$
+bot expect inventory-within 12 slot 31 minecraft:gray_stained_glass_pane 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 31 minecraft:gray_stained_glass_pane 1$
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400064: 1372 tick\(s\)$ && tick query completed 7400064
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+botselect Wearer
+bot hotbar 3
+await 18 ^\[bot\] did: hotbar 3$
+cmd tick sprint 90t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400065: 1462 tick\(s\)$ && tick query completed 7400065
+await-cmd 45 \bGUEST_PUMP_WRONG_OUTPUT_FILTER_REFUSED$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=Guest,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity Guest Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity Guest Inventory[{Slot:2b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7405}}}] if data entity Guest Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7406}}}] run say GUEST_PUMP_WRONG_OUTPUT_FILTER_REFUSED
+botselect Guest
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+bot expect entity-within 10 minecraft:player near 1028.5 100 1026.5 within 1 count 1
+await 18 ^\[bot\] did: expect entity-within 10 minecraft:player near 1028\.5 100 1026\.5 within 1 count 1$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400066: 1467 tick\(s\)$ && tick query completed 7400066
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+await 18 ^\[bot\] did: use-entity player 1028\.5 100 1026\.5 main 0 1\.15 -0\.22$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400067: 1491 tick\(s\)$ && tick query completed 7400067
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 18 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400068: 1515 tick\(s\)$ && tick query completed 7400068
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 10 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:bucket 1$
+bot expect inventory-within 12 slot 11 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:bucket 1$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 10 left
+await 18 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400069: 1539 tick\(s\)$ && tick query completed 7400069
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 13 minecraft:glass_bottle 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:glass_bottle 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400070: 1551 tick\(s\)$ && tick query completed 7400070
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+botselect Guest
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+bot expect entity-within 10 minecraft:player near 1028.5 100 1026.5 within 1 count 1
+await 18 ^\[bot\] did: expect entity-within 10 minecraft:player near 1028\.5 100 1026\.5 within 1 count 1$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400071: 1556 tick\(s\)$ && tick query completed 7400071
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+await 18 ^\[bot\] did: use-entity player 1028\.5 100 1026\.5 main 0 1\.15 -0\.22$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400072: 1580 tick\(s\)$ && tick query completed 7400072
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 18 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400073: 1604 tick\(s\)$ && tick query completed 7400073
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 10 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:bucket 1$
+bot expect inventory-within 12 slot 11 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:bucket 1$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 11 left
+await 18 ^\[bot\] did: inventory-click 11 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400074: 1628 tick\(s\)$ && tick query completed 7400074
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot inventory-click 81 left
+await 18 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400075: 1652 tick\(s\)$ && tick query completed 7400075
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot inventory-click 28 left
+await 18 ^\[bot\] did: inventory-click 28 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400076: 1676 tick\(s\)$ && tick query completed 7400076
+bot expect inventory-within 12 slot 28 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 28 minecraft:water_bucket 1$
+bot expect inventory-within 12 cursor minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:water_bucket 1$
+bot inventory-click 81 left
+await 18 ^\[bot\] did: inventory-click 81 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400077: 1700 tick\(s\)$ && tick query completed 7400077
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:comparator 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:comparator 1$
+bot expect inventory-within 12 slot 12 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 12 minecraft:bucket 1$
+bot expect inventory-within 12 slot 14 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:hopper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:hopper 1$
+bot expect inventory-within 12 slot 28 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 28 minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 29 minecraft:gray_stained_glass_pane 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 29 minecraft:gray_stained_glass_pane 1$
+bot expect inventory-within 12 slot 30 minecraft:gray_stained_glass_pane 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 30 minecraft:gray_stained_glass_pane 1$
+bot expect inventory-within 12 slot 31 minecraft:gray_stained_glass_pane 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 31 minecraft:gray_stained_glass_pane 1$
+await-cmd 45 \bGUEST_PUMP_OPEN_EDITOR_NO_WEARER_PAYMENT$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=Guest,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity Guest Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity Guest Inventory[{Slot:2b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7405}}}] if data entity Guest Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7406}}}] run say GUEST_PUMP_OPEN_EDITOR_NO_WEARER_PAYMENT
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400078: 1712 tick\(s\)$ && tick query completed 7400078
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+botselect Wearer
+bot hotbar 3
+await 18 ^\[bot\] did: hotbar 3$
+cmd tick sprint 90t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400079: 1802 tick\(s\)$ && tick query completed 7400079
+await-cmd 45 \bGUEST_PUMP_ONLY_WEARER_BUCKET_RETURNED$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=Guest,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity Guest Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity Guest Inventory[{Slot:2b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7405}}}] if data entity Guest Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7406}}}] run say GUEST_PUMP_ONLY_WEARER_BUCKET_RETURNED
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+botselect Guest
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+bot expect entity-within 10 minecraft:player near 1028.5 100 1026.5 within 1 count 1
+await 18 ^\[bot\] did: expect entity-within 10 minecraft:player near 1028\.5 100 1026\.5 within 1 count 1$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400080: 1807 tick\(s\)$ && tick query completed 7400080
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+await 18 ^\[bot\] did: use-entity player 1028\.5 100 1026\.5 main 0 1\.15 -0\.22$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400081: 1831 tick\(s\)$ && tick query completed 7400081
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 18 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400082: 1855 tick\(s\)$ && tick query completed 7400082
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 10 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:bucket 1$
+bot expect inventory-within 12 slot 11 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:bucket 1$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 10 left
+await 18 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400083: 1879 tick\(s\)$ && tick query completed 7400083
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 13 minecraft:glass_bottle 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:glass_bottle 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400084: 1891 tick\(s\)$ && tick query completed 7400084
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+await-cmd 45 \bGUEST_PUMP_WARM_FINAL_NO_COPY$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=Guest,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity Guest Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity Guest Inventory[{Slot:2b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7405}}}] if data entity Guest Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7406}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=9,dz=15] run say GUEST_PUMP_WARM_FINAL_NO_COPY
+bot quit
+botselect Wearer
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-backpacks
+await-cmd 45 ^Completed overworld game time 7400085: 1891 tick\(s\)$ && tick query completed 7400085
+botstart Wearer
+await 40 \[bot\] joined as Wearer
+bot physics manual
+await 18 ^\[bot\] did: physics manual$
+cmd gamemode survival Wearer
+cmd tp Wearer 1028.5 100 1026.5 0 0
+await 25 \[bot\] teleported to .*
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+botstart Guest
+await 40 \[bot\] joined as Guest
+bot physics manual
+await 18 ^\[bot\] did: physics manual$
+cmd gamemode survival Guest
+cmd tp Guest 1028.5 100 1024.5 0 0
+await 25 \[bot\] teleported to .*
+await-cmd 45 \bGUEST_PUMP_FINAL_COLD_EXACT_PAYERS$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=Guest,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade"}] unless data entity Wearer Inventory[{id:"minecraft:gold_ingot"}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity Guest Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity Guest Inventory[{Slot:2b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7405}}}] if data entity Guest Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7406}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=9,dz=15] run say GUEST_PUMP_FINAL_COLD_EXACT_PAYERS
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+botselect Guest
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+bot expect entity-within 10 minecraft:player near 1028.5 100 1026.5 within 1 count 1
+await 18 ^\[bot\] did: expect entity-within 10 minecraft:player near 1028\.5 100 1026\.5 within 1 count 1$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400086: 1896 tick\(s\)$ && tick query completed 7400086
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+await 18 ^\[bot\] did: use-entity player 1028\.5 100 1026\.5 main 0 1\.15 -0\.22$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400087: 1920 tick\(s\)$ && tick query completed 7400087
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 18 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400088: 1944 tick\(s\)$ && tick query completed 7400088
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 10 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:bucket 1$
+bot expect inventory-within 12 slot 11 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:bucket 1$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 11 left
+await 18 ^\[bot\] did: inventory-click 11 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400089: 1968 tick\(s\)$ && tick query completed 7400089
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 10 minecraft:comparator 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:comparator 1$
+bot expect inventory-within 12 slot 12 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 12 minecraft:bucket 1$
+bot expect inventory-within 12 slot 14 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 16 minecraft:hopper 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 16 minecraft:hopper 1$
+bot expect inventory-within 12 slot 28 minecraft:water_bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 28 minecraft:water_bucket 1$
+bot expect inventory-within 12 slot 29 minecraft:gray_stained_glass_pane 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 29 minecraft:gray_stained_glass_pane 1$
+bot expect inventory-within 12 slot 30 minecraft:gray_stained_glass_pane 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 30 minecraft:gray_stained_glass_pane 1$
+bot expect inventory-within 12 slot 31 minecraft:gray_stained_glass_pane 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 31 minecraft:gray_stained_glass_pane 1$
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400090: 1980 tick\(s\)$ && tick query completed 7400090
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+botselect Guest
+bot hotbar 8
+await 18 ^\[bot\] did: hotbar 8$
+bot expect entity-within 10 minecraft:player near 1028.5 100 1026.5 within 1 count 1
+await 18 ^\[bot\] did: expect entity-within 10 minecraft:player near 1028\.5 100 1026\.5 within 1 count 1$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400091: 1985 tick\(s\)$ && tick query completed 7400091
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+await 18 ^\[bot\] did: use-entity player 1028\.5 100 1026\.5 main 0 1\.15 -0\.22$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400092: 2009 tick\(s\)$ && tick query completed 7400092
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 18 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400093: 2033 tick\(s\)$ && tick query completed 7400093
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 10 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:bucket 1$
+bot expect inventory-within 12 slot 11 minecraft:bucket 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:bucket 1$
+bot menu-mark
+await 18 ^\[bot\] did: menu-mark$
+bot inventory-click 10 left
+await 18 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400094: 2057 tick\(s\)$ && tick query completed 7400094
+bot expect inventory-within 12 menu-after 90
+await 18 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 13 minecraft:glass_bottle 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 13 minecraft:glass_bottle 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400095: 2069 tick\(s\)$ && tick query completed 7400095
+bot menu-mark closed
+await 18 ^\[bot\] did: menu-mark closed$
+botselect Wearer
+bot inventory-click 6 left
+await 18 ^\[bot\] did: inventory-click 6 left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400096: 2087 tick\(s\)$ && tick query completed 7400096
+bot expect inventory-within 12 cursor sophisticatedbackpacks:iron_backpack 1
+await 18 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedbackpacks:iron_backpack 1$
+bot inventory-click 36 left
+await 18 ^\[bot\] did: inventory-click 36 left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400097: 2105 tick\(s\)$ && tick query completed 7400097
+bot expect inventory-within 12 slot 36 sophisticatedbackpacks:iron_backpack 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 36 sophisticatedbackpacks:iron_backpack 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 18 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot hotbar 0
+await 18 ^\[bot\] did: hotbar 0$
+bot use-item main
+await 18 ^\[bot\] did: use-item main$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400098: 2125 tick\(s\)$ && tick query completed 7400098
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 18 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+await 18 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
+bot inventory-click 0 shift-left
+await 18 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400099: 2143 tick\(s\)$ && tick query completed 7400099
+bot inventory-click 49 left
+await 18 ^\[bot\] did: inventory-click 49 left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400100: 2161 tick\(s\)$ && tick query completed 7400100
+bot inventory-click 1 shift-left
+await 18 ^\[bot\] did: inventory-click 1 shift-left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400101: 2179 tick\(s\)$ && tick query completed 7400101
+bot inventory-click 0 shift-left
+await 18 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400102: 2197 tick\(s\)$ && tick query completed 7400102
+bot inventory-close
+await 18 ^\[bot\] did: inventory-close$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7400103: 2212 tick\(s\)$ && tick query completed 7400103
+await-cmd 45 \bGUEST_PUMP_ORIGINAL_WRAPPERS_AND_CARGO_RETURNED$ && execute if entity @a[name=Wearer,gamemode=survival,limit=1] if entity @a[name=Guest,gamemode=survival,limit=1] if data entity Wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestPumpBag:7401}}}] unless data entity Wearer Inventory[{Slot:102b}] if data entity Wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade",count:1,components:{"minecraft:custom_data":{GuestPumpTank:7402}}}] if data entity Wearer Inventory[{id:"sophisticatedbackpacks:advanced_pump_upgrade",count:1,components:{"minecraft:custom_data":{GuestPumpUpgrade:7403}}}] if data entity Wearer Inventory[{id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{GuestPumpCargo:7404}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:lava_bucket",count:1}] if data entity Guest Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity Guest Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data entity Guest Inventory[{Slot:2b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7405}}}] if data entity Guest Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{GuestPumpDecoy:7406}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=9,dz=15] run say GUEST_PUMP_ORIGINAL_WRAPPERS_AND_CARGO_RETURNED
+await-cmd 45 Wearer has the following entity data: \[.*\]$ && data get entity Wearer Inventory
+await-cmd 45 Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Wearer UUID
+await-cmd 45 Guest has the following entity data: \[.*\]$ && data get entity Guest Inventory
+await-cmd 45 Guest has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity Guest UUID
+bot quit
+botselect Guest
+bot quit
+stop

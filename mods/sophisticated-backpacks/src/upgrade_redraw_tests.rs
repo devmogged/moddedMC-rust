@@ -48,7 +48,38 @@ fn opened_linked_child_protects_the_canonical_bank_from_closed_ticks() -> Result
     assert!(!guest_resources(child));
     assert!(guest_resource_page(child, xp::FIRST_PAGE));
     assert!(!guest_resource_page(child, tank::FIRST_PAGE));
-    assert!(!guest_resource_page(child, battery::FIRST_PAGE));
+    assert!(guest_resource_page(child, battery::FIRST_PAGE));
+    assert!(guest_linked_battery(child, battery::FIRST_PAGE));
+    assert!(!guest_linked_battery(child, tank::FIRST_PAGE));
+    assert!(!guest_pump_page(child, pump::FIRST_PAGE));
+    let ordinary_guest_child = Context {
+        link: None,
+        ..child
+    };
+    assert!(guest_pump_page(ordinary_guest_child, pump::FIRST_PAGE));
+    assert!(!guest_pump_page(ordinary_guest_child, battery::FIRST_PAGE));
+    let ordinary_guest_root = Context {
+        parent: None,
+        ..ordinary_guest_child
+    };
+    assert!(guest_pump_page(ordinary_guest_root, pump::FIRST_PAGE));
+    let pump_editor = Context {
+        page: pump::FIRST_PAGE,
+        ..ordinary_guest_child
+    };
+    assert!(guest_pump_edit(pump_editor, pump::OPEN + u64::from(MAX_UPGRADES)));
+    assert!(!guest_pump_edit(pump_editor, pump::OPEN));
+    assert!(guest_destination_supported(
+        Context {
+            page: UPGRADES,
+            ..ordinary_guest_child
+        },
+        Destination::Page(pump::FIRST_PAGE),
+    ));
+    assert!(guest_destination_supported(
+        pump_editor,
+        Destination::Page(UPGRADES),
+    ));
     let upgrades = Context {
         page: UPGRADES,
         ..child
@@ -61,7 +92,7 @@ fn opened_linked_child_protects_the_canonical_bank_from_closed_ticks() -> Result
         upgrades,
         Destination::Page(tank::FIRST_PAGE)
     ));
-    assert!(!guest_destination_supported(
+    assert!(guest_destination_supported(
         upgrades,
         Destination::Page(battery::FIRST_PAGE)
     ));
@@ -74,6 +105,7 @@ fn opened_linked_child_protects_the_canonical_bank_from_closed_ticks() -> Result
     };
     assert!(!guest_linked_child(linked_parent));
     assert!(!guest_resource_page(linked_parent, xp::FIRST_PAGE));
+    assert!(!guest_resource_page(linked_parent, battery::FIRST_PAGE));
     assert!(!guest_medicine(linked_parent));
     assert!(!guest_cooking_edit(
         linked_parent,
@@ -85,6 +117,17 @@ fn opened_linked_child_protects_the_canonical_bank_from_closed_ticks() -> Result
     };
     assert!(!guest_linked_child(no_guest));
     assert!(!guest_resource_page(no_guest, xp::FIRST_PAGE));
+    assert!(!guest_resource_page(no_guest, battery::FIRST_PAGE));
+    let infinite = Context {
+        infinity: 1,
+        ..child
+    };
+    assert!(!guest_linked_battery(infinite, battery::FIRST_PAGE));
+    let admin = Context {
+        admin: true,
+        ..child
+    };
+    assert!(!guest_linked_battery(admin, battery::FIRST_PAGE));
     store.bags.insert(4, Bag::new(2));
     let parent_settings = &mut store.bags.get_mut(&4).ok_or("ordinary parent")?.settings;
     parent_settings.another_player_can_open = false;
@@ -279,4 +322,72 @@ fn only_one_registered_singleton_removal_defers() {
     ));
     assert!(!single_upgrade_removed(&[Some(vec![0])], &[None]));
     assert!(!single_upgrade_removed(&both, &[None]));
+}
+
+#[test]
+fn guest_mob_release_stays_on_finite_ordinary_worn_root() {
+    let guest = Owner {
+        entity: 20,
+        uuid: [2; 16],
+    };
+    let holder = Owner {
+        entity: 10,
+        uuid: [1; 16],
+    };
+    let context = Context {
+        bag: 1,
+        owner: guest,
+        tier: 2,
+        page: UPGRADES,
+        menu: 9,
+        slots: 2,
+        inception: false,
+        infinity: 0,
+        admin: false,
+        parent: None,
+        link: None,
+        placed: None,
+        guest_holder: Some(holder),
+    };
+    assert!(matches!(
+        guest_navigation(context, u64::from(mob_catcher::MENU), false),
+        Some(Destination::Page(page)) if page == mob_catcher::MENU
+    ));
+    assert!(!guest_destination_supported(
+        context,
+        Destination::Page(mob_catcher::MENU + 1)
+    ));
+    let captured = Context {
+        page: mob_catcher::MENU,
+        ..context
+    };
+    assert!(guest_mob_release(captured, mob_catcher::RELEASE));
+    assert!(!guest_mob_release(
+        captured,
+        mob_catcher::RELEASE + PAGE_SIZE as u64
+    ));
+    assert!(guest_destination_supported(
+        captured,
+        Destination::Page(UPGRADES)
+    ));
+    for denied in [
+        Context {
+            admin: true,
+            ..captured
+        },
+        Context {
+            infinity: 1,
+            ..captured
+        },
+        Context {
+            inception: true,
+            ..captured
+        },
+        Context {
+            guest_holder: None,
+            ..captured
+        },
+    ] {
+        assert!(!guest_mob_release(denied, mob_catcher::RELEASE));
+    }
 }

@@ -1,0 +1,997 @@
+# Prospective paid ordinary worn Inception parent with one genuine linked child Battery; native-container guest only.
+# packages: sophisticated-backpacks.mmc refinedstorage.mmc create.mmc createaddition.mmc
+seed 2094
+area 1024 98 1024 1039 107 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd difficulty peaceful
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:spawn_mobs false
+cmd setworldspawn 1029 100 1026
+cmd forceload add 1024 1024 1039 1039
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+cmd execute if loaded 1028 100 1026 if loaded 1038 100 1038 run say GUEST_BATTERY_ARENA_LOADED
+expect \bGUEST_BATTERY_ARENA_LOADED$
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setblock 1028 100 1028 minecraft:crafting_table
+bot join Wearer
+bot Wearer physics manual
+cmd gamemode survival Wearer
+cmd tp Wearer 1028.5 100 1026.5 0 25
+bot Wearer await-teleport
+cmd experience set Wearer 3 levels
+cmd experience set Wearer 2 points
+cmd item replace entity Wearer hotbar.0 with sophisticatedbackpacks:iron_backpack[minecraft:custom_data={GuestLinkParent:1900}]
+cmd item replace entity Wearer hotbar.1 with sophisticatedbackpacks:inception_upgrade[minecraft:custom_data={GuestLinkUpgrade:1901}]
+cmd item replace entity Wearer hotbar.2 with sophisticatedbackpacks:diamond_backpack[minecraft:custom_data={GuestLinkPrimary:1902}]
+cmd item replace entity Wearer hotbar.3 with minecraft:gold_ingot[minecraft:custom_data={GuestLinkCargo:1903}] 5
+cmd item replace entity Wearer hotbar.5 with sophisticatedcore:ender_linker[minecraft:custom_data={GuestLinkKey:1905}]
+cmd execute if data entity Wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:1b,id:"sophisticatedbackpacks:inception_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1901}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] if data entity Wearer Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{GuestLinkKey:1905}}}] run say GUEST_BATTERY_REAL_PAYERS
+expect \bGUEST_BATTERY_REAL_PAYERS$
+# Actual paid key and returned primary, then a distinct paid alias.
+bot Wearer hotbar 8
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 20 tick\(s\)$
+bot Wearer use 1028 100 1028 north
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 35 tick\(s\)$
+bot Wearer expect inventory-within 12 slot 42 minecraft:paper 1
+bot Wearer inventory-click 42 left
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 50 tick\(s\)$
+bot Wearer inventory-click 1 left
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 65 tick\(s\)$
+bot Wearer expect inventory-within 12 slot 1 minecraft:paper 1
+bot Wearer inventory-click 39 left
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 80 tick\(s\)$
+bot Wearer inventory-click 2 left
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 95 tick\(s\)$
+bot Wearer expect inventory-within 12 slot 0 minecraft:paper 1
+bot Wearer inventory-click 0 left
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 110 tick\(s\)$
+bot Wearer expect inventory-within 12 cursor minecraft:paper 1
+bot Wearer inventory-click 42 left
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 125 tick\(s\)$
+bot Wearer inventory-click 2 left
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 140 tick\(s\)$
+bot Wearer inventory-click 39 left
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 155 tick\(s\)$
+bot Wearer expect inventory-within 12 cursor minecraft:air 0
+cmd execute if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}].components."minecraft:custom_data"."moddedmc:data" if data entity Wearer Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{GuestLinkKey:1905}}}].components."minecraft:custom_data"."moddedmc:data" run say GUEST_BATTERY_KEY_PAID
+expect \bGUEST_BATTERY_KEY_PAID$
+bot Wearer inventory-close
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 170 tick\(s\)$
+cmd item replace entity Wearer hotbar.4 with sophisticatedbackpacks:backpack[minecraft:custom_data={GuestLinkAlias:1904}]
+bot Wearer use 1028 100 1028 north
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 185 tick\(s\)$
+bot Wearer expect inventory-within 12 slot 42 minecraft:paper 1
+bot Wearer inventory-click 42 left
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 200 tick\(s\)$
+bot Wearer inventory-click 1 left
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 215 tick\(s\)$
+bot Wearer expect inventory-within 12 slot 1 minecraft:paper 1
+bot Wearer inventory-click 41 left
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 230 tick\(s\)$
+bot Wearer inventory-click 2 left
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 245 tick\(s\)$
+bot Wearer expect inventory-within 12 slot 0 minecraft:paper 1
+bot Wearer inventory-click 0 left
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 260 tick\(s\)$
+bot Wearer expect inventory-within 12 cursor minecraft:paper 1
+bot Wearer inventory-click 41 left
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 275 tick\(s\)$
+bot Wearer expect inventory-within 12 cursor minecraft:air 0
+cmd execute if data entity Wearer Inventory[{Slot:4b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{GuestLinkAlias:1904}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity Wearer Inventory[{Slot:5b}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}].components."minecraft:custom_data"."moddedmc:data" run say GUEST_BATTERY_ALIAS_PAID
+expect \bGUEST_BATTERY_ALIAS_PAID$
+bot Wearer inventory-close
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 290 tick\(s\)$
+bot Wearer hotbar 2
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 305 tick\(s\)$
+bot Wearer use-item main
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 320 tick\(s\)$
+bot Wearer expect inventory-within 12 slot 49 minecraft:smithing_table 1
+bot Wearer expect inventory-within 12 slot 84 minecraft:gold_ingot 5
+bot Wearer inventory-click 84 shift-left
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 335 tick\(s\)$
+bot Wearer expect inventory-within 12 slot 0 minecraft:gold_ingot 5
+cmd execute unless data entity Wearer Inventory[{Slot:3b}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}].components."minecraft:custom_data"."moddedmc:data" run say GUEST_BATTERY_CANONICAL_CARGO_PAID
+expect \bGUEST_BATTERY_CANONICAL_CARGO_PAID$
+bot Wearer inventory-close
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 350 tick\(s\)$
+cmd item replace entity Wearer hotbar.6 with minecraft:emerald[minecraft:custom_data={GuestLinkParentCargo:1906}] 2
+bot Wearer hotbar 0
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 365 tick\(s\)$
+bot Wearer use-item main
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 380 tick\(s\)$
+bot Wearer expect inventory-within 12 slot 49 minecraft:smithing_table 1
+bot Wearer inventory-click 49 left
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 395 tick\(s\)$
+bot Wearer expect inventory-within 12 slot 45 minecraft:arrow 1
+bot Wearer inventory-click 82 shift-left
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 410 tick\(s\)$
+bot Wearer expect inventory-within 12 slot 0 minecraft:paper 1
+bot Wearer inventory-close
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 425 tick\(s\)$
+bot Wearer menu-mark closed
+bot Wearer use-item main
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 440 tick\(s\)$
+bot Wearer expect inventory-within 12 menu-after 90
+bot Wearer expect inventory-within 12 slot 47 minecraft:bundle 1
+bot Wearer inventory-click 85 shift-left
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 455 tick\(s\)$
+bot Wearer expect inventory-within 12 slot 0 minecraft:paper 1
+bot Wearer inventory-click 87 shift-left
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 470 tick\(s\)$
+bot Wearer expect inventory-within 12 slot 1 minecraft:emerald 2
+cmd execute unless data entity Wearer Inventory[{Slot:1b}] unless data entity Wearer Inventory[{Slot:4b}] unless data entity Wearer Inventory[{Slot:6b}] if data entity Wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}].components."minecraft:custom_data"."moddedmc:data" if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}].components."minecraft:custom_data"."moddedmc:data" run say GUEST_BATTERY_PARENT_NESTED
+expect \bGUEST_BATTERY_PARENT_NESTED$
+bot Wearer inventory-close
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 485 tick\(s\)$
+bot Wearer inventory-click 36 left
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 500 tick\(s\)$
+bot Wearer expect inventory-within 12 cursor minecraft:paper 1
+bot Wearer inventory-click 6 left
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 515 tick\(s\)$
+bot Wearer expect inventory-within 12 cursor minecraft:air 0
+cmd execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{Slot:0b}] run say GUEST_BATTERY_WORN_ROOT
+expect \bGUEST_BATTERY_WORN_ROOT$
+cmd tp Wearer 1028.5 100 1026.5 0 0
+bot Wearer await-teleport
+client join
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd experience set TestClient 4 levels
+cmd experience set TestClient 3 points
+cmd tp TestClient 1028.5 100 1024.5 0 0
+client wait_position {"pos":[1028.5,100,1024.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:battery_upgrade[minecraft:custom_data={GuestBatteryUpgrade:7200}]
+cmd item replace entity TestClient hotbar.1 with createaddition:capacitor[minecraft:custom_name="Linked donor",minecraft:custom_data={GuestBatteryDonor:7201,energy:37},minecraft:max_stack_size=1]
+cmd item replace entity TestClient hotbar.2 with refinedstorage:wireless_grid[minecraft:custom_name="Linked receiver",minecraft:custom_data={GuestBatteryReceiver:7202,"refinedstorage:energy":3L}]
+cmd item replace entity TestClient hotbar.3 with refinedstorage:portable_grid[minecraft:custom_name="Linked full grid",minecraft:custom_data={GuestBatteryGrid:7203},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}]
+cmd item replace entity TestClient hotbar.4 with minecraft:iron_nugget[minecraft:custom_data={GuestBatteryDecoy:7204}]
+cmd item replace entity TestClient hotbar.5 with refinedstorage:wireless_grid[minecraft:custom_data={GuestBatteryDecoy:7205,"refinedstorage:energy":7L}]
+cmd execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:battery_upgrade",count:1,components:{"minecraft:custom_data":{GuestBatteryUpgrade:7200}}}] if data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{GuestBatteryDonor:7201,energy:37}}}] if data entity TestClient Inventory[{Slot:2b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryReceiver:7202,"refinedstorage:energy":3L}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_GUEST_REAL_PAYERS
+expect \bGUEST_BATTERY_GUEST_REAL_PAYERS$
+cmd data get entity Wearer Inventory
+expect Wearer has the following entity data: \[.*\]$
+cmd data get entity Wearer UUID
+expect Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client entity_bounds {"entity":{"pos":[1028.5,100,1026.5],"type":"minecraft:player"},"ranges":{"body_yaw":[-20,20],"head_yaw":[-20,20]}}
+client look_at {"pos":[1028.5,101.15,1026.26]}
+client assert_pick {"expected":{"type":"entity"}}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":5}
+completed-clock
+cmd time query gametime
+expect ^The game time is 520 tick\(s\)$
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 544 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 24 slot_click {"slot":47,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 568 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/47/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 24 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 592 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:backpack"}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:backpack"}] run say GUEST_BATTERY_WARM_CHILD_VIEW
+expect \bGUEST_BATTERY_WARM_CHILD_VIEW$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 24 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 616 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/81/count","equals":1}
+client-step 24 slot_click {"slot":81,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 640 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/81/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] if data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{GuestBatteryDonor:7201,energy:37}}}] if data entity TestClient Inventory[{Slot:2b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryReceiver:7202,"refinedstorage:energy":3L}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_REAL_UPGRADE_PAID
+expect \bGUEST_BATTERY_REAL_UPGRADE_PAID$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity Wearer Inventory
+expect Wearer has the following entity data: \[.*\]$
+cmd data get entity Wearer UUID
+expect Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client-step 24 slot_click {"slot":10,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 664 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Nested Battery - charge | discharge"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Nested Battery - charge | discharge"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/slots/13/tooltip/0","equals":"0 / 90000 FE"}
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/84/properties/name","equals":"Linked full grid"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client-step 24 slot_click {"slot":84,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 688 tick\(s\)$
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Linked full grid"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 24 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 712 tick\(s\)$
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Linked full grid"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 24 slot_click {"slot":84,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 736 tick\(s\)$
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/84/properties/name","equals":"Linked full grid"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/84/properties/name","equals":"Linked full grid"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client-step 24 slot_click {"slot":84,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 760 tick\(s\)$
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Linked full grid"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 24 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 784 tick\(s\)$
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Linked full grid"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 24 slot_click {"slot":84,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 808 tick\(s\)$
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/84/properties/name","equals":"Linked full grid"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/properties/name","equals":"Linked receiver"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client-step 24 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 832 tick\(s\)$
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Linked receiver"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 24 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 856 tick\(s\)$
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Linked receiver"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 24 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 880 tick\(s\)$
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/properties/name","equals":"Linked receiver"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:iron_nugget"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client-step 24 slot_click {"slot":85,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 904 tick\(s\)$
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_nugget"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 24 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 928 tick\(s\)$
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_nugget"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 24 slot_click {"slot":85,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 952 tick\(s\)$
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:iron_nugget"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Nested Battery - charge | discharge"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/slots/13/tooltip/0","equals":"0 / 90000 FE"}
+cmd execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] if data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{GuestBatteryDonor:7201,energy:37}}}] if data entity TestClient Inventory[{Slot:2b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryReceiver:7202,"refinedstorage:energy":3L}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_DIRECTION_AND_NONENERGY_REFUSED
+expect \bGUEST_BATTERY_DIRECTION_AND_NONENERGY_REFUSED$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity Wearer Inventory
+expect Wearer has the following entity data: \[.*\]$
+cmd data get entity Wearer UUID
+expect Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/properties/name","equals":"Linked donor"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 24 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 976 tick\(s\)$
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Linked donor"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 24 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1000 tick\(s\)$
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Linked donor"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Nested Battery - charge | discharge"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/slots/13/tooltip/0","equals":"37 / 90000 FE"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+cmd execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] unless data entity TestClient Inventory[{id:"createaddition:capacitor"}] if data entity TestClient Inventory[{Slot:2b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryReceiver:7202,"refinedstorage:energy":3L}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_WARM_STORED_REAL_37
+expect \bGUEST_BATTERY_WARM_STORED_REAL_37$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity Wearer Inventory
+expect Wearer has the following entity data: \[.*\]$
+cmd data get entity Wearer UUID
+expect Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client-step 24 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1024 tick\(s\)$
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Linked donor"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 24 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1048 tick\(s\)$
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Nested Battery - charge | discharge"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/slots/13/tooltip/0","equals":"37 / 90000 FE"}
+cmd execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] if data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{GuestBatteryDonor:7201}}}] unless data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:custom_data".energy unless data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:max_stack_size" if data entity TestClient Inventory[{Slot:2b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryReceiver:7202,"refinedstorage:energy":3L}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_WARM_DONOR_RETURNED_EMPTY
+expect \bGUEST_BATTERY_WARM_DONOR_RETURNED_EMPTY$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity Wearer Inventory
+expect Wearer has the following entity data: \[.*\]$
+cmd data get entity Wearer UUID
+expect Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+bot Wearer hotbar 2
+tick 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 1063 tick\(s\)$
+bot Wearer use-item main
+tick 24
+completed-clock
+cmd time query gametime
+expect ^The game time is 1087 tick\(s\)$
+bot Wearer menu-mark closed
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Nested Battery - charge | discharge"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/slots/13/tooltip/0","equals":"37 / 90000 FE"}
+cmd execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] if data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{GuestBatteryDonor:7201}}}] unless data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:custom_data".energy unless data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:max_stack_size" if data entity TestClient Inventory[{Slot:2b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryReceiver:7202,"refinedstorage:energy":3L}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_COMPETING_PRIMARY_REFUSED
+expect \bGUEST_BATTERY_COMPETING_PRIMARY_REFUSED$
+client-step 24 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 1111 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":null}
+client assert_no_render_errors
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 1111 tick\(s\)$
+bot join Wearer
+bot Wearer physics manual
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client wait_chunks
+cmd tp Wearer 1028.5 100 1026.5 0 0
+bot Wearer await-teleport
+cmd tp TestClient 1028.5 100 1024.5 0 0
+client wait_position {"pos":[1028.5,100,1024.5],"tolerance":0.2}
+client wait_chunks
+cmd execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] if data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{GuestBatteryDonor:7201}}}] unless data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:custom_data".energy unless data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:max_stack_size" if data entity TestClient Inventory[{Slot:2b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryReceiver:7202,"refinedstorage:energy":3L}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_COLD_WARM_PHYSICAL_CUSTODY
+expect \bGUEST_BATTERY_COLD_WARM_PHYSICAL_CUSTODY$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity Wearer Inventory
+expect Wearer has the following entity data: \[.*\]$
+cmd data get entity Wearer UUID
+expect Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client entity_bounds {"entity":{"pos":[1028.5,100,1026.5],"type":"minecraft:player"},"ranges":{"body_yaw":[-20,20],"head_yaw":[-20,20]}}
+client look_at {"pos":[1028.5,101.15,1026.26]}
+client assert_pick {"expected":{"type":"entity"}}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":5}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1116 tick\(s\)$
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1140 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 24 slot_click {"slot":47,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1164 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 24 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1188 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 24 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1212 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 24 slot_click {"slot":10,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1236 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Nested Battery - charge | discharge"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/slots/13/tooltip/0","equals":"37 / 90000 FE"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/properties/name","equals":"Linked receiver"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client-step 24 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1260 tick\(s\)$
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Linked receiver"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 24 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1284 tick\(s\)$
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"Linked receiver"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Nested Battery - charge | discharge"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/slots/13/tooltip/0","equals":"0 / 90000 FE"}
+cmd execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] if data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{GuestBatteryDonor:7201}}}] unless data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:custom_data".energy unless data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:max_stack_size" unless data entity TestClient Inventory[{id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{GuestBatteryReceiver:7202}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_COLD_RECEIVER_PAID_IN_SLOT
+expect \bGUEST_BATTERY_COLD_RECEIVER_PAID_IN_SLOT$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity Wearer Inventory
+expect Wearer has the following entity data: \[.*\]$
+cmd data get entity Wearer UUID
+expect Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client-step 24 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1308 tick\(s\)$
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Linked receiver"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 24 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1332 tick\(s\)$
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Nested Battery - charge | discharge"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/slots/13/tooltip/0","equals":"0 / 90000 FE"}
+cmd execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] if data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{GuestBatteryDonor:7201}}}] unless data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:custom_data".energy unless data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:max_stack_size" if data entity TestClient Inventory[{Slot:2b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryReceiver:7202,"refinedstorage:energy":40L}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_COLD_RECEIVER_REAL_40
+expect \bGUEST_BATTERY_COLD_RECEIVER_REAL_40$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity Wearer Inventory
+expect Wearer has the following entity data: \[.*\]$
+cmd data get entity Wearer UUID
+expect Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client-step 24 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1356 tick\(s\)$
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Linked donor"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 24 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1380 tick\(s\)$
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Linked donor"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 24 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1404 tick\(s\)$
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Nested Battery - charge | discharge"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/slots/13/tooltip/0","equals":"0 / 90000 FE"}
+cmd execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] if data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{GuestBatteryDonor:7201}}}] unless data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:custom_data".energy unless data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:max_stack_size" if data entity TestClient Inventory[{Slot:2b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryReceiver:7202,"refinedstorage:energy":40L}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_EMPTY_REPEAT_REFUSED
+expect \bGUEST_BATTERY_EMPTY_REPEAT_REFUSED$
+client-step 24 slot_click {"slot":45,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1428 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/81/count","equals":0}
+client-step 24 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1452 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:battery_upgrade",count:1,components:{"minecraft:custom_data":{GuestBatteryUpgrade:7200}}}] if data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{GuestBatteryDonor:7201}}}] unless data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:custom_data".energy unless data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:max_stack_size" if data entity TestClient Inventory[{Slot:2b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryReceiver:7202,"refinedstorage:energy":40L}}}] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_MARKED_WRAPPER_RETURNED
+expect \bGUEST_BATTERY_MARKED_WRAPPER_RETURNED$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity Wearer Inventory
+expect Wearer has the following entity data: \[.*\]$
+cmd data get entity Wearer UUID
+expect Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client-step 24 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 1476 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":null}
+client assert_no_render_errors
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 1476 tick\(s\)$
+bot join Wearer
+bot Wearer physics manual
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client wait_chunks
+cmd tp Wearer 1028.5 100 1026.5 0 0
+bot Wearer await-teleport
+cmd tp TestClient 1028.5 100 1024.5 0 0
+client wait_position {"pos":[1028.5,100,1024.5],"tolerance":0.2}
+client wait_chunks
+cmd execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:battery_upgrade",count:1,components:{"minecraft:custom_data":{GuestBatteryUpgrade:7200}}}] if data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{GuestBatteryDonor:7201}}}] unless data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:custom_data".energy unless data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:max_stack_size" if data entity TestClient Inventory[{Slot:2b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryReceiver:7202,"refinedstorage:energy":40L}}}] unless data entity TestClient Inventory[6] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_FINAL_COLD_NO_COPY
+expect \bGUEST_BATTERY_FINAL_COLD_NO_COPY$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity Wearer Inventory
+expect Wearer has the following entity data: \[.*\]$
+cmd data get entity Wearer UUID
+expect Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client entity_bounds {"entity":{"pos":[1028.5,100,1026.5],"type":"minecraft:player"},"ranges":{"body_yaw":[-20,20],"head_yaw":[-20,20]}}
+client look_at {"pos":[1028.5,101.15,1026.26]}
+client assert_pick {"expected":{"type":"entity"}}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":5}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1481 tick\(s\)$
+client-step 24 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1505 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 24 slot_click {"slot":47,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1529 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 24 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1553 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 24 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1577 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 24 slot_click {"slot":45,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1601 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 24 slot_click {"slot":47,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 1625 tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client read_screen {"include_tooltips":true,"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}] if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}] unless data entity Wearer Inventory[{id:"createaddition:capacitor"}] unless data entity Wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity Wearer Inventory[{id:"refinedstorage:portable_grid"}] if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryGrid:7203},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuestBatteryDisk:7203}}}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7204}}}] if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryDecoy:7205,"refinedstorage:energy":7L}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:battery_upgrade",count:1,components:{"minecraft:custom_data":{GuestBatteryUpgrade:7200}}}] if data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{GuestBatteryDonor:7201}}}] unless data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:custom_data".energy unless data entity TestClient Inventory[{Slot:1b,id:"createaddition:capacitor"}].components."minecraft:max_stack_size" if data entity TestClient Inventory[{Slot:2b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{GuestBatteryReceiver:7202,"refinedstorage:energy":40L}}}] unless data entity TestClient Inventory[6] unless entity @e[type=minecraft:item,x=1024,y=98,z=1024,dx=15,dy=8,dz=15] run say GUEST_BATTERY_FINAL_CARGO_UNCHANGED
+expect \bGUEST_BATTERY_FINAL_CARGO_UNCHANGED$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity Wearer Inventory
+expect Wearer has the following entity data: \[.*\]$
+cmd data get entity Wearer UUID
+expect Wearer has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client-step 24 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 1649 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":null}
+client assert_no_render_errors
+client disconnect
+stop
