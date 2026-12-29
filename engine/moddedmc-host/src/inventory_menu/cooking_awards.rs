@@ -252,6 +252,35 @@ fn from_paid_result(
     Some(Award { items, recipes })
 }
 
+/// Run after the native screen handler has installed the live inventory and
+/// released the screen lock. Any datapack reward can safely read the paid stack.
+pub fn publish(player: &Player, award: &Award) {
+    for &(item, count) in &award.items {
+        player.increment_stat(StatisticCategory::Crafted, item, count);
+    }
+    if award.recipes.is_empty() {
+        return;
+    }
+    if let Some(server) = player.world().server.upgrade() {
+        let book = server.recipe_manager.get_dynamic_recipes_internal();
+        let blocked = server.recipe_manager.blocked_vanilla_recipes();
+        // The indexed vanilla writer sends only entries it can represent.
+        // Managed-only recipes still drive the exact logical criteria below.
+        let recipe_ids: Vec<&str> = award.recipes.iter().map(String::as_str).collect();
+        player.try_send_client_packet(&CRecipeBookUnlock {
+            dynamic_recipes: &book,
+            recipe_ids: &recipe_ids,
+            blocked_vanilla: blocked.as_deref(),
+        });
+    }
+    for recipe_id in &award.recipes {
+        player.trigger_advancement(AdvancementTrigger::RecipeUnlocked {
+            recipe_id: recipe_id.clone(),
+        });
+        player.trigger_recipe_crafted_id_only(recipe_id);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -280,35 +309,15 @@ mod tests {
         }))
     }
 
-    #[test]
-    fn cooking_awards_prepare_uses_paid_images_and_explicit_commit_gate() -> Result<(), &'static str>
-    {
-        let paid = ItemStack::new(3, &Item::GOLD_INGOT)
-            .to_nbt()
-            .ok_or("before stack")?;
-        let residual = ItemStack::new(1, &Item::GOLD_INGOT)
-            .to_nbt()
-            .ok_or("after stack")?;
-        let paid = pumpkin_nbt::Nbt::from(paid).write_canonical();
-        let residual = pumpkin_nbt::Nbt::from(residual).write_canonical();
-        let after = [Str::new(&residual)];
-        let unchanged = [Str::new(&paid)];
-        let recipes = [
-            Str::from(VANILLA),
-            Str::from(CUSTOM),
-            Str::from(CUSTOM),
-            Str::from(RETIRED),
-        ];
-        let legacy_recipe = [Str::from(CUSTOM)];
-        let invalid = [Str::from(CUSTOM), Str::from("minecraft:bad:recipe")];
-        let manager = RecipeManager::new();
-        manager.add_recipe(custom_recipe(CUSTOM, 1.0));
-        // Actual saved stack decoding, recipe catalog snapshots, and the private
-        // Transaction award/decision state. No world or external commit is simulated.
-        let transaction = || {
-            Transaction::new(std::ptr::null(), "test:cooking")
-                .with_before_slots(vec![Some(paid.clone())])
-        };
+    fn check_legacy_and_refusals(
+        transaction: &impl Fn() -> Transaction,
+        after: [Str; 1],
+        unchanged: [Str; 1],
+        recipes: [Str; 4],
+        legacy_recipe: [Str; 1],
+        invalid: [Str; 2],
+        manager: &RecipeManager,
+    ) -> Result<(), &'static str> {
         let mut legacy = transaction();
         assert!(!accept_paid_result(
             &mut legacy,
@@ -363,7 +372,7 @@ mod tests {
             &[0],
             &invalid,
             true,
-            Some(&manager)
+            Some(manager)
         ));
         assert!(!accept_paid_result(
             &mut refused,
@@ -371,7 +380,7 @@ mod tests {
             &[0],
             &recipes,
             true,
-            Some(&manager)
+            Some(manager)
         ));
         assert!(!accept_paid_result(
             &mut refused,
@@ -379,7 +388,7 @@ mod tests {
             &[1],
             &recipes,
             true,
-            Some(&manager)
+            Some(manager)
         ));
         assert!(refused.take_cooking().is_none());
         let mut returned = transaction().with_return_slot(Some(0));
@@ -389,10 +398,19 @@ mod tests {
             &[0],
             &recipes,
             true,
-            Some(&manager)
+            Some(manager)
         ));
         assert!(returned.take_cooking().is_none());
+        Ok(())
+    }
 
+    fn check_prepared_commit_and_invalid(
+        transaction: &impl Fn() -> Transaction,
+        after: [Str; 1],
+        recipes: [Str; 4],
+        legacy_recipe: [Str; 1],
+        manager: &RecipeManager,
+    ) -> Result<(), &'static str> {
         let mut failed = transaction();
         assert!(accept_paid_result(
             &mut failed,
@@ -400,7 +418,7 @@ mod tests {
             &[0],
             &recipes,
             true,
-            Some(&manager)
+            Some(manager)
         ));
         assert!(!accept_paid_result(
             &mut failed,
@@ -408,7 +426,7 @@ mod tests {
             &[0],
             &recipes,
             true,
-            Some(&manager)
+            Some(manager)
         ));
         assert!(failed.take_cooking().is_none());
         // Even a later internal flag change cannot resurrect a discarded award.
@@ -422,7 +440,7 @@ mod tests {
             &[0, 0],
             &recipes,
             true,
-            Some(&manager)
+            Some(manager)
         ));
         // Exercise the existing committed flag boundary, not actual persistence.
         committed.committed = true;
@@ -432,7 +450,7 @@ mod tests {
             &[0],
             &recipes,
             true,
-            Some(&manager)
+            Some(manager)
         ));
         assert!(!accept_paid_result(
             &mut committed,
@@ -458,10 +476,58 @@ mod tests {
             &[0],
             &recipes,
             true,
-            Some(&manager)
+            Some(manager)
         ));
         assert!(invalid_live.take_cooking().is_none());
         Ok(())
+    }
+
+    #[test]
+    fn cooking_awards_prepare_uses_paid_images_and_explicit_commit_gate() -> Result<(), &'static str>
+    {
+        let paid = ItemStack::new(3, &Item::GOLD_INGOT)
+            .to_nbt()
+            .ok_or("before stack")?;
+        let residual = ItemStack::new(1, &Item::GOLD_INGOT)
+            .to_nbt()
+            .ok_or("after stack")?;
+        let paid = pumpkin_nbt::Nbt::from(paid).write_canonical();
+        let residual = pumpkin_nbt::Nbt::from(residual).write_canonical();
+        let after = [Str::new(&residual)];
+        let unchanged = [Str::new(&paid)];
+        let recipes = [
+            Str::from(VANILLA),
+            Str::from(CUSTOM),
+            Str::from(CUSTOM),
+            Str::from(RETIRED),
+        ];
+        let legacy_recipe = [Str::from(CUSTOM)];
+        let invalid = [Str::from(CUSTOM), Str::from("minecraft:bad:recipe")];
+        let manager = RecipeManager::new();
+        manager.add_recipe(custom_recipe(CUSTOM, 1.0));
+        // Actual saved stack decoding, recipe catalog snapshots, and the private
+        // Transaction award/decision state. No world or external commit is simulated.
+        let transaction = || {
+            Transaction::new(std::ptr::null(), "test:cooking")
+                .with_before_slots(vec![Some(paid.clone())])
+        };
+        check_legacy_and_refusals(
+            &transaction,
+            after,
+            unchanged,
+            recipes,
+            legacy_recipe,
+            invalid,
+            &manager,
+        )?;
+
+        check_prepared_commit_and_invalid(
+            &transaction,
+            after,
+            recipes,
+            legacy_recipe,
+            &manager,
+        )
     }
 
     #[test]
@@ -513,34 +579,5 @@ mod tests {
         manager.set_recipes(vec![custom_recipe(CUSTOM, 1.0), custom_recipe(CUSTOM, 2.0)]);
         let duplicate = manager.recipe_origin_snapshot();
         assert!(current_recipe_claims(&manager, &duplicate, &recipes).is_none());
-    }
-}
-
-/// Run after the native screen handler has installed the live inventory and
-/// released the screen lock. Any datapack reward can safely read the paid stack.
-pub fn publish(player: &Player, award: &Award) {
-    for &(item, count) in &award.items {
-        player.increment_stat(StatisticCategory::Crafted, item, count);
-    }
-    if award.recipes.is_empty() {
-        return;
-    }
-    if let Some(server) = player.world().server.upgrade() {
-        let book = server.recipe_manager.get_dynamic_recipes_internal();
-        let blocked = server.recipe_manager.blocked_vanilla_recipes();
-        // The indexed vanilla writer sends only entries it can represent.
-        // Managed-only recipes still drive the exact logical criteria below.
-        let recipe_ids: Vec<&str> = award.recipes.iter().map(String::as_str).collect();
-        player.try_send_client_packet(&CRecipeBookUnlock {
-            dynamic_recipes: &book,
-            recipe_ids: &recipe_ids,
-            blocked_vanilla: blocked.as_deref(),
-        });
-    }
-    for recipe_id in &award.recipes {
-        player.trigger_advancement(AdvancementTrigger::RecipeUnlocked {
-            recipe_id: recipe_id.clone(),
-        });
-        player.trigger_recipe_crafted_id_only(recipe_id);
     }
 }
