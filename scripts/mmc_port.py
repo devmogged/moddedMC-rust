@@ -139,6 +139,26 @@ def trusted_harness(path):
     return harness
 
 
+def draft_paired_fragments(args):
+    """Read a separately pinned draft and emit expanded authoring fragments only."""
+    from port_check_steps import paired_fragments
+    from port_delta import DEFAULT_MAX_PLAN_BYTES, read_exact_receipt
+    from port_jar import decode
+
+    if args.limit != 5 or args.offset:
+        raise ValueError("paired fragments always render the full ordered draft")
+    path = Path(os.path.abspath(args.input))
+    if path.suffix != ".json":
+        raise ValueError("expected an explicit local paired fragment JSON draft")
+    raw = read_exact_receipt(path.parent, path.name, expected_bytes=args.bytes,
+                             expected_sha256=args.sha256, max_bytes=DEFAULT_MAX_PLAN_BYTES)
+    candidate, _ = decode(raw, path)
+    fragments = paired_fragments(candidate)
+    return dict(ok=True, draft=True, admission=False, syntax_checked=False, gameplay="not_run",
+                input_bytes=len(raw), input_raw_sha256=hashlib.sha256(raw).hexdigest(),
+                fragments=fragments)
+
+
 def check_selection(args):
     """Preflight authored links or explicit cases on the working tree without preparing a launch."""
     import native_batch
@@ -946,6 +966,7 @@ def main(argv=None):
             ("next", next_rows, "list open checklist entries and stable keys"),
             ("slice", slice_port, "find local evidence and optional JAR method details"),
             ("checks", check_selection, "preflight exact linked or explicitly named fixtures"),
+            ("paired-fragments", draft_paired_fragments, "draft explicit paired marker and clock fragments, not preflight"),
             ("stock-inputs", stock_inputs, "verify pinned Minecraft inputs before preparing a stock cohort"),
             ("diagnose", diagnose, "explain a cohort claim without replay"),
             ("guide", guide, "read one matching importer guide section"),
@@ -1001,6 +1022,10 @@ def main(argv=None):
             sub.add_argument("--stock", action="append", default=[], help="include a named client fixture")
             sub.add_argument("--mods-directory", type=Path, help="compare a local kit and check package dependencies")
             sub.add_argument("--harness", type=Path, help="trusted moddedmc-harness for stock parser preflight")
+        elif name == "paired-fragments":
+            sub.add_argument("input", type=Path, help="explicit reviewed paired fragment JSON draft")
+            sub.add_argument("--bytes", type=int, required=True, help="independently pinned raw draft byte count")
+            sub.add_argument("--sha256", required=True, help="independently pinned raw draft SHA-256")
         elif name == "slice":
             sub.add_argument("--jar", type=Path, help="verified local release")
             sub.add_argument("--harness", type=Path, help="trusted moddedmc-harness to parse displayed client fixtures")
