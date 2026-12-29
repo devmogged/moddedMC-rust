@@ -382,7 +382,15 @@ fn discharge(world: World<'_>, p: Pos, face: u8) {
     let min = origin.map(|n| n - range);
     let max = origin.map(|n| n + 1.0 + range);
     let mut zapped = false;
-    for id in api.entities_in(world, min, max, -1) {
+    for id in api.entities_matching(
+        world,
+        min,
+        max,
+        -1,
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::entities::ENTITY_NON_LIVING,
+    ) {
         api.with_entity(world, id, |e| {
             let Some(v) = e.view() else { return };
             let player = v.kind & ENTITY_PLAYER != 0;
