@@ -383,7 +383,7 @@ pub(crate) fn change(mut event: ManagedChange<'_>) {
     let xp_on_take = matches!(editor.kind, Kind::Cooking(_))
         .then(|| manual_experience(upgrade))
         .flatten();
-    let points = match editor.kind {
+    let payment = match editor.kind {
         Kind::Cooking(kind) => replace_cooking(
             world,
             kind,
@@ -396,12 +396,22 @@ pub(crate) fn change(mut event: ManagedChange<'_>) {
         Kind::Jukebox(tier) => editor
             .anchor(tier)
             .replace(upgrade, &before, &after)
-            .map(|()| 0),
+            .map(|()| CookingPayment::default()),
     };
-    let Some(points) = points else {
+    let Some(payment) = payment else {
         return;
     };
+    let points = payment.points;
     stack_upgrades::write_slots(inventory.entity_data_mut(), upgrades);
+    if let Some(recipes) = payment.recipes {
+        let ids: Vec<_> = recipes.iter().map(String::as_str).collect();
+        // V2 verifies the actual immutable managed trial and stages its
+        // notification before either the physical result or claims can pay.
+        // The Host only publishes it after the existing commit succeeds.
+        if !event.prepare_cooking_result(&[OUTPUT as u8], &ids) {
+            return;
+        }
+    }
     let committed = if let Some(capability) = xp_on_take.filter(|_| points != 0) {
         if let Some(bank) = container.shared_bank() {
             bank.commit_workshop_experience(
@@ -426,6 +436,14 @@ pub(crate) fn change(mut event: ManagedChange<'_>) {
     }
 }
 
+#[derive(Default)]
+struct CookingPayment {
+    points: u32,
+    // Some(empty) still records the actually taken item count; it never
+    // reconstructs recipe IDs from an older save's current input or XP.
+    recipes: Option<Vec<String>>,
+}
+
 fn replace_cooking(
     world: World<'_>,
     kind: CookingKind,
@@ -434,7 +452,7 @@ fn replace_cooking(
     before: &[Option<&[u8]>],
     after: &[Option<&[u8]>],
     xp_on_take: bool,
-) -> Option<u32> {
+) -> Option<CookingPayment> {
     if before.len() != SLOTS || after.len() != SLOTS {
         return None;
     }
@@ -443,7 +461,8 @@ fn replace_cooking(
         Some(raw) => decode_stack(raw).map(Some),
         None => Some(None),
     };
-    let mut points = 0;
+    let mut payment = CookingPayment::default();
+    let manual = !cooking::automatic(upgrade);
     for (index, slot) in REAL.into_iter().enumerate() {
         let (Some(old), Some(next)) = (decode(before[slot]), decode(after[slot])) else {
             return None;
@@ -466,15 +485,22 @@ fn replace_cooking(
             state.reset_input();
         }
         if index == 2
-            && xp_on_take
             && old.as_ref().and_then(cooking::count) > next.as_ref().and_then(cooking::count)
         {
-            points = crafting::take_cooking_experience(&mut state.xp);
+            if manual {
+                // Existing atomic XP capability also has to be present for
+                // the new paid history. Legacy empty-history behavior is unchanged.
+                let available = cooking::recipe_awards_enabled() && xp_on_take;
+                payment.recipes = state.prepare_used_recipes(available)?;
+            }
+            if xp_on_take {
+                payment.points = crafting::take_cooking_experience(&mut state.xp);
+            }
         }
         state.slots[index] = next;
     }
     state.write(upgrade)?;
-    Some(points)
+    Some(payment)
 }
 
 pub(crate) fn action(world: World<'_>, player: &Player<'_>, tag: u64, id: u64) -> Option<()> {
