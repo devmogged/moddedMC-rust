@@ -227,8 +227,11 @@ def public_check_git_tree(checkout_root: Path, head: str) -> str:
 
 
 def _public_tree_entries(root: Path, treeish: str, paths: list[str] | None = None,
-                         *, subtree: str = "", recursive: bool = False) -> dict[str, tuple]:
-    args = ["--literal-pathspecs", "ls-tree", "-z", "-l"]
+                         *, subtree: str = "", recursive: bool = False,
+                         include_sizes: bool = True) -> dict[str, tuple]:
+    args = ["--literal-pathspecs", "ls-tree", "-z"]
+    if include_sizes:
+        args.append("-l")
     if recursive:
         args.append("-r")
     args.append(treeish)
@@ -244,11 +247,17 @@ def _public_tree_entries(root: Path, treeish: str, paths: list[str] | None = Non
         if not line:
             continue
         meta, path = line.split(b"\t", 1)
-        mode, kind, oid, size = meta.decode("ascii").split()
+        fields = meta.decode("ascii").split()
+        if include_sizes:
+            mode, kind, oid, size = fields
+            size = int(size) if size != "-" else None
+        else:
+            mode, kind, oid = fields
+            size = None
         name = subtree + path.decode("ascii")
         if name in entries:
             raise ValueError("duplicate public Git tree path")
-        entries[name] = (mode, kind, oid, int(size) if size != "-" else None)
+        entries[name] = (mode, kind, oid, size)
     if len(entries) > 8192:
         raise ValueError("public manifest Git tree metadata exceeds entry limit")
     return entries
@@ -663,14 +672,16 @@ def _cofit_control_metadata(root, custody, union):
     # The already-verified custody provides the body SHA. Bind its metadata
     # to the exact current control tree's ordinary script selection and the
     # explicitly reviewed nonscript roots, without reading any new bodies.
-    script_tree = _public_tree_entries(root, custody["head"], ["scripts"], recursive=True)
-    expected = {path: row for path, row in script_tree.items() if _cofit_selected_script(path)}
-    expected.update(_public_tree_entries(root, custody["head"], sorted(_COFIT_CONTROL_ROOTS)))
+    # ls-tree -l requests blob sizes even for excluded test code. A
+    # partial checkout need not have those objects. Survey tree paths
+    # without sizes, then size only the exact selected custody rows.
+    script_tree = _public_tree_entries(root, custody["head"], ["scripts"], recursive=True, include_sizes=False)
+    required = {path for path in script_tree if _cofit_selected_script(path)} | _COFIT_CONTROL_ROOTS
     actual = {row["path"]: (row["mode"], "blob", row["blob"], row["bytes"]) for row in rows}
-    _cofit_paths_match("control custody", expected, actual)
+    _cofit_paths_match("control custody", required, actual)
     selected = {path for path in union if path.startswith("scripts/") or path in _COFIT_CONTROL_ROOTS}
     _cofit_paths_match("selected control", actual, selected)
-    if expected != actual:
+    if _cofit_sized_entries(root, custody["head"], sorted(required)) != actual:
         raise ValueError("cofit control custody metadata does not match its exact local tree")
     return rows
 
@@ -680,6 +691,16 @@ def _cofit_paths_match(label, required, selected):
     if missing or extra:
         raise ValueError(f"cofit {label} paths disagree: missing={missing[:6]} ({len(missing)}), "
                          f"unexpected={extra[:6]} ({len(extra)})")
+
+
+def _cofit_sized_entries(root, head, selected):
+    entries = {}
+    try:
+        for first in range(0, len(selected), 64):
+            entries.update(_public_tree_entries(root, head, selected[first:first + 64]))
+    except ValueError as exc:
+        raise ValueError("cofit selected local Git object metadata unavailable") from exc
+    return entries
 
 
 def _cofit_product_modules(root, head, product_roots, union):
@@ -694,8 +715,17 @@ def _cofit_product_modules(root, head, product_roots, union):
     # do not enumerate an entire media/resource tree just to find Rust paths.
     code_roots = ("src", "tests", "examples", "benches", "build.rs", "Cargo.toml")
     entries = _public_tree_entries(root, head, [f"{member}/{leaf}" for member in product_roots
-                                               for leaf in code_roots], recursive=True)
-    manifests = [_public_manifest_row(entries, f"{member}/Cargo.toml") for member in product_roots]
+                                               for leaf in code_roots], recursive=True, include_sizes=False)
+    manifest_paths = [f"{member}/Cargo.toml" for member in product_roots]
+    owner = {path: member for member in product_roots for path in entries
+             if path.startswith(member + "/") and path.endswith(".rs")}
+    if set(owner.values()) != set(product_roots):
+        raise ValueError("cofit scope missing a selected product Rust source root")
+    selected = {path for path in union if path.endswith(".rs")
+                and any(path.startswith(member + "/") for member in product_roots)}
+    _cofit_paths_match("selected product Rust", owner, selected)
+    sized = _cofit_sized_entries(root, head, sorted(set(manifest_paths) | set(owner)))
+    manifests = [_public_manifest_row(sized, path) for path in manifest_paths]
     if sum(row["bytes"] for row in manifests) > DEFAULT_MAX_PLAN_BYTES:
         raise ValueError("cofit product Cargo manifest bytes exceed bound")
     for row, raw in _public_blob_bodies(root, manifests):
@@ -716,14 +746,7 @@ def _cofit_product_modules(root, head, product_roots, union):
             raise ValueError("review cofit product Cargo build target")
         if any(path not in entries or not path.endswith(".rs") for path in explicit):
             raise ValueError("cofit product explicit Cargo target outside selected ordinary Rust roots")
-    owner = {path: member for member in product_roots for path in entries
-             if path.startswith(member + "/") and path.endswith(".rs")}
-    if set(owner.values()) != set(product_roots):
-        raise ValueError("cofit scope missing a selected product Rust source root")
-    selected = {path for path in union if path.endswith(".rs")
-                and any(path.startswith(member + "/") for member in product_roots)}
-    _cofit_paths_match("selected product Rust", owner, selected)
-    rust = [_public_manifest_row(entries, path) for path in sorted(owner)]
+    rust = [_public_manifest_row(sized, path) for path in sorted(owner)]
     total = sum(row["bytes"] for row in rust)
     if total > DEFAULT_MAX_DELTA_BYTES:
         raise ValueError("cofit selected product Rust bytes exceed bound")
