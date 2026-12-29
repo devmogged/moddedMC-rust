@@ -5,5 +5,11 @@ steps alexs-mobs-wolf-carrier-arena
 cmd summon alexsmobs:bison 1027.5 150 1029.7 {Tags:["ActorWolf"],PersistenceRequired:1b}
 cmd summon alexsmobs:bison 1049.5 150 1029.7 {Tags:["ActorMonkey"],PersistenceRequired:1b}
 await-cmd 8 ^Test passed && execute if entity @e[type=alexsmobs:bison,tag=ActorWolf] if entity @e[type=alexsmobs:bison,tag=ActorMonkey] if entity @e[type=minecraft:wolf,tag=TargetWolf] if entity @e[type=alexsmobs:capuchin_monkey,tag=TargetMonkey]
+# Merging Health resets both untamed wolf carriers to 8 base max health.
+# Keep each cap at 100 through the reload without changing either target's identity.
+cmd attribute @e[tag=TargetWolf,limit=1] minecraft:max_health modifier add moddedmc:bison_test_health 92 add_value
+cmd attribute @e[tag=TargetMonkey,limit=1] minecraft:max_health modifier add moddedmc:bison_test_health 92 add_value
 steps alexs-mobs-wolf-carrier-retaliation
+await-cmd 5 value of attribute .* is 100(?:\.0)?$ && attribute @e[tag=TargetWolf,limit=1] minecraft:max_health get
+await-cmd 5 value of attribute .* is 100(?:\.0)?$ && attribute @e[tag=TargetMonkey,limit=1] minecraft:max_health get
 stop

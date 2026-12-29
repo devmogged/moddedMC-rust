@@ -18,9 +18,13 @@ await-cmd 5 ^Test passed && execute unless entity @e[tag=ChargeBison] unless ent
 cmd summon alexsmobs:bison 1028.5 150 1028.5 {Tags:["ChargeBison"],PersistenceRequired:1b}
 cmd summon minecraft:wolf 1048.5 150 1028.5 {Tags:["ChargeTarget"],NoAI:1b,PersistenceRequired:1b}
 await-cmd 8 ^Test passed && execute if entity @e[type=alexsmobs:bison,tag=ChargeBison] if entity @e[type=minecraft:wolf,tag=ChargeTarget]
+# Merging Health reloads the untamed wolf's base max health as 8.
+# A permanent modifier survives that reload and keeps max health at 100.
+cmd attribute @e[tag=ChargeTarget,limit=1] minecraft:max_health modifier add moddedmc:bison_test_health 92 add_value
 steps alexs-mobs-bison-charged-strike
 await-cmd 12 following entity data: 95f$ && data get entity @e[tag=ChargeTarget,limit=1] Health
 cmd tick freeze
+await-cmd 5 value of attribute .* is 100(?:\.0)?$ && attribute @e[tag=ChargeTarget,limit=1] minecraft:max_health get
 await-cmd 5 value of attribute .* is 0\.25$ && attribute @e[tag=ChargeBison,limit=1] minecraft:movement_speed base get
 reject-log (?i)panicked|failed to register|\[bot\] error
 bot quit
