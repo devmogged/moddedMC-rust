@@ -140,6 +140,7 @@ class TrioReceipt(unittest.TestCase):
                   "Failed flushing entity data", "Failed flushing due regions",
                   "Failed syncing idle regions", "Failed writing Chunk to disk",
                   "Failed writing region file", "Failed to join map save task during shutdown",
+                  "Failed to join map save task:",
                   "thread panicked", "[bot] error")
         for error in errors:
             for phase in ("FIRST", "COLD"):
