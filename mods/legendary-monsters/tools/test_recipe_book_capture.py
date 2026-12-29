@@ -153,22 +153,22 @@ class BookWindowTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "unexpected startup recipe grant"):
                     reader.verify_windows(wrong_full + wrong_grant, wrong_command, registry)
 
-    def test_explicit_current_scenarios_keep_historical_steps(self):
+    def test_default_scenarios_match_explicit_current_fixtures(self):
         root = MODULE.parents[3]
-        header = "# Explicit Java 26.4.1 fixture (packet-registry version 778, engine 86539027); select only with matching host/bot." + "\n"
+        header = "# Explicit Java 26.4.1 fixture (packet-registry version 778).\n"
         for name in ("stonecutting-book-packets", "mixed-recipe-book-placement"):
-            historical = (root / "tests/scenarios" /
-                          f"legendary-monsters-{name}.txt").read_text(encoding="utf-8")
+            default = (root / "tests/scenarios" /
+                       f"legendary-monsters-{name}.txt").read_text(encoding="utf-8")
             current = (root / "tests/fixtures/legendary-recipe-book-26.4.1" /
                        f"{name}.txt").read_text(encoding="utf-8")
             with self.subTest(scenario=name):
-                self.assertTrue(current.startswith(header))
-                self.assertEqual(historical.count("display 228 type 1"), 1)
-                self.assertEqual(current.count("display 233 type 1"), 1)
-                body = current[len(header):].replace(
-                    "display 233 type 1", "display 228 type 1")
-                body = body.replace("exact 26.4.1 display 233", "exact 26.3 display 228")
-                self.assertEqual(body, historical)
+                self.assertEqual(current, header + default)
+                self.assertEqual(default.count("display 233 type 1$"), 1)
+                self.assertNotIn("display 228 type 1", default)
+                self.assertIn("MODDEDMC_BOT_CAPTURE=1", default)
+                self.assertIn("MODDEDMC_BOT_CAPTURE_RETAIN=1", default)
+                if name == "mixed-recipe-book-placement":
+                    self.assertIn("MODDEDMC_BOT_HARNESS=1", default)
 
     def test_requires_matching_registry(self):
         for version in (776, 779, None, "778"):

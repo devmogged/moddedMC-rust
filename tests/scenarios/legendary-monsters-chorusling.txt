@@ -33,7 +33,7 @@ wait 3
 cmd execute unless entity @e[type=minecraft:snow_golem,x=1027.5,y=100,z=1025.5,distance=..3,limit=1] run say chorusling-killed-snow-golem
 await 3 chorusling-killed-snow-golem
 cmd legendary chorusling find 1025 100 1025
-await 3 Chorusling found 1: id=[0-9]+ health=70.0/70.0 target=.* state=Some\(\[76, 77, 87, 67, 1,
+await 3 Chorusling found 1: id=[0-9]+ health=70.0/70.0 target=.* state=Some\(\[76, 77, 87, 67, 2,
 bot quit
 stop
 start
@@ -42,7 +42,7 @@ wait 3
 cmd tp tester 1025.5 102 1022.5
 wait 2
 cmd legendary chorusling find 1025 100 1025
-await 3 Chorusling found 1: id=[0-9]+ health=70.0/70.0 target=.* state=Some\(\[76, 77, 87, 67, 1,
+await 3 Chorusling found 1: id=[0-9]+ health=70.0/70.0 target=.* state=Some\(\[76, 77, 87, 67, 2,
 cmd kill @e[type=minecraft:item]
 cmd damage @e[type=minecraft:wither_skeleton,x=1025.5,y=100,z=1025.5,distance=..3,sort=nearest,limit=1] 100 minecraft:generic
 wait 2

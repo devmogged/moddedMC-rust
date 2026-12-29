@@ -21,7 +21,7 @@ cmd legendary knight spawn 1025 101 1025
 await 3 Haunted Knight spawned: id=[0-9]+, kind=legendary_monsters:haunted_knight
 cmd legendary knight spawn 1085 101 1085
 await 3 Haunted Knight spawned: id=[0-9]+, kind=legendary_monsters:haunted_knight
-cmd summon minecraft:iron_golem 1027.5 101 1025.5 {NoAI:1b,Health:100.0f}
+cmd summon minecraft:iron_golem 1027.5 101 1025.5 {NoAI:1b,Health:100.0f,Tags:["lm_first_golem"]}
 cmd summon minecraft:iron_golem 1087.5 101 1085.5 {NoAI:1b,Health:100.0f}
 wait 4
 cmd legendary knight find 1025 101 1025
@@ -47,10 +47,12 @@ cmd legendary knight find 1025 101 1025
 await 3 Haunted Knight found 1: id=[0-9]+ health=50.0/50.0 target=.* state=Some\(\[76, 77, 72, 75, 2,
 cmd legendary knight find 1085 101 1085
 await 3 Haunted Knight found 1: id=[0-9]+ health=50.0/50.0 target=.* state=Some\(\[76, 77, 72, 75, 2,
+# Let the first knight finish any guarded slash or parry before the lethal hit.
+cmd kill @e[type=minecraft:iron_golem,tag=lm_first_golem]
+await-cmd 8 Haunted Knight found 1: id=[0-9]+ health=50\.0/50\.0 target=None state=Some\(\[76, 77, 72, 75, 2, 0, 0, && legendary knight find 1025 101 1025
 cmd damage @e[type=minecraft:wither_skeleton,x=1025.5,y=101,z=1025.5,distance=..3,sort=nearest,limit=1] 100 minecraft:generic
-wait 2
-cmd legendary knight find 1025 101 1025
-await 3 Haunted Knight found 0:
+await 3 ^Applied 100 damage to Wither Skeleton$
+await-cmd 8 ^Haunted Knight found 0: && legendary knight find 1025 101 1025
 cmd legendary knight find 1085 101 1085
 await 3 Haunted Knight found 1: id=[0-9]+ health=50.0/50.0
 reject (?i)panic|panicked|\[bot\] error:

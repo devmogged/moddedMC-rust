@@ -8,7 +8,8 @@ botstart blade
 wait 2
 cmd gamemode survival blade
 cmd gamerule minecraft:spawn_mobs false
-cmd forceload add 1025 1025
+cmd forceload add 1018 1018 1032 1032
+await-cmd 30 ^Test passed$ && execute if loaded 1018 104 1018 if loaded 1018 104 1032 if loaded 1032 104 1018 if loaded 1032 104 1032
 cmd fill 1018 104 1018 1032 104 1032 minecraft:stone
 cmd fill 1018 105 1018 1032 108 1032 minecraft:air
 cmd tp blade 1025.5 105 1025.5

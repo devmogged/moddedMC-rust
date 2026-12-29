@@ -1,5 +1,5 @@
 # Test the released server removal boundary and conditional-free source loot.
-# This is the authored synthetic platform, seed 42, no art/render/XP/game-event check.
+# This is the authored synthetic platform, -Seed 42, no art/render/XP/game-event check.
 mods target/mods/legendary-monsters.mmc
 datapack tests/fixtures/legendary-resurrected-knight/beheaded-datapack beheaded-probe
 start

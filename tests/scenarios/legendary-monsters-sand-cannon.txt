@@ -14,6 +14,8 @@ cmd gamemode survival hunter
 cmd item replace entity hunter hotbar.0 with legendary_monsters:sand_cannon
 cmd summon minecraft:iron_golem 1025.5 101 1035.5 {NoAI:1b,Tags:["cannon_target"]}
 bot hotbar 0
+bot expect inventory-within 5 slot 36 minecraft:bow 1
+await 10 ^\[bot\] expect inventory ok slot 36 bow 1$
 bot use-item main
 wait 0.15
 bot release-item

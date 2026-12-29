@@ -22,7 +22,7 @@ await 10 Target is invulnerable to the given damage type
 cmd damage @e[tag=beheaded_probe,limit=1] 10 minecraft:out_of_world
 await 10 Target is invulnerable to the given damage type
 cmd effect give @e[tag=beheaded_probe,limit=1] minecraft:glowing 30
-await 8 Unable to apply this effect
+await 8 ^Unable to apply 1 effect\(s\) \(Wither Skeleton is either immune to effects, or has something stronger\)$
 await-cmd 8 ^Test passed$ && execute unless entity @e[tag=beheaded_probe,nbt={active_effects:[{id:"minecraft:glowing"}]}]
 await-cmd 8 following entity data: 195f$ && data get entity @e[tag=beheaded_probe,limit=1] Health
 # An ordinary carrier accepts both damage and potion effects.

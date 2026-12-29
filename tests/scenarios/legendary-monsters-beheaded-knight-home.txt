@@ -1,4 +1,4 @@
-# Original synthetic platform and pinned seed 42, no reference templates or artwork.
+# Original synthetic platform and pinned -Seed 42, no reference templates or artwork.
 # A harmless effect independently counts actual entity ticks; server sprint is not enough.
 mods target/mods/legendary-monsters.mmc
 datapack tests/fixtures/legendary-resurrected-knight/beheaded-datapack beheaded-probe

@@ -838,13 +838,7 @@ fn register_encounter_equipment(
             "",
         ),
     ] {
-        let mut components = item_properties(durability, rarity, fireproof, repair);
-        if id == "sand_cannon" {
-            components.insert(
-                "minecraft:use_cooldown".into(),
-                crate::sand_cannon::cooldown_component(),
-            );
-        }
+        let components = item_properties(durability, rarity, fireproof, repair);
         register_item(
             defaults,
             registry,
