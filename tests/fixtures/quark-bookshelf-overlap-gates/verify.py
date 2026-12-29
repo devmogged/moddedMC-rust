@@ -40,7 +40,7 @@ FORBIDDEN = re.compile(r"panicked|failed to register|carrier slots exhausted|\[b
 STORAGE_FAILURE = re.compile(
     r"Failed to save|Failed flushing (?:chunk data|entity data|due regions)"
     r"|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file"
-    r"|Failed to join map save task during shutdown"
+    r"|Failed to join map save task(?::| during shutdown)"
 )
 
 

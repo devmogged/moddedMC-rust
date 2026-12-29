@@ -113,6 +113,7 @@ class BookshelfOverlapReceipt(unittest.TestCase):
             "Failed to save dimension during shutdown",
             "Failed to save maps during shutdown",
             "Failed to save level.dat",
+            "Failed to join map save task:",
             "Failed to join map save task during shutdown",
             "Failed flushing chunk data",
             "Failed flushing entity data",
