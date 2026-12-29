@@ -1,5 +1,6 @@
 package dev.moddedmc.companion;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonObject;
 import java.nio.charset.StandardCharsets;
@@ -254,22 +255,21 @@ public final class MobPresentation {
         if (bytes.length == 0 || bytes.length > MAX_PACKET) return null;
         try {
             var data = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
-            if (data.get("version").getAsInt() != 1) return null;
-            int entity = data.get("entity").getAsInt();
+            if (unsigned(data, "version") != 1) return null;
+            int entity = networkId(data.get("entity"));
             var uuid = UUID.fromString(data.get("uuid").getAsString());
             var kind = Identifier.tryParse(data.get("kind").getAsString());
             var pose = data.get("pose").getAsString();
             var variant = data.get("variant").getAsString();
             var overlay = data.has("overlay") ? data.get("overlay").getAsString() : "";
-            long age = data.get("age").getAsLong();
-            if (entity < 0 || kind == null || !name(pose) || !name(variant) || !name(overlay)
-                    || age < 0 || age > 0xffffffffL) return null;
+            long age = unsigned(data, "age");
+            if (entity < 0 || kind == null || !name(pose) || !name(variant) || !name(overlay)) return null;
             Fallback fallback = null;
             var rawFallback = data.get("fallback");
             if (rawFallback != null && !rawFallback.isJsonNull()) {
                 var pair = rawFallback.getAsJsonArray();
                 if (pair.size() != 2) return null;
-                int id = pair.get(0).getAsInt();
+                int id = networkId(pair.get(0));
                 if (id < 0 || id == entity) return null;
                 fallback = new Fallback(id, UUID.fromString(pair.get(1).getAsString()));
             }
@@ -325,6 +325,12 @@ public final class MobPresentation {
 
     private static boolean name(String name) {
         return name.matches("[A-Za-z0-9_.-]{0,64}");
+    }
+
+    private static int networkId(JsonElement raw) {
+        if (!raw.isJsonPrimitive() || !raw.getAsJsonPrimitive().isNumber())
+            throw new IllegalArgumentException("entity network id");
+        return raw.getAsBigDecimal().intValueExact();
     }
 
     private static long unsigned(JsonObject object, String key) {

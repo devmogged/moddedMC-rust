@@ -11,6 +11,9 @@ type Image = Vec<Option<Vec<u8>>>;
 const SLOTS: usize = 27;
 const STATE: usize = 0;
 const CONTEXT: usize = 1 + 3 * size_of::<i32>() + size_of::<u64>();
+const CRADLE_POSITIONS: [usize; crate::release_layouts::CRADLE_HOLDERS] =
+    [3, 4, 5, 12, 13, 14, 21, 22, 23];
+const RECEIVER_POSITIONS: [usize; crate::release_layouts::RECEIVER_UPGRADE_SLOTS] = [13];
 
 #[derive(Clone, Copy)]
 pub enum Kind {
@@ -21,9 +24,16 @@ pub enum Kind {
 impl Kind {
     fn positions(self) -> &'static [usize] {
         match self {
-            Self::Cradle => &[3, 4, 5, 12, 13, 14, 21, 22, 23],
-            Self::Receiver => &[13],
+            Self::Cradle => &CRADLE_POSITIONS,
+            Self::Receiver => &RECEIVER_POSITIONS,
         }
+    }
+
+    fn slot_limits(self) -> [u8; SLOTS] {
+        [match self {
+            Self::Cradle => crate::release_layouts::CRADLE_HOLDER_LIMIT,
+            Self::Receiver => crate::release_layouts::RECEIVER_UPGRADE_LIMIT,
+        }; SLOTS]
     }
 
     fn snapshot(self, world: World<'_>, site: Pos) -> Option<EntitySnapshot> {
@@ -132,7 +142,7 @@ impl Kind {
                 controls: &[],
                 context: &context,
             },
-            &[1; SLOTS],
+            &self.slot_limits(),
             || {
                 let current = self.snapshot(world, site)?;
                 if current.incarnation != snap.incarnation {
@@ -275,6 +285,7 @@ struct ReceiverView {
 }
 
 static VIEWS: Mutex<Vec<ReceiverView>> = Mutex::new(Vec::new());
+static HAS_VIEWS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 impl ReceiverView {
     fn watch(self, opened: bool) {
@@ -287,22 +298,29 @@ impl ReceiverView {
         } else {
             views.push(self);
         }
+        HAS_VIEWS.store(true, std::sync::atomic::Ordering::Release);
     }
 }
 
 /// Poll only visible receivers. Their roots can load or unload in another dimension.
 pub fn tick(api: crate::Runtime, world: World<'_>) {
+    if !HAS_VIEWS.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
     let pending: Vec<_> = {
         let Ok(mut views) = VIEWS.lock() else { return };
         if views.is_empty() {
+            HAS_VIEWS.store(false, std::sync::atomic::Ordering::Release);
             return;
         }
         let Some(dimension) = world.dimension_id() else {
             return;
         };
-        views
+        let extracted = views
             .extract_if(.., |view| view.site.dimension == dimension)
-            .collect()
+            .collect();
+        HAS_VIEWS.store(!views.is_empty(), std::sync::atomic::Ordering::Release);
+        extracted
     };
     let Some((managed, menu)) = craft::managed() else {
         return;
@@ -344,4 +362,16 @@ pub fn refresh(world: World<'_>, site: Pos, snap: &EntitySnapshot, items: cradle
     if managed.is_open(world, menu, id) {
         kind.publish(world, site, snap, &kind.image(items.into()));
     }
+}
+
+#[test]
+fn released_holder_widths_preserve_existing_physical_menu_positions() {
+    assert_eq!(Kind::Cradle.positions(), &[3, 4, 5, 12, 13, 14, 21, 22, 23]);
+    assert_eq!(Kind::Receiver.positions(), &[13]);
+}
+
+#[test]
+fn released_holder_limits_preserve_existing_menu_limits() {
+    assert_eq!(Kind::Cradle.slot_limits(), [1; SLOTS]);
+    assert_eq!(Kind::Receiver.slot_limits(), [1; SLOTS]);
 }

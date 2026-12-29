@@ -17,5 +17,40 @@
     }
   },
   "refinedstorage:*network_transmitter": {"domain": "enum", "states": ["state=inactive", "state=error", "state=active"]},
-  "refinedstorage:*grid": {"posed_axes": {"active": ["false", "true"], "direction": ["north", "east", "south", "west", "up_north", "up_east", "up_south", "up_west", "down_north", "down_east", "down_south", "down_west"]}, "exclude": ["refinedstorage:portable_grid", "refinedstorage:creative_portable_grid"]}
+  "refinedstorage:*grid": {"posed_axes": {"active": ["false", "true"], "direction": ["north", "east", "south", "west", "up_north", "up_east", "up_south", "up_west", "down_north", "down_east", "down_south", "down_west"]}, "exclude": ["refinedstorage:portable_grid", "refinedstorage:creative_portable_grid"]},
+  "native_pose_rows": {
+    "GRID_NATIVE_POSE_ROWS": {
+      "patterns": [
+        "refinedstorage:*grid"
+      ],
+      "order": [
+        "active=false,direction=north",
+        "active=true,direction=north",
+        "active=false,direction=up_north",
+        "active=true,direction=up_north",
+        "active=false,direction=down_north",
+        "active=true,direction=down_north",
+        "active=false,direction=east",
+        "active=true,direction=east",
+        "active=false,direction=up_east",
+        "active=true,direction=up_east",
+        "active=false,direction=down_east",
+        "active=true,direction=down_east",
+        "active=false,direction=south",
+        "active=true,direction=south",
+        "active=false,direction=up_south",
+        "active=true,direction=up_south",
+        "active=false,direction=down_south",
+        "active=true,direction=down_south",
+        "active=false,direction=west",
+        "active=true,direction=west",
+        "active=false,direction=up_west",
+        "active=true,direction=up_west",
+        "active=false,direction=down_west",
+        "active=true,direction=down_west"
+      ],
+      "face": "direction",
+      "flag": "active"
+    }
+  }
 }

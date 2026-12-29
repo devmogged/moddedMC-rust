@@ -7,9 +7,23 @@
     "block_defaults": {
       "path": "src/release_block_defaults.rs",
       "rules": {
-        "block_defaults-rules.json": "e99b69e56336d512ba87a7324f7c6ea84ba3b8842848b54a4296dafd25759f9e"
+        "block_defaults-rules.json": "65a04306c37199070d02131715dd62a4968c1cc8367eef598cb07651277a11fc"
       },
-      "sha256": "5a3b73a2ecf8175253f6fa4c9e1248b0813c7ce8207ae8d474317c7fd4e3c68c"
+      "sha256": "9d089817f6f608b5229550983a2863cb48ea35d6b219083be17b67fd864e1c14"
+    },
+    "block_shapes": {
+      "path": "src/release_block_shapes.rs",
+      "rules": {
+        "block_shapes-rules.json": "31b5e1a8ee95d3794e7bbf37bfe5dfd64478821c73207b40ef559ae458d093c5"
+      },
+      "sha256": "37288cf946440e4388251d9bbd8855bdf5e0154ea958dad04ba36e8bd3b1770d"
+    },
+    "block_strengths": {
+      "path": "src/release_block_strengths.rs",
+      "rules": {
+        "block_strengths-rules.json": "3f226df769fddbd6b7644db350f43567d7c467989e87feb05ec6e8b23632756e"
+      },
+      "sha256": "2ff5cf458726afe7d4018a849079621c132137dd0b79149a2c5f6e1c7833e365"
     },
     "book": {
       "path": "src/release_book.rs",
@@ -72,9 +86,9 @@
         "resources/data/alexscaves/fluid_transfer_sound/purple_soda.json": "cb1d0d6291ffca0cb67a79e57a5476ba2b904cd75c15b8f0a7a116897cd6b069"
       },
       "rules": {
-        "fluids-rules.json": "b3af9ac9f270fb32f80bf17571d5b7449e7f97918908905f24122cffec564a16"
+        "fluids-rules.json": "b4203f6c2ed22f10a032f2f325c611cb7d95f12015c2dc2c235afb0b20df66d6"
       },
-      "sha256": "30917887e3d32800e2ca8705e89e955d05fe8d7fe4fd8245f5890884e65106cc"
+      "sha256": "cacc580f2389a5a8680c045aea6ad2b4aef24c3cfa833bce2cd367627ca1cb1b"
     },
     "goal": {
       "path": "src/release_goals.rs",
@@ -91,19 +105,26 @@
       },
       "sha256": "d3de9ccf811e0cd6df2b3f6aa4d7637402086fc3573fc2964376188ed1bfeddb"
     },
+    "item_stack_limits": {
+      "path": "src/release_item_stack_limits.rs",
+      "rules": {
+        "item_stack_limits-rules.json": "3304668506977e17c771a91e164cdaa9e814a13107fc491899006ddb71317753"
+      },
+      "sha256": "edf6571a1e29b43d4fb4913748af9a74446df1a7e1db9d3c2319f5623f02adb3"
+    },
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
-        "layouts-rules.json": "ac06769b48704a75f5c66ecb1b8fba0e669f945338f5706166231517c49f9ea1"
+        "layouts-rules.json": "5e8c85a31851a76adb3513289b51ffbb8dcb530d8c2f640d03ffd29b8995b4d0"
       },
-      "sha256": "c428bf0482152c4cd62e8a76fedbd85f97f8405fc2f5a4ca9aa3e729408191e2"
+      "sha256": "0575913e322ed6f7701f25e4864d08fc560dd4c86296a3f70ab25b287696fc25"
     },
     "machine": {
       "path": "src/release_machine_recipes.rs",
       "rules": {
-        "machine-rules.json": "ed5412eabb942118b59e217e757d71df3eb28e131bd88016e5dc2e23cbada0b6"
+        "machine-rules.json": "c119e67d31a2ad0f9034bcabb78944558feddd343030d4035110c576b9e6b685"
       },
-      "sha256": "c821637793630931a2852aadac318fbdfd48e59e3e5fef17a0d13806e695504d"
+      "sha256": "99f90d78077b1a60525789e4e58f31d4331d487167b27284e43d31a32fe87d10"
     },
     "machine_owners": {
       "path": "src/release_machine_owners.rs",
@@ -129,9 +150,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "afdc936f2715b6f94641bb181db7547c0691a8c66d0788b3654553dd9d6e25c8"
+        "settings-rules.json": "b642d8d76e433db4791602af43b2a8660243eb4b9d3cf3b2237662400034ee10"
       },
-      "sha256": "be0aecbf6b8146e7714c2a34b88d0296b4d4b046217ab1bd9dd59112b3857135"
+      "sha256": "2fa30bd967a6655d20a0053fa8a9df7f4262629214966361e281932157ba1d09"
     },
     "sound": {
       "path": "src/release_sounds.rs",
@@ -153,6 +174,13 @@
         "support-rules.json": "701fa368f4f6efe1496ccb4689191fd4c38f1c373249d2c753e91bbc39df0d98"
       },
       "sha256": "f38e72773a48aa3dbd8f69d4ba4ef9afe124078ce423b8ca6692d9f43749dbb8"
+    },
+    "tool": {
+      "path": "src/release_tool_properties.rs",
+      "rules": {
+        "tool-rules.json": "ee88302fdf6ea3fb5ff73b17e3a0681add28c7d1f16b2524b4cf0600e884d070"
+      },
+      "sha256": "4a696a95126d6477b48fb7556ab2c7054df972cd6eb319acbc13c83cd0ee1379"
     },
     "trigger": {
       "path": "src/release_triggers.rs",

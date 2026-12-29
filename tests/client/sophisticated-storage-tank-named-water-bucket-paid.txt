@@ -1,0 +1,511 @@
+# Ordinary placed Tank: named vanilla water bucket/empty bucket pay exact released default result with real Stock GUI.
+# packages: sophisticated-storage.mmc
+properties save-player-data=true
+seed 6631
+area 0 148 0 15 159 15
+gamerules deterministic
+start
+cmd forceload add 0 0 15 15
+completed-clock
+tick 5
+completed-clock
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 run say NAMED_TANK_LOADED
+expect \bNAMED_TANK_LOADED$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 1
+cmd execute if block 4 149 4 minecraft:smooth_stone if block 4 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say NAMED_TANK_READY
+expect \bNAMED_TANK_READY$
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 150 1.5 0 25
+client wait_position {"pos":[4.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:tank 1
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket[minecraft:custom_name="Gauge pour"] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:bucket[minecraft:custom_name="Gauge draw"] 1
+cmd item replace entity TestClient hotbar.3 with minecraft:water_bucket[minecraft:custom_name="Queue pour"] 1
+cmd item replace entity TestClient hotbar.4 with minecraft:bucket[minecraft:custom_name="Queue draw"] 1
+cmd item replace entity TestClient hotbar.5 with minecraft:water_bucket[minecraft:custom_name="Keep marked",minecraft:custom_data={TankNamed:6635}] 1
+cmd item replace entity TestClient hotbar.6 with minecraft:lava_bucket[minecraft:custom_name="Keep lava"] 1
+cmd item replace entity TestClient hotbar.7 with minecraft:bucket[minecraft:custom_name="Keep stacked"] 2
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:tank",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Gauge pour"}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Gauge draw"}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Queue pour"}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Queue draw"}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{TankNamed:6635}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] unless data entity TestClient Inventory[{Slot:8b}] if block 4 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say NAMED_TANK_REAL_FUNDED
+expect \bNAMED_TANK_REAL_FUNDED$
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,149.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,4]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:tank[facing=north] unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 tankFluid unless data block 4 150 4 tankContainerQueue if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Gauge pour"}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Gauge draw"}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Queue pour"}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Queue draw"}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{TankNamed:6635}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say NAMED_TANK_REAL_PLACEMENT
+expect \bNAMED_TANK_REAL_PLACEMENT$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,150.5,4.063]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Tank"}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/53/index","equals":53}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+client assert_result {"pointer":"/slots/46/properties/name","equals":"Gauge pour"}
+client-step 20 slot_click {"slot":46,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Gauge pour"}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/46/count","equals":0}
+client-step 20 slot_click {"slot":16,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Bucket"}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"1000 / 8000 mB minecraft:water"}
+client-step 20 slot_click {"slot":46,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+client assert_result {"pointer":"/slots/46/properties/name","equals":"Bucket"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:tank[facing=north] unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:1000}} unless data block 4 150 4 tankContainerQueue if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Gauge draw"}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Queue pour"}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Queue draw"}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{TankNamed:6635}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say NAMED_TANK_GAUGE_POUR_PAID
+expect \bNAMED_TANK_GAUGE_POUR_PAID$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client assert_result {"pointer":"/slots/50/properties/name","equals":"Keep marked"}
+client-step 20 slot_click {"slot":50,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Keep marked"}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/50/count","equals":0}
+client-step 20 slot_click {"slot":16,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Keep marked"}
+client-step 20 slot_click {"slot":50,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client assert_result {"pointer":"/slots/50/properties/name","equals":"Keep marked"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"1000 / 8000 mB minecraft:water"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:tank[facing=north] unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:1000}} unless data block 4 150 4 tankContainerQueue if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Gauge draw"}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Queue pour"}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Queue draw"}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{TankNamed:6635}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say NAMED_TANK_GAUGE_MARKED_REFUSED
+expect \bNAMED_TANK_GAUGE_MARKED_REFUSED$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/52/count","equals":2}
+client assert_result {"pointer":"/slots/52/properties/name","equals":"Keep stacked"}
+client-step 20 slot_click {"slot":52,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Keep stacked"}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/52/count","equals":0}
+client-step 20 slot_click {"slot":16,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Keep stacked"}
+client-step 20 slot_click {"slot":52,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/52/count","equals":2}
+client assert_result {"pointer":"/slots/52/properties/name","equals":"Keep stacked"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"1000 / 8000 mB minecraft:water"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:tank[facing=north] unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:1000}} unless data block 4 150 4 tankContainerQueue if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Gauge draw"}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Queue pour"}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Queue draw"}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{TankNamed:6635}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say NAMED_TANK_GAUGE_STACK_REFUSED
+expect \bNAMED_TANK_GAUGE_STACK_REFUSED$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client assert_result {"pointer":"/slots/50/properties/name","equals":"Keep marked"}
+client-step 20 slot_click {"slot":50,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Keep marked"}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/50/count","equals":0}
+client-step 20 slot_click {"slot":12,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Keep marked"}
+client-step 20 slot_click {"slot":50,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client assert_result {"pointer":"/slots/50/properties/name","equals":"Keep marked"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"1000 / 8000 mB minecraft:water"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/52/count","equals":2}
+client assert_result {"pointer":"/slots/52/properties/name","equals":"Keep stacked"}
+client-step 20 slot_click {"slot":52,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Keep stacked"}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/52/count","equals":0}
+client-step 20 slot_click {"slot":13,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Keep stacked"}
+client-step 20 slot_click {"slot":52,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/52/count","equals":2}
+client assert_result {"pointer":"/slots/52/properties/name","equals":"Keep stacked"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"1000 / 8000 mB minecraft:water"}
+tick 40
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:tank[facing=north] unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:1000}} unless data block 4 150 4 tankContainerQueue if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Gauge draw"}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Queue pour"}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Queue draw"}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{TankNamed:6635}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say NAMED_TANK_QUEUE_MARKED_AND_STACK_REFUSED
+expect \bNAMED_TANK_QUEUE_MARKED_AND_STACK_REFUSED$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/47/properties/name","equals":"Gauge draw"}
+client-step 20 slot_click {"slot":47,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Gauge draw"}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/47/count","equals":0}
+client-step 20 slot_click {"slot":16,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Water Bucket"}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client-step 20 slot_click {"slot":47,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/47/properties/name","equals":"Water Bucket"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:tank[facing=north] unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 tankFluid unless data block 4 150 4 tankContainerQueue if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Queue pour"}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Queue draw"}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{TankNamed:6635}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say NAMED_TANK_GAUGE_DRAW_PAID
+expect \bNAMED_TANK_GAUGE_DRAW_PAID$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/51/count","equals":1}
+client assert_result {"pointer":"/slots/51/properties/name","equals":"Keep lava"}
+client-step 20 slot_click {"slot":51,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Keep lava"}
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/51/count","equals":0}
+client-step 20 slot_click {"slot":16,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Keep lava"}
+client-step 20 slot_click {"slot":51,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/51/count","equals":1}
+client assert_result {"pointer":"/slots/51/properties/name","equals":"Keep lava"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/51/count","equals":1}
+client assert_result {"pointer":"/slots/51/properties/name","equals":"Keep lava"}
+client-step 20 slot_click {"slot":51,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Keep lava"}
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/51/count","equals":0}
+client-step 20 slot_click {"slot":12,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Keep lava"}
+client-step 20 slot_click {"slot":51,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/51/count","equals":1}
+client assert_result {"pointer":"/slots/51/properties/name","equals":"Keep lava"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+tick 40
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:tank[facing=north] unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 tankFluid unless data block 4 150 4 tankContainerQueue if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Queue pour"}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Queue draw"}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{TankNamed:6635}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say NAMED_TANK_FOREIGN_GAUGE_QUEUE_REFUSED
+expect \bNAMED_TANK_FOREIGN_GAUGE_QUEUE_REFUSED$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client assert_result {"pointer":"/slots/48/properties/name","equals":"Queue pour"}
+client-step 20 slot_click {"slot":48,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Queue pour"}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/48/count","equals":0}
+client-step 20 slot_click {"slot":12,"button":0,"mode":"pickup"}
+completed-clock
+tick 40
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/12/count","equals":0}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client assert_result {"pointer":"/slots/14/properties/name","equals":"Bucket"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"1000 / 8000 mB minecraft:water"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:tank[facing=north] unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:1000}} if data block 4 150 4 {tankContainerQueue:[{slot:2b,item:{id:"minecraft:bucket",count:1}}]} unless data block 4 150 4 tankContainerQueue[{slot:2b}].item.components."minecraft:custom_name" unless data block 4 150 4 tankContainerQueue[{slot:2b}].item.components."minecraft:custom_data" unless data block 4 150 4 tankContainerQueue[{slot:0b}] unless data block 4 150 4 tankContainerQueue[{slot:1b}] unless data block 4 150 4 tankContainerQueue[{slot:3b}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_name":"Queue draw"}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{TankNamed:6635}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say NAMED_TANK_QUEUE_POUR_PAID
+expect \bNAMED_TANK_QUEUE_POUR_PAID$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/49/properties/name","equals":"Queue draw"}
+client-step 20 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Queue draw"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/49/count","equals":0}
+client-step 20 slot_click {"slot":13,"button":0,"mode":"pickup"}
+completed-clock
+tick 40
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/13/count","equals":0}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/15/count","equals":1}
+client assert_result {"pointer":"/slots/15/properties/name","equals":"Water Bucket"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:tank[facing=north] unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 tankFluid if data block 4 150 4 {tankContainerQueue:[{slot:2b,item:{id:"minecraft:bucket",count:1}}]} unless data block 4 150 4 tankContainerQueue[{slot:2b}].item.components."minecraft:custom_name" unless data block 4 150 4 tankContainerQueue[{slot:2b}].item.components."minecraft:custom_data" if data block 4 150 4 {tankContainerQueue:[{slot:3b,item:{id:"minecraft:water_bucket",count:1}}]} unless data block 4 150 4 tankContainerQueue[{slot:3b}].item.components."minecraft:custom_name" unless data block 4 150 4 tankContainerQueue[{slot:3b}].item.components."minecraft:custom_data" unless data block 4 150 4 tankContainerQueue[{slot:0b}] unless data block 4 150 4 tankContainerQueue[{slot:1b}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{TankNamed:6635}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say NAMED_TANK_QUEUE_DRAW_PAID
+expect \bNAMED_TANK_QUEUE_DRAW_PAID$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 20 slot_click {"slot":47,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/47/count","equals":0}
+client-step 20 slot_click {"slot":16,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Bucket"}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"1000 / 8000 mB minecraft:water"}
+client-step 20 slot_click {"slot":47,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/47/properties/name","equals":"Bucket"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:tank[facing=north] unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:1000}} if data block 4 150 4 {tankContainerQueue:[{slot:2b,item:{id:"minecraft:bucket",count:1}}]} unless data block 4 150 4 tankContainerQueue[{slot:2b}].item.components."minecraft:custom_name" unless data block 4 150 4 tankContainerQueue[{slot:2b}].item.components."minecraft:custom_data" if data block 4 150 4 {tankContainerQueue:[{slot:3b,item:{id:"minecraft:water_bucket",count:1}}]} unless data block 4 150 4 tankContainerQueue[{slot:3b}].item.components."minecraft:custom_name" unless data block 4 150 4 tankContainerQueue[{slot:3b}].item.components."minecraft:custom_data" unless data block 4 150 4 tankContainerQueue[{slot:0b}] unless data block 4 150 4 tankContainerQueue[{slot:1b}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{TankNamed:6635}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say NAMED_TANK_WARM_PLAIN_CONTROL_CUSTODY
+expect \bNAMED_TANK_WARM_PLAIN_CONTROL_CUSTODY$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client close_screen
+client assert_no_render_errors
+client disconnect
+restart
+completed-clock
+cmd execute if loaded 4 150 4 if block 4 150 4 sophisticatedstorage:tank[facing=north] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:1000}} if data block 4 150 4 {tankContainerQueue:[{slot:2b,item:{id:"minecraft:bucket",count:1}}]} unless data block 4 150 4 tankContainerQueue[{slot:2b}].item.components."minecraft:custom_name" unless data block 4 150 4 tankContainerQueue[{slot:2b}].item.components."minecraft:custom_data" if data block 4 150 4 {tankContainerQueue:[{slot:3b,item:{id:"minecraft:water_bucket",count:1}}]} unless data block 4 150 4 tankContainerQueue[{slot:3b}].item.components."minecraft:custom_name" unless data block 4 150 4 tankContainerQueue[{slot:3b}].item.components."minecraft:custom_data" unless data block 4 150 4 tankContainerQueue[{slot:0b}] unless data block 4 150 4 tankContainerQueue[{slot:1b}] run say NAMED_TANK_COLD_REAL_RESULTS
+expect \bNAMED_TANK_COLD_REAL_RESULTS$
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 150 1.5 0 25
+client wait_position {"pos":[4.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:tank[facing=north] unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:1000}} if data block 4 150 4 {tankContainerQueue:[{slot:2b,item:{id:"minecraft:bucket",count:1}}]} unless data block 4 150 4 tankContainerQueue[{slot:2b}].item.components."minecraft:custom_name" unless data block 4 150 4 tankContainerQueue[{slot:2b}].item.components."minecraft:custom_data" if data block 4 150 4 {tankContainerQueue:[{slot:3b,item:{id:"minecraft:water_bucket",count:1}}]} unless data block 4 150 4 tankContainerQueue[{slot:3b}].item.components."minecraft:custom_name" unless data block 4 150 4 tankContainerQueue[{slot:3b}].item.components."minecraft:custom_data" unless data block 4 150 4 tankContainerQueue[{slot:0b}] unless data block 4 150 4 tankContainerQueue[{slot:1b}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{TankNamed:6635}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say NAMED_TANK_COLD_PAYER_CUSTODY
+expect \bNAMED_TANK_COLD_PAYER_CUSTODY$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,150.5,4.063]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Tank"}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"1000 / 8000 mB minecraft:water"}
+client assert_result {"pointer":"/slots/53/index","equals":53}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client assert_result {"pointer":"/slots/14/properties/name","equals":"Bucket"}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/48/count","equals":0}
+client-step 20 slot_click {"slot":14,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client-step 20 slot_click {"slot":48,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client assert_result {"pointer":"/slots/48/properties/name","equals":"Bucket"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:tank[facing=north] unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:1000}} unless data block 4 150 4 tankContainerQueue[{slot:0b}] unless data block 4 150 4 tankContainerQueue[{slot:1b}] unless data block 4 150 4 tankContainerQueue[{slot:2b}] if data block 4 150 4 {tankContainerQueue:[{slot:3b,item:{id:"minecraft:water_bucket",count:1}}]} unless data block 4 150 4 tankContainerQueue[{slot:3b}].item.components."minecraft:custom_name" unless data block 4 150 4 tankContainerQueue[{slot:3b}].item.components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{TankNamed:6635}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say NAMED_TANK_COLD_EMPTY_RESULT_PAID
+expect \bNAMED_TANK_COLD_EMPTY_RESULT_PAID$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/15/count","equals":1}
+client assert_result {"pointer":"/slots/15/properties/name","equals":"Water Bucket"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/49/count","equals":0}
+client-step 20 slot_click {"slot":15,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/15/count","equals":0}
+client-step 20 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/49/properties/name","equals":"Water Bucket"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:tank[facing=north] unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 {tankFluid:{id:"minecraft:water",amount:1000}} unless data block 4 150 4 tankContainerQueue if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{TankNamed:6635}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] run say NAMED_TANK_COLD_FULL_RESULT_PAID
+expect \bNAMED_TANK_COLD_FULL_RESULT_PAID$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 20 slot_click {"slot":47,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/47/count","equals":0}
+client-step 20 slot_click {"slot":16,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Water Bucket"}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client-step 20 slot_click {"slot":47,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/47/properties/name","equals":"Water Bucket"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:tank[facing=north] unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 tankFluid unless data block 4 150 4 tankContainerQueue if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_name" unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_name":"Keep marked","minecraft:custom_data":{TankNamed:6635}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_name":"Keep lava"}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_name":"Keep stacked"}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:8b}] run say NAMED_TANK_FINAL_WATER_BUCKETS_CONSERVED
+expect \bNAMED_TANK_FINAL_WATER_BUCKETS_CONSERVED$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd clear TestClient minecraft:water_bucket 0
+expect Found 3 matching item
+cmd clear TestClient minecraft:bucket 0
+expect Found 4 matching item
+cmd clear TestClient minecraft:lava_bucket 0
+expect Found 1 matching item
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

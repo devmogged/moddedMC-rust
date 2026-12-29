@@ -545,6 +545,16 @@ pub(super) fn body_clear(
     true
 }
 
+// Landing clearance is not a living-entity combat scan: a live vehicle
+// can occupy the destination too. Keep the existing non-item blocker test.
+const LANDING_ENTITY_EXCLUDE: u32 = moddedmc_api::entities::ENTITY_HANGING | ENTITY_PUSH_IGNORED;
+
+fn landing_obstacle(flags: u32, kind: impl FnOnce() -> Option<u8>) -> bool {
+    flags & ENTITY_ALIVE != 0
+        && flags & ENTITY_PUSH_IGNORED == 0
+        && kind().is_none_or(|kind| kind & ENTITY_ITEM == 0)
+}
+
 pub(super) fn entity_clear(
     world: World<'_>,
     mob: Entity<'_>,
@@ -563,25 +573,12 @@ pub(super) fn entity_clear(
         position[2] + half_z,
     ];
     !entities
-        .entities_matching(
-            world,
-            low,
-            high,
-            mob.id(),
-            moddedmc_api::entities::ENTITY_HANGING
-                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
-                | moddedmc_api::abi::ENTITY_NON_LIVING,
-        )
+        .entities_matching(world, low, high, mob.id(), LANDING_ENTITY_EXCLUDE)
         .into_iter()
         .any(|id| {
             entities
                 .with_entity(world, id, |entity| {
-                    let flags = entity.flags();
-                    flags & ENTITY_ALIVE != 0
-                        && flags & ENTITY_PUSH_IGNORED == 0
-                        && entity
-                            .view()
-                            .is_none_or(|view| view.kind & ENTITY_ITEM == 0)
+                    landing_obstacle(entity.flags(), || entity.view().map(|view| view.kind))
                 })
                 .unwrap_or(false)
         })
@@ -998,4 +995,64 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LANDING_ENTITY_EXCLUDE, landing_obstacle};
+    use moddedmc_api::entities::{
+        ENTITY_ALIVE, ENTITY_HANGING, ENTITY_ITEM, ENTITY_LIVING, ENTITY_NON_LIVING,
+        ENTITY_PUSH_IGNORED,
+    };
+
+    // Model the host query's exclusion and the actual production predicate.
+    fn occupied_candidate(flags: u32, kind: Option<u8>) -> bool {
+        flags & LANDING_ENTITY_EXCLUDE == 0 && landing_obstacle(flags, || kind)
+    }
+
+    #[test]
+    fn landing_scan_keeps_alive_nonitem_vehicles_and_living_blockers() {
+        assert_eq!(LANDING_ENTITY_EXCLUDE, ENTITY_HANGING | ENTITY_PUSH_IGNORED);
+        // Ordinary boats/minecarts have no living/player/item view bits,
+        // but carry the alive and non-living flags while present.
+        assert!(occupied_candidate(
+            ENTITY_ALIVE | ENTITY_NON_LIVING,
+            Some(0)
+        ));
+        assert!(occupied_candidate(ENTITY_ALIVE, Some(ENTITY_LIVING)));
+        // Preserve the existing conservative missing-view treatment.
+        assert!(occupied_candidate(ENTITY_ALIVE | ENTITY_NON_LIVING, None));
+    }
+
+    #[test]
+    fn landing_scan_still_ignores_items_dead_hanging_and_push_ignored() {
+        assert!(!occupied_candidate(
+            ENTITY_ALIVE | ENTITY_NON_LIVING,
+            Some(ENTITY_ITEM)
+        ));
+        assert!(!occupied_candidate(ENTITY_NON_LIVING, Some(0)));
+        assert!(!occupied_candidate(0, Some(ENTITY_LIVING)));
+        assert!(!occupied_candidate(
+            ENTITY_ALIVE | ENTITY_NON_LIVING | ENTITY_HANGING,
+            Some(0)
+        ));
+        assert!(!occupied_candidate(
+            ENTITY_ALIVE | ENTITY_NON_LIVING | ENTITY_PUSH_IGNORED,
+            None
+        ));
+
+        let mut queried = false;
+        assert!(!landing_obstacle(ENTITY_NON_LIVING, || {
+            queried = true;
+            None
+        }));
+        assert!(!landing_obstacle(
+            ENTITY_ALIVE | ENTITY_PUSH_IGNORED,
+            || {
+                queried = true;
+                None
+            }
+        ));
+        assert!(!queried);
+    }
 }

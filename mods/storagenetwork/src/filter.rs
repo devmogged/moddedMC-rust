@@ -4,6 +4,7 @@
 
 use crate::{
     release_layouts::{CABLE_UPGRADE_LIMIT, CABLE_UPGRADE_SLOTS},
+    release_saved_fields as saved_fields,
     stack::Stack,
 };
 use fastnbt::Value;
@@ -11,13 +12,30 @@ use moddedmc_api::{
     Pos,
     content::{EntitySnapshot, World},
 };
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex},
+};
+
+const MAX_FILTER_CACHE: usize = 4096;
+
+struct CachedFilter {
+    block: String,
+    incarnation: u64,
+    nbt: Vec<u8>,
+    filter: Filter,
+}
+
+static FILTER_CACHE: LazyLock<Mutex<HashMap<(usize, Pos), CachedFilter>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 type Compound = HashMap<String, Value>;
 const KEY: &str = "storagenetwork_filter";
 pub(super) const MAX_FILTERS: usize = crate::release_layouts::CABLE_DEFAULT_FILTER_SLOTS;
 // A stackable rack needs different pickup and merge semantics.
 const _: () = assert!(CABLE_UPGRADE_LIMIT == 1 && CABLE_UPGRADE_SLOTS <= 6);
+// The native absent OperationRule derives zero; a changed shared release default needs review.
+const _: () = assert!(saved_fields::LIMIT_DEFAULT == 0);
 
 /// Only canonical NBT booleans are valid persisted cable policy. Accepting
 /// arbitrary nonzero bytes could silently turn a corrupted deny list into an
@@ -93,6 +111,19 @@ pub struct OperationRule {
 pub enum ProcessPhase {
     Exporting,
     Importing,
+}
+
+impl ProcessPhase {
+    /// The released output matcher ignores NBT; input does not when NBT is enabled.
+    /// Only a single ordinary, component-bearing vanilla alternate is admitted
+    /// by the live Processing Cable. An exact input/output remains unchanged.
+    pub(crate) fn component_alternate(self, nbt: bool, sample: &Stack, paid: &Stack) -> bool {
+        (self == Self::Importing || !nbt)
+            && paid.id == sample.id
+            && paid.id.starts_with("minecraft:")
+            && !sample.same_item(paid)
+            && matches!(paid.key.get("components"), Some(Value::Compound(data)) if !data.is_empty())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -240,7 +271,7 @@ impl ProcessPlan {
     /// progress count already equal to the required amount would otherwise
     /// let the next transfer reinterpret prior machine input as another job.
     /// Newly placed / partially configured idle cables have no input yet.
-    pub fn valid_stage(&self, inputs: &[Stack]) -> bool {
+    pub fn valid_stage(&self, inputs: &[Stack], nbt: bool, ordinary_process: bool) -> bool {
         if self.input_face >= 6
             || self.output_face >= 6
             || !self.input_slots.valid(inputs.len())
@@ -290,9 +321,15 @@ impl ProcessPlan {
             };
             if source.face >= 6
                 || !required.is_some_and(|item| {
-                    item.same_item(escrow)
-                        && escrow.count > 0
-                        && escrow.count <= item.count.saturating_sub(self.progress)
+                    let remaining = item.count.saturating_sub(self.progress);
+                    escrow.count > 0
+                        && (item.same_item(escrow) && escrow.count <= remaining
+                            || ordinary_process
+                                && source.dimension.is_none()
+                                && (self.phase == ProcessPhase::Exporting
+                                    || source.face == self.output_face)
+                                && escrow.count == remaining
+                                && self.phase.component_alternate(nbt, item, escrow))
                 })
             {
                 return false;
@@ -687,12 +724,11 @@ impl Filter {
             None => false,
             Some(value) => saved_flag(value)?,
         };
-        let operation = match saved.get("operation") {
+        let operation = match saved.get(saved_fields::CHILD_KEY) {
             None => OperationRule::default(),
             Some(Value::Compound(fields)) => {
-                let (Some(Value::Int(limit)), Some(Value::String(cmp))) =
-                    (fields.get("limit"), fields.get("compare"))
-                else {
+                let limit = saved_fields::read_limit(fields)?;
+                let Some(Value::String(cmp)) = fields.get("compare") else {
                     return None;
                 };
                 // Never mistake a damaged legacy restriction for an intentional clear.
@@ -705,7 +741,7 @@ impl Filter {
                 };
                 OperationRule {
                     item,
-                    limit: u32::try_from(*limit).ok()?,
+                    limit: u32::try_from(limit).ok()?,
                     comparison: Comparison::parse(cmp)?,
                 }
             }
@@ -734,7 +770,7 @@ impl Filter {
                 else {
                     return None;
                 };
-                if outputs.len() > 9 {
+                if outputs.len() > crate::PROCESS_GHOSTS {
                     return None;
                 }
                 let mut decoded_outputs = Vec::with_capacity(outputs.len());
@@ -885,9 +921,10 @@ impl Filter {
             patterns.push(item);
         }
         let filter_slots = SampleSlots::decode(saved.get("filterSlots"))?;
-        if (block == "storagenetwork:process_kabel" && (patterns.len() > 9 || filter_slots.0 != 0))
+        if (block == "storagenetwork:process_kabel"
+            && (patterns.len() > crate::PROCESS_GHOSTS || filter_slots.0 != 0))
             || !filter_slots.valid(patterns.len())
-            || !process.valid_stage(&patterns)
+            || !process.valid_stage(&patterns, nbt, block == "storagenetwork:process_kabel")
         {
             return None;
         }
@@ -937,8 +974,8 @@ impl Filter {
             || !self.filter_slots.valid(self.patterns.len())
             || self.upgrades.len() > CABLE_UPGRADE_SLOTS
             || !self.upgrade_slots.valid(self.upgrades.len())
-            || self.process.outputs.len() > 9
-            || !self.process.valid_stage(&self.patterns)
+            || self.process.outputs.len() > crate::PROCESS_GHOSTS
+            || !self.process.valid_stage(&self.patterns, self.nbt, true)
         {
             return None;
         }
@@ -983,19 +1020,14 @@ impl Filter {
         self.filter_slots.save(&mut saved, "filterSlots");
         let operation = &self.operation;
         if operation.item.is_some()
-            || operation.limit != 0
+            || operation.limit != saved_fields::LIMIT_DEFAULT as u32
             || operation.comparison != Comparison::Less
         {
-            let mut fields = Compound::from([
-                (
-                    "limit".into(),
-                    Value::Int(i32::try_from(operation.limit).ok()?),
-                ),
-                (
-                    "compare".into(),
-                    Value::String(operation.comparison.id().into()),
-                ),
-            ]);
+            let mut fields = Compound::from([(
+                "compare".into(),
+                Value::String(operation.comparison.id().into()),
+            )]);
+            saved_fields::set_limit(&mut fields, i32::try_from(operation.limit).ok()?);
             if let Some(stack) = &operation.item {
                 let mut item = stack.key.clone();
                 item.insert("count".into(), Value::Int(i32::try_from(stack.count).ok()?));
@@ -1003,7 +1035,7 @@ impl Filter {
             } else {
                 fields.insert("empty".into(), Value::Byte(1));
             }
-            saved.insert("operation".into(), Value::Compound(fields));
+            saved.insert(saved_fields::CHILD_KEY.into(), Value::Compound(fields));
         }
         let outputs = self
             .process
@@ -1129,6 +1161,25 @@ pub fn load_snapshot(
         ));
         return None;
     };
+    let filter = decode_snapshot_cached(world.id(), cable, block, &snapshot)?;
+    Some((filter, snapshot))
+}
+
+pub fn decode_snapshot_cached(
+    world_id: usize,
+    cable: Pos,
+    block: &str,
+    snapshot: &EntitySnapshot,
+) -> Option<Filter> {
+    let key = (world_id, cable);
+    if let Ok(cache) = FILTER_CACHE.lock()
+        && let Some(entry) = cache.get(&key)
+        && entry.incarnation == snapshot.incarnation
+        && entry.block == block
+        && entry.nbt == snapshot.nbt
+    {
+        return Some(entry.filter.clone());
+    }
     let root: Compound = match fastnbt::from_bytes(&snapshot.nbt) {
         Ok(root) => root,
         Err(error) => {
@@ -1140,7 +1191,23 @@ pub fn load_snapshot(
         }
     };
     match Filter::decode(block, &root) {
-        Some(filter) => Some((filter, snapshot)),
+        Some(filter) => {
+            if let Ok(mut cache) = FILTER_CACHE.lock() {
+                if cache.len() >= MAX_FILTER_CACHE && !cache.contains_key(&key) {
+                    cache.clear();
+                }
+                cache.insert(
+                    key,
+                    CachedFilter {
+                        block: block.to_owned(),
+                        incarnation: snapshot.incarnation,
+                        nbt: snapshot.nbt.clone(),
+                        filter: filter.clone(),
+                    },
+                );
+            }
+            Some(filter)
+        }
         None => {
             moddedmc_api::info(&format!(
                 "storagenetwork diagnostic: filter state rejected block={block} at {},{},{}",
@@ -1204,6 +1271,132 @@ pub fn transaction_replacement(
 }
 
 #[test]
+fn ordinary_processing_alternate_escrow_round_trips_paid_components_only()
+-> Result<(), &'static str> {
+    const BLOCK: &str = "storagenetwork:process_kabel";
+    let stack = |id: &str, count: i32, marked: bool| -> Result<Stack, &'static str> {
+        let tag = if marked {
+            fastnbt::nbt!({"id": id, "count": count,
+                "components": {"minecraft:custom_data": {"Actual": 784}}})
+        } else {
+            fastnbt::nbt!({"id": id, "count": count})
+        };
+        Stack::parse(&fastnbt::to_bytes(&tag).map_err(|_| "encode stack")?).ok_or("stack")
+    };
+    let mut filter = Filter::defaults(BLOCK);
+    filter
+        .patterns
+        .push(stack("minecraft:iron_ingot", 2, false)?);
+    filter
+        .process
+        .outputs
+        .push(stack("minecraft:emerald", 2, false)?);
+    let input = stack("minecraft:iron_ingot", 2, true)?;
+    filter.process.escrow = Some(input.clone());
+    filter.process.escrow_source = Some(EscrowSource {
+        position: Pos { x: 1, y: 2, z: 3 },
+        face: 3,
+        dimension: None,
+    });
+    let mut root = Compound::new();
+    filter.encode(&mut root).ok_or("alternate input stage")?;
+    let decoded = Filter::decode(BLOCK, &root).ok_or("cold input")?;
+    assert!(
+        decoded
+            .process
+            .escrow
+            .as_ref()
+            .is_some_and(|item| { item.same_item(&input) && item.count == 2 })
+    );
+    assert!(Filter::decode("storagenetwork:import_kabel", &root).is_none());
+    filter.nbt = true;
+    assert!(filter.encode(&mut Compound::new()).is_none());
+    filter.nbt = false;
+    filter.process.escrow = Some(stack("minecraft:iron_ingot", 1, true)?);
+    assert!(filter.encode(&mut Compound::new()).is_none()); // Not the complete remaining row.
+    filter.process.escrow = Some(input);
+    filter
+        .process
+        .escrow_source
+        .as_mut()
+        .ok_or("source")?
+        .dimension = Some("minecraft:nether".into());
+    assert!(filter.encode(&mut Compound::new()).is_none());
+    // The existing exact remote stage remains valid under the NBT flag.
+    let exact = filter.patterns.first().ok_or("exact sample")?.clone();
+    filter.process.escrow = Some(exact.clone());
+    filter.nbt = true;
+    filter.encode(&mut root).ok_or("old exact foreign stage")?;
+    let restored = Filter::decode(BLOCK, &root).ok_or("old exact foreign cold")?;
+    assert!(
+        restored
+            .process
+            .escrow
+            .as_ref()
+            .is_some_and(|item| { item.same_item(&exact) && item.count == 2 })
+    );
+    filter
+        .process
+        .escrow_source
+        .as_mut()
+        .ok_or("source")?
+        .dimension = None;
+
+    // A paid exact alternate output is independent of the input NBT flag.
+    filter.nbt = true;
+    filter.process.phase = ProcessPhase::Importing;
+    filter.process.escrow_source.as_mut().ok_or("source")?.face = filter.process.output_face;
+    let output = stack("minecraft:emerald", 2, true)?;
+    filter.process.escrow = Some(output.clone());
+    filter.encode(&mut root).ok_or("alternate output stage")?;
+    let restored = Filter::decode(BLOCK, &root).ok_or("cold output")?;
+    assert!(
+        restored
+            .process
+            .escrow
+            .as_ref()
+            .is_some_and(|item| { item.same_item(&output) && item.count == 2 })
+    );
+    filter.process.progress = 1;
+    let remainder = stack("minecraft:emerald", 1, true)?;
+    filter.process.escrow = Some(remainder.clone());
+    filter.encode(&mut root).ok_or("paid remainder")?;
+    let restored = Filter::decode(BLOCK, &root).ok_or("cold remainder")?;
+    assert!(
+        restored
+            .process
+            .escrow
+            .as_ref()
+            .is_some_and(|item| { item.same_item(&remainder) && item.count == 1 })
+    );
+    // Cable removal may refund the paid remainder, never the ghost sample.
+    let drops = Filter::contents(BLOCK, &fastnbt::to_bytes(&root).map_err(|_| "saved")?)
+        .ok_or("paid drops")?;
+    assert_eq!(drops.len(), 1);
+    assert!(
+        Stack::parse(drops.first().ok_or("paid drop")?)
+            .is_some_and(|item| { item.same_item(&remainder) && item.count == 1 })
+    );
+    filter.process.escrow = Some(stack("minecraft:diamond", 1, true)?);
+    assert!(filter.encode(&mut Compound::new()).is_none());
+    Ok(())
+}
+
+#[test]
+fn released_processing_filter_banks_preserve_native_sample_mask_width() {
+    use crate::release_layouts::{PROCESS_INPUT_FILTER_SLOTS, PROCESS_OUTPUT_FILTER_SLOTS};
+
+    assert_eq!(PROCESS_INPUT_FILTER_SLOTS, 9);
+    assert_eq!(PROCESS_OUTPUT_FILTER_SLOTS, 9);
+    assert_eq!(crate::PROCESS_GHOSTS, PROCESS_INPUT_FILTER_SLOTS);
+    let top = 1 << (crate::PROCESS_GHOSTS - 1);
+    assert!(SampleSlots::<{ crate::PROCESS_GHOSTS }>::decode(Some(&Value::Int(top))).is_some());
+    assert!(
+        SampleSlots::<{ crate::PROCESS_GHOSTS }>::decode(Some(&Value::Int(top << 1))).is_none()
+    );
+}
+
+#[test]
 fn upgrade_slots_preserve_legacy_contents_and_reject_overfull_stacks() {
     const BLOCK: &str = "storagenetwork:export_kabel";
     let saved = fastnbt::nbt!({
@@ -1261,6 +1454,31 @@ fn cleared_operation_and_truncated_restriction_are_distinct() {
     assert!(restored.operation_allows(2));
     assert_eq!(restored.operation.limit, 2);
     assert_eq!(restored.operation.comparison, Comparison::Greater);
+    let Value::Compound(saved) = root.get(KEY).unwrap() else {
+        unreachable!()
+    };
+    let Value::Compound(operation) = saved.get("operation").unwrap() else {
+        unreachable!()
+    };
+    assert_eq!(operation.get("limit"), Some(&Value::Int(2)));
     assert!(load(fastnbt::nbt!({"compare":"greater","limit":2})).is_none());
     assert!(load(fastnbt::nbt!({"compare":"greater","limit":2,"item":item,"empty":1i8})).is_none());
+    assert!(load(fastnbt::nbt!({"compare":"less","empty":1i8})).is_none());
+    assert!(load(fastnbt::nbt!({"compare":"less","limit":2i8,"empty":1i8})).is_none());
+    assert!(load(fastnbt::nbt!({"compare":"less","limit":-1,"empty":1i8})).is_none());
+
+    // A physically absent operation keeps the old zero/default comparison;
+    // a present well-typed zero with no item is also still omitted on save.
+    let default = Filter::decode(BLOCK, &Compound::new()).unwrap();
+    assert_eq!(default.operation.limit, 0);
+    assert_eq!(default.operation.comparison, Comparison::Less);
+    let zero = load(fastnbt::nbt!({"compare":"less","limit":0,"empty":1i8})).unwrap();
+    let mut zero_root = Compound::new();
+    zero.encode(&mut zero_root).unwrap();
+    let Value::Compound(saved) = zero_root.get(KEY).unwrap() else {
+        unreachable!()
+    };
+    assert!(!saved.contains_key("operation"));
+    cable.operation.limit = i32::MAX as u32 + 1;
+    assert!(cable.encode(&mut Compound::new()).is_none());
 }

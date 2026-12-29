@@ -18,7 +18,18 @@ const HEAD: u32 = 39;
 #[serde(rename_all = "camelCase", default)]
 struct Grab {
     needs_no_helmet: bool,
+    #[serde(deserialize_with = "grab_slowness_level")]
     slowness_level: u8,
+}
+
+// The released signed level only applies Slowness when positive. Preserve
+// valid negative disable values without losing the other Grab settings.
+fn grab_slowness_level<'de, D>(deserializer: D) -> Result<u8, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let level = i32::deserialize(deserializer)?;
+    u8::try_from(level.max(0)).map_err(serde::de::Error::custom)
 }
 
 impl Default for Grab {
@@ -98,6 +109,8 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     }
     if pet.is_some() {
         entities.require_extension(EntitiesExtension::Senses)?;
+        entities.require_extension(EntitiesExtension::PlayerInventory)?;
+        entities.require_extension(EntitiesExtension::PlayerFlight)?;
         mobs.require_extension(MobsExtension::TameStatus)?;
         content.require_extension(WorldExtension::GameTime)?;
         content.require_extension(WorldExtension::RandomDistributions)?;
@@ -171,11 +184,37 @@ pub(crate) fn tick(world: World<'_>) {
     }
 }
 
+// The released pet event reads the real main hand even for an offhand click.
+// A borrowed actual player and both inventory extensions are required above.
+fn empty_selected_main_hand(player: Entity<'_>) -> bool {
+    let Some(slot) = player.player_selected_slot().filter(|slot| *slot < 9) else {
+        return false;
+    };
+    player.player_inventory_item(slot).is_none() && player.player_selected_slot() == Some(slot)
+}
+
 pub(crate) fn interact(args: &mut UseMob<'_>) -> UseResult {
     let (Some(host), Some(player), Some(target)) = (HOST.get(), args.player, args.mob) else {
         return UseResult::Pass;
     };
-    if !args.main_hand || args.stack.count() != 0 || target.flags() & ENTITY_ALIVE == 0 {
+    if target.flags() & ENTITY_ALIVE == 0 {
+        return UseResult::Pass;
+    }
+    if !args.main_hand {
+        // PatTheDogs cancels both hands for an ordinary Wolf when crouching
+        // with an empty main hand. Only the main hand plays pet feedback.
+        // Do not consume, damage or otherwise mutate the offered offhand.
+        if args.sneaking
+            && host.pet.is_some()
+            && target.registry_id() == "minecraft:wolf"
+            && host.mobs.kind(target).is_none()
+            && empty_selected_main_hand(player)
+        {
+            return UseResult::Consume;
+        }
+        return UseResult::Pass;
+    }
+    if args.stack.count() != 0 {
         return UseResult::Pass;
     }
     if args.sneaking {
@@ -305,4 +344,41 @@ fn pet_sound(kind: &str) -> (Option<&'static str>, f32) {
         _ => return (None, 1.),
     };
     (Some(sound), 1.)
+}
+
+#[cfg(test)]
+mod grab_config_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn nonpositive_grab_slowness_disables_without_resetting_other_options() {
+        for level in [i32::MIN, -12, -1, 0] {
+            let config: Grab =
+                serde_json::from_value(json!({"slownessLevel": level, "needsNoHelmet": false}))
+                    .unwrap();
+            assert_eq!(config.slowness_level, 0);
+            assert!(!config.needs_no_helmet);
+        }
+    }
+
+    #[test]
+    fn previous_supported_levels_and_invalid_values_keep_their_policy() {
+        let default: Grab = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(default.slowness_level, 1);
+        assert!(default.needs_no_helmet);
+        for level in [1_u8, 2, u8::MAX] {
+            let config: Grab = serde_json::from_value(json!({"slownessLevel": level})).unwrap();
+            assert_eq!(config.slowness_level, level);
+        }
+        for invalid in [
+            json!(256),
+            json!(-2147483649_i64),
+            json!(1.5),
+            json!("0"),
+            json!(null),
+        ] {
+            assert!(serde_json::from_value::<Grab>(json!({"slownessLevel": invalid})).is_err());
+        }
+    }
 }

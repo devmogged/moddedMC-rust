@@ -1,0 +1,271 @@
+# packages: sophisticated-backpacks.mmc sophisticated-storage.mmc
+# Canonical TANK owner labels on real paid Core Linkers. Stock-only vanilla Anvil rename verifies live carried refresh.
+seed 26074
+area 1024 99 1024 1039 105 1039
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+cmd execute if loaded 1028 100 1028
+expect ^Test passed$
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setblock 1028 100 1028 minecraft:crafting_table
+cmd setblock 1034 100 1028 minecraft:anvil[facing=north]
+cmd setworldspawn 1028 100 1025
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_data={LinkNameKey:3250}]
+cmd item replace entity TestClient hotbar.2 with sophisticatedcore:ender_linker[minecraft:custom_data={LinkNameKey:3252}]
+cmd item replace entity TestClient hotbar.4 with sophisticatedcore:ender_linker[minecraft:custom_data={LinkNameKey:3254}]
+cmd item replace entity TestClient hotbar.5 with sophisticatedcore:ender_linker[minecraft:custom_data={LinkNameKey:3255}]
+cmd item replace entity TestClient hotbar.6 with sophisticatedcore:ender_linker[minecraft:custom_data={LinkNameKey:3256}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:tank[minecraft:custom_name="Spring owner",minecraft:custom_data={LinkNameShell:3251}]
+cmd item replace entity TestClient hotbar.3 with sophisticatedstorage:tank[minecraft:custom_name="Wrong spring alias",minecraft:custom_data={LinkNameShell:3253}]
+cmd item replace entity TestClient hotbar.7 with minecraft:water_bucket
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3250}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:linker_target_name" if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3252}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:linker_target_name" if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3254}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."moddedmc:linker_target_name" if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3255}}}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:linker_target_name" if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3256}}}] unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:linker_target_name" if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_name":"Spring owner","minecraft:custom_data":{LinkNameShell:3251}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_name":"Wrong spring alias","minecraft:custom_data":{LinkNameShell:3253}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:water_bucket",count:1}] run say CANON_TANK_BLANK_PAYERS_READY
+expect CANON_TANK_BLANK_PAYERS_READY$
+client camera {"pos":[1028.5,100,1025.5],"yaw":0,"pitch":25}
+client look_at {"pos":[1028.5,100.5,1028.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client read_screen
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client read_screen {"tooltip_slot":37}
+client assert_result {"pointer":"/slots/37/tooltip/1","equals":"Right-click a compatible storage or craft with one"}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 slot_click {"slot":1,"button":0}
+client-step 10 slot_click {"slot":38,"button":0}
+client-step 10 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/2","equals":"Linked when crafted"}
+client-step 10 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 slot_click {"slot":2,"button":0}
+client-step 10 slot_click {"slot":38,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"tooltip_slot":37}
+client assert_result {"pointer":"/slots/37/tooltip/2","equals":"Linked to: Spring owner"}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3250,"moddedmc:data":[B;83b,83b,84b,49b,1b,0b,0b,0b,0b,0b,0b,0b],"moddedmc:linker_target_name":"Spring owner"}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_name":"Spring owner","minecraft:custom_data":{LinkNameShell:3251,"pumpkin:portable_block_entity":{tankFluid:{Group:1L,Member:1L}}}}}] run say CANON_TANK_KEY_0_PAID
+expect CANON_TANK_KEY_0_PAID$
+client read_screen
+client assert_result {"pointer":"/slots/39/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client read_screen {"tooltip_slot":39}
+client assert_result {"pointer":"/slots/39/tooltip/1","equals":"Right-click a compatible storage or craft with one"}
+client-step 10 slot_click {"slot":39,"button":0}
+client-step 10 slot_click {"slot":1,"button":0}
+client-step 10 slot_click {"slot":38,"button":0}
+client-step 10 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/2","equals":"Linked when crafted"}
+client-step 10 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 10 slot_click {"slot":39,"button":0}
+client-step 10 slot_click {"slot":2,"button":0}
+client-step 10 slot_click {"slot":38,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"tooltip_slot":39}
+client assert_result {"pointer":"/slots/39/tooltip/2","equals":"Linked to: Spring owner"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3252,"moddedmc:data":[B;83b,83b,84b,49b,1b,0b,0b,0b,0b,0b,0b,0b],"moddedmc:linker_target_name":"Spring owner"}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_name":"Spring owner","minecraft:custom_data":{LinkNameShell:3251,"pumpkin:portable_block_entity":{tankFluid:{Group:1L,Member:1L}}}}}] run say CANON_TANK_KEY_2_PAID
+expect CANON_TANK_KEY_2_PAID$
+client-step 10 slot_click {"slot":39,"button":0}
+client-step 10 slot_click {"slot":1,"button":0}
+client-step 10 slot_click {"slot":40,"button":0}
+client-step 10 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 10 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 10 slot_click {"slot":40,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{LinkNameKey:3252}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_name":"Spring owner","minecraft:custom_data":{LinkNameShell:3251,"pumpkin:portable_block_entity":{tankFluid:{Group:1L,Member:1L}}}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_name":"Wrong spring alias","minecraft:custom_data":{LinkNameShell:3253,"pumpkin:portable_block_entity":{tankFluid:{Group:1L,Member:3L}}}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3250,"moddedmc:data":[B;83b,83b,84b,49b,1b,0b,0b,0b,0b,0b,0b,0b],"moddedmc:linker_target_name":"Spring owner"}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" run say CANON_TANK_ALIAS_JOIN_PAID
+expect CANON_TANK_ALIAS_JOIN_PAID$
+client-step 15 close_screen
+# Paid rename of the same real carried canonical primary through the vanilla Anvil.
+cmd experience set TestClient 10 levels
+client camera {"pos":[1034.5,100,1025.5],"yaw":0,"pitch":25}
+client look_at {"pos":[1034.5,100.5,1028.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1028]}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen"}
+client assert_result {"pointer":"/slots/31/count","equals":1}
+client-step 10 slot_click {"slot":31,"button":0}
+client-step 10 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 5 screen_click {"dx":12,"dy":-53}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 5 screen_key {"key":"select_all"}
+client-step 10 type_text {"text":"Spring owner revised"}
+client read_screen
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 10 slot_click {"slot":2,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 10 slot_click {"slot":31,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 15 close_screen
+cmd experience query TestClient levels
+expect TestClient has 9 experience levels
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_name":"Spring owner revised","minecraft:custom_data":{LinkNameShell:3251,"pumpkin:portable_block_entity":{tankFluid:{Group:1L,Member:1L}}}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_name":"Wrong spring alias","minecraft:custom_data":{LinkNameShell:3253,"pumpkin:portable_block_entity":{tankFluid:{Group:1L,Member:3L}}}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3250,"moddedmc:data":[B;83b,83b,84b,49b,1b,0b,0b,0b,0b,0b,0b,0b],"moddedmc:linker_target_name":"Spring owner"}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{LinkNameKey:3252}}}] unless entity @e[type=minecraft:item] run say CANON_TANK_REAL_OWNER_RENAMED
+expect CANON_TANK_REAL_OWNER_RENAMED$
+client camera {"pos":[1028.5,100,1025.5],"yaw":0,"pitch":25}
+client look_at {"pos":[1028.5,100.5,1028.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client read_screen
+client assert_result {"pointer":"/slots/41/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/40/count","equals":1}
+client read_screen {"tooltip_slot":41}
+client assert_result {"pointer":"/slots/41/tooltip/1","equals":"Right-click a compatible storage or craft with one"}
+client-step 10 slot_click {"slot":41,"button":0}
+client-step 10 slot_click {"slot":1,"button":0}
+client-step 10 slot_click {"slot":40,"button":0}
+client-step 10 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/2","equals":"Linked when crafted"}
+client-step 10 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 10 slot_click {"slot":41,"button":0}
+client-step 10 slot_click {"slot":2,"button":0}
+client-step 10 slot_click {"slot":40,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"tooltip_slot":41}
+client assert_result {"pointer":"/slots/41/tooltip/2","equals":"Linked to: Spring owner revised"}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3254,"moddedmc:data":[B;83b,83b,84b,49b,1b,0b,0b,0b,0b,0b,0b,0b],"moddedmc:linker_target_name":"Spring owner revised"}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_name":"Wrong spring alias","minecraft:custom_data":{LinkNameShell:3253,"pumpkin:portable_block_entity":{tankFluid:{Group:1L,Member:3L}}}}}] run say CANON_TANK_KEY_4_PAID
+expect CANON_TANK_KEY_4_PAID$
+client-step 15 close_screen
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_name":"Spring owner revised","minecraft:custom_data":{LinkNameShell:3251,"pumpkin:portable_block_entity":{tankFluid:{Group:1L,Member:1L}}}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_name":"Wrong spring alias","minecraft:custom_data":{LinkNameShell:3253,"pumpkin:portable_block_entity":{tankFluid:{Group:1L,Member:3L}}}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3250,"moddedmc:data":[B;83b,83b,84b,49b,1b,0b,0b,0b,0b,0b,0b,0b],"moddedmc:linker_target_name":"Spring owner"}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3254,"moddedmc:data":[B;83b,83b,84b,49b,1b,0b,0b,0b,0b,0b,0b,0b],"moddedmc:linker_target_name":"Spring owner revised"}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{LinkNameKey:3252}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:water_bucket",count:1}] unless entity @e[type=minecraft:item] run say CANON_TANK_CARRIED_ALIAS_NOT_AUTHORITY
+expect CANON_TANK_CARRIED_ALIAS_NOT_AUTHORITY$
+client camera {"pos":[1026.5,100,1028.5],"yaw":0,"pitch":25}
+client look_at {"pos":[1026.5,99.99,1031.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,99,1031]}
+client hotbar_select {"slot":1}
+client-step 20 use {"ticks":1}
+cmd execute if block 1026 100 1031 sophisticatedstorage:tank if data block 1026 100 1031 {tankFluid:{Group:1L,Member:1L}} unless data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:tank"}] run say CANON_TANK_MEMBER_1_PLACED
+expect CANON_TANK_MEMBER_1_PLACED$
+client camera {"pos":[1030.5,100,1028.5],"yaw":0,"pitch":25}
+client look_at {"pos":[1030.5,99.99,1031.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,99,1031]}
+client hotbar_select {"slot":3}
+client-step 20 use {"ticks":1}
+cmd execute if block 1030 100 1031 sophisticatedstorage:tank if data block 1030 100 1031 {tankFluid:{Group:1L,Member:3L}} unless data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:tank"}] run say CANON_TANK_MEMBER_3_PLACED
+expect CANON_TANK_MEMBER_3_PLACED$
+client camera {"pos":[1030.5,100,1028.5],"yaw":0,"pitch":25}
+client look_at {"pos":[1030.5,100.5,1031.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,100,1031]}
+client hotbar_select {"slot":5}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3255,"moddedmc:data":[B;83b,83b,84b,49b,1b,0b,0b,0b,0b,0b,0b,0b],"moddedmc:linker_target_name":"Spring owner revised"}}}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" if data block 1026 100 1031 {tankFluid:{Group:1L,Member:1L}} if data block 1030 100 1031 {tankFluid:{Group:1L,Member:3L}} unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}] run say CANON_TANK_FIELD_5_PAID
+expect CANON_TANK_FIELD_5_PAID$
+client camera {"pos":[1026.5,100,1028.5],"yaw":0,"pitch":25}
+client look_at {"pos":[1026.5,100.5,1031.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1031]}
+client hotbar_select {"slot":7}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}] if data block 1026 100 1031 {tankFluid:{Group:1L,Member:1L}} if data block 1030 100 1031 {tankFluid:{Group:1L,Member:3L}} unless data block 1026 100 1031 tankFluid.amount unless data block 1030 100 1031 tankFluid.amount unless entity @e[type=minecraft:item] run say CANON_TANK_WARM_FLUID_PAID
+expect CANON_TANK_WARM_FLUID_PAID$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3250,"moddedmc:data":[B;83b,83b,84b,49b,1b,0b,0b,0b,0b,0b,0b,0b],"moddedmc:linker_target_name":"Spring owner"}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3254,"moddedmc:data":[B;83b,83b,84b,49b,1b,0b,0b,0b,0b,0b,0b,0b],"moddedmc:linker_target_name":"Spring owner revised"}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3255,"moddedmc:data":[B;83b,83b,84b,49b,1b,0b,0b,0b,0b,0b,0b,0b],"moddedmc:linker_target_name":"Spring owner revised"}}}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3256}}}] unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:linker_target_name" unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{LinkNameKey:3252}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}] if data block 1026 100 1031 {tankFluid:{Group:1L,Member:1L}} if data block 1030 100 1031 {tankFluid:{Group:1L,Member:3L}} unless data block 1026 100 1031 tankFluid.amount unless data block 1030 100 1031 tankFluid.amount unless entity @e[type=minecraft:item] run say CANON_TANK_WARM_PAID
+expect CANON_TANK_WARM_PAID$
+client assert_no_render_errors
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd forceload add 1024 1024 1039 1039
+cmd execute if loaded 1028 100 1028
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3250,"moddedmc:data":[B;83b,83b,84b,49b,1b,0b,0b,0b,0b,0b,0b,0b],"moddedmc:linker_target_name":"Spring owner"}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3254,"moddedmc:data":[B;83b,83b,84b,49b,1b,0b,0b,0b,0b,0b,0b,0b],"moddedmc:linker_target_name":"Spring owner revised"}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3255,"moddedmc:data":[B;83b,83b,84b,49b,1b,0b,0b,0b,0b,0b,0b,0b],"moddedmc:linker_target_name":"Spring owner revised"}}}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3256}}}] unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:linker_target_name" unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{LinkNameKey:3252}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}] if data block 1026 100 1031 {tankFluid:{Group:1L,Member:1L}} if data block 1030 100 1031 {tankFluid:{Group:1L,Member:3L}} unless data block 1026 100 1031 tankFluid.amount unless data block 1030 100 1031 tankFluid.amount unless entity @e[type=minecraft:item] run say CANON_TANK_COLD_SNAPSHOT
+expect CANON_TANK_COLD_SNAPSHOT$
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/tooltip/2","equals":"Linked to: Spring owner"}
+client read_screen {"tooltip_slot":40}
+client assert_result {"pointer":"/slots/40/tooltip/2","equals":"Linked to: Spring owner revised"}
+client read_screen {"tooltip_slot":41}
+client assert_result {"pointer":"/slots/41/tooltip/2","equals":"Linked to: Spring owner revised"}
+client read_screen {"tooltip_slot":42}
+client assert_result {"pointer":"/slots/42/tooltip/1","equals":"Right-click a compatible storage or craft with one"}
+client-step 15 close_screen
+client camera {"pos":[1026.5,100,1028.5],"yaw":0,"pitch":25}
+client look_at {"pos":[1026.5,100.5,1031.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1031]}
+client hotbar_select {"slot":6}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3256,"moddedmc:data":[B;83b,83b,84b,49b,1b,0b,0b,0b,0b,0b,0b,0b],"moddedmc:linker_target_name":"Spring owner revised"}}}] unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" if data block 1026 100 1031 {tankFluid:{Group:1L,Member:1L}} if data block 1030 100 1031 {tankFluid:{Group:1L,Member:3L}} unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}] run say CANON_TANK_FIELD_6_PAID
+expect CANON_TANK_FIELD_6_PAID$
+client camera {"pos":[1030.5,100,1028.5],"yaw":0,"pitch":25}
+client look_at {"pos":[1030.5,100.5,1031.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,100,1031]}
+client hotbar_select {"slot":7}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:water_bucket",count:1}] if data block 1026 100 1031 {tankFluid:{Group:1L,Member:1L}} if data block 1030 100 1031 {tankFluid:{Group:1L,Member:3L}} unless data block 1026 100 1031 tankFluid.amount unless data block 1030 100 1031 tankFluid.amount unless entity @e[type=minecraft:item] run say CANON_TANK_COLD_FLUID_RETURN
+expect CANON_TANK_COLD_FLUID_RETURN$
+client camera {"pos":[1026.5,100,1028.5],"yaw":0,"pitch":25}
+client look_at {"pos":[1026.5,100.5,1031.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1031]}
+client hotbar_select {"slot":8}
+cmd item replace entity TestClient hotbar.2 with minecraft:bucket
+client hotbar_select {"slot":2}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless data block 1026 100 1031 tankFluid.amount unless data block 1030 100 1031 tankFluid.amount unless entity @e[type=minecraft:item] run say CANON_TANK_NO_SECOND_FLUID
+expect CANON_TANK_NO_SECOND_FLUID$
+# Clear a real paid key in the ordinary inventory matrix. Both old and new snapshots stay distinct.
+client open_screen {"screen":"inventory"}
+client-step 10 slot_click {"slot":42,"button":0}
+client-step 10 slot_click {"slot":1,"button":0}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/1","equals":"Right-click a compatible storage or craft with one"}
+client-step 10 slot_click {"slot":0,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 10 slot_click {"slot":42,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"tooltip_slot":42}
+client assert_result {"pointer":"/slots/42/tooltip/1","equals":"Right-click a compatible storage or craft with one"}
+client-step 15 close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3250,"moddedmc:data":[B;83b,83b,84b,49b,1b,0b,0b,0b,0b,0b,0b,0b],"moddedmc:linker_target_name":"Spring owner"}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3254,"moddedmc:data":[B;83b,83b,84b,49b,1b,0b,0b,0b,0b,0b,0b,0b],"moddedmc:linker_target_name":"Spring owner revised"}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3255,"moddedmc:data":[B;83b,83b,84b,49b,1b,0b,0b,0b,0b,0b,0b,0b],"moddedmc:linker_target_name":"Spring owner revised"}}}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkNameKey:3256}}}] unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview" unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:linker_target_name" unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{LinkNameKey:3252}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:water_bucket",count:1}] if data block 1026 100 1031 {tankFluid:{Group:1L,Member:1L}} if data block 1030 100 1031 {tankFluid:{Group:1L,Member:3L}} unless data block 1026 100 1031 tankFluid.amount unless data block 1030 100 1031 tankFluid.amount unless entity @e[type=minecraft:item] run say CANON_TANK_FINAL_NO_COPY
+expect CANON_TANK_FINAL_NO_COPY$
+cmd clear TestClient sophisticatedcore:ender_linker 0
+expect Found 4 matching item\(s\) on player TestClient\b
+client assert_no_render_errors
+client disconnect
+stop

@@ -1,7 +1,11 @@
 // Compare class files as data. No release classes are linked or loaded.
 import java.io.BufferedInputStream;
 import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.EOFException;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.io.PrintStream;
 import java.lang.classfile.AttributedElement;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.CodeTransform;
@@ -75,9 +79,48 @@ class CompareMethods {
         return bytes;
     }
 
-    public static void main(String[] args) throws IOException, NoSuchAlgorithmException {
-        var input = new DataInputStream(new BufferedInputStream(System.in));
-        var hash = MessageDigest.getInstance("SHA-256");
+    private static final class FramedOutput extends OutputStream {
+        private final DataOutputStream wire;
+        private final byte[] buffer = new byte[65536];
+        private int used;
+
+        FramedOutput(DataOutputStream wire) { this.wire = wire; }
+
+        @Override
+        public void write(int value) throws IOException {
+            if (used == buffer.length) flush();
+            buffer[used++] = (byte) value;
+        }
+
+        @Override
+        public void write(byte[] value, int start, int count) throws IOException {
+            while (count > 0) {
+                if (used == buffer.length) flush();
+                int amount = Math.min(count, buffer.length - used);
+                System.arraycopy(value, start, buffer, used, amount);
+                start += amount;
+                count -= amount;
+                used += amount;
+            }
+        }
+
+        @Override
+        public void flush() throws IOException {
+            if (used == 0) return;
+            wire.writeInt(used);
+            wire.write(buffer, 0, used);
+            wire.flush();
+            used = 0;
+        }
+
+        void finish() throws IOException {
+            flush();
+            wire.writeInt(0);
+            wire.flush();
+        }
+    }
+
+    private static void readRequest(DataInputStream input, MessageDigest hash) throws IOException {
         int total = 0;
         for (int size; (size = input.readInt()) != 0;) {
             var before = read(input, size);
@@ -92,5 +135,34 @@ class CompareMethods {
             if (total > (8 << 20)) throw new IOException("method report exceeds 8 MiB");
             System.out.println(row);
         }
+    }
+
+    public static void main(String[] args) throws IOException, NoSuchAlgorithmException {
+        var input = new DataInputStream(new BufferedInputStream(System.in));
+        var hash = MessageDigest.getInstance("SHA-256");
+        if (args.length == 1 && args[0].equals("--request-stream")) {
+            var original = System.out;
+            var wire = new DataOutputStream(original);
+            while (true) {
+                int count;
+                try {
+                    count = input.readInt();
+                } catch (EOFException e) {
+                    return;
+                }
+                if (count != 0) throw new IOException("Invalid reader options");
+                var output = new FramedOutput(wire);
+                var response = new PrintStream(output, false, original.charset());
+                System.setOut(response);
+                try {
+                    readRequest(input, hash);
+                    if (response.checkError()) throw new IOException("CompareMethods response failed");
+                    output.finish();
+                } finally {
+                    System.setOut(original);
+                }
+            }
+        }
+        readRequest(input, hash);
     }
 }

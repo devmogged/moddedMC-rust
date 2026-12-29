@@ -22,6 +22,8 @@ use std::{
 };
 
 pub const ID: &str = crate::release_machine_owners::RECEIVER[0];
+// The native persisted receiver has one singleton upgrade, not a stackable bank.
+const _: () = assert!(crate::release_layouts::RECEIVER_UPGRADE_LIMIT == 1);
 type Compound = HashMap<String, Value>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -192,7 +194,10 @@ impl Panel {
 }
 
 pub fn accepts(raw: &[u8]) -> bool {
-    Stack::parse(raw).is_some_and(|s| s.count == 1 && s.id == Upgrade::Chunkload.id())
+    Stack::parse(raw).is_some_and(|s| {
+        s.count == u32::from(crate::release_layouts::RECEIVER_UPGRADE_LIMIT)
+            && s.id == Upgrade::Chunkload.id()
+    })
 }
 
 pub fn upgrade(nbt: &[u8]) -> Option<Option<Vec<u8>>> {
@@ -359,17 +364,34 @@ fn walk(
     site: Pos,
     budget: &mut usize,
 ) -> Result<(), Error> {
-    let mut probed = HashMap::new();
-    topology::extend(
+    let mut probed = HashMap::<Pos, Option<topology::Node>>::new();
+    let mut missing = [site; 6];
+    let mut states = [content::UNLOADED_STATE; 6];
+    topology::extend_batched(
         graph,
-        |pos| {
-            *probed.entry(pos).or_insert_with(|| {
-                let mut state = [content::UNLOADED_STATE];
-                world
-                    .read(&[pos], &mut state)
-                    .then(|| blocks::node(api.content, state[0]))
-                    .flatten()
-            })
+        |positions, out| {
+            out.clear();
+            let mut miss_len = 0usize;
+            for &pos in positions {
+                if !probed.contains_key(&pos) {
+                    missing[miss_len] = pos;
+                    miss_len += 1;
+                }
+            }
+            if miss_len > 0 {
+                if world.read(&missing[..miss_len], &mut states[..miss_len]) {
+                    for (&pos, &state) in missing[..miss_len].iter().zip(&states[..miss_len]) {
+                        probed.insert(pos, blocks::node(api.content, state));
+                    }
+                } else {
+                    for &pos in &missing[..miss_len] {
+                        probed.insert(pos, None);
+                    }
+                }
+            }
+            for &pos in positions {
+                out.push(probed.get(&pos).copied().flatten());
+            }
         },
         site,
         budget,
@@ -487,4 +509,16 @@ pub fn graph(
         local,
         remote,
     })
+}
+
+#[test]
+fn released_receiver_upgrade_limit_preserves_singleton_acceptance() -> Result<(), &'static str> {
+    let raw = crate::indicator(Upgrade::Chunkload.id()).ok_or("chunkload item")?;
+    let stack = Stack::parse(&raw).ok_or("chunkload stack")?;
+    let doubled = stack.with_count(2).ok_or("two chunkload items")?;
+    let wrong = crate::indicator("storagenetwork:stack_upgrade").ok_or("other upgrade")?;
+    assert!(accepts(&raw));
+    assert!(!accepts(&doubled));
+    assert!(!accepts(&wrong));
+    Ok(())
 }

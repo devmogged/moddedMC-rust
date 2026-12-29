@@ -487,7 +487,7 @@ fn exchange_at(
     let guest = manual_context.and_then(|ctx| ctx.guest_holder.map(|holder| (ctx, holder)));
     if let Some((ctx, holder)) = guest {
         if !tag.is_some_and(manual_action)
-            || !guest_resources(ctx)
+            || !guest_resource_page(ctx, ctx.page)
             || (ctx.bag, ctx.carrier_tier()) != (id, tier)
             || !guest_write_allowed(world, entity, ctx, holder)
         {

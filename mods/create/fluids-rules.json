@@ -2,6 +2,7 @@
   "native": {
     "namespace": "create",
     "abi": 1,
+    "registration_glue": true,
     "rows": [
       {
         "field": "com/simibubi/create/AllFluids#HONEY"

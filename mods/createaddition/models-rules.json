@@ -113,5 +113,22 @@
     }
   },
   "createaddition:electric_motor": {"posed_axes": {"facing": ["down", "up", "north", "east", "south", "west"]}},
-  "createaddition:alternator": {"posed_axes": {"facing": ["down", "up", "north", "east", "south", "west"]}}
+  "createaddition:alternator": {"posed_axes": {"facing": ["down", "up", "north", "east", "south", "west"]}},
+  "native_pose_rows": {
+    "MOTOR_NATIVE_POSE_ROWS": {
+      "patterns": [
+        "createaddition:electric_motor",
+        "createaddition:alternator"
+      ],
+      "order": [
+        "facing=down",
+        "facing=up",
+        "facing=north",
+        "facing=south",
+        "facing=west",
+        "facing=east"
+      ],
+      "face": "facing"
+    }
+  }
 }

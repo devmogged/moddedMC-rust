@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline check of future Java 26.3 moving-view actor lifecycle receipts."""
+"""Offline check of future moving-view actor lifecycle receipts for exact registry versions."""
 
 import argparse
 from collections import Counter
@@ -15,11 +15,17 @@ from check_native_brewing_revision import boot_logs, expectation, lines, read, s
 FIXTURE = Path(__file__).resolve().parents[1] / "tests/fixtures/tracker-moving-view/scenario.txt"
 PACKET_LIMIT = 32 << 20
 REGISTRY_LIMIT = 8 << 20
-# Source: #618-inclusive engine, Java 26.3 protocol 777 packet/entity registries.
+# Exact packet/entity registry metadata from #618 (777) and d06740eb (778).
+# Keep the historical maps unchanged; no inference from capture bytes.
 PACKETS = {"add_entity": 1, "forget_level_chunk": 38, "login": 50,
            "remove_entities": 78, "respawn": 84, "set_chunk_cache_center": 96,
            "set_chunk_cache_radius": 97, "system_chat": 124}
 KINDS = {"item": 72, "experience_orb": 50}
+PACKETS_778 = {"add_entity": 1, "forget_level_chunk": 39, "login": 51,
+               "remove_entities": 79, "respawn": 85, "set_chunk_cache_center": 97,
+               "set_chunk_cache_radius": 98, "system_chat": 125}
+KINDS_778 = {"item": 74, "experience_orb": 50}
+REGISTRIES = {777: (PACKETS, KINDS), 778: (PACKETS_778, KINDS_778)}
 REGIONS = {"park": (71, 64), "west": (64, 64), "east": (78, 64)}
 PHASES = {
     "watch_a": (("park", "park"), ("west", "west"), ("a_east", "east"),
@@ -58,18 +64,25 @@ def unique_object(pairs):
     return result
 
 
+def registry_layout(version):
+    if type(version) is not int or version not in REGISTRIES:
+        raise ValueError("expected exact packet registry metadata version 777 or 778")
+    return REGISTRIES[version]
+
+
 def validate_registries(packet_data, entity_data):
     packets = json.loads(packet_data, object_pairs_hook=unique_object)
     entities = json.loads(entity_data, object_pairs_hook=unique_object)
-    if type(packets["version"]) is not int or packets["version"] != 777:
-        raise ValueError("expected Java 26.3 packet registry, protocol 777")
+    version = packets["version"]
+    packet_ids, kind_ids = registry_layout(version)
     play = packets["clientbound"]["play"]
     if any(type(play[name]) is not int or play[name] != number
-           for name, number in PACKETS.items()):
+           for name, number in packet_ids.items()):
         raise ValueError("unexpected packet registry")
     if any(type(entities[name]["id"]) is not int or entities[name]["id"] != number
-           for name, number in KINDS.items()):
+           for name, number in kind_ids.items()):
         raise ValueError("unexpected actor registry")
+    return version
 
 
 class Reader:
@@ -131,8 +144,9 @@ def frames(data):
         yield packet, reader.take(size)
 
 
-def view_login(payload):
-    """Decode the Java 26.3 LOGIN through its final flags, not guessed offsets."""
+def view_login(payload, registry_version=777):
+    """Decode the selected exact LOGIN through its final flags, not guessed offsets."""
+    registry_layout(registry_version)
     r = Reader(payload)
     if struct.unpack(">i", r.take(4))[0] <= 0:
         raise ValueError("invalid player entity ID")
@@ -147,11 +161,15 @@ def view_login(payload):
     r.count(1024)  # synced dimension-type ID
     if r.string() != "minecraft:overworld":
         raise ValueError("unexpected login dimension")
-    r.take(8)  # hashed seed (actual raw seed is checked independently)
+    # The d06740eb CLogin writer omits hashed seed and debug from V_26_4.
+    # The raw scenario seed remains independently checked.
+    if registry_version == 777:
+        r.take(8)  # hashed seed
     r.count(3)  # game mode
     r.count(4)  # optional previous mode
-    r.boolean()
-    r.boolean()
+    if registry_version == 777:
+        r.boolean()  # debug
+    r.boolean()  # flat
     if r.boolean():
         r.string()
         r.take(8)
@@ -218,8 +236,9 @@ def identities_at(region):
     return {identity for identity, actor in ACTORS.items() if actor[0] == region}
 
 
-def check_capture(name, data):
+def check_capture(name, data, registry_version=777):
     """Exact entering/leaving deltas per interval, guarding stationary pairings."""
+    packet_ids, kind_ids = registry_layout(registry_version)
     schedule = PHASES[name]
     ids = {}
     reverse = {}
@@ -232,25 +251,25 @@ def check_capture(name, data):
     view = None
     previous = None
     for packet, payload in frames(data):
-        if packet == PACKETS["login"]:
+        if packet == packet_ids["login"]:
             if logged_in:
                 raise ValueError("second login in one connection")
-            view_login(payload)
+            view_login(payload, registry_version)
             logged_in = True
-        elif packet == PACKETS["respawn"]:
+        elif packet == packet_ids["respawn"]:
             raise ValueError("respawn could clear the tracked actors")
-        elif packet == PACKETS["set_chunk_cache_radius"]:
+        elif packet == packet_ids["set_chunk_cache_radius"]:
             r = Reader(payload)
             if r.varint() != 3:
                 raise ValueError("unexpected view distance change")
             r.done()
-        elif packet == PACKETS["set_chunk_cache_center"]:
+        elif packet == packet_ids["set_chunk_cache_center"]:
             view = center(payload)
-        elif packet == PACKETS["forget_level_chunk"]:
+        elif packet == packet_ids["forget_level_chunk"]:
             z, x = struct.unpack(">2i", payload)
             if (x, z) in REGIONS.values():
                 forgets[x, z] += 1
-        elif packet == PACKETS["add_entity"]:
+        elif packet == packet_ids["add_entity"]:
             entity_id, identity, kind, pos = spawn(payload)
             if entity_id in reverse and reverse[entity_id] != identity:
                 raise ValueError("known runtime ID reused by a different actor")
@@ -261,13 +280,13 @@ def check_capture(name, data):
             if identity in ids and ids[identity] != entity_id:
                 raise ValueError("runtime identity changed within one native boot")
             _, expected_kind, expected_pos = ACTORS[identity]
-            if kind != KINDS[expected_kind] or math.dist(pos, expected_pos) > 1.5:
+            if kind != kind_ids[expected_kind] or math.dist(pos, expected_pos) > 1.5:
                 raise ValueError("wrong actual marker kind or position")
             ids[identity] = entity_id
             reverse[entity_id] = identity
             active.add(identity)
             adds[identity] += 1
-        elif packet == PACKETS["remove_entities"]:
+        elif packet == packet_ids["remove_entities"]:
             for entity_id in removals(payload):
                 identity = reverse.get(entity_id)
                 if identity is None:
@@ -276,7 +295,7 @@ def check_capture(name, data):
                     raise ValueError("duplicate or unmatched marker removal")
                 active.remove(identity)
                 drops[identity] += 1
-        elif packet == PACKETS["system_chat"]:
+        elif packet == packet_ids["system_chat"]:
             value = marker(payload)
             if value is None:
                 continue
@@ -308,10 +327,10 @@ def check_capture(name, data):
     return ids
 
 
-def check_captures(captures):
+def check_captures(captures, registry_version=777):
     if set(captures) != set(PHASES):
         raise ValueError("expected exactly four independent connection captures")
-    by_viewer = {name: check_capture(name, data) for name, data in captures.items()}
+    by_viewer = {name: check_capture(name, data, registry_version) for name, data in captures.items()}
     for left, right in (("watch_a", "watch_b"), ("cold_a", "cold_b")):
         combined = dict(by_viewer[left])
         for identity, entity_id in by_viewer[right].items():
@@ -410,7 +429,7 @@ def main():
     args = parser.parse_args()
     try:
         registry_bytes = [bounded_read(path, REGISTRY_LIMIT) for path in (args.packets, args.entities)]
-        validate_registries(*registry_bytes)
+        registry_version = validate_registries(*registry_bytes)
         files = {path.name: path for path in args.captures.glob("bot-*.packets")}
         if set(files) != {f"bot-{name}.packets" for name in PHASES}:
             raise ValueError("unexpected/missing captured connection files")
@@ -418,7 +437,7 @@ def main():
                     for name in PHASES}
         raw, console = read(args.log), read(args.transcript)
         ticks = check_console(FIXTURE.read_text(encoding="utf-8"), console.decode("utf-8-sig"), raw)
-        receipt = check_captures(captured)
+        receipt = check_captures(captured, registry_version)
     except (OSError, ValueError, KeyError, TypeError, RuntimeError, struct.error) as exc:
         parser.exit(1, f"Receipt refused: {exc}\n")
     for name, data in captured.items():

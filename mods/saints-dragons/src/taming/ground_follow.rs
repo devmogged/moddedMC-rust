@@ -34,6 +34,47 @@ fn horizontal(x: f64, z: f64) -> Option<[f64; 2]> {
     (length * length >= 1e-6).then(|| [x / length, z / length])
 }
 
+// java.util.UUID.hashCode folds all four signed big-endian words by XOR.
+fn uuid_heading(uuid: [u8; 16]) -> [f64; 2] {
+    let (words, _) = uuid.as_chunks::<4>();
+    let hash = words
+        .iter()
+        .copied()
+        .map(i32::from_be_bytes)
+        .fold(0, std::ops::BitXor::bitxor);
+    let angle = f64::from(hash.rem_euclid(360)).to_radians();
+    [angle.cos(), angle.sin()]
+}
+
+// DragonOwnerFollowTarget.groundTarget: away from the mount, then opposite
+// horizontal movement, then opposite actual look, then the dragon's UUID.
+fn mounted_direction(
+    relative: [f64; 2],
+    motion: [f64; 2],
+    yaw: f32,
+    pitch: f32,
+    uuid: impl FnOnce() -> Option<[u8; 16]>,
+) -> Option<[f64; 2]> {
+    if !relative.iter().all(|n| n.is_finite()) {
+        return None;
+    }
+    if let Some(direction) = horizontal(relative[0], relative[1]) {
+        return Some(direction);
+    }
+    if !motion.iter().all(|n| n.is_finite()) {
+        return None;
+    }
+    if let Some(direction) = horizontal(-motion[0], -motion[1]) {
+        return Some(direction);
+    }
+    if !yaw.is_finite() || !pitch.is_finite() {
+        return None;
+    }
+    let yaw = f64::from(yaw).to_radians();
+    let projected = f64::from(pitch).to_radians().cos();
+    horizontal(yaw.sin() * projected, -yaw.cos() * projected).or_else(|| uuid().map(uuid_heading))
+}
+
 fn standable(
     world: World<'_>,
     mob: Entity<'_>,
@@ -141,10 +182,15 @@ pub(super) fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, owner_id: i3
         let clear = clearance(width(body), mount_width);
         (start, stop) = mounted_thresholds(start, stop, clear);
         let delta = offset(view.position, anchor.position);
-        let yaw = f64::from(anchor.yaw).to_radians();
-        let [x, z] = horizontal(delta[0], delta[2])
-            .or_else(|| horizontal(-anchor.motion[0], -anchor.motion[2]))
-            .unwrap_or([yaw.sin(), -yaw.cos()]);
+        let Some([x, z]) = mounted_direction(
+            [delta[0], delta[2]],
+            [anchor.motion[0], anchor.motion[2]],
+            anchor.yaw,
+            anchor.pitch,
+            || crate::MOBS.get().and_then(|mobs| mobs.uuid(mob)),
+        ) else {
+            return false;
+        };
         let preferred = add(anchor.position, [x * clear, 0.0, z * clear]);
         let projection_y = if anchor.on_ground {
             anchor.position[1] + 3.0
@@ -215,5 +261,87 @@ pub(super) fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, owner_id: i3
             false
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn assert_direction(actual: Option<[f64; 2]>, expected: [f64; 2]) {
+        let actual = actual.expect("direction");
+        for i in 0..2 {
+            assert!((actual[i] - expected[i]).abs() < 1e-12);
+        }
+    }
+
+    #[test]
+    fn mounted_direction_preserves_position_motion_and_look_priority() {
+        let unused_uuid = || panic!("nondegenerate direction must not query a UUID");
+        assert_direction(
+            mounted_direction([3.0, 4.0], [-1.0, 0.0], 90.0, 90.0, unused_uuid),
+            [0.6, 0.8],
+        );
+        assert_direction(
+            mounted_direction([0.0001, 0.0], [-3.0, 4.0], 90.0, 90.0, unused_uuid),
+            [0.6, -0.8],
+        );
+        for pitch in [0.0, 60.0, -60.0, 89.9, -89.9] {
+            assert_direction(
+                mounted_direction([0.0; 2], [0.0; 2], 90.0, pitch, unused_uuid),
+                [1.0, 0.0],
+            );
+        }
+        assert_direction(
+            mounted_direction([0.0; 2], [0.0; 2], 0.0, 0.0, unused_uuid),
+            [0.0, -1.0],
+        );
+    }
+
+    #[test]
+    fn degenerate_look_uses_the_signed_uuid_angle_independent_of_mount_yaw() {
+        let mut negative = [0; 16];
+        negative[..4].copy_from_slice(&i32::MIN.to_be_bytes());
+        let angle = 232.0_f64.to_radians();
+        for pitch in [90.0, -90.0, 89.95, -89.95] {
+            for yaw in [0.0, 90.0, 180.0, -90.0] {
+                assert_direction(
+                    mounted_direction([0.0; 2], [0.0; 2], yaw, pitch, || Some(negative)),
+                    [angle.cos(), angle.sin()],
+                );
+            }
+        }
+
+        let mut minus_one = [0; 16];
+        minus_one[..4].copy_from_slice(&(-1_i32).to_be_bytes());
+        let angle = 359.0_f64.to_radians();
+        assert_direction(Some(uuid_heading(minus_one)), [angle.cos(), angle.sin()]);
+
+        let bytes = [
+            0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xff, 0xfe, 0xdc, 0xba, 0x98, 0x76, 0x54,
+            0x32, 0x10,
+        ];
+        let angle = 15.0_f64.to_radians();
+        assert_direction(Some(uuid_heading(bytes)), [angle.cos(), angle.sin()]);
+    }
+
+    #[test]
+    fn degenerate_or_invalid_direction_fails_closed_if_required_input_is_unavailable() {
+        assert_eq!(
+            mounted_direction([0.0; 2], [0.0; 2], 15.0, -90.0, || None),
+            None
+        );
+        let unused_uuid = || panic!("invalid direction must not query a UUID");
+        for (relative, motion, yaw, pitch) in [
+            ([f64::NAN, 0.0], [0.0; 2], 0.0, 0.0),
+            ([0.0; 2], [f64::INFINITY, 0.0], 0.0, 0.0),
+            ([0.0; 2], [0.0; 2], f32::NAN, 0.0),
+            ([0.0; 2], [0.0; 2], 0.0, f32::INFINITY),
+        ] {
+            assert_eq!(
+                mounted_direction(relative, motion, yaw, pitch, unused_uuid),
+                None
+            );
+        }
     }
 }

@@ -1,3 +1,4 @@
+# -Seed 12345
 # The original Raycat forces a real, navigable retreat and disarms a live Nucleeper.
 mods target/mods/alexscaves.mmc
 start
@@ -19,20 +20,30 @@ bot physics manual
 cmd gamemode survival witness
 cmd tp witness 12.5 150 0.5
 await 14 \[bot\] teleported to .*12\.5.*0\.5
+# Verify the same marked payer before the live actor exists, so polling cannot consume its spawn or charge cue.
+cmd item replace entity witness weapon.mainhand with minecraft:flint_and_steel[minecraft:damage=7,minecraft:custom_data={SirenDisarm:963}]
+await-cmd 8 ^Test passed$ && execute if entity @a[name=witness,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity witness Inventory[{Slot:0b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{SirenDisarm:963}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SirenDisarm:963}}}}]
 cmd summon alexscaves:nucleeper 14.5 150 0.5 {PersistenceRequired:1b,Tags:["flees_raycat"]}
-cmd item replace entity witness weapon.mainhand with minecraft:flint_and_steel
 await 10 \[bot\] entity dimensions creeper .*0\.9800 3\.9500
 bot use-entity minecraft:creeper 14.5 150 0.5 main
 await 10 \[bot\] entity sound: alexscaves:nucleeper_charge
+await-cmd 8 ^Test passed$ && execute if data entity witness Inventory[{Slot:0b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{SirenDisarm:963}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SirenDisarm:963}}}}]
 await-cmd 7 ^Test passed$ && execute if block 4 150 4 minecraft:redstone_wire[power=15]
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=flees_raycat,limit=1] UUID
+await-cmd 8 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.0*[1-9]\d*)f$ && data get entity @e[tag=flees_raycat,limit=1] Health
 # The real cat is initially close to the actual mob. Remove the player as
 # quarry without killing or editing the threatened Nucleeper.
 cmd execute at @e[tag=flees_raycat,limit=1] run summon alexscaves:raycat ~-1 ~ ~ {NoAI:1b,PersistenceRequired:1b,Tags:["countering_raycat"]}
 cmd gamemode spectator witness
 await-cmd 14 ^Test passed\. Count: 1$ && execute at @e[tag=countering_raycat,limit=1] if entity @e[tag=flees_raycat,distance=4..]
 await-cmd 8 ^Test passed$ && execute if block 4 150 4 minecraft:redstone_wire[power=0] if block 4 150 2 alexscaves:nuclear_siren[powered=false]
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=flees_raycat,limit=1] UUID
+await-cmd 8 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.0*[1-9]\d*)f$ && data get entity @e[tag=flees_raycat,limit=1] Health
 wait 17
 await-cmd 8 ^Test passed$ && execute if entity @e[tag=flees_raycat] if entity @e[tag=countering_raycat] unless entity @e[type=alexscaves:nuclear_explosion] if block 4 150 4 minecraft:redstone_wire[power=0]
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=flees_raycat,limit=1] UUID
+await-cmd 8 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.0*[1-9]\d*)f$ && data get entity @e[tag=flees_raycat,limit=1] Health
+await-cmd 8 ^Test passed$ && execute if data entity witness Inventory[{Slot:0b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{SirenDisarm:963}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SirenDisarm:963}}}}]
 reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
 bot quit
 stop

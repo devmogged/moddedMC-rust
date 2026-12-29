@@ -25,7 +25,7 @@ const TAME: &str = "alexsmobs:mudskipper_tameables";
 const BREED: &str = crate::release_diets::food::MUDSKIPPER;
 const FOOD: &str = "alexsmobs:mudskipper_foodstuffs";
 
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Shot {
     id: i32,
     uuid: [u8; 16],
@@ -33,7 +33,7 @@ struct Shot {
     velocity: [f64; 3],
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 struct State {
     owner: Option<[u8; 16]>,
@@ -89,15 +89,17 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice::<Self>(&b).ok())
-            .filter(|s| s.command < 3)
-            .unwrap_or_default()
+        crate::load_mob_state_cached_custom(mob, |mob| {
+            mobs::require()
+                .ok()
+                .and_then(|m| m.state(mob))
+                .and_then(|b| serde_json::from_slice::<Self>(&b).ok())
+                .filter(|s| s.command < 3)
+                .unwrap_or_default()
+        })
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        crate::save_mob_state(mob, self)
+        crate::save_mob_state_cached(mob, self)
     }
     fn timers(&mut self, wet: bool) {
         self.swim = if wet {
@@ -724,7 +726,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             if s.tempt_cooldown > 0 {
                 return false;
             }
-            let Some((_, at)) = items::nearest(world, mob, 10., |e| LURE.attracts(e)) else {
+            let Some((_, at)) = items::nearest_player(world, mob, 10., |e| LURE.attracts(e)) else {
                 return false;
             };
             if tick {
@@ -1132,15 +1134,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "alexsmobs:mudskipper_hurt",
         "alexsmobs:mudskipper_walk",
     )?;
-    moddedmc_api::items::require().map_err(missing)?.add_item(
-        reg,
-        &moddedmc_api::items::Item {
-            id: BUCKET,
-            display_name: "Bucket of Mudskipper",
-            carrier: "minecraft:cod_bucket",
-            model: "minecraft:item/cod_bucket",
-        },
-    )?;
+    super::fish_bucket::register_cod_carrier(reg, BUCKET, "Bucket of Mudskipper")?;
     interaction::require()
         .map_err(missing)?
         .on_use_mob(reg, KIND, super::pack2::use_mob)?;

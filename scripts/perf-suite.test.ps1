@@ -16,8 +16,10 @@ try {
     Copy-Item "$PSScriptRoot/perf.ps1", "$PSScriptRoot/perf-suite.ps1" -Destination $dir
     $tokens = $null
     $parseErrors = $null
-    $null = [Management.Automation.Language.Parser]::ParseFile("$dir/perf.ps1", [ref]$tokens, [ref]$parseErrors)
-    if ($parseErrors.Count) { throw "Benchmark wrapper has parse errors: $parseErrors" }
+    foreach ($script in 'perf.ps1', 'perf-suite.ps1') {
+        $null = [Management.Automation.Language.Parser]::ParseFile("$dir/$script", [ref]$tokens, [ref]$parseErrors)
+        if ($parseErrors.Count) { throw "$script has parse errors: $parseErrors" }
+    }
     New-Item -ItemType Directory -Path "$fixture/tests/bench", "$fixture/mods" -Force | Out-Null
     Set-Content "$fixture/tests/bench/perf-boot.txt" 'start'
     New-Item -ItemType Directory -Path "$fixture/tests/bench/suite" | Out-Null
@@ -25,14 +27,15 @@ try {
     Write-TestArchive 'mods/create.mmc' 'mod.json' '{"id":"create"}'
     Write-TestArchive 'mods/addon.mmc' 'mod.json' '{"id":"addon","dependencies":["create"]}'
     Write-TestArchive 'mods/createaddition.mmc' 'mod.json' '{"id":"createaddition"}'
-    Write-TestArchive 'server.jar' 'version.json' '{"id":"26.3"}'
+    Write-TestArchive 'server.jar' 'version.json' '{"id":"26.4.1"}'
     $sha = 'f' * 40
     @{ main = $sha; commit = 'e' * 40; merges = @(1..10 | ForEach-Object {
         @{ pr = $_; commit = $_.ToString('x40') }
     }) } | ConvertTo-Json -Depth 4 | Set-Content "$fixture/ref.json"
     @'
 param([string]$RunDir, [switch]$Vanilla, [string]$ModsDirectory, [int]$Port,
-      [switch]$PackagedAssetsOnly, [int]$RequiredMmcCount, [switch]$Fresh)
+      [switch]$PackagedAssetsOnly, [int]$RequiredMmcCount, [switch]$Fresh,
+      [string]$Scenario, [long]$Seed)
 $directory = Join-Path (Split-Path $PSScriptRoot -Parent) $RunDir
 if ($PackagedAssetsOnly -and ($Vanilla -or $Fresh -or (Test-Path -LiteralPath $directory) -or $RequiredMmcCount -ne 3)) {
     throw 'Mock packaged-only mode requires an absent directory and exact declared native packages'
@@ -66,6 +69,7 @@ if ($Vanilla) {
         $lines += 'tick-stats ticks=100 mean_ms=2 p50_ms=1 p95_ms=2 p99_ms=3 max_ms=4'
     }
     $count = @(Get-ChildItem "$directory/mods" -Filter '*.mmc').Count
+    $fullBoot = !$PackagedAssetsOnly -and $count -eq 3 -and (Split-Path $Scenario -Leaf) -eq 'perf-boot.txt'
     if ($Port -eq 30022) { $lines += 'moddedmc: addon failed to register (code 1)'; $count-- }
     $lines += "moddedmc: loaded $count mods in 1s"
     if ($Port -ne 31002) {
@@ -83,7 +87,33 @@ if ($Vanilla) {
             '10:42:00 WARN moddedmc: stock block display carriers exhausted elsewhere'
     }
     if ($Port -eq 34002) { $lines += $overflow, $displayExhausted }
-    $lines += '10:42:00 WARN late tick', '10:42:00 ERROR invalid structure', '[bot] disconnected (os error 10053)'
+    if ($fullBoot) {
+        # A real perf-boot has two start/stop pairs; use the wrapper's actual seed.
+        $lines += "10:42:00  WARN No level.dat in world, creating a new world with seed $Seed",
+            '  WARN Pumpkin is currently under heavy development!  ',
+            '10:42:00 WARN The input is not a TTY; falling back to simple logger and ignoring `use_tty` setting'
+        if ($Port -eq 36002) {
+            $lines += '10:42:00 WARN unknown startup warning', '  ERROR unknown startup error  ',
+                '10:42:01.123 FATAL unknown startup fatal'
+        }
+        if ($Port -eq 36004) {
+            $lines += '  [bot] WARN quoted', '10:42:00 INFO quoted ERROR', '[test] FATAL quoted',
+                'INFO WARN not a native severity'
+        }
+        if ($Port -eq 38004) {
+            $lines += "WARN No level.dat in world, creating a new world with seed $($Seed + 1)"
+        }
+        $lines += '[scenario] normal-stop exit-code=0',
+            'WARN Pumpkin is currently under heavy development!',
+            'ERROR Failed to fetch Bedrock OIDC keys: Public key build failed: error sending request for url (https://client.discovery.minecraft-services.net/api/v1.0/discovery/MinecraftPE/builds/1.0.0.0)'
+        if ($Port -eq 37002) { $lines += "WARN No level.dat in world, creating a new world with seed $Seed" }
+        if ($Port -eq 39006) { $lines += 'ERROR unknown second-pair diagnostic' }
+        if ($Port -eq 38002) { $lines += '[scenario] normal-stop exit-code=1' }
+        elseif ($Port -ne 37004) { $lines += '[scenario] normal-stop exit-code=0' }
+        if ($Port -eq 40002) { $lines += @(1..10 | ForEach-Object { "WARN late diagnostic $_" }) }
+    } else {
+        $lines += '10:42:00 WARN late tick', '10:42:00 ERROR invalid structure', '[bot] disconnected (os error 10053)'
+    }
 }
 $lines += '[perf] window end', 'The game time is 210 ticks', '[probe] items=8750', '[probe] xp_orbs=0'
 if ($PackagedAssetsOnly) {
@@ -171,8 +201,9 @@ if ($PackagedAssetsOnly -and $Port -ne 35004) {
         $rows[0].carrier_overflow_warnings -ne 2 -or $rows[0].error -cne 'Full pack exceeded the stock carrier pool') {
         throw 'full boot accepted exact carrier overflow warnings'
     }
-    if ($rows[1].subject -ne 'previous' -or !$rows[1].ok -or $rows[1].carrier_overflow_warnings) {
-        throw 'full boot rejected non-server lookalikes'
+    if ($rows[1].subject -ne 'previous' -or $rows[1].ok -or $rows[1].carrier_overflow_warnings -or
+        $rows[1].boot_diagnostics[0].unexpected -ne 1 -or $rows[1].error -cne 'Full pack boot has unexpected server diagnostics') {
+        throw 'exact carrier overflow guard must distinguish a real unexpected WARN suffix from an exhaustion receipt'
     }
     $params.PortBase = 33000
     & "$dir/perf-suite.ps1" @params
@@ -182,8 +213,9 @@ if ($PackagedAssetsOnly -and $Port -ne 35004) {
         $rows[0].error -cne 'Full pack exhausted the stock block display carriers') {
         throw 'full boot accepted exact stock block display carrier exhaustion warnings'
     }
-    if ($rows[1].subject -ne 'previous' -or !$rows[1].ok -or $rows[1].display_carrier_exhaustion_warnings) {
-        throw 'full boot rejected display-carrier warning lookalikes'
+    if ($rows[1].subject -ne 'previous' -or $rows[1].ok -or $rows[1].display_carrier_exhaustion_warnings -or
+        $rows[1].boot_diagnostics[0].unexpected -ne 2 -or $rows[1].error -cne 'Full pack boot has unexpected server diagnostics') {
+        throw 'display exhaustion count must not claim generic WARN suffixes'
     }
     $params.PortBase = 34000
     & "$dir/perf-suite.ps1" @params
@@ -193,12 +225,91 @@ if ($PackagedAssetsOnly -and $Port -ne 35004) {
         $rows[0].error -cne 'Full pack exceeded the stock carrier pool' -or !$rows[1].ok) {
         throw 'full boot lost one of two exact exhaustion warnings or changed its existing rejection'
     }
+    # Only the exact reviewed engine notices (including the first creation seed)
+    # are admitted. INFO/message/bot lookalikes are not native diagnostics.
+    $params.PortBase = 36000
+    & "$dir/perf-suite.ps1" @params
+    $rows = (Get-Content "$fixture/results.json" -Raw | ConvertFrom-Json).results
+    $rejected = $rows[0].boot_diagnostics[0]
+    $accepted = $rows[1].boot_diagnostics[0]
+    if ($rows.Count -ne 2 -or $rows[0].ok -or $rows[0].metrics -or
+        $rows[0].error -cne 'Full pack boot has unexpected server diagnostics' -or
+        $rejected.unexpected -ne 3 -or ($rejected.first_diagnostics.level -join ',') -cne 'WARN,ERROR,FATAL' -or
+        @($rejected.first_diagnostics | Where-Object { $_.line -lt 1 -or $_.after_normal_stops -ne 0 -or $_.message }).Count -or
+        $rejected.allowed -ne 5 -or $rejected.normal_stops -ne 2 -or $rejected.measured_ready -ne 2 -or
+        !$rows[1].ok -or $accepted.unexpected -ne 0 -or $accepted.allowed -ne 5 -or
+        $accepted.normal_stops -ne 2 -or $accepted.measured_ready -ne 2 -or !$accepted.seed_present) {
+        throw 'full boot accepted unexpected diagnostics or rejected exact reviewed positive controls'
+    }
+    # Bind the diagnostic summary to the actual retained synthetic raw log.
+    $runs = @(Get-ChildItem -LiteralPath "$fixture/run/perf" -Directory | ForEach-Object {
+        $summary = Join-Path $_.FullName 'summary.json'
+        if (Test-Path -LiteralPath $summary) {
+            $inputPort = (Get-Content -LiteralPath $summary -Raw | ConvertFrom-Json).inputs.port
+            if ($inputPort -in 36002, 36004) { @{ port = $inputPort; path = $_.FullName } }
+        }
+    })
+    $failedRun = @($runs | Where-Object { $_.port -eq 36002 })
+    $passedRun = @($runs | Where-Object { $_.port -eq 36004 })
+    if ($failedRun.Count -ne 1 -or $passedRun.Count -ne 1) { throw 'missing trial-specific diagnostic logs' }
+    $failLog = Join-Path $failedRun[0].path 'scenario.log'
+    $passLog = Join-Path $passedRun[0].path 'scenario.log'
+    $rawFailureLines = @(Get-Content -LiteralPath $failLog)
+    if ($rejected.log_sha256 -cne (Get-FileHash -LiteralPath $failLog).Hash.ToLowerInvariant() -or
+        $accepted.log_sha256 -cne (Get-FileHash -LiteralPath $passLog).Hash.ToLowerInvariant() -or
+        $rawFailureLines[$rejected.first_diagnostics[0].line - 1] -cne '10:42:00 WARN unknown startup warning' -or
+        !(Test-Path -LiteralPath (Join-Path $failedRun[0].path 'world/level.dat')) -or
+        (Test-Path -LiteralPath (Join-Path $passedRun[0].path 'world'))) {
+        throw 'diagnostic receipt lost exact log or changed failed/successful run retention'
+    }
+    $params.PortBase = 37000
+    & "$dir/perf-suite.ps1" @params
+    $rows = (Get-Content "$fixture/results.json" -Raw | ConvertFrom-Json).results
+    if ($rows.Count -ne 2 -or $rows[0].ok -or $rows[0].boot_diagnostics[0].unexpected -ne 1 -or
+        $rows[0].boot_diagnostics[0].first_diagnostics[0].after_normal_stops -ne 1 -or
+        $rows[0].error -cne 'Full pack boot has unexpected server diagnostics' -or
+        $rows[1].ok -or $rows[1].boot_diagnostics[0].normal_stops -ne 1 -or
+        $rows[1].error -cne 'Full pack boot lacks two measured starts, two valid normal stops or an exact seed') {
+        throw 'accepted a second fresh-world warning or missing normal stop'
+    }
+    $params.PortBase = 38000
+    & "$dir/perf-suite.ps1" @params
+    $rows = (Get-Content "$fixture/results.json" -Raw | ConvertFrom-Json).results
+    if ($rows.Count -ne 2 -or $rows[0].ok -or $rows[0].boot_diagnostics[0].invalid_stop_markers -ne 1 -or
+        $rows[0].error -cne 'Full pack boot lacks two measured starts, two valid normal stops or an exact seed' -or
+        $rows[1].ok -or $rows[1].boot_diagnostics[0].unexpected -ne 1 -or
+        $rows[1].error -cne 'Full pack boot has unexpected server diagnostics') {
+        throw 'accepted a malformed stop or wrong creation seed'
+    }
+    # Each interleaved trial retains its own diagnostic receipt. A later
+    # genuine failure invalidates the row without losing the first receipt.
+    $params.BootPairs = 2
+    $params.PortBase = 39000
+    & "$dir/perf-suite.ps1" @params
+    $rows = (Get-Content "$fixture/results.json" -Raw | ConvertFrom-Json).results
+    if ($rows.Count -ne 2 -or $rows[0].ok -or $rows[0].metrics -or $rows[0].repeats -or
+        $rows[0].boot_diagnostics.Count -ne 2 -or ($rows[0].boot_diagnostics.unexpected -join ',') -cne '0,1' -or
+        !$rows[1].ok -or $rows[1].repeats.Count -ne 1 -or $rows[1].boot_diagnostics.Count -ne 2 -or
+        ($rows[1].boot_diagnostics.unexpected -join ',') -cne '0,0') {
+        throw 'full boot lost an earlier trial receipt or retained failed metrics'
+    }
+    $params.BootPairs = 1
+    $params.PortBase = 40000
+    & "$dir/perf-suite.ps1" @params
+    $rows = (Get-Content "$fixture/results.json" -Raw | ConvertFrom-Json).results
+    if ($rows.Count -ne 2 -or $rows[0].ok -or $rows[0].boot_diagnostics[0].unexpected -ne 10 -or
+        $rows[0].boot_diagnostics[0].first_diagnostics.Count -ne 8 -or
+        @($rows[0].boot_diagnostics[0].first_diagnostics | Where-Object after_normal_stops -ne 2).Count -or
+        !$rows[1].ok) {
+        throw 'ignored trailing diagnostics or failed to bound the receipt'
+    }
     # The same actual warning remains informational outside the full-pack boot qualification.
     $params.Only = @('full/suite/explore-5')
     $params.PortBase = 33000
     & "$dir/perf-suite.ps1" @params
     $rows = (Get-Content "$fixture/results.json" -Raw | ConvertFrom-Json).results
-    if ($rows.Count -ne 2 -or !$rows[0].ok -or $rows[0].metrics.warn_lines -ne 3 -or !$rows[1].ok) {
+    if ($rows.Count -ne 2 -or !$rows[0].ok -or $rows[0].metrics.warn_lines -ne 3 -or
+        !$rows[1].ok -or $rows[0].boot_diagnostics -or $rows[1].boot_diagnostics) {
         throw 'display carrier warning changed ordinary full-pack benchmark behavior'
     }
     $params.Only = @('none/perf-boot')
@@ -206,7 +317,8 @@ if ($PackagedAssetsOnly -and $Port -ne 35004) {
     & "$dir/perf-suite.ps1" @params
     $rows = (Get-Content "$fixture/results.json" -Raw | ConvertFrom-Json).results
     if ($rows.Count -ne 3 -or $rows[1].subject -ne 'main' -or !$rows[1].ok -or
-        $rows[1].metrics.warn_lines -ne 3 -or !$rows[0].ok -or !$rows[2].ok) {
+        $rows[1].metrics.warn_lines -ne 3 -or !$rows[0].ok -or !$rows[2].ok -or
+        @($rows | Where-Object { $_.boot_diagnostics }).Count) {
         throw 'display carrier warning changed no-mod boot comparison behavior'
     }
     # Wrapper integration remains entirely synthetic: the same mock scenario

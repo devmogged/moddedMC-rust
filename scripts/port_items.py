@@ -7,7 +7,7 @@ from collections import Counter
 import port_registrate
 import port_wrappers
 from port_classfile import (
-    GroupedRegistrationFrames, MethodRows, builder_call, constructor, dense_array_rows,
+    GroupedRegistrationFrames, MethodRows, builder_call, class_members, constructor, dense_array_rows,
     initializers, method_descriptor, read_classes,
 )
 from port_food import BUILDER, FOOD, food, foods, named_remainder
@@ -462,7 +462,7 @@ def compact_registrations(methods):
         return op
     return {key: [compact(op) for op in body[1:]] for key, body in methods.items()}
 
-def property_chain(code, methods, values, *, holders=None):
+def property_chain(code, methods, values, *, holders=None, food_fields=None):
     # Follow only a leading chain of no-argument property factories. The
     # resulting body still has to construct a fresh builder at its start.
     for _ in range(4):
@@ -480,10 +480,10 @@ def property_chain(code, methods, values, *, holders=None):
             code = [*body[:3], code[0], *body[4:-1]]
     if code[:3] != constructor(PROPS):
         raise ValueError("custom item properties")
-    return property_updates(code[3:], methods, values, holders=holders)
+    return property_updates(code[3:], methods, values, holders=holders, food_fields=food_fields)
 
 
-def property_updates(code, methods, values, *, holders=None):
+def property_updates(code, methods, values, *, holders=None, food_fields=None):
     """Mutations on the exact properties object established by the caller."""
     components = {}
     meat = False
@@ -515,6 +515,8 @@ def property_updates(code, methods, values, *, holders=None):
             value = values.get(op[1:])
             if not value:
                 raise ValueError("unresolved food properties")
+            if food_fields is not None:
+                food_fields.append(op[1:])
             profile, meat = value
             components.pop("minecraft:use_remainder", None)
             components.update(profile)
@@ -542,7 +544,7 @@ def properties(code, methods, values, *, holders=None):
     return components, meat
 
 
-def item_components(factory, modifiers, methods, values, holders=None, *, drinks=None):
+def item_components(factory, modifiers, methods, values, holders=None, *, drinks=None, food_fields=None):
     if modifiers is None:
         raise ValueError("custom item builder")
     if factory is None:
@@ -591,7 +593,7 @@ def item_components(factory, modifiers, methods, values, holders=None, *, drinks
             chain = constructor(PROPS) + chain[1:]
         elif factory[2] not in {f"()L{ITEM};", f"()L{owner};"}:
             raise ValueError("custom item factory arguments")
-    components, meat, remainder = property_chain(chain, methods, values, holders=holders)
+    components, meat, remainder = property_chain(chain, methods, values, holders=holders, food_fields=food_fields)
     if owner != ITEM and "minecraft:use_remainder" in components:
         raise ValueError("review food conversion on custom consumption factory")
     if owner == BOWL:
@@ -682,8 +684,9 @@ def item_label(reg, ns, path):
     return label
 
 
-def analyze(reg, methods, holders=None, *, drinks=None):
+def analyze(reg, methods, holders=None, *, drinks=None, hashes=None):
     values = foods(methods, holders)
+    shadowed = class_members(hashes).numeric_shadows if hashes is not None else ()
     generated, skipped = {}, {}
     for ns, path, factory, modifiers in declarations(methods):
         key = f"{ns}:{path}"
@@ -693,8 +696,25 @@ def analyze(reg, methods, holders=None, *, drinks=None):
                 raise ValueError("ambiguous registration")
             if len(key) > 256 or not all(identifier(part) for part in (ns, *path.split("/"))):
                 raise ValueError("invalid resource key")
-            components, meat, remainder = item_components(factory, modifiers, methods, values, holders, drinks=drinks)
+            food_fields = []
+            components, meat, remainder = item_components(factory, modifiers, methods, values, holders,
+                                                          drinks=drinks, food_fields=food_fields)
             label = item_label(reg, ns, path)
+            # Only consider direct base callable bodies actually used by
+            # item_components. A plain Item constructor has no release body.
+            direct = []
+            if factory is not None:
+                if factory[1] != "<init>":
+                    direct.append(("supplier", factory))
+                direct.extend(("modifier", modifier) for modifier in modifiers)
+            ambiguous = [f"{role} {owner}.{name}{desc}" for role, (owner, name, desc) in direct
+                         if owner in shadowed]
+            if ambiguous:
+                raise ValueError("versioned shadow of direct item callable: " + ", ".join(ambiguous))
+            ambiguous_food = sorted({f"{owner}.{field}:{desc}" for owner, field, desc in food_fields
+                                     if owner in shadowed})
+            if ambiguous_food:
+                raise ValueError("versioned shadow of direct food field: " + ", ".join(ambiguous_food))
             generated[key] = {"label": label, "model": f"{ns}:item/{path}", "components": components,
                               "factory": list(factory) if factory else None}
             if meat:

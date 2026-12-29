@@ -17,6 +17,9 @@ def colors(release, catalog):
     rows = catalog["eggs"]
     if not rows:
         raise ValueError("no supported spawn egg constructors")
+    for key, row in sorted(rows.items()):
+        if owner := row.get("versioned_supplier"):
+            raise ValueError(f"{key}: review versioned spawn egg supplier {owner}")
     entries = ",\n".join(f'    {json.dumps(key)}: {json.dumps(row["colors"])}' for key, row in sorted(rows.items()))
     return ('{\n  "sha256": "' + release.sha256 + '",\n  "colors": {\n' + entries + '\n  }\n}\n').encode()
 
@@ -37,6 +40,8 @@ def select(path, release, catalog, policy):
         key, egg = by_kind[kind][0]
         if kind.split(":")[0] != key.split(":")[0]:
             raise ValueError(f"{key}: cross-namespace binding needs review")
+        if owner := egg.get("versioned_supplier"):
+            raise ValueError(f"{key}: review versioned spawn egg supplier {owner}")
         entity = catalog["supported"].get(kind)
         fire = bool(entity and any(op[0] in {"m_20719_", "fireImmune"} for op in entity["options"]))
         selected[kind] = dict(egg=dict(id=key, carrier=carrier, rarity=egg["rarity"]), fire_immune=fire)

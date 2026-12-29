@@ -110,6 +110,16 @@ impl Chunks {
             })
     }
 
+    pub fn require_region_metadata(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::ChunksV1, region_metadata))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::CHUNKS,
+                version: 1,
+            })
+    }
+
     /// Blocking directory enumeration for a worker thread.
     pub fn saved_regions(self, dimension: &str) -> Option<Vec<(i32, i32)>> {
         let table = self.0.upto(offset_of!(abi::ChunksV1, saved_regions))?;
@@ -140,6 +150,39 @@ impl Chunks {
         z: i32,
         complete: F,
     ) -> bool {
+        let Some(table) = self.0.upto(offset_of!(abi::ChunksV1, region_status)) else {
+            return false;
+        };
+        // SAFETY: the negotiated prefix includes the status query.
+        let query = unsafe { (&raw const (*table).region_status).read() };
+        Self::query_region(query, dimension, x, z, complete)
+    }
+
+    /// Inspect saved metadata without loading chunks. Mask the low bits with
+    /// `abi::REGION_STATUS_MASK` before comparing a status. A present Empty
+    /// record is partial here. An absent slot has only REGION_STATUS_EMPTY.
+    pub fn region_metadata(
+        self,
+        dimension: &str,
+        x: i32,
+        z: i32,
+        complete: impl FnOnce(Option<[u8; 1024]>) + Send + 'static,
+    ) -> bool {
+        let Some(table) = self.0.upto(offset_of!(abi::ChunksV1, region_metadata)) else {
+            return false;
+        };
+        // SAFETY: the negotiated prefix includes the metadata query.
+        let query = unsafe { (&raw const (*table).region_metadata).read() };
+        Self::query_region(query, dimension, x, z, complete)
+    }
+
+    fn query_region<F: FnOnce(Option<[u8; 1024]>) + Send + 'static>(
+        query: abi::RegionQuery,
+        dimension: &str,
+        x: i32,
+        z: i32,
+        complete: F,
+    ) -> bool {
         unsafe extern "C" fn done<F: FnOnce(Option<[u8; 1024]>) + Send + 'static>(
             ctx: *mut c_void,
             status: abi::Str,
@@ -148,14 +191,10 @@ impl Chunks {
             let (complete, status) = unsafe { (Box::from_raw(ctx.cast::<F>()), status.bytes()) };
             guard("region status", (), || complete(status.try_into().ok()));
         }
-        let Some(table) = self.0.upto(offset_of!(abi::ChunksV1, region_status)) else {
-            return false;
-        };
         let ctx = Box::into_raw(Box::new(complete));
-        // SAFETY: the field exists and accepted requests own the callback context.
-        let accepted = unsafe {
-            ((&raw const (*table).region_status).read())(s(dimension), x, z, ctx.cast(), done::<F>)
-        };
+        // SAFETY: dimension is borrowed for this call. Acceptance transfers
+        // the context to the host, which invokes done exactly once.
+        let accepted = unsafe { query(s(dimension), x, z, ctx.cast(), done::<F>) };
         if !accepted {
             // SAFETY: rejection leaves the context with this caller.
             drop(unsafe { Box::from_raw(ctx) });
@@ -252,4 +291,68 @@ fn submit<F: FnOnce(bool) + Send + 'static>(
         drop(unsafe { Box::from_raw(ctx) });
     }
     accepted
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn metadata_requires_the_new_field_without_moving_saved_trim() {
+        let end = offset_of!(abi::ChunksV1, trim_saved) + size_of::<usize>();
+        assert_eq!(offset_of!(abi::ChunksV1, region_metadata), end);
+        // These size queries never call through the table.
+        let prefix = |size| {
+            Chunks(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            })
+        };
+        assert!(prefix(end).supports_saved_trim());
+        assert!(prefix(end).require_region_status().is_ok());
+        assert!(prefix(end).require_region_metadata().is_err());
+        assert!(
+            prefix(size_of::<abi::ChunksV1>())
+                .require_region_metadata()
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn region_callback_copies_exactly_one_snapshot_or_reports_interruption() {
+        unsafe extern "C" fn send(
+            _: abi::Str,
+            x: i32,
+            _: i32,
+            ctx: *mut c_void,
+            complete: unsafe extern "C" fn(*mut c_void, abi::Str),
+        ) -> bool {
+            if x < 0 {
+                return false;
+            }
+            let bytes = [abi::REGION_STATUS_FULL | abi::REGION_LIGHT_TAG; 1024];
+            let len = if x == 0 { 1024 } else { 1023 };
+            // SAFETY: an accepted test request completes once with live storage.
+            unsafe { complete(ctx, abi::Str::new(&bytes[..len])) };
+            true
+        }
+
+        for x in [-1, 0, 1] {
+            let (sender, receiver) = std::sync::mpsc::channel();
+            let accepted =
+                Chunks::query_region(send, "minecraft:overworld", x, 0, move |snapshot| {
+                    let _ = sender.send(snapshot);
+                });
+            assert_eq!(accepted, x >= 0);
+            let expected =
+                (x == 0).then_some([abi::REGION_STATUS_FULL | abi::REGION_LIGHT_TAG; 1024]);
+            if accepted {
+                assert_eq!(receiver.try_recv(), Ok(expected));
+            }
+            assert_eq!(
+                receiver.try_recv(),
+                Err(std::sync::mpsc::TryRecvError::Disconnected)
+            );
+        }
+    }
 }
