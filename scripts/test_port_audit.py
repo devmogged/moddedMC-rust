@@ -247,6 +247,17 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(audit.failure_group(first, "failed"), "entity")
         first.update(reason="client launcher exited before readiness: exit status: 1")
         self.assertEqual(audit.failure_group(first, "failed"), "readiness")
+        first.update(reason="client readiness deadline exceeded")
+        self.assertEqual(audit.failure_group(first, "failed"), "readiness")
+        first.update(launcher_signal="MissingEGL")
+        self.assertEqual(audit.failure_group(first, "failed"), "stock-graphics")
+        self.assertEqual(audit.failure_group("MissingEGL", "failed"), "stock-graphics")
+        self.assertIn("do not widen", audit.HINTS["stock-graphics"])
+        first.update(launcher_signal="MissingFlite")
+        self.assertEqual(audit.failure_group(first, "failed"), "stock-narrator")
+        self.assertEqual(audit.failure_group("MissingFlite", "failed"), "stock-narrator")
+        self.assertIn("keep the strict render assertion", audit.HINTS["stock-narrator"])
+        first.pop("launcher_signal")
         first.update(reason="client reply deadline exceeded")
         self.assertEqual(audit.failure_group(first, "failed"), "reply-timeout")
         first.update(reason="client disconnected before replying")
@@ -255,6 +266,16 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(audit.failure_group(first, "failed"), "linkage")
         first.update(launcher_signal="OutOfMemoryError")
         self.assertEqual(audit.failure_group(first, "failed"), "client-memory")
+
+    def test_registration_reason_precedes_generic_boot_failure_without_guessing_from_step(self):
+        reason = ("moddedmc: alexscaves failed to register (code 2); observed duplicate "
+                  "Content.add_block id=alexscaves:geothermal_vent; No package load summary this boot")
+        self.assertEqual(audit.failure_group(dict(reason=reason, step="start"), "failed"), "registration")
+        self.assertEqual(audit.failure_group(
+            "moddedmc: other failed to register (code 2); server did not start", "failed"), "registration")
+        self.assertEqual(audit.failure_group(
+            dict(reason="FAIL: assertion", step=reason), "failed"), "assertion")
+        self.assertIn("code 2 alone", audit.HINTS["registration"])
 
     def test_unchanged_pack_with_competing_builds_still_needs_selection(self):
         def plan(**counts):
@@ -391,6 +412,12 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(audit.failure_group("FAIL: expect inventory 4", "failed"), "inventory")
 
     def test_dispatch_records_blocked_tasks_and_protects_original_claim(self):
+        # The setup already owns and binds self.root; keep that fixture under the cleaned Git environment.
+        from test_port_fast_tooling import PackModTests
+
+        PackModTests()._with_isolated_git_fixture(lambda _root: self._exercise_dispatch_records_blocked_tasks_and_protects_original_claim())
+
+    def _exercise_dispatch_records_blocked_tasks_and_protects_original_claim(self):
         import native_batch
 
         subprocess.run(["git", "init", "-q", str(self.root)], check=True)

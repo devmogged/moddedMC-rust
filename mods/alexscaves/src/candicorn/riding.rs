@@ -428,11 +428,12 @@ fn strike_in_front(world: World<'_>, mob: Entity<'_>, view: EntityView, rider: i
         z + f64::from(radians.cos()),
     ];
     let owner = registry.pet_owner(mob);
-    for target in es.entities_in(
+    for target in es.entities_matching(
         world,
         body.min.map(|p| p - 3.5),
         body.max.map(|p| p + 3.5),
         mob.id(),
+        abi::ENTITY_NON_LIVING,
     ) {
         if target == rider {
             continue;

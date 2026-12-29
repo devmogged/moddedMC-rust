@@ -100,6 +100,29 @@ fn knockback(offset: [f64; 3]) -> [f64; 3] {
     [offset[0] * factor, 0.4, offset[2] * factor]
 }
 
+// IgnivorusSkyfallEntity visits every living entity in its inflated box.
+fn skyfall_candidates(
+    center: [f64; 3],
+    radius: f64,
+    source: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    query(
+        [
+            center[0] - radius - 0.5,
+            center[1] - radius,
+            center[2] - radius - 0.5,
+        ],
+        [
+            center[0] + radius + 0.5,
+            center[1] + radius + 1.0,
+            center[2] + radius + 0.5,
+        ],
+        source,
+        moddedmc_api::abi::ENTITY_NON_LIVING,
+    )
+}
+
 impl Nova {
     pub(super) fn event(&mut self, event: &Event<'_>) -> bool {
         let id = event.actor.uuid;
@@ -138,20 +161,10 @@ impl Nova {
         let world = event.world;
         let center = view.position;
         let owner = self.owner.and_then(|uuid| mobs.by_uuid(world, &uuid));
-        for id in entities.entities_in(
-            world,
-            [
-                center[0] - radius - 0.5,
-                center[1] - radius,
-                center[2] - radius - 0.5,
-            ],
-            [
-                center[0] + radius + 0.5,
-                center[1] + radius + 1.0,
-                center[2] + radius + 0.5,
-            ],
-            event.actor.entity.id(),
-        ) {
+        let source = event.actor.entity.id();
+        for id in skyfall_candidates(center, radius, source, |lo, hi, except, mask| {
+            entities.entities_matching(world, lo, hi, except, mask)
+        }) {
             entities.with_entity(world, id, |target| {
                 let (Some(uuid), Some(view)) = (mobs.uuid(target), target.view()) else {
                     return;
@@ -240,5 +253,23 @@ impl Ring {
         {
             vfx::remove(event.world, id);
         }
+    }
+}
+
+#[cfg(test)]
+mod query_tests {
+    use super::skyfall_candidates;
+
+    #[test]
+    fn skyfall_query_preserves_inflated_bounds_self_and_all_returned_candidates() {
+        let ids: Vec<_> = (1000..1300).collect();
+        let actual = skyfall_candidates([1.25, 65.0, -12.0], 7.5, 42, |lo, hi, except, mask| {
+            assert_eq!(lo, [-6.75, 57.5, -20.0]);
+            assert_eq!(hi, [9.25, 73.5, -4.0]);
+            assert_eq!(except, 42);
+            assert_eq!(mask, moddedmc_api::abi::ENTITY_NON_LIVING);
+            ids.clone()
+        });
+        assert_eq!(actual, ids);
     }
 }

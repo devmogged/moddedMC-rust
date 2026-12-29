@@ -49,6 +49,11 @@ fn lobster_variant(roll: u64) -> u8 {
 }
 
 pub(super) fn lobster_tick(world: World<'_>, mob: Entity<'_>) {
+    // The source handles no air supply update. Correct the COD carrier's
+    // depleted counter after its native tick, without changing the hurt hook.
+    if mob.air_supply().is_some_and(|air| air < 300) {
+        mob.set_air_supply(300);
+    }
     let saved = mob
         .data(LOBSTER_VARIANT)
         .and_then(|data| fastnbt::from_bytes::<LobsterVariant>(&data).ok())
@@ -1050,6 +1055,15 @@ pub(super) fn endergrade_goal(phase: u32, key: u64, world: World<'_>, grade: Ent
     }
 }
 
+// The release's AMBlockPos casts the summed radial coordinates toward zero.
+fn endergrade_radial_start(position: [f64; 3], extra_x: f64, extra_z: f64) -> Pos {
+    Pos {
+        x: (position[0] + extra_x) as i32,
+        y: (position[1] + 2.0) as i32,
+        z: (position[2] + extra_z) as i32,
+    }
+}
+
 fn endergrade_wander(phase: u32, world: World<'_>, grade: Entity<'_>) -> bool {
     let (Some(view), Ok(mobs)) = (grade.view(), mobs::require()) else {
         return false;
@@ -1063,11 +1077,9 @@ fn endergrade_wander(phase: u32, world: World<'_>, grade: Entity<'_>) -> bool {
         let offset =
             super::random(1000) as f64 / 1000. * if super::random(2) == 0 { -1. } else { 1. };
         let angle = f64::from(view.body_yaw).to_radians() + std::f64::consts::PI + offset;
-        let mut ground = Pos {
-            x: (view.position[0] + radius * angle.sin()).floor() as i32,
-            y: view.position[1].floor() as i32,
-            z: (view.position[2] + radius * angle.cos()).floor() as i32,
-        };
+        let extra_x = radius * angle.sin();
+        let extra_z = radius * angle.cos();
+        let mut ground = endergrade_radial_start(view.position, extra_x, extra_z);
         let mut state = [UNLOADED_STATE];
         let Ok(content) = content::require() else {
             return false;
@@ -1111,7 +1123,7 @@ fn endergrade_wander(phase: u32, world: World<'_>, grade: Entity<'_>) -> bool {
     };
     if phase == goal_phase::CONTINUE {
         return super::pack2_items::distance(view.position, target).powi(2) > 2.4
-            && mobs.movement_collided(grade) != Some(true);
+            && grade.horizontal_collision() != Some(true);
     }
     if phase == goal_phase::TICK {
         endergrade_fly_toward(grade, view, target, mobs.passengers(grade).is_empty());
@@ -1255,7 +1267,7 @@ pub fn sunbird_tick(world: World<'_>, bird: Entity<'_>) {
             min,
             max,
             bird.id(),
-            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            moddedmc_api::entities::ENTITY_NON_LIVING,
         ) {
             entities.with_entity(world, id, |entity| {
                 let Some(view) = entity.view() else { return };
@@ -1304,12 +1316,9 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     };
     match check.kind {
         ORCA | SHARK => {
-            check.position.y > 45
-                && check.position.y < world.sea_level().unwrap_or(63)
-                && water()
-                && (check.kind != ORCA || super::random(6) == 0)
+            check.position.y > 45 && check.position.y < world.sea_level().unwrap_or(63) && water()
         }
-        SUNBIRD => super::random(6) == 0,
+        SUNBIRD => true,
         ENDERGRADE => {
             let below = moddedmc_api::Pos {
                 y: check.position.y - 1,
@@ -1331,5 +1340,24 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
         // tag OR water predicate cannot permit a nonwater natural candidate.
         LOBSTER => water(),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod endergrade_radial_tests {
+    use super::endergrade_radial_start;
+
+    #[test]
+    fn endergrade_radial_start_adds_offsets_before_signed_cast() {
+        for (position, extra_x, extra_z, expected) in [
+            ([-2.75, -3.5, -0.25], 0.5, -0.5, [-2, -1, 0]),
+            ([0.75, -1.25, -0.75], 0.5, -0.5, [1, 0, -1]),
+            ([2.75, 3.5, 0.25], 0.5, 0.5, [3, 5, 0]),
+            ([1.0, -2.0, -4.0], -3.0, 6.0, [-2, 0, 2]),
+            ([-0.1, -0.3, 0.1], 0.0, 0.0, [0, 1, 0]),
+        ] {
+            let start = endergrade_radial_start(position, extra_x, extra_z);
+            assert_eq!([start.x, start.y, start.z], expected);
+        }
     }
 }

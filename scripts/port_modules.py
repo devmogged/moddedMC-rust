@@ -269,11 +269,12 @@ def extension_policies(port, old, previous_rules, current_rules, family, layout_
     if family != "block_defaults":
         raise ValueError("unsupported additive release extension")
     groups = {"bindings", "domains", "enums"}
-    allowed = groups | {"native_boolean_variants"}
+    native = {"native_boolean_variants", "native_domain_fragments"}
+    allowed = groups | native
     if (not isinstance(before_policy, dict) or not isinstance(after_policy, dict)
             or before_policy.keys() - allowed or after_policy.keys() - allowed
-            or before_policy.get("native_boolean_variants") != after_policy.get("native_boolean_variants")
-            or ("native_boolean_variants" in before_policy) != ("native_boolean_variants" in after_policy)):
+            or any(before_policy.get(key) != after_policy.get(key)
+                   or (key in before_policy) != (key in after_policy) for key in native)):
         raise ValueError("extend only primary block-default bindings and domains")
     added = 0
     for key in groups:
@@ -496,6 +497,7 @@ LOCKED_BINDINGS = {
     "layouts": "fixed saved banks",
     "native_screen_slots": "native screen slots",
     "block_defaults": "native boolean variants",
+    "block_domain_fragments": "native domain property fragments",
     "item_stack_limits": "native stack limits",
     "machine_owners": "native machine owner unions",
     "tool": "native armor components",
@@ -578,7 +580,8 @@ def prepare_locked_binding(port, revision, head, target_family):
     binding_family = target_family
     if binding_family not in LOCKED_BINDINGS:
         raise ValueError("unsupported retained native binding family")
-    target_family = {"machine_envelopes": "machine", "native_screen_slots": "layouts"}.get(binding_family, binding_family)
+    target_family = {"machine_envelopes": "machine", "native_screen_slots": "layouts",
+                     "block_domain_fragments": "block_defaults"}.get(binding_family, binding_family)
     settings = target_family == "settings"
     machine = target_family == "machine"
     poses = target_family == "models"
@@ -689,6 +692,7 @@ def prepare_locked_binding(port, revision, head, target_family):
                     "maps": "render-only native fuel defaults require the prior item map policy",
                     "layouts": "render-only fixed saved banks require the prior layout policy",
                     "block_defaults": "render-only native boolean variants require the prior primary block-default policy",
+                    "block_domain_fragments": "render-only native fragments require the prior block-default policy",
                     "item_stack_limits": "render-only native stack limits require the prior item stack profile",
                     "machine_owners": "render-only native machine unions require the prior primary owner policy",
                     "native_screen_slots": "render-only native screen slots require the prior layout policy",
@@ -751,6 +755,7 @@ def prepare_locked_binding(port, revision, head, target_family):
         "layouts": port_layouts.render_locked_fixed_saved_banks,
         "native_screen_slots": port_layouts.render_locked_native_screen_slots,
         "block_defaults": port_blocks.render_locked_boolean_variants,
+        "block_domain_fragments": port_blocks.render_locked_domain_fragments,
         "item_stack_limits": port_item_profiles.render_locked_native_stack_limit_binding,
         "machine_owners": port_factory_block_entities.render_locked_native_machine_owner_unions,
         "tool": port_item_profiles.render_retained_native_armor,
@@ -779,6 +784,7 @@ def prepare_locked_binding(port, revision, head, target_family):
         "layouts": "retained protected physical width and saved bank wire; binding render only",
         "native_screen_slots": "retained protected physical device and player geometry; native screen binding render only",
         "block_defaults": "retained protected complete boolean defaults; native state order binding render only",
+        "block_domain_fragments": "retained protected enum or integer domains; native property fragment render only",
         "item_stack_limits": "retained protected item stack operands; native ID binding render only",
         "machine_owners": "retained protected machine owner arrays and capability aliases; native registration union render only",
         "tool": "retained protected standalone compiled armor facts; guarded native encoder adoption only",
@@ -793,6 +799,8 @@ def prepare_locked_binding(port, revision, head, target_family):
                retained_siblings=sorted(old["modules"].keys() - {target_family}))
     if settings and provider_name in record["rules"]:
         row["retained_settings_provider_receipt_sha256"] = record["rules"][provider_name]
+    if binding_family == "block_domain_fragments" and "archive" in before:
+        row["retained_domain_archive"] = before["archive"]
     if machine:
         row["retained_machine_resources"] = dict(record.get("resources", {}))
     if poses:
@@ -949,6 +957,10 @@ def render_locked_native_screen_slots(entries, revision, *, write=False):
 
 def render_locked_boolean_variants(entries, revision, *, write=False):
     return render_locked_binding(entries, revision, "block_defaults", write=write)
+
+
+def render_locked_domain_fragments(entries, revision, *, write=False):
+    return render_locked_binding(entries, revision, "block_domain_fragments", write=write)
 
 
 def render_locked_native_stack_limits(entries, revision, *, write=False):

@@ -1,6 +1,7 @@
 """Reproduce the pinned BUJA blockstate asset estimate (not runtime counts)."""
 import argparse
 import hashlib
+import io
 import json
 import math
 import os
@@ -81,9 +82,13 @@ def main():
             if not args.download:
                 raise FileNotFoundError(jar)
             cache_download(row, jar)
-        if hashlib.sha1(jar.read_bytes()).hexdigest() != row["sha1"]:
+        # Use one immutable snapshot for both verification and estimation;
+        # reopening the pathname could parse a different cache entry.
+        snapshot = jar.read_bytes()
+        if hashlib.sha1(snapshot).hexdigest() != row["sha1"]:
             raise ValueError(f"Checksum mismatch: {jar}")
-        blocks, states = estimate(jar)
+        with io.BytesIO(snapshot) as verified:
+            blocks, states = estimate(verified)
         if (blocks, states) != (row["blocks"], row["estimate"]):
             raise ValueError(f"Estimate drift: {row['name']}: {(blocks, states)}")
         all_blocks += blocks

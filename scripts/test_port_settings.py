@@ -437,6 +437,62 @@ class Server {
         with self.assertRaisesRegex(ValueError, "version-specific"):
             port_settings.scan(path)
 
+    def test_marker_free_numeric_settings_owner_shadow_keeps_base_evidence_only(self):
+        source = """
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Server {
+    final BooleanValue enabled;
+    final IntValue ticks;
+    Server(Builder b) {
+        enabled = b.define("enabled", true);
+        ticks = b.defineInRange("ticks", Math.max(1, 5), 1, 10);
+    }
+}
+class Other {
+    final BooleanValue active;
+    Other(Builder b) { active = b.define("active", false); }
+}"""
+        path = self.jar("marker-free-shadow", source)
+        owner, sibling = "demo/Server", "demo/Other"
+        primary = dict(owner=owner, values={"enabled": ["bool"]})
+        other = dict(owner=sibling, values={"active": ["bool"]})
+        combined = dict(other, additional_values={owner: primary["values"]})
+        report = port_settings.scan(path)
+        base, drafts = report["owners"], port_settings.drafts(report)
+        expected_sibling = port_settings.module(port_settings.select(report, other))
+        self.assertTrue(port_settings.select(report, primary)["enabled"]["defaults"][0])
+        self.assertTrue(port_settings.select(report, combined)["enabled"]["defaults"][0])
+        self.assertIn(owner, drafts["suggestions"])
+        self.assertIn("ticks", drafts["review"][owner])
+
+        # These valid class bodies lack the base owner's settings markers,
+        # including the whole replacement for Server.
+        self.compile_fixture({"demo/Server": "class Server {}",
+                              "demo/Unrelated": "class Unrelated {}",
+                              "demo/Server$Nested": "class Server$Nested {}"})
+        with zipfile.ZipFile(path, "a") as archive:
+            for version, name in (("21", "Unrelated"), ("21", "Server$Nested"), ("review", "Server")):
+                archive.write(self.root / f"demo/{name}.class", f"META-INF/versions/{version}/demo/{name}.class")
+        unrelated = port_settings.scan(path)
+        self.assertEqual(unrelated["owners"], base)
+        self.assertEqual(port_settings.drafts(unrelated), drafts)
+
+        with zipfile.ZipFile(path, "a") as archive:
+            archive.write(self.root / "demo/Server.class", "META-INF/versions/21/demo/Server.class")
+        shadowed = port_settings.scan(path)
+        self.assertEqual(shadowed["owners"], base | {owner: base[owner] | {"versioned_owner": True}})
+        for policy in (primary, combined):
+            with self.subTest(policy=policy), self.assertRaisesRegex(ValueError, "demo/Server: review versioned settings owner"):
+                port_settings.select(shadowed, policy)
+        self.assertEqual(port_settings.module(port_settings.select(shadowed, other)), expected_sibling)
+        pending = port_settings.drafts(shadowed)
+        self.assertNotIn(owner, pending["suggestions"])
+        self.assertEqual(pending["suggestions"][sibling], drafts["suggestions"][sibling])
+        self.assertEqual(pending["review"][owner], drafts["review"][owner] | {
+            "<owner>": "demo/Server: review versioned settings owner"})
+        _, surveyed = port_settings.survey(path, None)
+        self.assertEqual(surveyed, pending)
+
     def test_static_builder_helpers_keep_server_and_client_sinks_separate(self):
         source = """
 import net.neoforged.neoforge.common.ModConfigSpec;

@@ -1334,6 +1334,126 @@ else:
             self.assertEqual(r_light["status"], "passed")
             self.assertEqual(r_heavy["status"], "queued")
 
+    def test_single_writer_build_cpu_cap_is_explicit_and_preserves_legacy_reservations(self):
+        cap = dict(cpus=8, ram_mib=32768, disk_mib=100000, low_disk=False, tight_disk=False)
+        build = dict(kind="build", ports="[]", build=1, stock_tasks=0, native_jobs=0)
+        legacy = port_queue._reservation(build, cap, 1, 8, 2)
+        self.assertEqual((legacy["cpu"], legacy["build_slot"]), (8, 1))
+        with mock.patch.dict(os.environ, {"MMC_PORT_BUILD_SLOTS": "1", "MMC_PORT_BUILD_CPU_CAP": "4"}):
+            configured = port_queue._configured_build_cpu_cap("local")
+            self.assertEqual(configured, 4)
+            self.assertIsNone(port_queue._configured_build_cpu_cap("auto"))
+            with mock.patch.dict(os.environ, {"MMC_PORT_BUILD_SLOTS": "2"}):
+                self.assertIsNone(port_queue._configured_build_cpu_cap("local"))
+            for invalid in ("", "0", "1", "-4", "4.0", "4x", "４", "9999999999"):
+                with self.subTest(invalid=invalid), mock.patch.dict(os.environ, {"MMC_PORT_BUILD_CPU_CAP": invalid}):
+                    self.assertIsNone(port_queue._configured_build_cpu_cap("local"))
+            reduced = port_queue._reservation(build, cap, 1, 8, 2, build_cpu_cap=configured)
+            self.assertEqual((reduced["cpu"], reduced["build_slot"], reduced["ram_mib"]), (4, 1, 2048))
+            self.assertTrue(reduced["shared_build_headroom"])
+            self.assertEqual(port_queue._reservation(build, cap, 1, 8, 2, build_cpu_cap=8), legacy)
+            self.assertEqual(port_queue._reservation(build, cap, 1, 8, 2, build_cpu_cap=9), legacy)
+            self.assertEqual(port_queue._reservation(build, cap, 2, 8, 2, build_cpu_cap=configured),
+                             port_queue._reservation(build, cap, 2, 8, 2))
+            for limited in (dict(cap, ram_mib=None), dict(cap, tight_disk=True), dict(cap, low_disk=True),
+                            dict(cap, tight_disk=None), dict(cap, low_disk=None)):
+                self.assertEqual(port_queue._reservation(build, limited, 1, 8, 2, build_cpu_cap=configured),
+                                 port_queue._reservation(build, limited, 1, 8, 2))
+            for mixed in (dict(build, kind="native", native_jobs=2), dict(build, kind="stock", stock_tasks=2),
+                          dict(build, stock_tasks=1, native_jobs=1)):
+                self.assertEqual(port_queue._reservation(mixed, cap, 1, 8, 2, build_cpu_cap=configured),
+                                 port_queue._reservation(mixed, cap, 1, 8, 2))
+            game = port_queue._reservation(dict(build, kind="native", build=0, native_jobs=1), cap, 1, 4, 2,
+                                           build_cpu_cap=configured)
+            self.assertEqual((game["cpu"], game["build_slot"], game["native_width"]), (2, 0, 1))
+            self.assertNotIn("shared_build_headroom", game)
+            self.assertFalse(port_queue._headroom_overlap_blocked(cap, True, game))
+            for limited in (dict(cap, ram_mib=None), dict(cap, tight_disk=True), dict(cap, tight_disk=None)):
+                self.assertTrue(port_queue._headroom_overlap_blocked(limited, True, game))
+                self.assertTrue(port_queue._headroom_overlap_blocked(limited, False, reduced))
+                self.assertFalse(port_queue._headroom_overlap_blocked(limited, False, game))
+
+    @_isolated_queue_git
+    def test_single_writer_build_headroom_runs_independent_native_and_stock(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            qdir = root / "queue"
+            target = root / "shared-target"
+            target.mkdir()
+            worktrees = []
+            for label in ("build-a", "native", "stock", "build-b"):
+                worktree = root / label
+                worktree.mkdir()
+                worktrees.append(worktree)
+            child = """
+import os
+from pathlib import Path
+import sys
+import time
+
+root = Path(sys.argv[1])
+target = Path(sys.argv[2])
+kind = sys.argv[3]
+
+def wait_for(*names):
+    deadline = time.monotonic() + 8
+    while not all((root / name).exists() for name in names):
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f"missing overlap witness: {names}")
+        time.sleep(0.01)
+
+if kind in ("build-a", "build-b"):
+    assert Path(os.environ["CARGO_TARGET_DIR"]) == target
+    assert os.environ["MMC_PORT_BUILD_CPU_CAP"] == "2"  # submitted hint, not worker policy
+    assert all(os.environ[key] == "4" for key in ("CARGO_BUILD_JOBS", "RAYON_NUM_THREADS", "MMC_PORT_JOBS"))
+    if kind == "build-a":
+        (root / "build-started").touch()
+        wait_for("native-during-build", "stock-during-build")
+        (root / "build-finished").touch()
+    else:
+        assert (root / "build-finished").exists(), "second shared target writer"
+        (root / "second-build-finished").touch()
+else:
+    wait_for("build-started")
+    assert not (root / "build-finished").exists(), "game did not overlap build"
+    expected = "2" if kind == "native" else "3"
+    assert all(os.environ[key] == expected for key in ("CARGO_BUILD_JOBS", "RAYON_NUM_THREADS", "MMC_PORT_JOBS"))
+    if kind == "native":
+        assert os.environ["MMC_QUEUE_NATIVE_WIDTH"] == "1"
+    else:
+        assert sys.argv[-2:] == ["--stock-slots", "1"]
+    (root / f"{kind}-during-build").touch()
+"""
+            cap = dict(cpus=8, ram_mib=32768, disk_mib=100000, load1=0.5,
+                       low_disk=False, tight_disk=False)
+            controls = {"MMC_PORT_BACKEND": "local", "MMC_HOST_ROLE": "ci",
+                        "MMC_PORT_BUILD_SLOTS": "1", "MMC_PORT_BUILD_CPU_CAP": "4",
+                        "MMC_CLIENT_SLOTS": "2", "CARGO_TARGET_DIR": str(target)}
+            tickets = []
+            with mock.patch.dict(os.environ, controls):
+                submitted = dict(os.environ, MMC_PORT_BUILD_CPU_CAP="2", CARGO_BUILD_JOBS="99",
+                                 RAYON_NUM_THREADS="99", MMC_PORT_JOBS="99")
+                for index, (label, kind, resources) in enumerate((
+                    ("build-a", "build", ("[]", 0, 0, 1)),
+                    ("native", "native", ("[30000, 30001]", 1, 0, 0)),
+                    ("stock", "stock", ("[30100, 30101]", 0, 1, 0)),
+                    ("build-b", "build", ("[]", 0, 0, 1)),
+                )):
+                    tickets.append(port_queue.submit_job(
+                        [sys.executable, "-c", child, str(root), str(target), label],
+                        qdir=qdir, root=worktrees[index], lane=label, kind=kind, priority=5 * (index + 1),
+                        resources=resources, env=submitted, autostart=False,
+                    ))
+                with mock.patch.object(port_queue, "_machine_snapshot", return_value=cap):
+                    port_queue.run_worker(qdir=qdir, idle_exit=0.1, max_cycles=750, poll_interval=0.02)
+            results = [port_queue.poll_results(qdir=qdir, job_ids=[ticket["job_id"]])["jobs"][0]
+                       for ticket in tickets]
+            self.assertTrue(all(result["status"] == "passed" for result in results), results)
+            self.assertEqual([result["slot_id"] for result in results], [0, None, None, 0])
+            for name in ("build-started", "native-during-build", "stock-during-build",
+                         "build-finished", "second-build-finished"):
+                self.assertTrue((root / name).is_file(), name)
+
     def test_light_jobs_bypass_heavy_cpu_saturation_without_starvation(self):
         with tempfile.TemporaryDirectory() as tmp:
             qdir = Path(tmp) / "q"

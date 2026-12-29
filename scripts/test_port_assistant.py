@@ -55,6 +55,259 @@ class PortAssistantTest(JavaFixture):
             self.assertEqual(mmc_port.main(args), exit_code, out.getvalue())
         return json.loads(out.getvalue())
 
+    def paired_draft(self):
+        return {
+            "format": 1,
+            "actors": {"KEEPER": {"native": "ColumnNameKeeper", "stock": "TestClient"}},
+            "rows": [
+                {"kind": "clock", "age": 0, "native_receipt_id": 6659001,
+                 "native_timeout": 45, "native_ack": {"mode": "none"}},
+                {"kind": "clock", "age": 5, "native_receipt_id": 6659002,
+                 "native_timeout": 45, "native_ack": {"mode": "prejoin", "timeout": 45}},
+                {"kind": "marker", "marker": "COLNAME_REAL_FUNDED", "native_timeout": 45,
+                 "command": ('execute if entity @a[name=@PORT_KEEPER@,gamemode=survival,limit=1] '
+                             'if data entity @PORT_KEEPER@ Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] '
+                             'run say COLNAME_REAL_FUNDED')},
+                {"kind": "clock", "age": 29, "native_receipt_id": 6659003,
+                 "native_timeout": 45, "native_ack": {"mode": "joined", "timeout": 45}},
+                {"kind": "clock", "age": 29, "native_receipt_id": 6659004,
+                 "native_timeout": 45, "native_ack": {"mode": "none"}},
+            ],
+        }
+
+    def paired_cli(self, raw, *extra, error=None):
+        path = self.root.resolve() / "paired.json"
+        path.write_bytes(raw)
+        return self.run_cli("paired-fragments", str(path), "--bytes", str(len(raw)),
+                            "--sha256", hashlib.sha256(raw).hexdigest(), *extra, error=error)
+
+    def test_paired_fragments_are_explicit_drafts_not_preflight_or_actions(self):
+        candidate = self.paired_draft()
+        raw = json.dumps(candidate).encode()
+        with (patch.object(port_context, "port_info", side_effect=AssertionError("source lookup")),
+              patch.object(subprocess, "run", side_effect=AssertionError("execution"))):
+            report = self.paired_cli(raw)
+            self.assertEqual(self.paired_cli(raw), report)
+        self.assertTrue(report["draft"])
+        self.assertFalse(report["admission"])
+        self.assertFalse(report["syntax_checked"])
+        self.assertEqual(report["gameplay"], "not_run")
+        self.assertEqual(report["input_raw_sha256"], hashlib.sha256(raw).hexdigest())
+        self.assertEqual(report["input_bytes"], len(raw))
+        zero, prejoin, marker, joined, repeated = report["fragments"]
+        self.assertEqual(zero["native"], [
+            r"await-cmd 45 ^Completed overworld game time 6659001: 0 tick\(s\)$ && tick query completed 6659001",
+        ])
+        self.assertEqual(prejoin["native"], [
+            r"await 45 ^The game is sprinting$",
+            r"await-cmd 45 ^Completed overworld game time 6659002: 5 tick\(s\)$ && tick query completed 6659002",
+        ])
+        command = candidate["rows"][2]["command"]
+        self.assertEqual(marker["native"], [
+            r"await-cmd 45 \bCOLNAME_REAL_FUNDED$ && " + command.replace("@PORT_KEEPER@", "ColumnNameKeeper"),
+        ])
+        self.assertEqual(marker["stock"], [
+            "cmd " + command.replace("@PORT_KEEPER@", "TestClient"), r"expect \bCOLNAME_REAL_FUNDED$",
+        ])
+        self.assertEqual(joined["native"], [
+            r"await 45 commands\.tick\.sprint\.report",
+            r"await-cmd 45 ^Completed overworld game time 6659003: 29 tick\(s\)$ && tick query completed 6659003",
+        ])
+        for fragment, age in ((zero, 0), (prejoin, 5), (joined, 29), (repeated, 29)):
+            self.assertEqual(fragment["stock"], [
+                "completed-clock", "cmd time query gametime", rf"expect ^The game time is {age} tick\(s\)$",
+            ])
+        self.assertEqual(repeated["native"], [
+            r"await-cmd 45 ^Completed overworld game time 6659004: 29 tick\(s\)$ && tick query completed 6659004",
+        ])
+        candidate["rows"][3]["native_ack"]["mode"] = "joined_either"
+        either = self.paired_cli(json.dumps(candidate).encode())["fragments"][3]["native"]
+        self.assertEqual(either, [r"await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )",
+                                  joined["native"][1]])
+
+        # The existing Native parser still validates complete authored source.
+        scenario = self.write("tests/scenarios/fragment.txt", "\n".join([
+            "start frozen", *zero["native"], "cmd tick sprint 5t", *prejoin["native"],
+            "botstart ColumnNameKeeper", *marker["native"],
+            "cmd tick sprint 24t", *joined["native"], "stop", "start frozen",
+            *repeated["native"], "stop",
+        ]) + "\n")
+        self.assertTrue(fast_scenario.read_strict_scenario(scenario)[0])
+        bad = self.write("tests/scenarios/actorless-fragment.txt", "\n".join([
+            "start frozen", "cmd tick sprint 24t", *joined["native"], "stop",
+        ]) + "\n")
+        with self.assertRaisesRegex(ValueError, "actorless sprint completion report"):
+            fast_scenario.read_strict_scenario(bad)
+
+        # A draft cannot be substituted for fixture checks (including verify's
+        # existing separate checks subprocess).
+        self.run_cli("checks", "demo", "--draft-paired-fragments", str(scenario), error="unrecognized arguments")
+        self.paired_cli(raw, "--offset", "1", error="full ordered draft")
+
+    def test_paired_fragments_exact_single_tagged_marker_context(self):
+        # Five reviewed Train predeparture marker forms. The first three
+        # share the exact same observation body; one uses a later positioned
+        # clause, and the last uses the distinct far marker. No fixture write.
+        same_dock = (
+            "execute at @e[type=minecraft:marker,tag=mmc_departure_dock,limit=1] if "
+            "entity "
+            "@e[type=minecraft:item_display,nbt={item:{components:{\"minecraft:item_model"
+            "\":\"create:moddedmc/parts/bogey/small\"}}},distance=..0.01] if block 4 152 0 "
+            "minecraft:air if block 4 153 0 minecraft:air if block 5 152 0 minecraft:air "
+            "if block 5 153 0 minecraft:air if data entity @PORT_PAYER@ "
+            "Inventory[{Slot:2b,id:\"create:super_glue\",count:1,components:{\"minecraft:da"
+            "mage\":1}}] unless data entity @PORT_PAYER@ "
+            "Inventory[{Slot:2b}].components.\"minecraft:custom_data\" unless data entity "
+            "@PORT_PAYER@ Inventory[{Slot:-106b}] if data entity @PORT_PAYER@ "
+            "Inventory[{Slot:8b,id:\"minecraft:stick\",count:1,components:{\"minecraft:cust"
+            "om_data\":{DepartureWitness:7499}}}] unless entity "
+            "@e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say "
+        )
+        outside_lookahead = (
+            "execute at @e[type=minecraft:marker,tag=mmc_departure_dock,limit=1] if "
+            "entity "
+            "@e[type=minecraft:item_display,nbt={item:{components:{\"minecraft:item_model"
+            "\":\"create:moddedmc/parts/bogey/small\"}}},distance=4.6..5.2] positioned "
+            "~-4.875 ~ ~ if entity "
+            "@e[type=minecraft:item_display,nbt={item:{components:{\"minecraft:item_model"
+            "\":\"create:moddedmc/parts/bogey/small\"}}},distance=..0.35] if block 4 152 0 "
+            "minecraft:air if block 4 153 0 minecraft:air if block 5 152 0 minecraft:air "
+            "if block 5 153 0 minecraft:air if data entity @PORT_PAYER@ "
+            "Inventory[{Slot:2b,id:\"create:super_glue\",count:1,components:{\"minecraft:da"
+            "mage\":1}}] unless data entity @PORT_PAYER@ "
+            "Inventory[{Slot:2b}].components.\"minecraft:custom_data\" unless data entity "
+            "@PORT_PAYER@ Inventory[{Slot:-106b}] if data entity @PORT_PAYER@ "
+            "Inventory[{Slot:8b,id:\"minecraft:stick\",count:1,components:{\"minecraft:cust"
+            "om_data\":{DepartureWitness:7499}}}] unless entity "
+            "@e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say "
+            "DepartureOutsideLookaheadDepartedAndStopped"
+        )
+        far_dock = (
+            "execute at @e[type=minecraft:marker,tag=mmc_departure_far,limit=1] if "
+            "entity "
+            "@e[type=minecraft:item_display,nbt={item:{components:{\"minecraft:item_model"
+            "\":\"create:moddedmc/parts/bogey/small\"}}},distance=..0.01] if data entity "
+            "@PORT_PAYER@ "
+            "Inventory[{Slot:2b,id:\"create:super_glue\",count:1,components:{\"minecraft:da"
+            "mage\":1}}] unless data entity @PORT_PAYER@ "
+            "Inventory[{Slot:2b}].components.\"minecraft:custom_data\" unless data entity "
+            "@PORT_PAYER@ Inventory[{Slot:-106b}] if data entity @PORT_PAYER@ "
+            "Inventory[{Slot:8b,id:\"minecraft:stick\",count:1,components:{\"minecraft:cust"
+            "om_data\":{DepartureWitness:7499}}}] unless entity "
+            "@e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=11,dz=18] run say "
+            "DepartureFarStillRedNoMotion"
+        )
+        commands = [
+            ("DepartureNearRedWarmNoMotion", same_dock + "DepartureNearRedWarmNoMotion"),
+            ("DepartureNearRedColdSameDock", same_dock + "DepartureNearRedColdSameDock"),
+            ("DepartureNearRedStillHeldNoFuelProofSetup", same_dock + "DepartureNearRedStillHeldNoFuelProofSetup"),
+            ("DepartureOutsideLookaheadDepartedAndStopped", outside_lookahead),
+            ("DepartureFarStillRedNoMotion", far_dock),
+        ]
+        candidate = {
+            "format": 1,
+            "actors": {"PAYER": {"native": "tester", "stock": "TestClient"}},
+            "rows": [
+                {"kind": "marker", "marker": marker, "command": command, "native_timeout": 30}
+                for marker, command in commands
+            ],
+        }
+        with (patch.object(port_context, "port_info", side_effect=AssertionError("source lookup")),
+              patch.object(subprocess, "run", side_effect=AssertionError("execution"))):
+            report = self.paired_cli(json.dumps(candidate).encode())
+        self.assertTrue(report["draft"])
+        self.assertFalse(report["admission"])
+        self.assertFalse(report["syntax_checked"])
+        self.assertEqual(report["gameplay"], "not_run")
+        self.assertEqual(len(report["fragments"]), len(commands))
+        for (marker, command), row in zip(commands, report["fragments"]):
+            self.assertEqual(row["native"], [
+                rf"await-cmd 30 \b{marker}$ && " + command.replace("@PORT_PAYER@", "tester"),
+            ])
+            self.assertEqual(row["stock"], [
+                "cmd " + command.replace("@PORT_PAYER@", "TestClient"), rf"expect \b{marker}$",
+            ])
+
+    def test_paired_fragments_refuse_other_context_prefixes_and_actions(self):
+        from port_check_steps import paired_fragments
+
+        valid = "execute at @e[type=minecraft:marker,tag=mmc_dock,limit=1] "
+        suffix = "unless entity @PORT_KEEPER@ run say COLNAME_REAL_FUNDED"
+        candidate = self.paired_draft()
+        candidate["rows"][2]["command"] = valid + suffix
+        self.assertIn("execute at @e[type=minecraft:marker,tag=mmc_dock,limit=1] unless",
+                      paired_fragments(candidate)[2]["native"][0])
+        for prefix in (
+            "execute at @e[type=minecraft:marker,tag=mmc_dock] ",
+            "execute at @e[type=minecraft:marker,tag=mmc_dock,limit=2] ",
+            "execute at @e[type=minecraft:marker,tag=*,limit=1] ",
+            "execute at @e[type=minecraft:item_display,tag=mmc_dock,limit=1] ",
+            "execute at @e[type=minecraft:marker,tag=mmc_dock,sort=nearest,limit=1] ",
+            "execute at @a[tag=mmc_dock,limit=1] ",
+            "execute as @e[type=minecraft:marker,tag=mmc_dock,limit=1] at @s ",
+            "execute in minecraft:overworld at @e[type=minecraft:marker,tag=mmc_dock,limit=1] ",
+            "execute positioned ~ ~ ~ ",
+        ):
+            candidate = self.paired_draft()
+            candidate["rows"][2]["command"] = prefix + suffix
+            with self.subTest(prefix=prefix), self.assertRaises(ValueError):
+                paired_fragments(candidate)
+        for bad in (
+            "run say COLNAME_REAL_FUNDED",
+            "positioned ~ ~ ~ unless entity @PORT_KEEPER@ run say COLNAME_REAL_FUNDED",
+            "if entity @PORT_KEEPER@ run kill @e run say COLNAME_REAL_FUNDED",
+        ):
+            candidate = self.paired_draft()
+            candidate["rows"][2]["command"] = valid + bad
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                paired_fragments(candidate)
+
+    def test_paired_fragments_reject_ambiguous_or_unpinned_candidates(self):
+        from port_check_steps import paired_fragments
+
+        raw = json.dumps(self.paired_draft()).encode()
+        path = self.root.resolve() / "paired.json"
+        path.write_bytes(raw)
+        self.run_cli("paired-fragments", str(path), "--bytes", str(len(raw)),
+                     "--sha256", "0" * 64, error="content pin mismatch")
+        self.run_cli("paired-fragments", str(path), "--bytes", str(len(raw) + 1),
+                     "--sha256", hashlib.sha256(raw).hexdigest(), error="pinned-size")
+        self.paired_cli(b'{"format":1,"format":1,"actors":{},"rows":[]}', error="duplicate")
+        for index, changes in (
+            (0, {"age": False}),
+            (0, {"age": -1}),
+            (0, {"native_timeout": 0}),
+            (0, {"native_receipt_id": 0}),
+            (0, {"native_ack": {"mode": "none", "timeout": 45}}),
+            (1, {"native_ack": {"mode": "joined", "timeout": True}}),
+            (1, {"native_ack": {"mode": "guess", "timeout": 45}}),
+            (2, {"marker": "OTHER_MARKER"}),
+            (2, {"marker": "a.*"}),
+            (2, {"command": "execute if loaded 0 0 0 run say COLNAME_REAL_FUNDED\nstop"}),
+            (2, {"command": "execute if loaded 0 0 0 run setblock 0 0 0 stone run say COLNAME_REAL_FUNDED"}),
+            (2, {"command": "execute if entity @PORT_UNKNOWN@ run say COLNAME_REAL_FUNDED"}),
+            (2, {"command": "execute if entity @PORT_KEEPER run say COLNAME_REAL_FUNDED"}),
+            (2, {"command": "execute if entity @port_KEEPER@ run say COLNAME_REAL_FUNDED"}),
+            (2, {"command": "execute if entity x@PORT_KEEPER@ run say COLNAME_REAL_FUNDED"}),
+            (3, {"native_receipt_id": 6659002}),
+            (3, {"tick": 24}),
+        ):
+            candidate = self.paired_draft()
+            candidate["rows"][index].update(changes)
+            with self.subTest(index=index, changes=changes), self.assertRaises(ValueError):
+                paired_fragments(candidate)
+        candidate = self.paired_draft()
+        candidate["rows"].append(candidate["rows"][2])
+        with self.assertRaisesRegex(ValueError, "duplicate paired fragment marker"):
+            paired_fragments(candidate)
+        candidate = self.paired_draft()
+        candidate["actors"]["OTHER"] = {"native": "Other", "stock": "Another"}
+        with self.assertRaisesRegex(ValueError, "unused paired fragment actor"):
+            paired_fragments(candidate)
+        candidate["actors"]["OTHER"]["stock"] = "testclient"
+        with self.assertRaisesRegex(ValueError, "duplicate paired fragment actor"):
+            paired_fragments(candidate)
+
     def test_moved_row_links_only_its_checks_and_finds_handwritten_and_sdk_code(self):
         self.write("mods/demo/module-lock.json", json.dumps({"modules": {"mill": {"path": "src/mill_data.rs"}}}))
         self.write("mods/demo/src/mill_data.rs", "pub fn powered_mill_returns_grain() {}\n")
@@ -291,6 +544,12 @@ impl Items {
         self.assertEqual(report["batches"][0]["selection_args"], ["--scenario", "pack-paid"])
 
     def test_mechanic_selector_prepares_exact_tracked_cases_and_rejects_stale_links(self):
+        # Keep the setup's owned root, checklist and patched module paths; only isolate Git.
+        from test_port_fast_tooling import PackModTests
+
+        PackModTests()._with_isolated_git_fixture(lambda _root: self._exercise_mechanic_selector_prepares_exact_tracked_cases_and_rejects_stale_links())
+
+    def _exercise_mechanic_selector_prepares_exact_tracked_cases_and_rejects_stale_links(self):
         self.write("tests/scenarios/paid-mill.txt", "# -Seed 42\nmods target/mods/demo.mmc\nstart\nstop\n")
         self.write("tests/scenarios/demo-grain.txt", "start\nstop\n")
         self.write("tests/client/demo/paid-mill.txt", "# packages: demo.mmc\nstart\nclient join\nstop\n")

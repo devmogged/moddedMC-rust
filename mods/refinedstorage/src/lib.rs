@@ -8,6 +8,7 @@ mod colors;
 mod configuration_card;
 mod constructor;
 mod craft;
+mod crafting_output_waiters;
 mod destructor;
 mod detector;
 mod disk;
@@ -16,6 +17,7 @@ mod energy;
 mod export_status;
 mod fluid_processing;
 mod fluid_storage;
+mod grid_network_access;
 mod grid_preferences;
 mod grid_search;
 mod grid_transfer;
@@ -33,6 +35,7 @@ mod mixed_import;
 mod monitor;
 mod monitor_visual;
 mod network;
+mod pattern_controls;
 mod pattern_station;
 mod player_interaction;
 mod player_storage;
@@ -63,6 +66,7 @@ mod security_manager;
 mod settings;
 mod special;
 mod stack;
+mod storage_menu_controls;
 mod storage_monitor;
 mod storage_policy;
 
@@ -73,6 +77,11 @@ mod wireless;
 mod wireless_energy;
 mod wrench;
 
+use crafting_output_waiters::{Intercepting, Waiting, waiting_tasks};
+use grid_network_access::{
+    current_wireless_site, resolve_wireless_site, secured_monitor_permissions, wireless_access,
+    with_grid_network, with_item_grid_network,
+};
 use grid_view::{ViewMode, show, show_view, show_view_scoped};
 use menu_actions::{action, apply_action};
 use moddedmc_api::{
@@ -100,6 +109,10 @@ use moddedmc_api::{
     text_localization::{self, StackText},
 };
 use network::{Network, Role};
+use pattern_controls::{
+    cycle_pattern_type, pattern_layout, pattern_type, pattern_type_button, per_page,
+    smithing_result, special_pattern, stonecutter_results,
+};
 use player_interaction::{
     destroyed, show_inactive_wireless, use_immediate_item, use_pre_block, use_wireless, used,
 };
@@ -112,6 +125,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
     },
 };
+use storage_menu_controls::{storage_action, storage_controls};
 
 const MENU_SLOTS: usize = 54;
 const PER_PAGE: usize = 45;
@@ -527,195 +541,6 @@ fn indicator(id: &str) -> Option<Vec<u8>> {
     .ok()
 }
 
-fn storage_controls(
-    world: World<'_>,
-    site: Pos,
-    slots: &mut [Option<Vec<u8>>],
-    controls: &mut Vec<Control>,
-) -> bool {
-    use storage_policy::{Access, Redstone};
-    let Some(policy) = storage_policy::load(world, site) else {
-        return false;
-    };
-    for (index, filter) in policy.filters.iter().enumerate() {
-        slots[9 + index] = if let Some(fluid) = &policy.fluid_filters[index] {
-            let label = format!("Fluid: {}", fluid.id);
-            Stack::of(
-                fluid_storage::bucket_item(fluid)
-                    .as_deref()
-                    .unwrap_or("minecraft:bucket"),
-            )
-            .and_then(|item| decorated(&item, Some(&label), &[], false))
-        } else if policy.legacy_bucket(index) {
-            filter.as_ref().and_then(|item| {
-                decorated(
-                    item,
-                    Some("Legacy item/fluid bucket ghost (edit to select one type)"),
-                    &[],
-                    false,
-                )
-            })
-        } else {
-            filter.as_ref().map(|filter| filter.raw.clone())
-        };
-        controls.push(Control {
-            slot: (9 + index) as u8,
-            tag: STORAGE_REMOVE + index as u64,
-        });
-    }
-    let buttons = [
-        (
-            36,
-            STORAGE_INSERT_UP,
-            "minecraft:gold_nugget",
-            format!("Insert priority + ({})", policy.insert_priority),
-        ),
-        (
-            37,
-            STORAGE_INSERT_DOWN,
-            "minecraft:iron_nugget",
-            format!("Insert priority - ({})", policy.insert_priority),
-        ),
-        (
-            38,
-            STORAGE_EXTRACT_UP,
-            "minecraft:gold_nugget",
-            format!("Extract priority + ({})", policy.extract_priority),
-        ),
-        (
-            39,
-            STORAGE_EXTRACT_DOWN,
-            "minecraft:iron_nugget",
-            format!("Extract priority - ({})", policy.extract_priority),
-        ),
-        (
-            45,
-            STORAGE_FILTER,
-            if policy.allowlist {
-                "minecraft:lime_dye"
-            } else {
-                "minecraft:red_dye"
-            },
-            if policy.allowlist {
-                "Allow list"
-            } else {
-                "Block list"
-            }
-            .into(),
-        ),
-        (
-            46,
-            STORAGE_ACCESS,
-            match policy.access {
-                Access::Both => "minecraft:chest",
-                Access::Insert => "minecraft:hopper",
-                Access::Extract => "minecraft:dropper",
-            },
-            policy.access.name().into(),
-        ),
-        (
-            47,
-            STORAGE_FUZZY,
-            if policy.fuzzy {
-                "minecraft:lime_dye"
-            } else {
-                "minecraft:gray_dye"
-            },
-            format!("Fuzzy mode: {}", if policy.fuzzy { "On" } else { "Off" }),
-        ),
-        (
-            48,
-            STORAGE_VOID,
-            if policy.void_excess && policy.allowlist {
-                "minecraft:lava_bucket"
-            } else {
-                "minecraft:bucket"
-            },
-            format!(
-                "Void excess: {}",
-                if policy.void_excess && policy.allowlist {
-                    "On (allowed items)"
-                } else {
-                    "Off"
-                }
-            ),
-        ),
-        (
-            49,
-            STORAGE_REDSTONE,
-            match policy.redstone {
-                Redstone::Ignore => "minecraft:lever",
-                Redstone::High => "minecraft:redstone_torch",
-                Redstone::Low => "minecraft:redstone",
-            },
-            policy.redstone.name().into(),
-        ),
-        (
-            50,
-            STORAGE_RESOURCE,
-            "minecraft:bucket",
-            if policy.fluid_edit {
-                "Ghost input: fluid alternative"
-            } else {
-                "Ghost input: item"
-            }
-            .into(),
-        ),
-        (
-            53,
-            STORAGE_CLEAR,
-            "minecraft:barrier",
-            "Clear filters".into(),
-        ),
-    ];
-    for (slot, tag, icon, label) in buttons {
-        slots[slot] = Stack::of(icon).and_then(|icon| decorated(&icon, Some(&label), &[], false));
-        controls.push(Control {
-            slot: slot as u8,
-            tag,
-        });
-    }
-    true
-}
-
-fn storage_action(api: Runtime, ctx: &Action<'_>, site: Pos) -> bool {
-    let tag = ctx.tag;
-    if !(STORAGE_ACCESS..=STORAGE_RESOURCE).contains(&tag) {
-        return false;
-    }
-    if (STORAGE_REMOVE..STORAGE_REMOVE + storage_policy::SLOTS as u64).contains(&tag) {
-        let index = (tag - STORAGE_REMOVE) as usize;
-        return cursor_ghost(&api, ctx).is_some_and(|held| {
-            storage_policy::update(ctx.world, site, |policy| {
-                policy.set_filter(index, held.as_ref())
-            })
-        });
-    }
-    storage_policy::update(ctx.world, site, |policy| {
-        match tag {
-            STORAGE_ACCESS => policy.access = policy.access.next(),
-            STORAGE_FILTER => policy.allowlist = !policy.allowlist,
-            STORAGE_FUZZY => policy.fuzzy = !policy.fuzzy,
-            STORAGE_VOID => policy.void_excess = !policy.void_excess,
-            STORAGE_REDSTONE => policy.redstone = policy.redstone.next(),
-            STORAGE_INSERT_UP => policy.insert_priority = policy.insert_priority.saturating_add(1),
-            STORAGE_INSERT_DOWN => {
-                policy.insert_priority = policy.insert_priority.saturating_sub(1)
-            }
-            STORAGE_EXTRACT_UP => {
-                policy.extract_priority = policy.extract_priority.saturating_add(1)
-            }
-            STORAGE_EXTRACT_DOWN => {
-                policy.extract_priority = policy.extract_priority.saturating_sub(1)
-            }
-            STORAGE_CLEAR => return policy.clear_filters(),
-            STORAGE_RESOURCE => policy.fluid_edit = !policy.fluid_edit,
-            _ => return false,
-        }
-        true
-    })
-}
-
 /// Whether the block still matches what its menu showed. A running Autocrafter
 /// rewrites its tasks and lock state every tick, so only its settings count;
 /// other menus need the exact NBT.
@@ -791,10 +616,11 @@ fn within_reach(player: &Player<'_>, dim: &str, at: Pos) -> bool {
     squared.is_finite() && squared <= 64.0
 }
 fn raw_graph(api: Runtime, world: World<'_>, start: Pos) -> Result<Network, network::Error> {
-    network::discover_with_bridges(
-        |at| loaded_node(api, world, at),
+    let bridges = bridge::links(api, world);
+    network::discover_with_bridges_batched(
+        |positions, out| loaded_nodes_batch(api, world, positions, out),
         start,
-        &bridge::links(api, world),
+        &bridges,
     )
 }
 
@@ -810,192 +636,6 @@ struct WirelessSite {
     wired: Option<bridge::WiredGrid>,
 }
 
-/// Refined 3.2.1 resolves the item's saved network device in its own world,
-/// then requires one live transmitter on that network near the user.
-fn wireless_site(
-    api: Runtime,
-    world: World<'_>,
-    player: &Player<'_>,
-    anchor: Pos,
-    foreign: Option<bridge::WorldKey>,
-) -> Option<WirelessSite> {
-    if world.dimension_id() != Some(player.dimension()) {
-        return None;
-    }
-    let network = if let Some(foreign) = foreign {
-        bridge::local_access_network(api, world, foreign, anchor)
-    } else {
-        let snapshot = world.entity_snapshot(anchor)?;
-        blocks::node(api.content, snapshot.state)?;
-        let net = raw_graph(api, world, anchor).ok()?;
-        let controller = net.controller;
-        energy::usable(api, world, net, controller).ok()
-    };
-    let player = player.position();
-    let player = [player.x, player.y, player.z];
-    if let Some(net) = network
-        && net.transmitters.into_iter().any(|at| {
-            wireless::load(world, at)
-                .is_some_and(|transmitter| transmitter.allows_player(world, at, player))
-        })
-    {
-        return Some(WirelessSite {
-            site: net.controller,
-            wired: None,
-        });
-    }
-    let (site, link) = bridge::receiver_wireless(api, world, foreign?, anchor, player)?;
-    Some(WirelessSite {
-        site,
-        wired: Some(link),
-    })
-}
-
-/// Keep a recognized but unavailable protected Monitor distinct from an
-/// ordinary missing transmitter: only the latter may open an inactive menu.
-fn resolve_wireless_site(
-    api: Runtime,
-    world: World<'_>,
-    player: &Player<'_>,
-    anchor: Pos,
-    foreign: Option<bridge::WorldKey>,
-    opened: Opened,
-) -> Result<Option<WirelessSite>, ()> {
-    if matches!(opened, Opened::WirelessMonitor(_))
-        && world.dimension_id() == Some(player.dimension())
-        && let Some(foreign) = foreign
-    {
-        let position = player.position();
-        match bridge::secured_monitor_wireless(
-            api,
-            world,
-            foreign,
-            anchor,
-            [position.x, position.y, position.z],
-        ) {
-            bridge::SecuredMonitorAccess::Available(site, link) => {
-                let access = WirelessSite {
-                    site,
-                    wired: Some(link),
-                };
-                return receiver_wireless_item(api, world, access, opened)
-                    .then_some(Some(access))
-                    .ok_or(());
-            }
-            bridge::SecuredMonitorAccess::Refused => return Err(()),
-            bridge::SecuredMonitorAccess::Missing => {}
-        }
-    }
-    Ok(wireless_site(api, world, player, anchor, foreign)
-        .filter(|access| receiver_wireless_item(api, world, *access, opened)))
-}
-
-fn current_wireless_site(
-    api: Runtime,
-    world: World<'_>,
-    player: &Player<'_>,
-    opened: Opened,
-) -> Option<WirelessSite> {
-    let (remote, _) = opened.remote()?;
-    resolve_wireless_site(api, world, player, remote.anchor?, remote.foreign, opened)
-        .ok()
-        .flatten()
-}
-
-fn receiver_wireless_item(
-    api: Runtime,
-    world: World<'_>,
-    access: WirelessSite,
-    opened: Opened,
-) -> bool {
-    access.wired.is_none_or(|wired| match opened {
-        Opened::WirelessMonitor(_) => {
-            monitor::receiver_cancel_supported(wired)
-                && monitor::with_receiver(api, world, access.site, wired, |_, _, _| Some(()))
-                    .is_some()
-        }
-        Opened::CreativeWirelessMonitor(_) => false,
-        _ => !wired.secured() || matches!(opened, Opened::WirelessGrid(_)),
-    })
-}
-
-/// Visit the network in its authoritative world without changing the world
-/// that owns the player's screen and local Grid block.
-fn with_grid_network<R>(
-    api: Runtime,
-    local: World<'_>,
-    site: Pos,
-    wired: Option<bridge::WiredGrid>,
-    visit: impl FnOnce(World<'_>, &Network) -> Option<R>,
-) -> Option<R> {
-    match wired {
-        Some(link) if link.wireless() => bridge::with_receiver_device(
-            api,
-            local,
-            site,
-            Role::Wireless,
-            Some(link),
-            |world, net, _| visit(world, net),
-        ),
-        Some(link) => bridge::with_wired_grid(api, local, site, Some(link), |world, net, _| {
-            visit(world, net)
-        }),
-        None => {
-            let net = graph(api, local, site).ok()?;
-            visit(local, &net)
-        }
-    }
-}
-
-fn with_item_grid_network<R>(
-    api: Runtime,
-    local: World<'_>,
-    site: Pos,
-    wired: Option<bridge::WiredGrid>,
-    relayed: Option<bridge::relayed::Route>,
-    visit: impl FnOnce(World<'_>, &Network) -> Option<R>,
-) -> Option<R> {
-    if let Some(route) = relayed {
-        let (net, _) = bridge::relayed::resolve(api, local, site, Some(route))?;
-        visit(local, &net)
-    } else {
-        with_grid_network(api, local, site, wired, visit)
-    }
-}
-
-fn secured_monitor_permissions(
-    api: Runtime,
-    world: World<'_>,
-    player: &Player<'_>,
-    wired: Option<bridge::WiredGrid>,
-) -> Option<bool> {
-    let link = wired.filter(|link| link.secured_monitor())?;
-    Some(
-        link.security_witness(api, world, player, &monitor::SECURED_PERMISSIONS)
-            .is_some(),
-    )
-}
-
-fn wireless_access(
-    api: Runtime,
-    world: World<'_>,
-    player: &Player<'_>,
-    root: Pos,
-    opened: Opened,
-) -> bool {
-    current_wireless_site(api, world, player, opened).is_some_and(|access| {
-        access.site == root
-            && secured_monitor_permissions(api, world, player, access.wired).unwrap_or_else(|| {
-                security_manager::allowed(
-                    api,
-                    world,
-                    root,
-                    player,
-                    security_manager::Permission::Open,
-                )
-            })
-    })
-}
 /// Match each physical container at most once, even if two external storage
 /// interfaces face the same barrel.
 fn storage_block_tier(api: Runtime, world: World<'_>, at: Pos) -> Option<disk::Tier> {
@@ -1427,6 +1067,39 @@ fn loaded_node(api: Runtime, world: World<'_>, at: Pos) -> Result<Option<network
     }))
 }
 
+fn loaded_nodes_batch(
+    api: Runtime,
+    world: World<'_>,
+    positions: &[Pos],
+    out: &mut Vec<Result<Option<network::Node>, ()>>,
+) {
+    out.clear();
+    let mut states = [content::UNLOADED_STATE; 6];
+    let len = positions.len();
+    if len <= states.len() {
+        if !world.read(positions, &mut states[..len]) {
+            out.resize(len, Err(()));
+            return;
+        }
+        for (&at, &state) in positions.iter().zip(&states[..len]) {
+            if state == content::UNLOADED_STATE {
+                out.push(Err(()));
+            } else {
+                out.push(Ok(blocks::node(api.content, state).map(|mut node| {
+                    if node.role == Role::Relay {
+                        node.relay_open = relay::open(world, at);
+                    }
+                    node
+                })));
+            }
+        }
+    } else {
+        for &at in positions {
+            out.push(loaded_node(api, world, at));
+        }
+    }
+}
+
 /// The released physical screen keeps the whole persisted display component, not
 /// just its literal text. Submenus and wireless remotes have their own titles.
 fn device_title_component(nbt: &[u8]) -> Option<Vec<u8>> {
@@ -1556,257 +1229,6 @@ fn save_lock(world: World<'_>, site: Pos, state: &autocrafting::Autocrafter) {
     {
         moddedmc_api::error("refinedstorage: Autocrafter lock state could not be saved");
     }
-}
-
-fn resource_list<'s>(
-    stacks: impl Iterator<Item = &'s Stack>,
-) -> Vec<(autocrafting::Resource, u64)> {
-    stacks
-        .map(|stack| {
-            (
-                autocrafting::Resource::Item(stack.clone()),
-                u64::from(stack.count),
-            )
-        })
-        .collect::<task::List<_>>()
-        .entries()
-        .to_vec()
-}
-
-fn pattern_layout(
-    api: Runtime,
-    world: World<'_>,
-    pattern: &autocrafting::Installed,
-) -> Option<task::Layout<autocrafting::Resource>> {
-    match pattern {
-        autocrafting::Installed::Crafting(pattern) => {
-            let selected = selected_matching_recipe(api.crafting, world, &pattern.grid)?;
-            if !pattern.matches(&selected) {
-                return None;
-            }
-            let placement = pattern.grid.placement(api.crafting, world, &selected)?;
-            let byproducts: Vec<_> = craft::Pattern::placement_remainders(&placement)?
-                .into_iter()
-                .flatten()
-                .collect();
-            let mut ingredients = Vec::new();
-            for (index, slot) in pattern.grid.slots.iter().enumerate() {
-                let Some(slot) = slot else { continue };
-                let inputs = if pattern.grid.fuzzy
-                    && matches!(
-                        selected.serializer.as_str(),
-                        "minecraft:crafting_shaped" | "minecraft:crafting_shapeless"
-                    ) {
-                    placement
-                        .cells
-                        .get(index)?
-                        .alternatives
-                        .iter()
-                        .map(|id| Stack::of(id).map(autocrafting::Resource::Item))
-                        .collect::<Option<Vec<_>>>()?
-                } else {
-                    // Special recipes have no placement ingredient metadata.
-                    vec![autocrafting::Resource::Item(slot.clone())]
-                };
-                if inputs.is_empty() {
-                    return None;
-                }
-                ingredients.push(task::Ingredient { amount: 1, inputs });
-            }
-            Some(task::Layout {
-                ingredients,
-                outputs: resource_list(std::iter::once(&pattern.result)),
-                byproducts: resource_list(byproducts.iter()),
-                external: false,
-            })
-        }
-        autocrafting::Installed::Processing(pattern) => {
-            // Item-fed machines can return fluid. Only reject a fluid supplier
-            // with no paid input rather than silently dropping its layout.
-            if pattern.inputs.iter().all(Option::is_none)
-                && pattern
-                    .outputs
-                    .iter()
-                    .flatten()
-                    .any(|sample| matches!(sample, processing::Sample::Fluid { .. }))
-            {
-                return None;
-            }
-            Some(task::Layout {
-                ingredients: pattern
-                    .inputs
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(index, sample)| sample.as_ref().map(|sample| (index, sample)))
-                    .map(|(index, sample)| {
-                        let (key, amount) = sample.task_amount()?;
-                        let inputs = match key {
-                            autocrafting::Resource::Item(_) => pattern
-                                .ingredient_inputs(index, api.tags)
-                                .into_iter()
-                                .map(autocrafting::Resource::Item)
-                                .collect(),
-                            key @ autocrafting::Resource::Fluid(_) => vec![key],
-                        };
-                        Some(task::Ingredient { amount, inputs })
-                    })
-                    .collect::<Option<Vec<_>>>()?,
-                outputs: pattern
-                    .outputs
-                    .iter()
-                    .flatten()
-                    .map(processing::Sample::task_amount)
-                    .collect::<Option<Vec<_>>>()?,
-                byproducts: Vec::new(),
-                external: true,
-            })
-        }
-        // `PatternResolver` resolves both against the current recipes each time.
-        autocrafting::Installed::Stonecutter(pattern) => {
-            stonecutter_results(api, world, &pattern.input)?
-                .iter()
-                .any(|result| {
-                    result.same_item(&pattern.output) && result.count == pattern.output.count
-                })
-                .then(|| single_layout([&pattern.input], &pattern.output))
-        }
-        autocrafting::Installed::SmithingTable(pattern) => {
-            let [template, base, addition] = pattern.inputs();
-            let result = api
-                .crafting
-                .smithing_result(world, &template.raw, &base.raw, &addition.raw)
-                .and_then(|result| Stack::parse(&result))?;
-            (result.same_item(&pattern.result) && result.count == pattern.result.count)
-                .then(|| single_layout(pattern.inputs(), &pattern.result))
-        }
-    }
-}
-
-/// One of each input makes `output`, as the source's stonecutter and smithing
-/// table patterns lay out.
-fn single_layout<const N: usize>(
-    inputs: [&Stack; N],
-    output: &Stack,
-) -> task::Layout<autocrafting::Resource> {
-    task::Layout {
-        ingredients: inputs
-            .into_iter()
-            .map(|input| task::Ingredient {
-                amount: 1,
-                inputs: vec![autocrafting::Resource::Item(input.clone())],
-            })
-            .collect(),
-        outputs: resource_list(std::iter::once(output)),
-        byproducts: Vec::new(),
-        external: false,
-    }
-}
-
-/// The Pattern Grid's `PatternType`: processing while the processing editor is on.
-fn pattern_type(world: World<'_>, site: Pos) -> Option<special::PatternType> {
-    if processing::load_editor(world, site)?.enabled {
-        return Some(special::PatternType::Processing);
-    }
-    Some(special::load(world, site)?.pattern_type)
-}
-
-/// `PatternTypeButton`: steps to the next type.
-fn cycle_pattern_type(world: World<'_>, site: Pos) -> bool {
-    let Some(next) = pattern_type(world, site).map(special::PatternType::next) else {
-        return false;
-    };
-    processing::update_editor(world, site, |editor| {
-        editor.enabled = next == special::PatternType::Processing;
-        Some(())
-    })
-    .is_some()
-        && special::update(world, site, |editor| {
-            editor.pattern_type = next;
-            true
-        })
-}
-
-/// Slot 48 shows the type the button switches to.
-fn pattern_type_button(
-    current: special::PatternType,
-    slots: &mut [Option<Vec<u8>>],
-    controls: &mut Vec<Control>,
-) {
-    let next = current.next();
-    slots[48] =
-        Stack::of(next.icon()).and_then(|icon| decorated(&icon, Some(next.name()), &[], false));
-    controls.push(Control {
-        slot: 48,
-        tag: PROCESSING_TOGGLE_MODE,
-    });
-}
-
-/// Grid catalogue entries per page; the Pattern Grid's editors other than
-/// crafting take the top two rows.
-fn per_page(role: Role, pattern_type: special::PatternType) -> usize {
-    if pattern_type == special::PatternType::Processing {
-        23
-    } else if pattern_type != special::PatternType::Crafting {
-        26
-    } else if matches!(role, Role::CraftingGrid | Role::PatternGrid) {
-        34
-    } else {
-        PER_PAGE
-    }
-}
-
-/// The smithing table's result for the editor's three inputs.
-fn smithing_result(
-    api: Runtime,
-    world: World<'_>,
-    inputs: &[Option<Stack>; special::SMITHING_SLOTS],
-) -> Option<Stack> {
-    let [Some(template), Some(base), Some(addition)] = inputs else {
-        return None;
-    };
-    api.crafting
-        .smithing_result(world, &template.raw, &base.raw, &addition.raw)
-        .and_then(|result| Stack::parse(&result))
-}
-
-/// The stonecutter or smithing table pattern the editor would encode.
-fn special_pattern(
-    api: Runtime,
-    world: World<'_>,
-    editor: &special::Editor,
-) -> Option<autocrafting::Installed> {
-    let pattern = match editor.pattern_type {
-        special::PatternType::Stonecutter => {
-            autocrafting::Installed::Stonecutter(special::StonecutterPattern {
-                input: editor.stonecutter_input.clone()?,
-                output: editor.stonecutter_output.clone()?,
-            })
-        }
-        special::PatternType::SmithingTable => {
-            let [Some(template), Some(base), Some(addition)] = editor.smithing.clone() else {
-                return None;
-            };
-            autocrafting::Installed::SmithingTable(special::SmithingPattern {
-                result: smithing_result(api, world, &editor.smithing)?,
-                template,
-                base,
-                addition,
-            })
-        }
-        special::PatternType::Crafting | special::PatternType::Processing => return None,
-    };
-    pattern_layout(api, world, &pattern).map(|_| pattern)
-}
-
-/// The stonecutter's results for one input, in recipe order.
-fn stonecutter_results(api: Runtime, world: World<'_>, input: &Stack) -> Option<Vec<Stack>> {
-    Some(
-        api.crafting
-            .stonecutting_results(world, &input.raw, moddedmc_api::abi::MAX_CRAFTING_CHOICES)?
-            .iter()
-            .filter_map(|result| Stack::parse(result))
-            .collect(),
-    )
 }
 
 /// Every resource the network's patterns output, once each.
@@ -2037,188 +1459,6 @@ fn autocrafters(net: &Network) -> Vec<Pos> {
 
 /// Stacks handed to a sink are at most one vanilla stack.
 const STACK_CHUNK: u32 = 64;
-
-/// The network's Autocrafters whose tasks wait for external pattern outputs:
-/// the `RootStorageListener`s an insert into the network notifies.
-struct Waiting {
-    sites: Vec<Pos>,
-    states: Vec<autocrafting::Autocrafter>,
-    changed: Vec<bool>,
-}
-
-fn waiting_tasks(world: World<'_>, net: &Network) -> Option<Waiting> {
-    let mut waiting = Waiting {
-        sites: Vec::new(),
-        states: Vec::new(),
-        changed: Vec::new(),
-    };
-    for site in autocrafters(net) {
-        let Some(state) = autocrafting::load(world, site) else {
-            continue;
-        };
-        let waits = state.tasks.iter().flat_map(|task| &task.patterns).any(|pattern| {
-            matches!(&pattern.progress, task::Progress::External(external) if !external.expected_outputs.is_empty())
-        });
-        if waits {
-            waiting.sites.push(site);
-            waiting.states.push(state);
-            waiting.changed.push(false);
-        }
-    }
-    (!waiting.sites.is_empty()).then_some(waiting)
-}
-
-impl Waiting {
-    fn typed_child_items(&self) -> std::collections::HashMap<&str, Vec<&autocrafting::Resource>> {
-        let mut wanted = std::collections::HashMap::<_, Vec<_>>::new();
-        for state in &self.states {
-            for task in state.tasks.iter().filter(|task| {
-                !task.cancelled && (task.guarded_items || fluid_processing::uses_fluid(task))
-            }) {
-                for pattern in task.patterns.iter().filter(|pattern| !pattern.root) {
-                    if let task::Progress::External(work) = &pattern.progress {
-                        for (key, _) in work.expected_outputs.entries() {
-                            if pattern.claimable_output(key) > 0
-                                && let autocrafting::Resource::Item(item) = key
-                            {
-                                wanted.entry(item.id.as_str()).or_default().push(key);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        wanted
-    }
-
-    fn guarded_output(&self, key: &autocrafting::Resource, root: bool) -> bool {
-        self.states
-            .iter()
-            .flat_map(|state| &state.tasks)
-            .any(|task| {
-                (task.guarded_items || fluid_processing::uses_fluid(task))
-                    && (root || !task.cancelled)
-                    && task
-                        .patterns
-                        .iter()
-                        .any(|pattern| pattern.root == root && pattern.claimable_output(key) > 0)
-            })
-    }
-
-    fn notify(
-        &mut self,
-        item: &autocrafting::Resource,
-        amount: u64,
-        claim: impl Fn(&mut task::Task<autocrafting::Resource>, &autocrafting::Resource, u64) -> u64,
-    ) -> u64 {
-        let mut claimed = 0;
-        for (state, changed) in self.states.iter_mut().zip(&mut self.changed) {
-            for task in &mut state.tasks {
-                let got = claim(task, item, amount - claimed);
-                if got > 0 {
-                    *changed = true;
-                    claimed += got;
-                }
-                if claimed == amount {
-                    return claimed;
-                }
-            }
-        }
-        claimed
-    }
-    fn save(self, world: World<'_>) {
-        for ((site, state), changed) in self.sites.into_iter().zip(self.states).zip(self.changed) {
-            if changed
-                && autocrafting::update(world, site, |saved| {
-                    saved.tasks = state.tasks;
-                    Some(())
-                })
-                .is_none()
-            {
-                moddedmc_api::error("refinedstorage: Autocrafter task progress could not be saved");
-            }
-        }
-    }
-}
-
-/// An Importer's moves into the network, with `RootStorageImpl.insert`'s
-/// listeners: tasks first take outputs of their non-root external patterns
-/// straight from the source, then count root outputs that went in.
-struct Intercepting<'a, 'w> {
-    live: transfer::Live<'w>,
-    api: Runtime,
-    waiting: &'a mut Waiting,
-}
-
-impl transfer::Slots for Intercepting<'_, '_> {
-    fn size(&mut self, endpoint: transfer::Endpoint) -> Option<u32> {
-        self.live.size(endpoint)
-    }
-    fn stack(&mut self, endpoint: transfer::Endpoint, slot: u32) -> Option<Vec<u8>> {
-        self.live.stack(endpoint, slot)
-    }
-    fn transfer(
-        &mut self,
-        source: transfer::Endpoint,
-        slot: u32,
-        expected: &[u8],
-        target: transfer::Endpoint,
-        target_slot: u32,
-        amount: u32,
-    ) -> u32 {
-        let Some(stack) = Stack::parse(expected) else {
-            return 0;
-        };
-        let item = autocrafting::Resource::Item(stack.clone());
-        let mut intercepted = 0;
-        if let Some(container) = self
-            .api
-            .containers
-            .at(self.live.world, source.pos, source.face)
-            && self.live.stack(source, slot).as_deref() == Some(expected)
-        {
-            let available = container
-                .extract(slot, amount, true)
-                .and_then(|taken| Stack::parse(&taken))
-                .filter(|taken| taken.same_item(&stack))
-                .map_or(0, |taken| taken.count);
-            let claimed = self
-                .waiting
-                .notify(&item, u64::from(available), |task, item, left| {
-                    task.before_insert(item, left)
-                });
-            if claimed > 0 {
-                let claimed = u32::try_from(claimed).unwrap_or(u32::MAX);
-                intercepted = container
-                    .extract(slot, claimed, false)
-                    .and_then(|taken| Stack::parse(&taken))
-                    .map_or(0, |taken| taken.count);
-                if intercepted != claimed {
-                    moddedmc_api::error(
-                        "refinedstorage: intercepted autocrafting output changed while it was taken",
-                    );
-                }
-            }
-        }
-        let rest = amount.saturating_sub(intercepted);
-        if rest == 0 {
-            return intercepted;
-        }
-        let Some(current) = self.live.stack(source, slot) else {
-            return intercepted;
-        };
-        let moved = self
-            .live
-            .transfer(source, slot, &current, target, target_slot, rest);
-        if moved > 0 {
-            self.waiting
-                .notify(&item, u64::from(moved), |task, item, left| {
-                    task.after_insert(item, left)
-                });
-        }
-        intercepted + moved
-    }
-}
 
 /// Requests one craft of an installed pattern's result as a v3.2.1 task,
 /// owned by the Autocrafter that provides the chosen root pattern.
