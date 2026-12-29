@@ -123,6 +123,212 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 port_delta.cofit_git_row_digests(invalid)
 
+    def test_scoped_metadata_contract_uses_real_controller_wire_domains(self):
+        import copy
+        import port_delta
+
+        # Projected selected metadata from the actual Train A1 tuple/list
+        # failure, Monitor A1 publication-key failure and RS/Tank count
+        # domain failures. These are synthetic minimal documents, not the
+        # whole original private controller receipts.
+        stages = [
+            ["source-only", 0], ["train-predeparture-next", 0],
+            ["train-predeparture-slice", 0], ["predeparture-early-paired-syntax", 0],
+            ["locks-and-test-fixture-includes", 0], ["strict", 0], ["pack", 0],
+            ["predeparture-postkit-paired-syntax", 0], ["predeparture-native-prepare", 0],
+            ["predeparture-native-run", 1],
+        ]
+        draft = "34ae691a1bad4985d3fa442ecadf655e157987fa"
+        values = {
+            "train": {"reviewed_predeparture_cold_refresh_pair": {
+                "prior_actual_stages": stages}},
+            "monitor": dict(normalDraft=draft, normalDraftAllRequiredGreen=True,
+                            normalDraftProtectedMerged=False,
+                            unrelated_note="not selected for the scoped binding"),
+            "rs": dict(controlRows=340, selectedRows=1971),
+            "common": dict(rows=353),
+            # The separate Vesper status static review caught the old
+            # Monitor driver pins before any provider run.
+            "vesper": dict(source_bytes=51021,
+                           source_sha256="75471baddc6ba8fd2be32b573d7b56c64511ff2b8fef69cdd8fb14e25d1ca250"),
+            # Contact's actual repaired expected plan count was derived from
+            # ten independently reviewed rows, not the stale literal eight.
+            "plan": dict(rows=[dict(path=f"source-{index}.rs") for index in range(10)]),
+        }
+        inputs = {key: json.dumps(item).encode("utf-8") for key, item in values.items()}
+
+        def receipt(label, fields):
+            raw = inputs[label]
+            return dict(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest(), fields=fields)
+
+        declared = dict(version=1, repo="devmogged/moddedMC-rust", git={}, receipts={
+            "train": receipt("train", {"prior_stages": {
+                "path": ["reviewed_predeparture_cold_refresh_pair", "prior_actual_stages"],
+                "equals": stages}}),
+            "monitor": receipt("monitor", {
+                "reviewed_draft": dict(path=["normalDraft"], equals=draft),
+                "all_green": dict(path=["normalDraftAllRequiredGreen"], equals=True),
+                "protected_merged": dict(path=["normalDraftProtectedMerged"], equals=False),
+            }),
+            "rs": receipt("rs", {
+                "scripts": dict(path=["controlRows"], equals=340),
+                "selected": dict(path=["selectedRows"], equals=1971),
+            }),
+            "common": receipt("common", {"full": dict(path=["rows"], equals=353)}),
+            "vesper": receipt("vesper", {
+                "driver_bytes": dict(path=["source_bytes"], equals=51021),
+                "driver_sha": dict(path=["source_sha256"],
+                                   equals="75471baddc6ba8fd2be32b573d7b56c64511ff2b8fef69cdd8fb14e25d1ca250"),
+            }),
+            "plan": receipt("plan", {"expected_count": dict(path=["rows"], count=True)}),
+        })
+
+        def bind(contract, raw_inputs=inputs):
+            pin = hashlib.sha256(port_delta.canonical_scoped_metadata(contract)).hexdigest()
+            return port_delta.scoped_controller_metadata_contract(
+                None, contract, expected_sha256=pin, receipt_bytes=raw_inputs)
+
+        with mock.patch.object(port_delta, "_public_git", side_effect=AssertionError("unexpected Git")):
+            raw = bind(declared)
+        bound = json.loads(raw)
+        self.assertEqual(raw, port_delta.canonical_scoped_metadata(bound))
+        self.assertEqual(raw, bind(dict(reversed(list(declared.items())))))
+        self.assertNotIn(b"not selected for the scoped binding", raw)
+        self.assertEqual(bound["receipts"]["train"]["values"]["prior_stages"], stages)
+        self.assertEqual(bound["receipts"]["monitor"]["values"]["reviewed_draft"], draft)
+        self.assertEqual(bound["receipts"]["rs"]["values"], {"scripts": 340, "selected": 1971})
+        self.assertEqual(bound["receipts"]["common"]["values"]["full"], 353)
+        self.assertEqual(bound["receipts"]["vesper"]["values"]["driver_bytes"], 51021)
+        self.assertEqual(bound["receipts"]["plan"]["values"]["expected_count"], 10)
+        for flag in ("admission", "content_verified", "runtime_verified", "provisioned"):
+            self.assertIs(bound[flag], False)
+
+        bad = copy.deepcopy(declared)
+        bad["receipts"]["train"]["fields"]["prior_stages"]["equals"] = [tuple(stage) for stage in stages]
+        with self.assertRaisesRegex(ValueError, "JSON-native types"):
+            bind(bad)
+        bad = copy.deepcopy(declared)
+        bad["receipts"]["monitor"]["fields"]["reviewed_draft"]["path"] = ["normal_draft"]
+        with self.assertRaisesRegex(ValueError, "missing literal field normal_draft"):
+            bind(bad)
+        for label, field, value in [
+            ("rs", "scripts", 353), ("rs", "selected", 1973),
+            ("monitor", "all_green", 1), ("common", "full", 353.0),
+            ("vesper", "driver_bytes", 53311),
+            ("vesper", "driver_sha", "7cb48476cecc01f26e1f5441ab27155d29b63c87a669825bfd0bf7aa9e6047a5"),
+        ]:
+            bad = copy.deepcopy(declared)
+            bad["receipts"][label]["fields"][field]["equals"] = value
+            with self.assertRaisesRegex(ValueError, "exact typed field mismatch"):
+                bind(bad)
+        bad = copy.deepcopy(declared)
+        bad["receipts"]["plan"]["fields"]["expected_count"]["path"] = ["not_rows"]
+        with self.assertRaisesRegex(ValueError, "missing literal field not_rows"):
+            bind(bad)
+        bad = copy.deepcopy(declared)
+        bad["receipts"]["rs"]["fields"]["scripts"] = dict(path=["controlRows"], count=True)
+        with self.assertRaisesRegex(ValueError, "countable JSON array"):
+            bind(bad)
+
+        with self.assertRaisesRegex(ValueError, "contract pin mismatch"):
+            port_delta.scoped_controller_metadata_contract(
+                None, declared, expected_sha256="0" * 64, receipt_bytes=inputs)
+        with self.assertRaisesRegex(ValueError, "receipt labels"):
+            bind(declared, dict(inputs, undeclared=b"{}"))
+        bad = copy.deepcopy(declared)
+        bad["version"] = True
+        with self.assertRaisesRegex(ValueError, "contract shape"):
+            bind(bad)
+        bad = copy.deepcopy(declared)
+        bad["receipts"]["monitor"]["bytes"] = port_delta.DEFAULT_MAX_RECEIPT_BYTES + 1
+        with self.assertRaisesRegex(ValueError, "declaration or size"):
+            bind(bad)
+        with self.assertRaisesRegex(ValueError, "receipt hash"):
+            bind(declared, dict(inputs, monitor=inputs["monitor"].replace(b"true", b"null", 1)))
+        for invalid in (b'{"normalDraft": 1, "normalDraft": 2}',
+                        b'{"normalDraft": NaN}', b'{"normalDraft": 1e999}'):
+            bad = copy.deepcopy(declared)
+            bad["receipts"]["monitor"]["bytes"] = len(invalid)
+            bad["receipts"]["monitor"]["sha256"] = hashlib.sha256(invalid).hexdigest()
+            with self.assertRaisesRegex(ValueError, "invalid or duplicate-key JSON receipt"):
+                bind(bad, dict(inputs, monitor=invalid))
+
+    def test_scoped_metadata_contract_binds_real_direct_git_relations(self):
+        from test_port_fast_tooling import PackModTests
+        PackModTests()._with_isolated_git_fixture(self._exercise_scoped_metadata_git)
+
+    def _exercise_scoped_metadata_git(self, root):
+        import copy
+        import subprocess
+        import port_delta
+
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True).stdout
+
+        def oid(revision):
+            return git("rev-parse", revision).decode("ascii").strip()
+
+        git("init", "-b", "main")
+        git("config", "user.name", "Metadata fixture")
+        git("config", "user.email", "metadata@example.invalid")
+        git("config", "core.autocrlf", "false")
+        git("config", "gc.auto", "0")
+        api = root / "api"
+        api.mkdir()
+        (api / "lib.rs").write_bytes(b"// previous API\n")
+        nested = root / "shared" / "block-components"
+        nested.mkdir(parents=True)
+        (nested / "lib.rs").write_bytes(b"// exact shared dependency\n")
+        git("add", ".")
+        git("commit", "-m", "reviewed old control")
+        old, old_api = oid("HEAD"), oid("HEAD:api")
+        (api / "lib.rs").write_bytes(b"// selected current API\n")
+        git("add", "api/lib.rs")
+        git("commit", "-m", "reviewed direct selected product")
+        product, tree, current_api = oid("HEAD"), oid("HEAD^{tree}"), oid("HEAD:api")
+        wrong_parent = git("commit-tree", tree, "-p", product, "-m", "same tree, wrong parent").decode("ascii").strip()
+        selected = dict(version=1, repo="devmogged/moddedMC-rust", receipts={}, git={
+            "product": dict(head=product, tree=tree, parents=[old],
+                            subtrees={"api": current_api,
+                                      "shared/block-components": oid("HEAD:shared/block-components")}),
+        })
+
+        def bind(contract):
+            pin = hashlib.sha256(port_delta.canonical_scoped_metadata(contract)).hexdigest()
+            return json.loads(port_delta.scoped_controller_metadata_contract(
+                root, contract, expected_sha256=pin, receipt_bytes={}))
+
+        self.assertEqual(bind(selected)["git"], selected["git"])
+        # A shallow boundary hides traversal parents, not the exact raw
+        # commit header. The known direct parent pin remains verifiable.
+        (root / ".git" / "shallow").write_bytes((product + "\n").encode("ascii"))
+        self.assertEqual(bind(selected)["git"], selected["git"])
+        # Actual Train used the correct product tree but a different
+        # direct parent. A tree-only comparison silently accepts it.
+        self.assertEqual(oid(f"{wrong_parent}^{{tree}}"), tree)
+        bad = copy.deepcopy(selected)
+        bad["git"]["product"]["head"] = wrong_parent
+        with self.assertRaisesRegex(ValueError, "ordered direct parent mismatch"):
+            bind(bad)
+        # Actual Atla carried the previous narrower API tree rather than
+        # the independently reviewed selected donor's dependency tree.
+        bad = copy.deepcopy(selected)
+        bad["git"]["product"]["subtrees"]["api"] = old_api
+        with self.assertRaisesRegex(ValueError, "dependency tree mismatch: api"):
+            bind(bad)
+        bad = copy.deepcopy(selected)
+        bad["git"]["product"]["subtrees"]["api/lib.rs"] = oid("HEAD:api/lib.rs")
+        with self.assertRaisesRegex(ValueError, "dependency tree mismatch: api/lib.rs"):
+            bind(bad)
+        bad = copy.deepcopy(selected)
+        bad["git"]["product"]["subtrees"]["api/../shared"] = current_api
+        with self.assertRaisesRegex(ValueError, "unsafe or excessive"):
+            bind(bad)
+        bad = copy.deepcopy(selected)
+        bad["git"]["product"]["tree"] = oid(f"{old}^{{tree}}")
+        with self.assertRaisesRegex(ValueError, "root tree mismatch"):
+            bind(bad)
+
     def test_cofit_scope_named_actual_control_and_selected_union_domains(self):
         import port_delta
 
