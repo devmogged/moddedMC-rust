@@ -658,18 +658,20 @@ def _tail_text(text, max_lines=40, max_chars=2400):
     return clipped[-max_chars:]
 
 
-def _run_verify_stage(name, cmd, cwd):
+def _run_verify_stage(name, cmd, cwd, *, expected_checks=None):
     start = time.monotonic()
     proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, check=False)
     elapsed = round(time.monotonic() - start, 3)
     result = dict(stage=name, ok=proc.returncode == 0, exit_code=proc.returncode,
                   elapsed_s=elapsed, cmd=cmd)
-    if name == "checks":
+    if name in ("checks", "checks-after-pack"):
         try:
             report = json.loads(proc.stdout)
         except ValueError:
             report = None
         result["blockers"] = port_audit.check_blockers(report)
+        if expected_checks is not None and (not isinstance(report, dict) or report.get("selected") != expected_checks):
+            result["blockers"]["selection_mismatch"] = "Paired preflight did not report every explicit selected case."
         if result["blockers"]:
             result["ok"] = False
         if isinstance(report, dict) and "first_issue" in report:
@@ -682,6 +684,62 @@ def _run_verify_stage(name, cmd, cwd):
         if out_tail:
             result["stdout_tail"] = out_tail
     return result
+
+
+def _paired_harness(harness, digest):
+    import native_batch
+
+    path = trusted_harness(harness)
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest) or native_batch.sha(path) != digest:
+        raise ValueError("paired fixture harness SHA-256 differs")
+    return path
+
+
+def _paired_fixture_pins(revision, names):
+    import native_batch
+    from importer_cohort import tracked
+
+    return {name: native_batch.sha(tracked(context.ROOT, revision, name)) for name in names}
+
+
+def _paired_kit_options(args, crates):
+    values = tuple(getattr(args, name, None) for name in
+                   ("paired_kit_output", "paired_harness_sha256", "paired_source_revision",
+                    "paired_source_tree", "paired_engine_gitlink"))
+    if not any(value is not None for value in values):
+        return None
+    import native_batch
+    import pack_mod
+    import port_actions
+
+    if (not all(value is not None for value in values) or not args.strict or not args.pack
+            or args.fast or args.fmt or args.test_filter or args.native or args.out_dir or not args.preflight):
+        raise ValueError("paired kit requires strict pack, all explicit pins and preflight; no mutable out-dir or native plan")
+    preflight = list(args.preflight)
+    if (not preflight[0] or preflight[0].startswith("-") or len(preflight[1:]) % 2):
+        raise ValueError("paired kit preflight needs a mod and explicit --native/--stock/--harness pairs")
+    cases = {"--native": [], "--stock": [], "--harness": []}
+    for flag, value in zip(preflight[1::2], preflight[2::2], strict=True):
+        if flag not in cases or not value or value.startswith("-"):
+            raise ValueError("paired kit preflight accepts only explicit --native, --stock and --harness")
+        cases[flag].append(value)
+    if (not cases["--native"] or not cases["--stock"] or len(cases["--harness"]) != 1
+            or len(cases["--native"]) != len(set(cases["--native"]))
+            or len(cases["--stock"]) != len(set(cases["--stock"]))
+            or any(not native_batch.CASE.fullmatch(name) for name in cases["--native"])
+            or any(not port_actions.CLIENT_SCENARIO.fullmatch(name) for name in cases["--stock"])):
+        raise ValueError("paired kit needs both distinct explicit Native and Stock fixtures and one pinned harness")
+    harness = _paired_harness(cases["--harness"][0], args.paired_harness_sha256)
+    preflight[preflight.index("--harness") + 1] = str(harness)
+    selected = pack_mod.postbuild_crates(crates)
+    source = pack_mod.postbuild_source_identity(context.ROOT, selected, args.paired_source_revision,
+                                                 args.paired_source_tree, args.paired_engine_gitlink)
+    kit = pack_mod.postbuild_destination(context.ROOT, args.paired_kit_output)
+    names = [*("tests/scenarios/" + name + ".txt" for name in cases["--native"]),
+             *("tests/client/" + name + ".txt" for name in cases["--stock"])]
+    fixtures = _paired_fixture_pins(source["revision"], names)
+    return dict(kit=kit, source=source, crates=selected, preflight=preflight, harness=harness,
+                harness_sha256=args.paired_harness_sha256, expected_cases=len(names), fixtures=fixtures)
 
 
 def verify(args):
@@ -713,6 +771,7 @@ def verify(args):
     if needs_crates and not crates:
         raise ValueError("expected at least one crate via --crates/-c")
 
+    paired = _paired_kit_options(args, crates)
     pkg_args = [arg for crate in crates for arg in ("-p", crate)]
     stages = []
     if do_fmt:
@@ -731,7 +790,12 @@ def verify(args):
     if do_pack:
         pack_cmd = [sys.executable, "-B", str(context.ROOT / "scripts/pack_mod.py"),
                     "-c", ",".join(crates), "--profile", args.profile]
-        if args.out_dir:
+        if paired:
+            source = paired["source"]
+            pack_cmd.extend(["--postbuild-kit", str(paired["kit"]),
+                             "--postbuild-source-revision", source["revision"], "--postbuild-source-tree", source["tree"],
+                             "--postbuild-engine-gitlink", source["engine_gitlink"]])
+        elif args.out_dir:
             pack_cmd.extend(["--out-dir", str(args.out_dir)])
         stages.append(("pack", pack_cmd))
 
@@ -752,14 +816,49 @@ def verify(args):
     if args.preflight is not None:
         if not args.preflight:
             raise ValueError("put checks MOD arguments after --preflight")
-        stages.insert(0, ("checks", [sys.executable, "-B", str(context.ROOT / "scripts/mmc_port.py"),
-                                     "checks", *args.preflight]))
+        check_args = paired["preflight"] if paired else args.preflight
+        checks = [sys.executable, "-B", str(context.ROOT / "scripts/mmc_port.py"), "checks", *check_args]
+        stages.insert(0, ("checks", checks))
+        if paired:
+            stages.append(("checks-after-pack", [*checks, "--mods-directory", str(paired["kit"] / "mods")]))
 
     t0 = time.monotonic()
     results = []
     failed_stage = None
+    postbuild = None
     for name, cmd in stages:
-        stage_result = _run_verify_stage(name, cmd, context.ROOT)
+        if paired and name in ("checks", "checks-after-pack"):
+            try:
+                _paired_harness(paired["harness"], paired["harness_sha256"])
+                if _paired_fixture_pins(paired["source"]["revision"], paired["fixtures"]) != paired["fixtures"]:
+                    raise ValueError("paired fixture pins changed")
+            except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                stage_result = dict(stage=name, ok=False, exit_code=None, elapsed_s=0, cmd=cmd, error=str(exc)[:512])
+            else:
+                stage_result = _run_verify_stage(name, cmd, context.ROOT, expected_checks=paired["expected_cases"])
+                try:
+                    _paired_harness(paired["harness"], paired["harness_sha256"])
+                    if _paired_fixture_pins(paired["source"]["revision"], paired["fixtures"]) != paired["fixtures"]:
+                        raise ValueError("paired fixture pins changed during checks")
+                except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                    stage_result["ok"] = False
+                    stage_result["paired_input_error"] = str(exc)[:512]
+        else:
+            stage_result = _run_verify_stage(name, cmd, context.ROOT)
+        if paired and (name == "checks-after-pack" or name == "pack" and stage_result["ok"]):
+            import pack_mod
+
+            try:
+                current = pack_mod.verify_postbuild_kit(context.ROOT, paired["kit"], paired["crates"],
+                                                        args.profile, paired["source"])
+                if postbuild is not None and current != postbuild:
+                    raise ValueError("postbuild package or manifest changed during paired checks")
+                postbuild = current
+                stage_result["postbuild_kit"] = dict(manifest=current["manifest"], sha256=current["manifest_sha256"])
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile) as exc:
+                postbuild = None
+                stage_result["ok"] = False
+                stage_result["postbuild_error"] = str(exc)[:512]
         if not stage_result["ok"] and name == "native" and plan_path is not None:
             try:
                 diag_args = argparse.Namespace(
@@ -776,7 +875,7 @@ def verify(args):
             break
 
     total_elapsed = round(time.monotonic() - t0, 3)
-    return dict(
+    report = dict(
         ok=failed_stage is None,
         crates=crates,
         profile=args.profile,
@@ -784,6 +883,11 @@ def verify(args):
         total_elapsed_s=total_elapsed,
         stages=results,
     )
+    if paired:
+        report["paired_checks"] = dict(fixtures=paired["fixtures"], harness_sha256=paired["harness_sha256"],
+                                       expected_cases=paired["expected_cases"])
+        report["postbuild_kit"] = postbuild
+    return report
 
 def main(argv=None):
     raw_argv = sys.argv[1:] if argv is None else list(argv)
@@ -880,6 +984,11 @@ def main(argv=None):
         elif name == "verify":
             sub.add_argument("--preflight", nargs=argparse.REMAINDER,
                              help="run checks before all stages, put checks MOD arguments last")
+            sub.add_argument("--paired-kit-output", type=Path, help="new exclusive postbuild kit with paired before/after checks")
+            sub.add_argument("--paired-harness-sha256", help="exact trusted harness for paired fixture syntax checks")
+            sub.add_argument("--paired-source-revision", help="exact selected source commit")
+            sub.add_argument("--paired-source-tree", help="exact selected source tree")
+            sub.add_argument("--paired-engine-gitlink", help="exact selected engine gitlink, not nested engine custody")
             sub.add_argument("-c", "--crates", action="append", default=[],
                              help="comma-separated or repeated crate names to verify")
             sub.add_argument("--fast", action="store_true",
