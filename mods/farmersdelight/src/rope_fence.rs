@@ -6,6 +6,7 @@ use moddedmc_api::{
     block_physics,
     content::{
         Block, Content, ContentEvent, NeighborShape, Placement, State, World, WorldExtension,
+        placement,
     },
     effects::{self, Effects},
     fluid_world::{self, FluidWorld},
@@ -149,6 +150,7 @@ fn variant(state: u32) -> Option<Variant> {
 }
 
 pub(super) fn start(content: Content) -> Result<(), InterfaceUnavailable> {
+    block_physics::require()?.require_connection_overrides()?;
     content.require_neighbor_shape()?;
     content.require_state_shapes()?;
     content.require_extension(WorldExtension::NeighborSignal)?;
@@ -167,6 +169,7 @@ pub(super) fn start(content: Content) -> Result<(), InterfaceUnavailable> {
 
 pub(super) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let physics = block_physics::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let placement = placement::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for (id, display_name, build) in [
         (FENCE, "Rope Fence", Variant::Fence as fn(u8) -> Variant),
         (GATE, "Rope Fence Gate", Variant::Gate),
@@ -178,8 +181,11 @@ pub(super) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
                 let properties = variant.properties();
                 let (physical, y) = match variant {
                     Variant::Fence(_) => (format!("minecraft:oak_fence[{properties}]"), 0),
+                    // A gate template also runs vanilla redstone and hand use. Its state
+                    // indices differ from ours. Use non-full oak physics and let the
+                    // rope gate own both transitions, its shapes and its wall connections.
                     Variant::Gate(bits) => (
-                        format!("minecraft:oak_fence_gate[{properties}]"),
+                        "minecraft:oak_trapdoor".to_owned(),
                         i16::from((bits + 2) & 3) * 90,
                     ),
                 };
@@ -214,9 +220,18 @@ pub(super) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
         // Both blocks override the oak copy with strength(1), including blast resistance.
         physics.set(reg, id, 1.0, 1.0, false, "minecraft:oak_fence")?;
         for variant in variants {
+            let selector = variant.selector();
+            if let Variant::Gate(bits) = variant {
+                const UP_CENTER: u8 = 1 << 7;
+                let support = if bits & OPEN == 0 { UP_CENTER } else { 0 };
+                placement.set_face_support(reg, &selector, support)?;
+                // Wall faces are north, south, west, east. Connect across the gate.
+                let sides = if bits & 1 == 0 { 0b1100 } else { 0b0011 };
+                physics.set_connection_overrides(reg, &selector, 0, 0, 0b1111, sides)?;
+            }
             content.set_state_shapes(
                 reg,
-                &variant.selector(),
+                &selector,
                 &variant.shape(false),
                 &variant.shape(true),
                 None,

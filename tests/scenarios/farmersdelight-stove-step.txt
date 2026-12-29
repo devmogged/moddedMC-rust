@@ -6,6 +6,7 @@ cmd gamerule minecraft:natural_health_regeneration false
 cmd forceload add 1024 1024
 botstart tester
 await 30 \[bot\] joined as tester
+bot physics manual
 cmd gamemode survival tester
 cmd tp tester 1025.5 105 1024.5
 wait 2
@@ -14,14 +15,21 @@ cmd fill 1020 104 1020 1030 104 1030 minecraft:stone
 cmd setblock 1025 105 1025 farmersdelight:stove[facing=north,lit=true]
 cmd setblock 1027 105 1025 farmersdelight:stove[facing=north,lit=false]
 await-cmd 8 has the following entity data: 20f && data get entity tester Health
+bot expect block-within 15 1025 104 1025 minecraft:stone
 bot input sneak
 await 10 \[bot\] did: input sneak
-cmd tp tester 1025.5 106 1025.5
+cmd tp tester 1025.5 106.2 1025.5
+await 10 \[bot\] teleported to .*1025\.5.*106\.2.*1025\.5
+bot physics-tick 5
+bot expect pos 1025.5 106 1025.5 within 0.01
 wait 2
 await-cmd 8 has the following entity data: 20f && data get entity tester Health
 bot input none
 await-cmd 8 has the following entity data: 19f && data get entity tester Health
-cmd tp tester 1027.5 106 1025.5
+cmd tp tester 1027.5 106.2 1025.5
+await 10 \[bot\] teleported to .*1027\.5.*106\.2.*1025\.5
+bot physics-tick 5
+bot expect pos 1027.5 106 1025.5 within 0.01
 cmd effect give tester minecraft:instant_health 1 5 true
 wait 2
 await-cmd 8 has the following entity data: 20f && data get entity tester Health
@@ -32,9 +40,14 @@ start
 cmd forceload add 1024 1024
 botstart tester
 await 30 \[bot\] joined as tester
+bot physics manual
+bot expect block-within 15 1025 104 1025 minecraft:stone
 await-cmd 8 Test passed && execute if block 1025 105 1025 farmersdelight:stove[facing=north,lit=true]
 await-cmd 8 Test passed && execute if block 1027 105 1025 farmersdelight:stove[facing=north,lit=false]
-cmd tp tester 1025.5 106 1025.5
+cmd tp tester 1025.5 106.2 1025.5
+await 10 \[bot\] teleported to .*1025\.5.*106\.2.*1025\.5
+bot physics-tick 5
+bot expect pos 1025.5 106 1025.5 within 0.01
 await-cmd 8 has the following entity data: 19f && data get entity tester Health
 cmd tp tester 1026.5 105 1024.5
 reject (?i)panicked|trapped|failed to register|\[bot\] error
