@@ -319,6 +319,204 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
                     port_preflight._public_source_fetch(root, [first], commit=False)
             self.assertEqual(run.call_count, 2)
 
+    def test_original_stock_controls_refuse_old_donor_and_verify_coherent_reviewed_cofit(self):
+        from test_port_fast_tooling import PackModTests
+        PackModTests()._with_isolated_git_fixture(self._exercise_original_stock_controls)
+
+    def _exercise_original_stock_controls(self, root):
+        from contextlib import redirect_stdout
+        import io
+        import subprocess
+
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True).stdout
+
+        def write(path, body):
+            target = root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(body)
+
+        def commit(message):
+            git("add", ".")
+            git("commit", "-m", message)
+            return git("rev-parse", "HEAD").decode("ascii").strip()
+
+        git("init", "-b", "main")
+        git("config", "user.name", "Stock source fixture")
+        git("config", "user.email", "stock-source@example.invalid")
+        git("config", "core.autocrlf", "false")
+        git("remote", "add", "origin", "https://github.com/devmogged/moddedMC-rust.git")
+        # Model the actual two old launcher controls and the otherwise
+        # identical port_batch that delegated to an old parser. The older
+        # unrelated scanner is intentionally retained in the reviewed cofit,
+        # not replaced with a speculative latest version.
+        batch = (b"import hashlib\n"
+                 b"def main(argv=None):\n"
+                 b"    if argv[:1] == ['--prepare-stock']:\n"
+                 b"        from importer_cohort import prepare_stock\n"
+                 b"        return prepare_stock(argv[1:])\n"
+                 b"    if argv[:1] == ['--run-cohort']:\n"
+                 b"        from importer_cohort import main as cohort\n"
+                 b"        return cohort(argv[1:])\n")
+        old_parser = b"import stock_dep\n\ndef prepare_stock(argv):\n    pass\n"
+        literals = "".join(name + " = " + repr(getattr(port_preflight.cohort, name)) + "\n" for name in (
+            "PF_EMI_MIRROR_SHA256", "PF_EMI_MIRROR_VARS", "ORIGINAL_MINECRAFT_METADATA_SHA256",
+            "ORIGINAL_MINECRAFT_METADATA_ENV", "ORIGINAL_MINECRAFT_METADATA_PATH")).encode("ascii")
+        parser = literals + (b"import stock_dep\nfrom pathlib import Path\n"
+                  b"def prepare_stock(argv):\n"
+                  b"    parser.add_argument('--pf-emi-mirror', type=Path, default=None)\n"
+                  b"    parser.add_argument('--original-minecraft-metadata', action='store_true')\n"
+                  b"    try:\n"
+                  b"        if args.pf_emi_mirror is not None:\n"
+                  b"            rig['pf_emi_mirror'] = dict(path=str(args.pf_emi_mirror.absolute()), sha256=PF_EMI_MIRROR_SHA256)\n"
+                  b"        if args.original_minecraft_metadata:\n"
+                  b"            rig['original_minecraft_metadata_sha256'] = ORIGINAL_MINECRAFT_METADATA_SHA256\n"
+                  b"    except ValueError:\n"
+                  b"        pass\n")
+        controls = {"scripts/client.ps1": b"original launcher\n",
+                    "scripts/client-companion-artifact.ps1": b"original artifact helper\n",
+                    "companion/build.gradle": b"original immutable metadata selector\n"}
+        launchers = ("scripts/client.ps1", "scripts/client-companion-artifact.ps1")
+        for path, body in controls.items():
+            write(path, b"old launcher control\n" if path in launchers else body)
+        write("scripts/port_batch.py", batch)
+        write("scripts/importer_cohort.py", old_parser)
+        write("scripts/port_prune.py", b"# ordinary Stock cleanup\n")
+        write("scripts/stock_dep.py", b"import stock_leaf\n")
+        write("scripts/stock_leaf.py", b"raise RuntimeError('must never import old worktree code')\n")
+        write("scripts/dormant_scanner.py", b"# old unrelated scanner\n")
+        write("mods/demo/src/lib.rs", b"pub fn independent_product() {}\n")
+        old = commit("old source controls")
+        for path, body in controls.items():
+            write(path, body)
+        two = commit("two exact launcher controls")
+        write("scripts/importer_cohort.py", parser)
+        reviewed = commit("third exact delegated parser control")
+        pins = {path: (len(body), hashlib.sha256(body).hexdigest()) for path, body in controls.items()}
+
+        def preflight(reference=reviewed):
+            return port_preflight.preflight_stock_controls(root, reference)
+
+        with (mock.patch.object(port_preflight.cohort.port_stock_inputs, "_RUNTIME_PROOF_CONTROLS", pins),
+              mock.patch.object(port_preflight, "_public_source_fetch", side_effect=AssertionError("no source fetch")) as fetch):
+            git("checkout", "--detach", old)
+            old_report = preflight()
+            self.assertFalse(old_report["ok"])
+            self.assertEqual({row["path"] for row in old_report["issues"]},
+                             {*launchers, "scripts/importer_cohort.py"})
+            self.assertFalse(old_report["runtime_ready"])
+            git("checkout", "--detach", two)
+            self.assertEqual([row["path"] for row in preflight()["issues"]], ["scripts/importer_cohort.py"])
+            with self.assertRaisesRegex(ValueError, "missing or ambiguous exact Stock preparation option"):
+                preflight(two)
+            git("checkout", "--detach", reviewed)
+            report = preflight()
+            self.assertTrue(report["ok"])
+            self.assertEqual(report["stock_control_revision"], reviewed)
+            self.assertEqual(report["required_flags"], ["--pf-emi-mirror", "--original-minecraft-metadata"])
+            self.assertEqual(report["startup_modules"], 5)
+            self.assertFalse(report["runtime_ready"])
+            self.assertEqual(report["gameplay"], "not_run")
+            stream = io.StringIO()
+            with redirect_stdout(stream):
+                self.assertEqual(port_preflight.main(["--stock-controls", "--root", str(root),
+                                                     "--stock-control-revision", reviewed]), 0)
+            self.assertEqual(json.loads(stream.getvalue())["issues"], [])
+            write("scripts/importer_cohort.py", parser.replace(
+                port_preflight.cohort.PF_EMI_MIRROR_SHA256.encode("ascii"), b"0" * 64))
+            wrong_pin = commit("wrong literal PF pin despite correct parser flag")
+            with self.assertRaisesRegex(ValueError, "changed literal Stock runtime pin/context: PF_EMI_MIRROR_SHA256"):
+                preflight(wrong_pin)
+            git("checkout", "--detach", reviewed)
+            write("scripts/port_batch.py", batch.replace(b"return cohort(argv[1:])", b"return cohort(argv)"))
+            wrong_run = commit("wrong delegated run")
+            with self.assertRaisesRegex(ValueError, "Stock preparation/run delegation"):
+                preflight(wrong_run)
+            git("checkout", "--detach", reviewed)
+
+            # Unrelated source outside the selected startup closure does
+            # not force a broad tools graft or invalidate the reviewed cofit.
+            write("scripts/dormant_scanner.py", b"# newer unrelated scanner\n")
+            unrelated = commit("unrelated scanner change")
+            self.assertTrue(preflight()["ok"])
+            self.assertNotEqual(unrelated, reviewed)
+            # An unreviewed change to an actual recursively imported
+            # dependency cannot borrow the reference pin.
+            write("scripts/stock_leaf.py", b"raise RuntimeError('changed transitive dependency')\n")
+            changed = commit("changed dependency")
+            self.assertEqual([row["path"] for row in preflight()["issues"]], ["scripts/stock_leaf.py"])
+            git("checkout", "--detach", reviewed)
+            git("update-index", "--assume-unchanged", "scripts/stock_leaf.py")
+            self.assertIn("index", preflight()["issues"][0]["reason"])
+            git("update-index", "--no-assume-unchanged", "scripts/stock_leaf.py")
+            write("scripts/stock_leaf.py", b"assert False, 'changed working bytes'\n")
+            self.assertIn("working control bytes", preflight()["issues"][0]["reason"])
+            git("checkout", "--", "scripts/stock_leaf.py")
+            leaf = root / "scripts/stock_leaf.py"
+            leaf.unlink()
+            try:
+                leaf.symlink_to(root / "scripts/stock_dep.py")
+            except OSError:  # Windows may deny symlink creation in the test fixture.
+                pass
+            else:
+                self.assertIn("linked", preflight()["issues"][0]["reason"])
+                leaf.unlink()
+            git("checkout", "--", "scripts/stock_leaf.py")
+            write("scripts/hashlib.py", b"raise RuntimeError('untracked import shadow')\n")
+            self.assertEqual(preflight()["issues"], [{"path": "scripts/hashlib.py",
+                             "reason": "unexpected local Stock import shadow"}])
+            (root / "scripts/hashlib.py").unlink()
+            self.assertTrue(preflight()["ok"])
+            fetch.assert_not_called()
+            self.assertNotEqual(changed, reviewed)
+
+    def test_shipped_original_stock_delegation_and_runtime_controls_are_exact(self):
+        import ast
+        from port_stock_inputs import _RUNTIME_PROOF_CONTROLS
+        scripts = Path(port_preflight.__file__).resolve().parent
+        trees = [ast.parse((scripts / name).read_bytes(), filename=name)
+                 for name in ("port_batch.py", "importer_cohort.py")]
+        port_preflight._stock_control_contract(*trees)
+        self.assertIn("port_stock_inputs", port_preflight._stock_control_imports(trees[1]))
+        self.assertIn("native_batch", port_preflight._stock_control_imports(trees[1]))
+        present = {}
+        for path, expected in _RUNTIME_PROOF_CONTROLS.items():
+            target = scripts.parent / path
+            if target.is_file():
+                raw = target.read_bytes()
+                self.assertEqual((len(raw), hashlib.sha256(raw).hexdigest()), expected, path)
+                present[path] = expected
+        self.assertTrue({"scripts/client.ps1", "scripts/client-companion-artifact.ps1",
+                         "scripts/prepare-stock-companion.ps1"} <= present.keys())
+        # The protected Scripts CI deliberately omits Companion/Testkit from
+        # its sparse checkout. Exercise its genuine current script import
+        # closure with the present control subset (test fixture only), then
+        # independently require the unmodified full production gate to fail
+        # closed for exactly the omitted controls. No lazy fetch or CI
+        # checkout expansion. A full checkout must pass the full gate.
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            import subprocess
+            head = subprocess.check_output(["git", "-C", str(scripts.parent), "rev-parse", "HEAD"]).decode("ascii").strip()
+            omitted = set(_RUNTIME_PROOF_CONTROLS) - present.keys()
+            with mock.patch.object(port_preflight, "_public_source_fetch",
+                                   side_effect=AssertionError("no source fetch")) as fetch:
+                if omitted:
+                    with mock.patch.object(port_preflight.cohort.port_stock_inputs, "_RUNTIME_PROOF_CONTROLS", present):
+                        current = port_preflight.preflight_stock_controls(scripts.parent, head)
+                    self.assertTrue(current["ok"], current)
+                    self.assertFalse(current["runtime_ready"])
+                try:
+                    report = port_preflight.preflight_stock_controls(scripts.parent, head)
+                except ValueError as exc:
+                    prefix = "missing or oversized local reviewed Stock control object: "
+                    self.assertTrue(str(exc).startswith(prefix), str(exc))
+                    self.assertIn(str(exc)[len(prefix):], omitted)
+                else:
+                    self.assertEqual(report["ok"], not omitted, report)
+                    self.assertEqual({row["path"] for row in report["issues"]}, omitted)
+                    self.assertFalse(report["runtime_ready"])
+                fetch.assert_not_called()
+
     def test_fast_preflight_catches_bad_native_and_stock_fixtures_under_2s(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
