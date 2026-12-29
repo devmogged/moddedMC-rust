@@ -1,0 +1,942 @@
+# packages: sophisticated-storage.mmc
+# Exact ordinary Hopper to Controller reciprocal paired intrinsic rank; paid single native debit and direct competitor guard.
+seed 34001
+area 1020 149 1020 1036 157 1036
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+expect-startup \bmoddedmc: loaded sophisticated-storage\b
+completed-clock
+cmd forceload add 1020 1020 1036 1036
+tick 20
+completed-clock
+cmd execute if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 run say RF_PAIR_HOPPER_LOADED_1
+expect \bRF_PAIR_HOPPER_LOADED_1$
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill 1020 149 1020 1036 149 1036 minecraft:smooth_stone
+cmd fill 1020 150 1020 1036 155 1036 minecraft:air
+cmd setworldspawn 1027 150 1023
+cmd execute if block 1027 149 1023 minecraft:smooth_stone if block 1027 150 1023 minecraft:air if block 1027 151 1023 minecraft:air if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 run say RF_PAIR_HOPPER_SAFE_SPAWN
+expect \bRF_PAIR_HOPPER_SAFE_SPAWN$
+live 120000
+client join {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {Health:20.0f,DeathTime:0s} unless data entity TestClient Inventory[0] run say RF_PAIR_HOPPER_ALIVE_1
+expect \bRF_PAIR_HOPPER_ALIVE_1$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={HopperPair:3400}] 1
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:copper_chest[minecraft:custom_data={HopperPair:3402}] 2
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:controller[minecraft:custom_data={HopperPair:3403}] 1
+cmd item replace entity TestClient hotbar.3 with minecraft:hopper 1
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:copper_barrel[minecraft:custom_data={HopperPair:3404}] 1
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:advanced_filter_upgrade[minecraft:custom_data={HopperPair:3405,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3400}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:copper_chest",count:2,components:{"minecraft:custom_data":{HopperPair:3402}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:controller",count:1,components:{"minecraft:custom_data":{HopperPair:3403}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:hopper",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:copper_barrel",count:1,components:{"minecraft:custom_data":{HopperPair:3404}}}] if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3405,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] unless data entity TestClient Inventory[6] run say RF_PAIR_HOPPER_INSTALL_FUNDS
+expect \bRF_PAIR_HOPPER_INSTALL_FUNDS$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: (?:\[\]|\[\{.*\}\])$
+client hotbar_select {"slot":1}
+cmd execute if data entity TestClient {SelectedItemSlot:1} run say RF_PAIR_HOPPER_SELECT_1_1
+expect \bRF_PAIR_HOPPER_SELECT_1_1$
+cmd tp TestClient 1025.5 150 1025.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1025.5,150,1025.5],"tolerance":0.25}
+client wait_chunks
+client look_at {"pos":[1025.5,149.99,1028.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,149,1028]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 16 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=single,waterlogged=false] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:copper_chest",count:1,components:{"minecraft:custom_data":{HopperPair:3402}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_HOPPER_FIRST_CHEST_PAID
+expect \bRF_PAIR_HOPPER_FIRST_CHEST_PAID$
+client hotbar_select {"slot":1}
+cmd execute if data entity TestClient {SelectedItemSlot:1} run say RF_PAIR_HOPPER_SELECT_2_1
+expect \bRF_PAIR_HOPPER_SELECT_2_1$
+cmd tp TestClient 1026.5 150 1025.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1026.5,150,1025.5],"tolerance":0.25}
+client wait_chunks
+client look_at {"pos":[1026.5,149.99,1028.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,149,1028]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 16 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_HOPPER_REAL_PAIR_PAID
+expect \bRF_PAIR_HOPPER_REAL_PAIR_PAID$
+client hotbar_select {"slot":4}
+cmd execute if data entity TestClient {SelectedItemSlot:4} run say RF_PAIR_HOPPER_SELECT_3_4
+expect \bRF_PAIR_HOPPER_SELECT_3_4$
+cmd tp TestClient 1028.5 150 1025.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1028.5,150,1025.5],"tolerance":0.25}
+client wait_chunks
+client look_at {"pos":[1028.5,149.99,1028.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,149,1028]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 16 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2} run say RF_PAIR_HOPPER_SELECT_4_2
+expect \bRF_PAIR_HOPPER_SELECT_4_2$
+cmd tp TestClient 1027.5 150 1025.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,150,1025.5],"tolerance":0.25}
+client wait_chunks
+client look_at {"pos":[1027.5,149.99,1028.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,149,1028]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 16 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1027 150 1028 sophisticatedstorage:controller if block 1028 150 1028 sophisticatedstorage:copper_barrel[facing=north] if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1028 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:4b}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_HOPPER_DIRECT_OWNER_PAID
+expect \bRF_PAIR_HOPPER_DIRECT_OWNER_PAID$
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_PAIR_HOPPER_SELECT_5_8
+expect \bRF_PAIR_HOPPER_SELECT_5_8$
+cmd tp TestClient 1025.5 150 1025.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1025.5,150,1025.5],"tolerance":0.25}
+client wait_chunks
+client look_at {"pos":[1025.5,150.55,1028.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1028]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Copper Chest (1/2)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/81/count","equals":1}
+client assert_result {"pointer":"/slots/81/properties/model","equals":"sophisticatedstorage:compression_upgrade"}
+client slot_click {"slot":81,"button":0,"mode":"quick_move"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/81/count","equals":0}
+client close_screen
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1027 150 1028 sophisticatedstorage:controller if block 1028 150 1028 sophisticatedstorage:copper_barrel[facing=north] if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1028 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3400}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] unless data entity TestClient Inventory[{Slot:0b}] unless data block 1026 150 1028 Items[0] unless data block 1025 150 1028 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_HOPPER_COMPRESSION_PAID
+expect \bRF_PAIR_HOPPER_COMPRESSION_PAID$
+client hotbar_select {"slot":5}
+cmd execute if data entity TestClient {SelectedItemSlot:5} run say RF_PAIR_HOPPER_SELECT_6_5
+expect \bRF_PAIR_HOPPER_SELECT_6_5$
+cmd tp TestClient 1028.5 150 1025.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1028.5,150,1025.5],"tolerance":0.25}
+client wait_chunks
+client look_at {"pos":[1028.5,150.55,1028.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1028]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1027 150 1028 sophisticatedstorage:controller if block 1028 150 1028 sophisticatedstorage:copper_barrel[facing=north] if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1028 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3400}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3405,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data entity TestClient Inventory[{Slot:5b}] unless data block 1028 150 1028 Items[0] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_HOPPER_FILTER_PAID
+expect \bRF_PAIR_HOPPER_FILTER_PAID$
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient {SelectedItemSlot:3} run say RF_PAIR_HOPPER_SELECT_7_3
+expect \bRF_PAIR_HOPPER_SELECT_7_3$
+cmd tp TestClient 1027.5 150 1025.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,150,1025.5],"tolerance":0.25}
+client wait_chunks
+client-step 8 sneak {"ticks":4,"phase":"hold"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[1027.5,150.99,1028.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1028]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client-step 6 sneak {"ticks":1,"phase":"release"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd setblock 1028 151 1028 minecraft:redstone_block
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1027 150 1028 sophisticatedstorage:controller if block 1028 150 1028 sophisticatedstorage:copper_barrel[facing=north] if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1028 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3400}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3405,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if block 1027 151 1028 minecraft:hopper[facing=down,enabled=false] unless data block 1027 151 1028 Items[0] unless data entity TestClient Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_HOPPER_HOPPER_PAID_DISABLED
+expect \bRF_PAIR_HOPPER_HOPPER_PAID_DISABLED$
+cmd item replace entity TestClient hotbar.0 with minecraft:ice 1
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond[minecraft:custom_data={HopperPair:3401}] 3
+cmd item replace entity TestClient hotbar.2 with minecraft:packed_ice 1
+cmd item replace entity TestClient hotbar.3 with minecraft:packed_ice 1
+cmd item replace entity TestClient hotbar.4 with minecraft:packed_ice 1
+cmd item replace entity TestClient hotbar.5 with minecraft:packed_ice 1
+cmd item replace entity TestClient hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={HopperPair:3407}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:ice",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{HopperPair:3401}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HopperPair:3407}}}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] unless data entity TestClient Inventory[7] run say RF_PAIR_HOPPER_CARGO_FUNDS
+expect \bRF_PAIR_HOPPER_CARGO_FUNDS$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: (?:\[\]|\[\{.*\}\])$
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_PAIR_HOPPER_SELECT_8_8
+expect \bRF_PAIR_HOPPER_SELECT_8_8$
+cmd tp TestClient 1025.5 150 1025.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1025.5,150,1025.5],"tolerance":0.25}
+client wait_chunks
+client look_at {"pos":[1025.5,150.55,1028.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1028]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Compression Upgrade (1/2)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/81/count","equals":1}
+client slot_click {"slot":81,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client slot_click {"slot":0,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client slot_click {"slot":53,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Compression Upgrade (2/2)"}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/82/count","equals":3}
+client slot_click {"slot":82,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client slot_click {"slot":0,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client close_screen
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1027 150 1028 sophisticatedstorage:controller if block 1028 150 1028 sophisticatedstorage:copper_barrel[facing=north] if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1028 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3400}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3405,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[{Slot:1b}] unless data block 1026 150 1028 Items[1] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{HopperPair:3401}}}] unless data block 1025 150 1028 Items[1] unless data block 1028 150 1028 Items[0] if block 1027 151 1028 minecraft:hopper[facing=down,enabled=false] unless data block 1027 151 1028 Items[0] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HopperPair:3407}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] run say RF_PAIR_HOPPER_PHYSICAL_ZERO_AND_TAIL
+expect \bRF_PAIR_HOPPER_PHYSICAL_ZERO_AND_TAIL$
+cmd tp TestClient 1028.5 150 1025.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1028.5,150,1025.5],"tolerance":0.25}
+client wait_chunks
+client look_at {"pos":[1028.5,150.55,1028.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1028]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Copper Barrel"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client slot_click {"slot":83,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client slot_click {"slot":0,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1027 150 1028 sophisticatedstorage:controller if block 1028 150 1028 sophisticatedstorage:copper_barrel[facing=north] if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1028 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3400}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3405,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[{Slot:1b}] unless data block 1026 150 1028 Items[1] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{HopperPair:3401}}}] unless data block 1025 150 1028 Items[1] if data block 1028 150 1028 Items[{Slot:0b,id:"minecraft:packed_ice",count:1}] unless data block 1028 150 1028 Items[1] if block 1027 151 1028 minecraft:hopper[facing=down,enabled=false] unless data block 1027 151 1028 Items[0] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HopperPair:3407}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] unless data entity TestClient Inventory[{Slot:2b}] run say RF_PAIR_HOPPER_DECOY_REAL_SEED
+expect \bRF_PAIR_HOPPER_DECOY_REAL_SEED$
+cmd tp TestClient 1027.5 150 1025.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,150,1025.5],"tolerance":0.25}
+client wait_chunks
+client look_at {"pos":[1027.5,151.75,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,151,1028]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/40/index","equals":40}
+client read_screen
+client assert_result {"pointer":"/slots/35/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/slots/35/count","equals":1}
+client slot_click {"slot":35,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client slot_click {"slot":0,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1027 150 1028 sophisticatedstorage:controller if block 1028 150 1028 sophisticatedstorage:copper_barrel[facing=north] if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1028 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3400}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3405,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[{Slot:1b}] unless data block 1026 150 1028 Items[1] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{HopperPair:3401}}}] unless data block 1025 150 1028 Items[1] if data block 1028 150 1028 Items[{Slot:0b,id:"minecraft:packed_ice",count:1}] unless data block 1028 150 1028 Items[1] if block 1027 151 1028 minecraft:hopper[facing=down,enabled=false] if data block 1027 151 1028 Items[{Slot:0b,id:"minecraft:packed_ice",count:1}] unless data block 1027 151 1028 Items[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HopperPair:3407}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] unless data entity TestClient Inventory[{Slot:3b}] run say RF_PAIR_HOPPER_EARLIER_HOPPER_PREIMAGE
+expect \bRF_PAIR_HOPPER_EARLIER_HOPPER_PREIMAGE$
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1027 150 1028 sophisticatedstorage:controller if block 1028 150 1028 sophisticatedstorage:copper_barrel[facing=north] if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1028 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3400}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3405,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[{Slot:1b}] unless data block 1026 150 1028 Items[1] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{HopperPair:3401}}}] unless data block 1025 150 1028 Items[1] if data block 1028 150 1028 Items[{Slot:0b,id:"minecraft:packed_ice",count:1}] unless data block 1028 150 1028 Items[1] if block 1027 151 1028 minecraft:hopper[facing=down,enabled=false] if data block 1027 151 1028 Items[{Slot:0b,id:"minecraft:packed_ice",count:1}] unless data block 1027 151 1028 Items[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HopperPair:3407}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] unless data entity TestClient Inventory[{Slot:3b}] run say RF_PAIR_HOPPER_DISABLED_RETAINS_EARLIER
+expect \bRF_PAIR_HOPPER_DISABLED_RETAINS_EARLIER$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd setblock 1028 151 1028 minecraft:air
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1027 150 1028 sophisticatedstorage:controller if block 1028 150 1028 sophisticatedstorage:copper_barrel[facing=north] if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1028 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3400}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3405,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[{Slot:1b}] unless data block 1026 150 1028 Items[1] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{HopperPair:3401}}}] unless data block 1025 150 1028 Items[1] if data block 1028 150 1028 Items[{Slot:0b,id:"minecraft:packed_ice",count:2}] unless data block 1028 150 1028 Items[1] if block 1027 151 1028 minecraft:hopper[facing=down,enabled=true] unless data block 1027 151 1028 Items[0] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HopperPair:3407}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] unless data entity TestClient Inventory[{Slot:3b}] run say RF_PAIR_HOPPER_EARLIER_EXACT_STOCK_WINS
+expect \bRF_PAIR_HOPPER_EARLIER_EXACT_STOCK_WINS$
+cmd data get block 1027 151 1028
+expect ^1027, 151, 1028 has the following block data: \{.*\}$
+cmd data get block 1027 150 1028
+expect ^1027, 150, 1028 has the following block data: \{.*\}$
+cmd data get block 1026 150 1028
+expect ^1026, 150, 1028 has the following block data: \{.*\}$
+cmd data get block 1025 150 1028
+expect ^1025, 150, 1028 has the following block data: \{.*\}$
+cmd data get block 1028 150 1028
+expect ^1028, 150, 1028 has the following block data: \{.*\}$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: (?:\[\]|\[\{.*\}\])$
+cmd setblock 1028 151 1028 minecraft:redstone_block
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 1028.5 150 1025.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1028.5,150,1025.5],"tolerance":0.25}
+client wait_chunks
+client look_at {"pos":[1028.5,150.55,1028.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1028]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Copper Barrel"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/54/count","equals":0}
+client slot_click {"slot":0,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client slot_click {"slot":54,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1027 150 1028 sophisticatedstorage:controller if block 1028 150 1028 sophisticatedstorage:copper_barrel[facing=north] if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1028 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3400}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3405,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[{Slot:1b}] unless data block 1026 150 1028 Items[1] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{HopperPair:3401}}}] unless data block 1025 150 1028 Items[1] unless data block 1028 150 1028 Items[0] if block 1027 151 1028 minecraft:hopper[facing=down,enabled=false] unless data block 1027 151 1028 Items[0] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HopperPair:3407}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] run say RF_PAIR_HOPPER_DECOY_EMPTY_AGAIN
+expect \bRF_PAIR_HOPPER_DECOY_EMPTY_AGAIN$
+cmd tp TestClient 1027.5 150 1025.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,150,1025.5],"tolerance":0.25}
+client wait_chunks
+client look_at {"pos":[1027.5,151.75,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,151,1028]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/40/index","equals":40}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client slot_click {"slot":36,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client slot_click {"slot":0,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1027 150 1028 sophisticatedstorage:controller if block 1028 150 1028 sophisticatedstorage:copper_barrel[facing=north] if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1028 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3400}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3405,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[{Slot:1b}] unless data block 1026 150 1028 Items[1] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{HopperPair:3401}}}] unless data block 1025 150 1028 Items[1] unless data block 1028 150 1028 Items[0] if block 1027 151 1028 minecraft:hopper[facing=down,enabled=false] if data block 1027 151 1028 Items[{Slot:0b,id:"minecraft:packed_ice",count:1}] unless data block 1027 151 1028 Items[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HopperPair:3407}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] unless data entity TestClient Inventory[{Slot:4b}] run say RF_PAIR_HOPPER_WARM_INTRINSIC_DONOR
+expect \bRF_PAIR_HOPPER_WARM_INTRINSIC_DONOR$
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1027 150 1028 sophisticatedstorage:controller if block 1028 150 1028 sophisticatedstorage:copper_barrel[facing=north] if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1028 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3400}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3405,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[{Slot:1b}] unless data block 1026 150 1028 Items[1] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{HopperPair:3401}}}] unless data block 1025 150 1028 Items[1] unless data block 1028 150 1028 Items[0] if block 1027 151 1028 minecraft:hopper[facing=down,enabled=false] if data block 1027 151 1028 Items[{Slot:0b,id:"minecraft:packed_ice",count:1}] unless data block 1027 151 1028 Items[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HopperPair:3407}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] run say RF_PAIR_HOPPER_WARM_DISABLED_RETAINS
+expect \bRF_PAIR_HOPPER_WARM_DISABLED_RETAINS$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd setblock 1028 151 1028 minecraft:air
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1027 150 1028 sophisticatedstorage:controller if block 1028 150 1028 sophisticatedstorage:copper_barrel[facing=north] if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1028 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3400}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3405,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] if data block 1026 150 1028 Items[{Slot:1b,id:"minecraft:packed_ice",count:1}] unless data block 1026 150 1028 Items[2] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{HopperPair:3401}}}] unless data block 1025 150 1028 Items[1] unless data block 1028 150 1028 Items[0] if block 1027 151 1028 minecraft:hopper[facing=down,enabled=true] unless data block 1027 151 1028 Items[0] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HopperPair:3407}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] run say RF_PAIR_HOPPER_WARM_PAIRED_INTRINSIC_WINS
+expect \bRF_PAIR_HOPPER_WARM_PAIRED_INTRINSIC_WINS$
+cmd data get block 1027 151 1028
+expect ^1027, 151, 1028 has the following block data: \{.*\}$
+cmd data get block 1027 150 1028
+expect ^1027, 150, 1028 has the following block data: \{.*\}$
+cmd data get block 1026 150 1028
+expect ^1026, 150, 1028 has the following block data: \{.*\}$
+cmd data get block 1025 150 1028
+expect ^1025, 150, 1028 has the following block data: \{.*\}$
+cmd data get block 1028 150 1028
+expect ^1028, 150, 1028 has the following block data: \{.*\}$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: (?:\[\]|\[\{.*\}\])$
+cmd setblock 1028 151 1028 minecraft:redstone_block
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 1025.5 150 1025.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1025.5,150,1025.5],"tolerance":0.25}
+client wait_chunks
+client look_at {"pos":[1025.5,150.55,1028.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1028]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Compression Upgrade (1/2)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":10}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/85/count","equals":0}
+client slot_click {"slot":1,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client slot_click {"slot":85,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client close_screen
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1027 150 1028 sophisticatedstorage:controller if block 1028 150 1028 sophisticatedstorage:copper_barrel[facing=north] if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1028 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3400}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3405,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[{Slot:1b}] unless data block 1026 150 1028 Items[1] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{HopperPair:3401}}}] unless data block 1025 150 1028 Items[1] unless data block 1028 150 1028 Items[0] if block 1027 151 1028 minecraft:hopper[facing=down,enabled=false] unless data block 1027 151 1028 Items[0] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HopperPair:3407}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] run say RF_PAIR_HOPPER_WARM_REAL_COARSE_RETURN
+expect \bRF_PAIR_HOPPER_WARM_REAL_COARSE_RETURN$
+cmd tp TestClient 1027.5 150 1025.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,150,1025.5],"tolerance":0.25}
+client wait_chunks
+client look_at {"pos":[1027.5,151.75,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,151,1028]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/40/index","equals":40}
+client read_screen
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client slot_click {"slot":37,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client slot_click {"slot":0,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1027 150 1028 sophisticatedstorage:controller if block 1028 150 1028 sophisticatedstorage:copper_barrel[facing=north] if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1028 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3400}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3405,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[{Slot:1b}] unless data block 1026 150 1028 Items[1] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{HopperPair:3401}}}] unless data block 1025 150 1028 Items[1] unless data block 1028 150 1028 Items[0] if block 1027 151 1028 minecraft:hopper[facing=down,enabled=false] if data block 1027 151 1028 Items[{Slot:0b,id:"minecraft:packed_ice",count:1}] unless data block 1027 151 1028 Items[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HopperPair:3407}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] unless data entity TestClient Inventory[{Slot:5b}] run say RF_PAIR_HOPPER_COLD_PENDING_PHYSICAL_DONOR
+expect \bRF_PAIR_HOPPER_COLD_PENDING_PHYSICAL_DONOR$
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1027 150 1028 sophisticatedstorage:controller if block 1028 150 1028 sophisticatedstorage:copper_barrel[facing=north] if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1028 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3400}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3405,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[{Slot:1b}] unless data block 1026 150 1028 Items[1] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{HopperPair:3401}}}] unless data block 1025 150 1028 Items[1] unless data block 1028 150 1028 Items[0] if block 1027 151 1028 minecraft:hopper[facing=down,enabled=false] if data block 1027 151 1028 Items[{Slot:0b,id:"minecraft:packed_ice",count:1}] unless data block 1027 151 1028 Items[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HopperPair:3407}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] run say RF_PAIR_HOPPER_PRESTOP_COLD_DONOR_RETAINS
+expect \bRF_PAIR_HOPPER_PRESTOP_COLD_DONOR_RETAINS$
+cmd data get block 1027 151 1028
+expect ^1027, 151, 1028 has the following block data: \{.*\}$
+cmd data get block 1027 150 1028
+expect ^1027, 150, 1028 has the following block data: \{.*\}$
+cmd data get block 1026 150 1028
+expect ^1026, 150, 1028 has the following block data: \{.*\}$
+cmd data get block 1025 150 1028
+expect ^1025, 150, 1028 has the following block data: \{.*\}$
+cmd data get block 1028 150 1028
+expect ^1028, 150, 1028 has the following block data: \{.*\}$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: (?:\[\]|\[\{.*\}\])$
+client disconnect
+restart
+expect-startup \bmoddedmc: loaded sophisticated-storage\b
+completed-clock
+cmd forceload add 1020 1020 1036 1036
+tick 20
+completed-clock
+cmd execute if block 1027 149 1023 minecraft:smooth_stone if block 1027 150 1023 minecraft:air if block 1027 151 1023 minecraft:air if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 run say RF_PAIR_HOPPER_LOADED_2
+expect \bRF_PAIR_HOPPER_LOADED_2$
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {Health:20.0f,DeathTime:0s} run say RF_PAIR_HOPPER_ALIVE_2
+expect \bRF_PAIR_HOPPER_ALIVE_2$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1027 150 1028 sophisticatedstorage:controller if block 1028 150 1028 sophisticatedstorage:copper_barrel[facing=north] if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1028 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3400}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3405,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] unless data block 1026 150 1028 Items[{Slot:1b}] unless data block 1026 150 1028 Items[1] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{HopperPair:3401}}}] unless data block 1025 150 1028 Items[1] unless data block 1028 150 1028 Items[0] if block 1027 151 1028 minecraft:hopper[facing=down,enabled=false] if data block 1027 151 1028 Items[{Slot:0b,id:"minecraft:packed_ice",count:1}] unless data block 1027 151 1028 Items[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HopperPair:3407}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] run say RF_PAIR_HOPPER_COLD_PENDING_SAME_DONOR
+expect \bRF_PAIR_HOPPER_COLD_PENDING_SAME_DONOR$
+cmd data get block 1027 151 1028
+expect ^1027, 151, 1028 has the following block data: \{.*\}$
+cmd data get block 1027 150 1028
+expect ^1027, 150, 1028 has the following block data: \{.*\}$
+cmd data get block 1026 150 1028
+expect ^1026, 150, 1028 has the following block data: \{.*\}$
+cmd data get block 1025 150 1028
+expect ^1025, 150, 1028 has the following block data: \{.*\}$
+cmd data get block 1028 150 1028
+expect ^1028, 150, 1028 has the following block data: \{.*\}$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: (?:\[\]|\[\{.*\}\])$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd setblock 1028 151 1028 minecraft:air
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1027 150 1028 sophisticatedstorage:controller if block 1028 150 1028 sophisticatedstorage:copper_barrel[facing=north] if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1028 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3400}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3405,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] if data block 1026 150 1028 Items[{Slot:1b,id:"minecraft:packed_ice",count:1}] unless data block 1026 150 1028 Items[2] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{HopperPair:3401}}}] unless data block 1025 150 1028 Items[1] unless data block 1028 150 1028 Items[0] if block 1027 151 1028 minecraft:hopper[facing=down,enabled=true] unless data block 1027 151 1028 Items[0] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HopperPair:3407}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] run say RF_PAIR_HOPPER_COLD_PAIRED_INTRINSIC_WINS
+expect \bRF_PAIR_HOPPER_COLD_PAIRED_INTRINSIC_WINS$
+cmd data get block 1027 151 1028
+expect ^1027, 151, 1028 has the following block data: \{.*\}$
+cmd data get block 1027 150 1028
+expect ^1027, 150, 1028 has the following block data: \{.*\}$
+cmd data get block 1026 150 1028
+expect ^1026, 150, 1028 has the following block data: \{.*\}$
+cmd data get block 1025 150 1028
+expect ^1025, 150, 1028 has the following block data: \{.*\}$
+cmd data get block 1028 150 1028
+expect ^1028, 150, 1028 has the following block data: \{.*\}$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: (?:\[\]|\[\{.*\}\])$
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1027 150 1028 sophisticatedstorage:controller if block 1028 150 1028 sophisticatedstorage:copper_barrel[facing=north] if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1028 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3400}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3405,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if data block 1026 150 1028 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 1026 150 1028 Items[{Slot:0b}] if data block 1026 150 1028 Items[{Slot:1b,id:"minecraft:packed_ice",count:1}] unless data block 1026 150 1028 Items[2] if data block 1025 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{HopperPair:3401}}}] unless data block 1025 150 1028 Items[1] unless data block 1028 150 1028 Items[0] if block 1027 151 1028 minecraft:hopper[facing=down,enabled=true] unless data block 1027 151 1028 Items[0] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HopperPair:3407}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] run say RF_PAIR_HOPPER_COLD_NO_REPEAT
+expect \bRF_PAIR_HOPPER_COLD_NO_REPEAT$
+cmd tp TestClient 1025.5 150 1025.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1025.5,150,1025.5],"tolerance":0.25}
+client wait_chunks
+client look_at {"pos":[1025.5,150.55,1028.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1028]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Compression Upgrade (1/2)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":10}
+client read_screen
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/86/count","equals":0}
+client slot_click {"slot":1,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client slot_click {"slot":86,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/81/count","equals":0}
+client slot_click {"slot":2,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client slot_click {"slot":81,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client slot_click {"slot":53,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Compression Upgrade (2/2)"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/82/count","equals":0}
+client slot_click {"slot":0,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client slot_click {"slot":82,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1027 150 1028 sophisticatedstorage:controller if block 1028 150 1028 sophisticatedstorage:copper_barrel[facing=north] if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1028 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3400}}}] if data block 1026 150 1028 {"sophisticatedstorage:compression_bank_size":5b} unless data block 1025 150 1028 UpgradeItems[0] if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3405,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if block 1027 151 1028 minecraft:hopper[facing=down,enabled=true] unless data block 1027 151 1028 Items[0] unless data block 1026 150 1028 Items[0] unless data block 1025 150 1028 Items[0] unless data block 1028 150 1028 Items[0] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:ice",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{HopperPair:3401}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HopperPair:3407}}}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] run say RF_PAIR_HOPPER_COLD_ALL_PHYSICAL_CARGO_RETURN
+expect \bRF_PAIR_HOPPER_COLD_ALL_PHYSICAL_CARGO_RETURN$
+cmd tp TestClient 1026.5 150 1025.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1026.5,150,1025.5],"tolerance":0.25}
+client wait_chunks
+client look_at {"pos":[1026.5,150.55,1028.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1028]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Compression Upgrade (1/2)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/45/properties/model","equals":"sophisticatedstorage:compression_upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client slot_click {"slot":45,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"sophisticatedstorage:compression_upgrade"}
+client slot_click {"slot":83,"button":0,"mode":"pickup"}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Copper Chest (1/2)"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client close_screen
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1027 150 1028 sophisticatedstorage:controller if block 1028 150 1028 sophisticatedstorage:copper_barrel[facing=north] if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1028 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3405,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if block 1027 151 1028 minecraft:hopper[facing=down,enabled=true] unless data block 1027 151 1028 Items[0] unless data block 1026 150 1028 Items[0] unless data block 1025 150 1028 Items[0] unless data block 1028 150 1028 Items[0] unless data block 1026 150 1028 UpgradeItems[0] unless data block 1025 150 1028 UpgradeItems[0] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:ice",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{HopperPair:3401}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3400}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HopperPair:3407}}}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] unless data entity TestClient Inventory[7] run say RF_PAIR_HOPPER_WARM_SETTLED_NO_COPY
+expect \bRF_PAIR_HOPPER_WARM_SETTLED_NO_COPY$
+cmd data get block 1027 151 1028
+expect ^1027, 151, 1028 has the following block data: \{.*\}$
+cmd data get block 1027 150 1028
+expect ^1027, 150, 1028 has the following block data: \{.*\}$
+cmd data get block 1026 150 1028
+expect ^1026, 150, 1028 has the following block data: \{.*\}$
+cmd data get block 1025 150 1028
+expect ^1025, 150, 1028 has the following block data: \{.*\}$
+cmd data get block 1028 150 1028
+expect ^1028, 150, 1028 has the following block data: \{.*\}$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: (?:\[\]|\[\{.*\}\])$
+client disconnect
+restart
+expect-startup \bmoddedmc: loaded sophisticated-storage\b
+completed-clock
+cmd forceload add 1020 1020 1036 1036
+tick 20
+completed-clock
+cmd execute if block 1027 149 1023 minecraft:smooth_stone if block 1027 150 1023 minecraft:air if block 1027 151 1023 minecraft:air if loaded 1020 149 1020 if loaded 1036 149 1036 if loaded 1020 155 1036 if loaded 1036 155 1020 run say RF_PAIR_HOPPER_LOADED_3
+expect \bRF_PAIR_HOPPER_LOADED_3$
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+client read_screen
+client assert_result {"pointer":"/container_id","equals":null}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {Health:20.0f,DeathTime:0s} run say RF_PAIR_HOPPER_ALIVE_3
+expect \bRF_PAIR_HOPPER_ALIVE_3$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1028 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false] if block 1026 150 1028 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false] if block 1027 150 1028 sophisticatedstorage:controller if block 1028 150 1028 sophisticatedstorage:copper_barrel[facing=north] if data block 1025 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1026 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1028 150 1028 {"sophisticatedstorage:adjacent_controller":[I;1027,150,1028]} if data block 1028 150 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3405,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if block 1027 151 1028 minecraft:hopper[facing=down,enabled=true] unless data block 1027 151 1028 Items[0] unless data block 1026 150 1028 Items[0] unless data block 1025 150 1028 Items[0] unless data block 1028 150 1028 Items[0] unless data block 1026 150 1028 UpgradeItems[0] unless data block 1025 150 1028 UpgradeItems[0] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:ice",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{HopperPair:3401}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{HopperPair:3400}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:packed_ice",count:2}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{HopperPair:3407}}}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=16,dy=8,dz=16] unless data entity TestClient Inventory[7] run say RF_PAIR_HOPPER_FINAL_COLD_NO_COPY
+expect \bRF_PAIR_HOPPER_FINAL_COLD_NO_COPY$
+cmd data get block 1027 151 1028
+expect ^1027, 151, 1028 has the following block data: \{.*\}$
+cmd data get block 1027 150 1028
+expect ^1027, 150, 1028 has the following block data: \{.*\}$
+cmd data get block 1026 150 1028
+expect ^1026, 150, 1028 has the following block data: \{.*\}$
+cmd data get block 1025 150 1028
+expect ^1025, 150, 1028 has the following block data: \{.*\}$
+cmd data get block 1028 150 1028
+expect ^1028, 150, 1028 has the following block data: \{.*\}$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: (?:\[\]|\[\{.*\}\])$
+client disconnect
+stop
