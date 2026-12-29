@@ -539,27 +539,33 @@ fn pose(pos: Pos, facing: u8, distance: f64) -> [f64; 3] {
     })
 }
 
+// Piston-ignored is not a display-only classification: ordinary area effect
+// clouds and ominous item spawners are ignored by pistons as well.
+fn deployer_target_allowed(flags: u32, registry_id: impl FnOnce() -> &'static str) -> bool {
+    flags & moddedmc_api::abi::ENTITY_ALIVE != 0
+        && !matches!(
+            registry_id(),
+            "minecraft:item"
+                | "minecraft:experience_orb"
+                | "minecraft:item_display"
+                | "minecraft:block_display"
+                | "minecraft:text_display"
+                | "minecraft:interaction"
+                | "minecraft:marker"
+        )
+}
+
 fn target_entity(world: World<'_>, target: Pos) -> Option<i32> {
     let entities = *ENTITIES.get()?;
     let min = [target.x, target.y, target.z].map(f64::from);
     let max = min.map(|value| value + 1.0);
     let targets: Vec<_> = entities
-        .entities_matching(world, min, max, -1, moddedmc_api::abi::ENTITY_PUSH_IGNORED)
+        .entities_in(world, min, max, -1)
         .into_iter()
         .filter(|&id| {
             entities
                 .with_entity(world, id, |entity| {
-                    entity.flags() & moddedmc_api::abi::ENTITY_ALIVE != 0
-                        && !matches!(
-                            entity.registry_id(),
-                            "minecraft:item"
-                                | "minecraft:experience_orb"
-                                | "minecraft:item_display"
-                                | "minecraft:block_display"
-                                | "minecraft:text_display"
-                                | "minecraft:interaction"
-                                | "minecraft:marker"
-                        )
+                    deployer_target_allowed(entity.flags(), || entity.registry_id())
                 })
                 .unwrap_or(false)
         })
@@ -1343,5 +1349,61 @@ mod manual_swap_tests {
                     matches!(data, Value::Compound(fields) if !fields.contains_key("HeldItem"))
                 })
         );
+    }
+}
+
+#[cfg(test)]
+mod target_tests {
+    use super::deployer_target_allowed;
+    use moddedmc_api::abi::{ENTITY_ALIVE, ENTITY_HANGING, ENTITY_IS_PLAYER, ENTITY_PUSH_IGNORED};
+
+    #[test]
+    fn deployer_retains_ordinary_targets_not_just_piston_pushable_ones() {
+        for id in [
+            "minecraft:area_effect_cloud",
+            "minecraft:ominous_item_spawner",
+        ] {
+            assert!(deployer_target_allowed(
+                ENTITY_ALIVE | ENTITY_PUSH_IGNORED,
+                || id
+            ));
+        }
+        assert!(deployer_target_allowed(
+            ENTITY_ALIVE | ENTITY_HANGING,
+            || { "minecraft:item_frame" }
+        ));
+        assert!(deployer_target_allowed(
+            ENTITY_ALIVE | ENTITY_IS_PLAYER,
+            || { "minecraft:player" }
+        ));
+        assert!(deployer_target_allowed(
+            ENTITY_ALIVE,
+            || "minecraft:armor_stand"
+        ));
+    }
+
+    #[test]
+    fn deployer_keeps_original_registry_and_alive_exclusions() {
+        for id in ["minecraft:item", "minecraft:experience_orb"] {
+            assert!(!deployer_target_allowed(ENTITY_ALIVE, || id));
+        }
+        for id in [
+            "minecraft:item_display",
+            "minecraft:block_display",
+            "minecraft:text_display",
+            "minecraft:interaction",
+            "minecraft:marker",
+        ] {
+            assert!(!deployer_target_allowed(
+                ENTITY_ALIVE | ENTITY_PUSH_IGNORED,
+                || id
+            ));
+        }
+        let registry_read = std::cell::Cell::new(false);
+        assert!(!deployer_target_allowed(0, || {
+            registry_read.set(true);
+            "minecraft:armor_stand"
+        }));
+        assert!(!registry_read.get());
     }
 }
