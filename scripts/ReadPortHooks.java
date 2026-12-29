@@ -1,7 +1,11 @@
 // Read class-file annotations and directly referenced calls. No mod code is loaded or executed.
 import java.io.BufferedInputStream;
 import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.EOFException;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.io.PrintStream;
 import java.lang.classfile.Annotation;
 import java.lang.classfile.AnnotationValue;
 import java.lang.classfile.AttributedElement;
@@ -424,9 +428,48 @@ class ReadPortHooks {
         return line.toString();
     }
 
-    public static void main(String[] args) throws IOException {
-        var contracts = Set.of(args);
-        var input = new DataInputStream(new BufferedInputStream(System.in));
+    private static final class FramedOutput extends OutputStream {
+        private final DataOutputStream wire;
+        private final byte[] buffer = new byte[65536];
+        private int used;
+
+        FramedOutput(DataOutputStream wire) { this.wire = wire; }
+
+        @Override
+        public void write(int value) throws IOException {
+            if (used == buffer.length) flush();
+            buffer[used++] = (byte) value;
+        }
+
+        @Override
+        public void write(byte[] value, int start, int count) throws IOException {
+            while (count > 0) {
+                if (used == buffer.length) flush();
+                int amount = Math.min(count, buffer.length - used);
+                System.arraycopy(value, start, buffer, used, amount);
+                start += amount;
+                count -= amount;
+                used += amount;
+            }
+        }
+
+        @Override
+        public void flush() throws IOException {
+            if (used == 0) return;
+            wire.writeInt(used);
+            wire.write(buffer, 0, used);
+            wire.flush();
+            used = 0;
+        }
+
+        void finish() throws IOException {
+            flush();
+            wire.writeInt(0);
+            wire.flush();
+        }
+    }
+
+    private static void readRequest(DataInputStream input, Set<String> contracts) throws IOException {
         int emitted = 0;
         for (int size; (size = input.readInt()) != 0; ) {
             if (size < 0 || size > 32 << 20) throw new IOException("invalid class length");
@@ -442,5 +485,39 @@ class ReadPortHooks {
             if (emitted > MAX_OUTPUT) throw new IOException("hook index too large");
             System.out.println(line);
         }
+    }
+
+    public static void main(String[] args) throws IOException {
+        var input = new DataInputStream(new BufferedInputStream(System.in));
+        if (args.length == 1 && args[0].equals("--request-stream")) {
+            var original = System.out;
+            var wire = new DataOutputStream(original);
+            while (true) {
+                int count;
+                try {
+                    count = input.readInt();
+                } catch (EOFException e) {
+                    return;
+                }
+                if (count < 0 || count > 512) throw new IOException("invalid reader options");
+                var options = new LinkedHashSet<String>();
+                for (int i = 0; i < count; i++) {
+                    String option = input.readUTF();
+                    if (option.length() > 1024) throw new IOException("invalid reader option length");
+                    options.add(option);
+                }
+                var output = new FramedOutput(wire);
+                var response = new PrintStream(output, false, original.charset());
+                System.setOut(response);
+                try {
+                    readRequest(input, Set.copyOf(options));
+                    if (response.checkError()) throw new IOException("hook response failed");
+                    output.finish();
+                } finally {
+                    System.setOut(original);
+                }
+            }
+        }
+        readRequest(input, Set.of(args));
     }
 }

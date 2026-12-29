@@ -8,6 +8,7 @@ import port_actions
 import port_blocks
 import port_books
 import port_breeding
+import port_classfile
 import port_diets
 import port_egg_bindings
 import port_effects
@@ -726,10 +727,11 @@ def prescan(entries, comparisons):
 
 
 def finish_hook_batches(prescanned):
-    for batch in prescanned["current_batches"]:
-        batch.finish()
-    for batch in prescanned["previous_batches"]:
-        batch.finish()
+    with port_classfile.reuse_registration_process():
+        for batch in prescanned["current_batches"]:
+            batch.finish()
+        for batch in prescanned["previous_batches"]:
+            batch.finish()
 
 
 def build(data, native, entries, *, prescanned=None, hooks_future=None):

@@ -1,0 +1,206 @@
+# packages: quark.mmc
+# Ordinary default Pat The Dogs; two real paid Wolf eggs, controlled tame preimage (not a taming test), actual marked offhand bone refusal when crouch/main empty and paid ordinary held-main control. No claim of random tame outcome or direct offhand Stock packet absent actual proof.
+seed 6811
+area 0 149 0 15 159 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 10 150 4
+expect ^Test passed$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 1
+cmd execute if loaded 4 150 4 if loaded 10 150 4 if block 4 149 4 minecraft:smooth_stone if block 10 149 4 minecraft:smooth_stone if block 4 150 4 minecraft:air if block 10 150 4 minecraft:air unless entity @e[type=minecraft:wolf,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QPAT_ARENA_READY
+expect \bQPAT_ARENA_READY$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 150 2.5 0 25
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.01}
+client wait_chunks
+tick 24
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd item replace entity TestClient hotbar.0 with minecraft:wolf_spawn_egg[minecraft:custom_data={PatWolf:6811}] 1
+cmd item replace entity TestClient hotbar.1 with minecraft:wolf_spawn_egg[minecraft:custom_data={PatWolf:6812}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:stick[minecraft:custom_data={PatWolf:6814}] 1
+cmd item replace entity TestClient weapon.offhand with minecraft:bone[minecraft:custom_data={PatWolf:6813}] 3
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:wolf_spawn_egg",count:1,components:{"minecraft:custom_data":{PatWolf:6811}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:wolf_spawn_egg",count:1,components:{"minecraft:custom_data":{PatWolf:6812}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PatWolf:6814}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bone",count:3,components:{"minecraft:custom_data":{PatWolf:6813}}}] unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:wolf,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QPAT_REAL_FUNDING
+expect \bQPAT_REAL_FUNDING$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,149.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,4]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:wolf_spawn_egg",count:1,components:{"minecraft:custom_data":{PatWolf:6812}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bone",count:3,components:{"minecraft:custom_data":{PatWolf:6813}}}] if entity @e[type=minecraft:wolf,x=4.5,y=150,z=4.5,distance=..2,limit=1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QPAT_WILD_EGG_PAID
+expect \bQPAT_WILD_EGG_PAID$
+cmd tag @e[type=minecraft:wolf,x=4.5,y=150,z=4.5,distance=..2,sort=nearest,limit=1] add qpat_wild
+cmd data merge entity @e[tag=qpat_wild,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[tag=qpat_wild,limit=1] 4.5 150 4.5
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:wolf_spawn_egg",count:1,components:{"minecraft:custom_data":{PatWolf:6812}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bone",count:3,components:{"minecraft:custom_data":{PatWolf:6813}}}] if entity @e[type=minecraft:wolf,tag=qpat_wild,x=4.5,y=150,z=4.5,distance=..0.5,limit=1] if data entity @e[tag=qpat_wild,limit=1] {NoAI:1b} unless data entity @e[tag=qpat_wild,limit=1] Owner unless entity @e[type=minecraft:wolf,tag=!qpat_wild,tag=!qpat_tame,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QPAT_WILD_REAL_PREIMAGE
+expect \bQPAT_WILD_REAL_PREIMAGE$
+cmd data get entity @e[tag=qpat_wild,limit=1] UUID
+expect Wolf has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=qpat_wild,limit=1]
+expect Wolf has the following entity data: \{.*\}$
+# Actual crouched empty main selection. Native explicitly sends ordinary offhand; Stock presses genuine use on wild Wolf, without an invented hand-specific packet.
+client-step 8 sneak {"phase":"hold"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[4.5,150.35,4.5]}
+client assert_pick {"expected":{"type":"entity"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bone",count:3,components:{"minecraft:custom_data":{PatWolf:6813}}}] if entity @e[type=minecraft:wolf,tag=qpat_wild,x=4.5,y=150,z=4.5,distance=..0.5,limit=1] if data entity @e[tag=qpat_wild,limit=1] {NoAI:1b} unless data entity @e[tag=qpat_wild,limit=1] Owner unless entity @e[type=minecraft:wolf,tag=!qpat_wild,tag=!qpat_tame,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QPAT_EMPTY_MAIN_OFFHAND_PREIMAGE
+expect \bQPAT_EMPTY_MAIN_OFFHAND_PREIMAGE$
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client assert_particle {"id":"minecraft:heart","since_tick":0,"count":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:wolf_spawn_egg",count:1,components:{"minecraft:custom_data":{PatWolf:6812}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bone",count:3,components:{"minecraft:custom_data":{PatWolf:6813}}}] if entity @e[type=minecraft:wolf,tag=qpat_wild,x=4.5,y=150,z=4.5,distance=..0.5,limit=1] if data entity @e[tag=qpat_wild,limit=1] {NoAI:1b} unless data entity @e[tag=qpat_wild,limit=1] Owner unless entity @e[type=minecraft:wolf,tag=!qpat_wild,tag=!qpat_tame,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QPAT_EMPTY_MAIN_OFFHAND_REFUSED
+expect \bQPAT_EMPTY_MAIN_OFFHAND_REFUSED$
+cmd data get entity @e[tag=qpat_wild,limit=1] UUID
+expect Wolf has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+client-step 8 sneak {"phase":"release"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 10.5 150 2.5 0 25
+client wait_position {"pos":[10.5,150,2.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":1}
+client look_at {"pos":[10.5,149.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,149,4]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bone",count:3,components:{"minecraft:custom_data":{PatWolf:6813}}}] if entity @e[type=minecraft:wolf,tag=qpat_wild,x=4.5,y=150,z=4.5,distance=..0.5,limit=1] if entity @e[type=minecraft:wolf,tag=!qpat_wild,x=10.5,y=150,z=4.5,distance=..2,limit=1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QPAT_TAME_EGG_PAID
+expect \bQPAT_TAME_EGG_PAID$
+cmd tag @e[type=minecraft:wolf,tag=!qpat_wild,x=10.5,y=150,z=4.5,distance=..2,sort=nearest,limit=1] add qpat_tame
+# Controlled owner and seated preimage, not a claim of paid taming; both actual wolves themselves were paid.
+cmd data merge entity @e[tag=qpat_tame,limit=1] {Owner:[I;24,81,8,22],NoAI:1b,Sitting:1b,PersistenceRequired:1b}
+cmd tp @e[tag=qpat_tame,limit=1] 10.5 150 4.5
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:1} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PatWolf:6814}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bone",count:3,components:{"minecraft:custom_data":{PatWolf:6813}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if entity @e[type=minecraft:wolf,tag=qpat_wild,x=4.5,y=150,z=4.5,distance=..0.5,limit=1] if entity @e[type=minecraft:wolf,tag=qpat_tame,x=10.5,y=150,z=4.5,distance=..0.5,limit=1] if data entity @e[tag=qpat_tame,limit=1] {Owner:[I;24,81,8,22],NoAI:1b,Sitting:1b} if data entity @e[tag=qpat_wild,limit=1] {NoAI:1b} unless data entity @e[tag=qpat_wild,limit=1] Owner unless entity @e[type=minecraft:wolf,tag=!qpat_wild,tag=!qpat_tame,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QPAT_TAME_CONTROL_PREIMAGE
+expect \bQPAT_TAME_CONTROL_PREIMAGE$
+cmd data get entity @e[tag=qpat_tame,limit=1] UUID
+expect Wolf has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=qpat_tame,limit=1]
+expect Wolf has the following entity data: \{.*\}$
+client-step 8 sneak {"phase":"hold"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[10.5,150.35,4.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client assert_sound {"id":"minecraft:entity.wolf.whine","since_tick":0}
+client assert_particle {"id":"minecraft:heart","since_tick":0,"count":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:1} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PatWolf:6814}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bone",count:3,components:{"minecraft:custom_data":{PatWolf:6813}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if entity @e[type=minecraft:wolf,tag=qpat_wild,x=4.5,y=150,z=4.5,distance=..0.5,limit=1] if entity @e[type=minecraft:wolf,tag=qpat_tame,x=10.5,y=150,z=4.5,distance=..0.5,limit=1] if data entity @e[tag=qpat_tame,limit=1] {Owner:[I;24,81,8,22],NoAI:1b,Sitting:1b} if data entity @e[tag=qpat_wild,limit=1] {NoAI:1b} unless data entity @e[tag=qpat_wild,limit=1] Owner unless entity @e[type=minecraft:wolf,tag=!qpat_wild,tag=!qpat_tame,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QPAT_MAIN_PET_REAL_FEEDBACK_NO_CHANGE
+expect \bQPAT_MAIN_PET_REAL_FEEDBACK_NO_CHANGE$
+cmd data get entity @e[tag=qpat_tame,limit=1] UUID
+expect Wolf has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client-step 8 sneak {"phase":"release"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 4.5 150 2.5 0 25
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":2}
+client-step 8 sneak {"phase":"hold"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[4.5,150.35,4.5]}
+client assert_pick {"expected":{"type":"entity"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:2} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PatWolf:6814}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bone",count:3,components:{"minecraft:custom_data":{PatWolf:6813}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if entity @e[type=minecraft:wolf,tag=qpat_wild,x=4.5,y=150,z=4.5,distance=..0.5,limit=1] if entity @e[type=minecraft:wolf,tag=qpat_tame,x=10.5,y=150,z=4.5,distance=..0.5,limit=1] if data entity @e[tag=qpat_wild,limit=1] {NoAI:1b} unless data entity @e[tag=qpat_wild,limit=1] Owner if data entity @e[tag=qpat_tame,limit=1] {Owner:[I;24,81,8,22],NoAI:1b,Sitting:1b} unless entity @e[type=minecraft:wolf,tag=!qpat_wild,tag=!qpat_tame,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QPAT_HELD_MAIN_OFFHAND_PREIMAGE
+expect \bQPAT_HELD_MAIN_OFFHAND_PREIMAGE$
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+# Ordinary bone consumption is deterministic before the Wolf's random taming trial. Do not require, assume or compare that random result.
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:2} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PatWolf:6814}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bone",count:2,components:{"minecraft:custom_data":{PatWolf:6813}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if entity @e[type=minecraft:wolf,tag=qpat_wild,x=4.5,y=150,z=4.5,distance=..0.5,limit=1] if entity @e[type=minecraft:wolf,tag=qpat_tame,x=10.5,y=150,z=4.5,distance=..0.5,limit=1] if data entity @e[tag=qpat_tame,limit=1] {Owner:[I;24,81,8,22],NoAI:1b,Sitting:1b} unless entity @e[type=minecraft:wolf,tag=!qpat_wild,tag=!qpat_tame,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QPAT_HELD_MAIN_BONE_PAID
+expect \bQPAT_HELD_MAIN_BONE_PAID$
+cmd data get entity @e[tag=qpat_wild,limit=1] UUID
+expect Wolf has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=qpat_wild,limit=1]
+expect Wolf has the following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+client-step 8 sneak {"phase":"release"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd tp TestClient 4.5 150 2.5 0 25
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.01}
+client wait_chunks
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 10 150 4
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:2} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PatWolf:6814}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bone",count:2,components:{"minecraft:custom_data":{PatWolf:6813}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if entity @e[type=minecraft:wolf,tag=qpat_wild,x=4.5,y=150,z=4.5,distance=..0.5,limit=1] if entity @e[type=minecraft:wolf,tag=qpat_tame,x=10.5,y=150,z=4.5,distance=..0.5,limit=1] if data entity @e[tag=qpat_tame,limit=1] {Owner:[I;24,81,8,22],NoAI:1b,Sitting:1b} unless entity @e[type=minecraft:wolf,tag=!qpat_wild,tag=!qpat_tame,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QPAT_COLD_REAL_WOLVES_AND_CUSTODY
+expect \bQPAT_COLD_REAL_WOLVES_AND_CUSTODY$
+cmd data get entity @e[tag=qpat_wild,limit=1] UUID
+expect Wolf has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=qpat_wild,limit=1]
+expect Wolf has the following entity data: \{.*\}$
+cmd data get entity @e[tag=qpat_tame,limit=1] UUID
+expect Wolf has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=qpat_tame,limit=1]
+expect Wolf has the following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+client assert_no_render_errors
+client disconnect
+stop

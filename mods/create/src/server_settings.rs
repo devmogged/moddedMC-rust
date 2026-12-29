@@ -148,6 +148,10 @@ pub(crate) fn max_potato_cannon_shots() -> i32 {
     startup_config().max_potato_cannon_shots
 }
 
+pub(crate) fn placement_assist_range() -> i32 {
+    startup_config().placement_assist_range
+}
+
 fn startup_config() -> &'static crate::release_settings::StartupSettings {
     use crate::release_settings::StartupSettings;
     static CONFIG: LazyLock<StartupSettings> = LazyLock::new(|| StartupSettings::read(table()));
@@ -443,6 +447,37 @@ mod grouped_tests {
             let root: toml::Table = text.parse().unwrap();
             assert_eq!(
                 nested_or_legacy(&root, MINECART_CONTRAPTION_IN_CONTAINERS),
+                expected
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod ladder_settings_tests {
+    use crate::release_settings::StartupSettings;
+
+    #[test]
+    fn placement_assist_reads_only_the_released_equipment_scalar() {
+        assert_eq!(StartupSettings::DEFAULT.placement_assist_range, 12);
+        for (text, expected) in [
+            ("", 12),
+            ("placementAssistRange = 9", 12),
+            ("kinetics.placementAssistRange = 9", 12),
+            ("equipment.placementAssistRange = 3", 3),
+            ("equipment.placementAssistRange = 17", 17),
+            ("equipment.placementAssistRange = 2147483647", i32::MAX),
+            ("equipment.placementAssistRange = 2", 12),
+            ("equipment.placementAssistRange = -1", 12),
+            ("equipment.placementAssistRange = 2147483648", 12),
+            ("equipment.placementAssistRange = '17'", 12),
+            ("equipment.placementAssistRange = 17.0", 12),
+            ("equipment.placementAssistRange = true", 12),
+            ("equipment = 17", 12),
+        ] {
+            let root: toml::Table = text.parse().unwrap();
+            assert_eq!(
+                StartupSettings::read(&root).placement_assist_range,
                 expected
             );
         }

@@ -139,6 +139,26 @@ def trusted_harness(path):
     return harness
 
 
+def draft_paired_fragments(args):
+    """Read a separately pinned draft and emit expanded authoring fragments only."""
+    from port_check_steps import paired_fragments
+    from port_delta import DEFAULT_MAX_PLAN_BYTES, read_exact_receipt
+    from port_jar import decode
+
+    if args.limit != 5 or args.offset:
+        raise ValueError("paired fragments always render the full ordered draft")
+    path = Path(os.path.abspath(args.input))
+    if path.suffix != ".json":
+        raise ValueError("expected an explicit local paired fragment JSON draft")
+    raw = read_exact_receipt(path.parent, path.name, expected_bytes=args.bytes,
+                             expected_sha256=args.sha256, max_bytes=DEFAULT_MAX_PLAN_BYTES)
+    candidate, _ = decode(raw, path)
+    fragments = paired_fragments(candidate)
+    return dict(ok=True, draft=True, admission=False, syntax_checked=False, gameplay="not_run",
+                input_bytes=len(raw), input_raw_sha256=hashlib.sha256(raw).hexdigest(),
+                fragments=fragments)
+
+
 def check_selection(args):
     """Preflight authored links or explicit cases on the working tree without preparing a launch."""
     import native_batch
@@ -557,6 +577,43 @@ def guide(args):
 
 def stock_inputs(args):
     import port_stock_inputs as stock
+    runtime_inputs = (args.runtime_manifest, args.runtime_manifest_sha256, args.runtime_pf_emi_mirror)
+    closure_inputs = (args.runtime_source_head, args.runtime_standalone_log, args.runtime_linked_log)
+    capability_inputs = (getattr(args, "capability_jdk", None), getattr(args, "capability_jdk_archive", None))
+    capability_output = getattr(args, "verify_linux_client_capabilities", None)
+    if capability_output is not None:
+        if (any(value is not None for value in (*runtime_inputs, *closure_inputs, args.archive, args.archive_sha256,
+                args.modal_volume, args.modal_profile, args.modal_remote_path, args.drive_id, args.archive_url)) or not all(capability_inputs)):
+            raise ValueError("Linux client capability check requires only the explicit local JDK, original archive and private output")
+        return stock.verify_linux_stock_client_capabilities(args.gradle_home, *capability_inputs, capability_output)
+    if any(value is not None for value in capability_inputs):
+        raise ValueError("Linux client capability inputs require --verify-linux-client-capabilities")
+    if args.verify_runtime_closure is not None:
+        if (args.runtime_manifest is not None or args.runtime_pf_emi_mirror is not None or
+                any(value is not None for value in (args.archive, args.archive_sha256, args.modal_volume,
+                    args.modal_profile, args.modal_remote_path, args.drive_id, args.archive_url))):
+            raise ValueError("runtime closure verification cannot use staging or recovery inputs")
+        if not args.runtime_manifest_sha256 or not all(closure_inputs):
+            raise ValueError("runtime closure requires its reviewed manifest pin, exact source revision and both actual logs")
+        return stock.verify_restored_runtime(args.gradle_home, args.verify_runtime_closure,
+            args.runtime_standalone_log, args.runtime_linked_log,
+            manifest_sha256=args.runtime_manifest_sha256, source_head=args.runtime_source_head)
+    if any(value is not None for value in closure_inputs):
+        raise ValueError("runtime closure inputs require --verify-runtime-closure")
+    if args.stage_runtime_archive is not None:
+        if any(value is not None for value in (args.archive, args.archive_sha256, args.modal_volume,
+                                               args.modal_profile, args.modal_remote_path, args.drive_id, args.archive_url)):
+            raise ValueError("local runtime staging cannot use game archive or remote source options")
+        if not all(runtime_inputs):
+            raise ValueError("runtime staging requires the reviewed manifest, its SHA-256 and exact PF-EMI mirror")
+        report = stock.verify_worker(args.gradle_home)
+        report.update(stock.stage_runtime_archive(args.gradle_home, args.runtime_pf_emi_mirror,
+                                                   args.runtime_manifest, args.runtime_manifest_sha256,
+                                                   args.stage_runtime_archive))
+        report["wrapper_present"] = True
+        return report
+    if any(value is not None for value in runtime_inputs):
+        raise ValueError("runtime staging inputs require --stage-runtime-archive")
     if args.export_assets:
         report = stock.stage(args.gradle_home, args.export_assets, assets_only=True)
         report["next"] = "Keep parts private. Use --restore-assets DIR only on an authorized isolated worker."
@@ -564,11 +621,31 @@ def stock_inputs(args):
     if args.stage_to:
         report = stock.stage(args.gradle_home, args.stage_to)
         report["staged_game_files"] = True
+    elif args.backup_to_modal:
+        report = stock.backup_to_modal_volume(
+            args.gradle_home,
+            volume=args.modal_volume or os.environ.get("MMC_STOCK_MODAL_VOLUME", "").strip() or stock.DEFAULT_MODAL_STOCK_VOLUME,
+            profile=args.modal_profile or (os.environ.get("MMC_STOCK_MODAL_PROFILE", "").strip() or None),
+            remote_path=args.modal_remote_path or os.environ.get("MMC_STOCK_MODAL_REMOTE_PATH", "").strip() or stock.DEFAULT_MODAL_STOCK_REMOTE_PATH,
+        )
+        return report
+    elif args.auto_recover:
+        report = stock.auto_recover(
+            args.gradle_home,
+            archive_path=args.archive or (os.environ.get("MMC_STOCK_ASSETS_ARCHIVE", "").strip() or None),
+            modal_volume=args.modal_volume or (os.environ.get("MMC_STOCK_MODAL_VOLUME", "").strip() or None),
+            modal_profile=args.modal_profile or (os.environ.get("MMC_STOCK_MODAL_PROFILE", "").strip() or None),
+            modal_remote_path=args.modal_remote_path or os.environ.get("MMC_STOCK_MODAL_REMOTE_PATH", "").strip() or stock.DEFAULT_MODAL_STOCK_REMOTE_PATH,
+            drive_id=args.drive_id or (os.environ.get("MMC_STOCK_ASSETS_DRIVE_ID", "").strip() or None),
+            url=args.archive_url or (os.environ.get("MMC_STOCK_ASSETS_URL", "").strip() or None),
+            expected_sha256=args.archive_sha256 or (os.environ.get("MMC_STOCK_ASSETS_SHA256", "").strip() or None),
+            parts_dir=os.environ.get("MMC_STOCK_ASSETS_PARTS_DIR", "").strip() or None,
+        )
     else:
         report = stock.inspect(args.gradle_home, restore=args.restore_assets)
         report["wrapper_present"] = stock.wrapper_present(args.gradle_home)
     if report["client_verified"] and report["required_parts"] and not report["changed"]:
-        report["next"] = "Supply the listed private parts and rerun with --restore-assets DIR."
+        report["next"] = "Supply the listed private parts and rerun with --restore-assets DIR or --auto-recover."
     elif report["missing"] or report["changed"]:
         report["next"] = "Restore the exact files from a verified private source."
     else:
@@ -601,30 +678,124 @@ def _tail_text(text, max_lines=40, max_chars=2400):
     return clipped[-max_chars:]
 
 
-def _run_verify_stage(name, cmd, cwd):
+_FMT_FAILURE_REPORT_MAX_BYTES = 64 << 10
+
+
+def _fmt_failure_report(stdout, stderr):
+    """Retain exact formatter output only when both complete streams fit."""
+    streams = {"stdout": stdout, "stderr": stderr}
+    report = dict(byte_limit=_FMT_FAILURE_REPORT_MAX_BYTES, complete=False, truncated=None)
+    for name, raw in streams.items():
+        report[name] = (dict(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+                        if isinstance(raw, bytes) else dict(bytes=None, sha256=None))
+    if not all(isinstance(raw, bytes) for raw in streams.values()):
+        report["reason"] = "raw_capture_unavailable"
+        return report
+    report["truncated"] = sum(len(raw) for raw in streams.values()) > _FMT_FAILURE_REPORT_MAX_BYTES
+    if report["truncated"]:
+        report["reason"] = "byte_limit"
+        return report
+    try:
+        text = {name: raw.decode("utf-8", errors="strict") for name, raw in streams.items()}
+    except UnicodeDecodeError:
+        report["reason"] = "not_utf8"
+        return report
+    for name, value in text.items():
+        report[name]["text"] = value
+    report.update(complete=True, encoding="utf-8")
+    return report
+
+
+def _run_verify_stage(name, cmd, cwd, *, expected_checks=None):
     start = time.monotonic()
-    proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, check=False)
+    # Formatter receipts need original bytes, including line endings and ANSI
+    # escapes. All other stage capture remains unchanged.
+    proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=name != "fmt-check", check=False)
     elapsed = round(time.monotonic() - start, 3)
     result = dict(stage=name, ok=proc.returncode == 0, exit_code=proc.returncode,
                   elapsed_s=elapsed, cmd=cmd)
-    if name == "checks":
+    if name in ("checks", "checks-after-pack"):
         try:
             report = json.loads(proc.stdout)
         except ValueError:
             report = None
         result["blockers"] = port_audit.check_blockers(report)
+        if expected_checks is not None and (not isinstance(report, dict) or report.get("selected") != expected_checks):
+            result["blockers"]["selection_mismatch"] = "Paired preflight did not report every explicit selected case."
         if result["blockers"]:
             result["ok"] = False
         if isinstance(report, dict) and "first_issue" in report:
             result["first_issue"] = report["first_issue"]
     if proc.returncode != 0:
-        err_tail = _tail_text(proc.stderr)
-        out_tail = _tail_text(proc.stdout)
+        err, out = proc.stderr, proc.stdout
+        if name == "fmt-check":
+            result["fmt_report"] = _fmt_failure_report(out, err)
+            # Only the legacy display tails may replace invalid UTF-8.
+            err = err.decode("utf-8", errors="replace") if isinstance(err, bytes) else err if isinstance(err, str) else ""
+            out = out.decode("utf-8", errors="replace") if isinstance(out, bytes) else out if isinstance(out, str) else ""
+        err_tail = _tail_text(err)
+        out_tail = _tail_text(out)
         if err_tail:
             result["stderr_tail"] = err_tail
         if out_tail:
             result["stdout_tail"] = out_tail
     return result
+
+
+def _paired_harness(harness, digest):
+    import native_batch
+
+    path = trusted_harness(harness)
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest) or native_batch.sha(path) != digest:
+        raise ValueError("paired fixture harness SHA-256 differs")
+    return path
+
+
+def _paired_fixture_pins(revision, names):
+    import native_batch
+    from importer_cohort import tracked
+
+    return {name: native_batch.sha(tracked(context.ROOT, revision, name)) for name in names}
+
+
+def _paired_kit_options(args, crates):
+    values = tuple(getattr(args, name, None) for name in
+                   ("paired_kit_output", "paired_harness_sha256", "paired_source_revision",
+                    "paired_source_tree", "paired_engine_gitlink"))
+    if not any(value is not None for value in values):
+        return None
+    import native_batch
+    import pack_mod
+    import port_actions
+
+    if (not all(value is not None for value in values) or not args.strict or not args.pack
+            or args.fast or args.fmt or args.test_filter or args.native or args.out_dir or not args.preflight):
+        raise ValueError("paired kit requires strict pack, all explicit pins and preflight; no mutable out-dir or native plan")
+    preflight = list(args.preflight)
+    if (not preflight[0] or preflight[0].startswith("-") or len(preflight[1:]) % 2):
+        raise ValueError("paired kit preflight needs a mod and explicit --native/--stock/--harness pairs")
+    cases = {"--native": [], "--stock": [], "--harness": []}
+    for flag, value in zip(preflight[1::2], preflight[2::2], strict=True):
+        if flag not in cases or not value or value.startswith("-"):
+            raise ValueError("paired kit preflight accepts only explicit --native, --stock and --harness")
+        cases[flag].append(value)
+    if (not cases["--native"] or not cases["--stock"] or len(cases["--harness"]) != 1
+            or len(cases["--native"]) != len(set(cases["--native"]))
+            or len(cases["--stock"]) != len(set(cases["--stock"]))
+            or any(not native_batch.CASE.fullmatch(name) for name in cases["--native"])
+            or any(not port_actions.CLIENT_SCENARIO.fullmatch(name) for name in cases["--stock"])):
+        raise ValueError("paired kit needs both distinct explicit Native and Stock fixtures and one pinned harness")
+    harness = _paired_harness(cases["--harness"][0], args.paired_harness_sha256)
+    preflight[preflight.index("--harness") + 1] = str(harness)
+    selected = pack_mod.postbuild_crates(crates)
+    source = pack_mod.postbuild_source_identity(context.ROOT, selected, args.paired_source_revision,
+                                                 args.paired_source_tree, args.paired_engine_gitlink)
+    kit = pack_mod.postbuild_destination(context.ROOT, args.paired_kit_output)
+    names = [*("tests/scenarios/" + name + ".txt" for name in cases["--native"]),
+             *("tests/client/" + name + ".txt" for name in cases["--stock"])]
+    fixtures = _paired_fixture_pins(source["revision"], names)
+    return dict(kit=kit, source=source, crates=selected, preflight=preflight, harness=harness,
+                harness_sha256=args.paired_harness_sha256, expected_cases=len(names), fixtures=fixtures)
 
 
 def verify(args):
@@ -656,6 +827,7 @@ def verify(args):
     if needs_crates and not crates:
         raise ValueError("expected at least one crate via --crates/-c")
 
+    paired = _paired_kit_options(args, crates)
     pkg_args = [arg for crate in crates for arg in ("-p", crate)]
     stages = []
     if do_fmt:
@@ -674,7 +846,12 @@ def verify(args):
     if do_pack:
         pack_cmd = [sys.executable, "-B", str(context.ROOT / "scripts/pack_mod.py"),
                     "-c", ",".join(crates), "--profile", args.profile]
-        if args.out_dir:
+        if paired:
+            source = paired["source"]
+            pack_cmd.extend(["--postbuild-kit", str(paired["kit"]),
+                             "--postbuild-source-revision", source["revision"], "--postbuild-source-tree", source["tree"],
+                             "--postbuild-engine-gitlink", source["engine_gitlink"]])
+        elif args.out_dir:
             pack_cmd.extend(["--out-dir", str(args.out_dir)])
         stages.append(("pack", pack_cmd))
 
@@ -695,14 +872,49 @@ def verify(args):
     if args.preflight is not None:
         if not args.preflight:
             raise ValueError("put checks MOD arguments after --preflight")
-        stages.insert(0, ("checks", [sys.executable, "-B", str(context.ROOT / "scripts/mmc_port.py"),
-                                     "checks", *args.preflight]))
+        check_args = paired["preflight"] if paired else args.preflight
+        checks = [sys.executable, "-B", str(context.ROOT / "scripts/mmc_port.py"), "checks", *check_args]
+        stages.insert(0, ("checks", checks))
+        if paired:
+            stages.append(("checks-after-pack", [*checks, "--mods-directory", str(paired["kit"] / "mods")]))
 
     t0 = time.monotonic()
     results = []
     failed_stage = None
+    postbuild = None
     for name, cmd in stages:
-        stage_result = _run_verify_stage(name, cmd, context.ROOT)
+        if paired and name in ("checks", "checks-after-pack"):
+            try:
+                _paired_harness(paired["harness"], paired["harness_sha256"])
+                if _paired_fixture_pins(paired["source"]["revision"], paired["fixtures"]) != paired["fixtures"]:
+                    raise ValueError("paired fixture pins changed")
+            except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                stage_result = dict(stage=name, ok=False, exit_code=None, elapsed_s=0, cmd=cmd, error=str(exc)[:512])
+            else:
+                stage_result = _run_verify_stage(name, cmd, context.ROOT, expected_checks=paired["expected_cases"])
+                try:
+                    _paired_harness(paired["harness"], paired["harness_sha256"])
+                    if _paired_fixture_pins(paired["source"]["revision"], paired["fixtures"]) != paired["fixtures"]:
+                        raise ValueError("paired fixture pins changed during checks")
+                except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                    stage_result["ok"] = False
+                    stage_result["paired_input_error"] = str(exc)[:512]
+        else:
+            stage_result = _run_verify_stage(name, cmd, context.ROOT)
+        if paired and (name == "checks-after-pack" or name == "pack" and stage_result["ok"]):
+            import pack_mod
+
+            try:
+                current = pack_mod.verify_postbuild_kit(context.ROOT, paired["kit"], paired["crates"],
+                                                        args.profile, paired["source"])
+                if postbuild is not None and current != postbuild:
+                    raise ValueError("postbuild package or manifest changed during paired checks")
+                postbuild = current
+                stage_result["postbuild_kit"] = dict(manifest=current["manifest"], sha256=current["manifest_sha256"])
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile) as exc:
+                postbuild = None
+                stage_result["ok"] = False
+                stage_result["postbuild_error"] = str(exc)[:512]
         if not stage_result["ok"] and name == "native" and plan_path is not None:
             try:
                 diag_args = argparse.Namespace(
@@ -719,7 +931,7 @@ def verify(args):
             break
 
     total_elapsed = round(time.monotonic() - t0, 3)
-    return dict(
+    report = dict(
         ok=failed_stage is None,
         crates=crates,
         profile=args.profile,
@@ -727,12 +939,26 @@ def verify(args):
         total_elapsed_s=total_elapsed,
         stages=results,
     )
+    if paired:
+        report["paired_checks"] = dict(fixtures=paired["fixtures"], harness_sha256=paired["harness_sha256"],
+                                       expected_cases=paired["expected_cases"])
+        report["postbuild_kit"] = postbuild
+    return report
 
 def main(argv=None):
     raw_argv = sys.argv[1:] if argv is None else list(argv)
     if raw_argv[:1] == ["queue"]:
         import port_queue
         return port_queue.main(raw_argv[1:])
+    if raw_argv[:1] == ["preflight"]:
+        import port_preflight
+        return port_preflight.main(raw_argv[1:])
+    if raw_argv[:1] == ["sweep"]:
+        import port_sweep
+        return port_sweep.main(raw_argv[1:])
+    if raw_argv[:1] == ["modal"]:
+        import modal_proxy
+        return modal_proxy.main(raw_argv[1:])
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(required=True)
     for name, function, summary in (
@@ -740,6 +966,7 @@ def main(argv=None):
             ("next", next_rows, "list open checklist entries and stable keys"),
             ("slice", slice_port, "find local evidence and optional JAR method details"),
             ("checks", check_selection, "preflight exact linked or explicitly named fixtures"),
+            ("paired-fragments", draft_paired_fragments, "draft explicit paired marker and clock fragments, not preflight"),
             ("stock-inputs", stock_inputs, "verify pinned Minecraft inputs before preparing a stock cohort"),
             ("diagnose", diagnose, "explain a cohort claim without replay"),
             ("guide", guide, "read one matching importer guide section"),
@@ -763,6 +990,31 @@ def main(argv=None):
             mode.add_argument("--stage-to", type=Path, help="copy only verified game inputs into a new private directory")
             mode.add_argument("--export-assets", type=Path, help="write verified object parts into a new private directory")
             mode.add_argument("--restore-assets", type=Path, help="fill missing objects from local private parts")
+            mode.add_argument("--auto-recover", action="store_true",
+                              help="idempotently verify or auto-recover stock assets from pinned archive/Modal/Drive/env")
+            mode.add_argument("--backup-to-modal", action="store_true",
+                              help="verify local stock assets and upload pinned archive to a private Modal Volume")
+            mode.add_argument("--stage-runtime-archive", type=Path,
+                              help="stage one separate reviewed private Gradle code-cache tar without uploading")
+            mode.add_argument("--verify-runtime-closure", type=Path,
+                              help="read-only verify original runtime artifact logs and exact files in this Stock checkout")
+            mode.add_argument("--verify-linux-client-capabilities", type=Path,
+                              help="actual local Linux EGL/Narrator prerequisites in a new private output, no game")
+            sub.add_argument("--capability-jdk", type=Path, help="exact installed local original Java 25 JDK")
+            sub.add_argument("--capability-jdk-archive", type=Path, help="exact original already verified private JDK archive")
+            sub.add_argument("--runtime-source-head", help="exact current checked out Stock source revision")
+            sub.add_argument("--runtime-standalone-log", type=Path, help="actual standalone offline runtime artifact task stdout")
+            sub.add_argument("--runtime-linked-log", type=Path, help="actual linked offline runtime artifact task stdout")
+            sub.add_argument("--runtime-manifest", type=Path, help="reviewed fixed runtime code file inventory")
+            sub.add_argument("--runtime-manifest-sha256", help="exact separate SHA-256 of the approved runtime manifest")
+            sub.add_argument("--runtime-pf-emi-mirror", type=Path, help="exact private two-file PF-EMI mirror")
+            sub.add_argument("--archive", type=Path, default=None, help="local verified stock-assets archive (.tar.gz/.zip)")
+            sub.add_argument("--archive-sha256", default=None, help="pinned SHA-256 checksum for stock-assets archive")
+            sub.add_argument("--modal-volume", default=None, help="private Modal Volume name for Drive-free stock backup/recovery")
+            sub.add_argument("--modal-profile", default=None, help="Modal profile name in ~/.modal.toml for stock volume")
+            sub.add_argument("--modal-remote-path", default=None, help="archive path inside the Modal Volume")
+            sub.add_argument("--drive-id", default=None, help="Google Drive file ID for pinned stock-assets archive")
+            sub.add_argument("--archive-url", default=None, help="HTTPS URL for pinned stock-assets archive")
         elif name == "next":
             sub.add_argument("--all", action="store_true", help="include checked entries")
         elif name == "checks":
@@ -770,6 +1022,10 @@ def main(argv=None):
             sub.add_argument("--stock", action="append", default=[], help="include a named client fixture")
             sub.add_argument("--mods-directory", type=Path, help="compare a local kit and check package dependencies")
             sub.add_argument("--harness", type=Path, help="trusted moddedmc-harness for stock parser preflight")
+        elif name == "paired-fragments":
+            sub.add_argument("input", type=Path, help="explicit reviewed paired fragment JSON draft")
+            sub.add_argument("--bytes", type=int, required=True, help="independently pinned raw draft byte count")
+            sub.add_argument("--sha256", required=True, help="independently pinned raw draft SHA-256")
         elif name == "slice":
             sub.add_argument("--jar", type=Path, help="verified local release")
             sub.add_argument("--harness", type=Path, help="trusted moddedmc-harness to parse displayed client fixtures")
@@ -789,6 +1045,11 @@ def main(argv=None):
         elif name == "verify":
             sub.add_argument("--preflight", nargs=argparse.REMAINDER,
                              help="run checks before all stages, put checks MOD arguments last")
+            sub.add_argument("--paired-kit-output", type=Path, help="new exclusive postbuild kit with paired before/after checks")
+            sub.add_argument("--paired-harness-sha256", help="exact trusted harness for paired fixture syntax checks")
+            sub.add_argument("--paired-source-revision", help="exact selected source commit")
+            sub.add_argument("--paired-source-tree", help="exact selected source tree")
+            sub.add_argument("--paired-engine-gitlink", help="exact selected engine gitlink, not nested engine custody")
             sub.add_argument("-c", "--crates", action="append", default=[],
                              help="comma-separated or repeated crate names to verify")
             sub.add_argument("--fast", action="store_true",
@@ -814,7 +1075,8 @@ def main(argv=None):
         report = args.run(args)
         if args.run is stock_inputs:
             port_audit.measure("stock-inputs", report)
-            if report["missing"] or report["changed"] or report.get("wrapper_present") is False:
+            if (report["missing"] or report["changed"] or report.get("wrapper_present") is False
+                    or report.get("status") == "linux_client_capability_failed"):
                 port_audit.emit("rejected", group="stock-inputs")
                 print(json.dumps(report, indent=2))
                 return 1

@@ -119,6 +119,11 @@ function Get-PackagedAssetReceipt(
     $reader = [IO.StringReader]::new($text)
     $boots = 0
     $state = 0 # closed -> configured -> ready -> normal stop
+    # Native d067 storage diagnostics, not generic packet/socket flush errors.
+    # A normal exit receipt alone does not prove all writes succeeded.
+    $storageFailure = ('Failed to save|Failed flushing (?:chunk data|entity data|due regions)' +
+        '|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file' +
+        '|Failed to join map save task(?::| during shutdown:)')
     try {
         while ($null -ne ($line = $reader.ReadLine())) {
             $ignoreCase = [StringComparison]::OrdinalIgnoreCase
@@ -127,6 +132,9 @@ function Get-PackagedAssetReceipt(
             if ($line.IndexOf('moddedmc: cannot read local asset JAR', $ignoreCase) -ge 0 -or
                 $line.IndexOf('moddedmc: using local ', $ignoreCase) -ge 0) {
                 throw 'Local asset JAR admission or failure reported in raw scenario log'
+            }
+            if ($line -cmatch $storageFailure) {
+                throw 'Native storage failure reported in raw packaged-only scenario log'
             }
             if ($line.StartsWith('[scenario] packaged-assets-only=', [StringComparison]::Ordinal)) {
                 $boots++
@@ -251,6 +259,26 @@ function Resolve-ScenarioFixture([string]$Path) {
     if (-not $candidate.StartsWith($script:testsRoot, $pathCmp)) {
         throw "config-file source must resolve under tests/: $Path"
     }
+    # The lexical tests-root check above is not a link check. Refuse
+    # redirected existing source components before the leaf check or read.
+    $separator = [IO.Path]::DirectorySeparatorChar
+    $current = $script:testsRoot.TrimEnd($separator)
+    $parts = @('') + $candidate.Substring($script:testsRoot.Length).Split($separator)
+    foreach ($part in $parts) {
+        if ($part) { $current = [IO.Path]::Combine($current, $part) }
+        try {
+            $attributes = [IO.File]::GetAttributes($current)
+        } catch {
+            $cause = $_.Exception.GetBaseException()
+            if ($cause -is [IO.FileNotFoundException] -or $cause -is [IO.DirectoryNotFoundException]) {
+                throw "config-file fixture not found: $Path"
+            }
+            throw
+        }
+        if ($attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "config-file cannot follow a redirected source: $Path"
+        }
+    }
     if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { throw "config-file fixture not found: $Path" }
     $candidate
 }
@@ -259,11 +287,59 @@ function Resolve-ConfigDestination([string]$Path) {
     if ($Path -notmatch '^[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*$') {
         throw "config-file destination must be a relative slash-separated path: $Path"
     }
+    foreach ($part in $Path.Split('/')) {
+        # Match the native portable fixture grammar's additional Win32 rules,
+        # before GetFullPath can normalize a nonportable authored component.
+        $stem = ($part.Split('.')[0]).ToUpperInvariant()
+        if ($part.EndsWith('.', [StringComparison]::Ordinal) -or
+            $stem -cmatch '^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$') {
+            throw "config-file destination must use portable component names: $Path"
+        }
+    }
     $candidate = [IO.Path]::GetFullPath((Join-Path $script:configRoot $Path))
     if (-not $candidate.StartsWith($script:configRoot, $pathCmp)) {
         throw "config-file destination escapes config/: $Path"
     }
     $candidate
+}
+
+function Add-ScenarioConfigDestination([Collections.Generic.HashSet[string]]$Destinations, [string]$DestinationPath, [string]$Destination) {
+    if ($Destinations.Contains($DestinationPath)) { throw "config-file destination already staged: $Destination" }
+    # The config destination set deliberately uses OrdinalIgnoreCase on every platform.
+    $separator = [string][IO.Path]::DirectorySeparatorChar
+    $prefix = $DestinationPath + $separator
+    foreach ($existing in $Destinations) {
+        if ($DestinationPath.StartsWith(($existing + $separator), [StringComparison]::OrdinalIgnoreCase) -or
+            $existing.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "overlapping config-file destinations: $Destination"
+        }
+    }
+    [void]$Destinations.Add($DestinationPath)
+}
+
+function Assert-InitialConfigDestination([string]$ConfigRoot, [string]$DestinationPath, [string]$Destination) {
+    # Resolve-ConfigDestination has already confined the lexical path and
+    # supplied a root ending in the platform separator. Check existing
+    # components top-down, including that root, before creating any directory.
+    $separator = [IO.Path]::DirectorySeparatorChar
+    $current = $ConfigRoot.TrimEnd($separator)
+    $parts = @('') + $DestinationPath.Substring($ConfigRoot.Length).Split($separator)
+    foreach ($part in $parts) {
+        if ($part) { $current = [IO.Path]::Combine($current, $part) }
+        try {
+            $attributes = [IO.File]::GetAttributes($current)
+        } catch {
+            $cause = $_.Exception.GetBaseException()
+            if ($cause -is [IO.FileNotFoundException] -or $cause -is [IO.DirectoryNotFoundException]) {
+                # Ordinary missing paths are allowed; the caller creates them.
+                return
+            }
+            throw
+        }
+        if ($attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "config-file cannot follow a redirected target: $Destination"
+        }
+    }
 }
 
 function Set-ScenarioConfig([string]$SourcePath, [string]$DestinationPath, [switch]$Initial) {
@@ -426,6 +502,7 @@ $script:log = [Collections.Concurrent.ConcurrentQueue[string]]::new()
 $script:all = [Collections.Generic.List[string]]::new()
 $script:cursor = 0
 $script:p = $null
+$script:normalStopConfirmed = $false
 $script:started = $false
 $script:packagedAssetBoots = 0
 $script:configDestinations = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -463,6 +540,28 @@ function Write-Measurement($record) {
     if ($Benchmark) {
         [IO.File]::AppendAllText($benchmarkPath, (($record | ConvertTo-Json -Compress) + "`n"))
     }
+}
+
+# Return the raw index of the first consecutive terminal reject-log directive.
+# Trailing or interspersed comments/blank lines do not end the terminal group.
+function Get-TerminalRejectStart([string[]]$Lines) {
+    $start = $Lines.Count
+    for ($i = $Lines.Count - 1; $i -ge 0; $i--) {
+        $line = $Lines[$i].Trim()
+        if (-not $line -or $line.StartsWith('#')) { continue }
+        if (($line -split '\s+', 2)[0] -ne 'reject-log') { break }
+        $start = $i
+    }
+    $start
+}
+
+function Test-TerminalRejectDeferral([string]$Verb, [int]$Index, [int]$Start, [bool]$NormalStop, [bool]$Exited) {
+    $Verb -eq 'reject-log' -and $Index -ge $Start -and $NormalStop -and $Exited
+}
+
+function Get-ScenarioRejectMatches([string[]]$Lines, [string]$Pattern) {
+    # Retain the ordinary runner's case-insensitive operator and regex inline overrides.
+    $Lines -match $Pattern
 }
 
 function Get-NewLines {
@@ -557,6 +656,7 @@ function Assert-LoadedPackages($Archives, $Lines) {
 }
 
 function Start-Server([string]$CrashBoundary = '', [switch]$DuringRecovery, [switch]$Frozen) {
+    $script:normalStopConfirmed = $false
     if ($PackagedAssetsOnly) {
         if ($script:p -and -not $script:p.HasExited) { throw '-PackagedAssetsOnly refuses overlapping server boots' }
         if ($CrashBoundary -or $DuringRecovery -or $script:packagedAssetBoots -ge 1024) {
@@ -751,10 +851,14 @@ $bots = @{}
 # The same bot name can refer to a new process after a restart.
 $quitBots = [Collections.Generic.HashSet[Diagnostics.Process]]::new()
 $timers = @{}
+$terminalRejectStart = Get-TerminalRejectStart @($script:scenarioLines)
+$terminalRejects = [Collections.Generic.List[string]]::new()
+$lineIndex = -1
 
 # Cleanup and the log also run when a step throws, so a failed run leaves no processes behind.
 try {
     foreach ($raw in $script:scenarioLines) {
+        $lineIndex++
         $line = $raw.Trim()
         if (-not $line -or $line.StartsWith('#')) { continue }
         $verb, $arg = $line -split '\s+', 2
@@ -800,8 +904,9 @@ try {
                 if ($script:configDestinations.Count -ge 16) { throw 'a scenario may stage at most 16 config files' }
                 $sourcePath = Resolve-ScenarioFixture $source
                 $destinationPath = Resolve-ConfigDestination $destination
-                if (-not $script:configDestinations.Add($destinationPath)) { throw "config-file destination already staged: $destination" }
+                Add-ScenarioConfigDestination $script:configDestinations $destinationPath $destination
                 if ((Get-Item -LiteralPath $sourcePath).Length -gt 64MB) { throw "config-file fixture exceeds 64 MiB: $source" }
+                Assert-InitialConfigDestination $script:configRoot $destinationPath $destination
                 New-Item -ItemType Directory -Force (Split-Path $destinationPath -Parent) | Out-Null
                 Set-ScenarioConfig $sourcePath $destinationPath -Initial
             }
@@ -1008,11 +1113,18 @@ try {
                 $script:cursor += $consumed
             }
             { $_ -in 'reject', 'reject-log' } {
-                $lines = @(Get-NewLines)
-                if ($verb -eq 'reject-log') { $lines = $script:all }
-                $hits = @($lines -match $arg)
-                if ($hits.Count) { Write-Host "  FAIL: $($hits[0])" -ForegroundColor Red; $failures++ }
-                else { Write-Host "  ok: none" -ForegroundColor Green }
+                $exitedAfterStop = $script:normalStopConfirmed -and $script:p -and $script:p.HasExited
+                if (Test-TerminalRejectDeferral $verb $lineIndex $terminalRejectStart $script:normalStopConfirmed $exitedAfterStop) {
+                    # A final bot may still be flushing output after a normal server stop.
+                    # An active-server guard must keep immediate FailFast handling.
+                    $terminalRejects.Add($arg)
+                } else {
+                    $lines = @(Get-NewLines)
+                    if ($verb -eq 'reject-log') { $lines = $script:all }
+                    $hits = @($lines -match $arg)
+                    if ($hits.Count) { Write-Host "  FAIL: $($hits[0])" -ForegroundColor Red; $failures++ }
+                    else { Write-Host "  ok: none" -ForegroundColor Green }
+                }
             }
             { $_ -in 'crash', 'await-crash' } {
                 if (-not $script:p) { throw 'no scenario server' }
@@ -1041,6 +1153,7 @@ try {
                 Get-NewLines | Out-Null
             }
             'stop' {
+                $script:normalStopConfirmed = $false
                 $script:p.Refresh()
                 Write-Measurement @{ event = 'stop'; peak_rss_bytes = (Get-PeakRssBytes $script:p) }
                 $script:p.StandardInput.WriteLine('stop')
@@ -1055,6 +1168,7 @@ try {
                     Get-NewLines | Out-Null
                     $exitCode = $script:p.ExitCode
                     $script:log.Enqueue("[scenario] normal-stop exit-code=$exitCode")
+                    $script:normalStopConfirmed = $exitCode -eq 0
                     if ($exitCode -ne 0) { Write-Host "  FAIL: server exited with $exitCode" -ForegroundColor Red; $failures++ }
                 }
                 Start-Sleep -Milliseconds 300
@@ -1083,6 +1197,14 @@ try {
     if ($script:p -and -not $script:p.HasExited) { $script:p.Kill() }
     Get-NewLines | Out-Null
     $script:all | Set-Content -Encoding utf8 (Join-Path $RunDir 'scenario.log')
+}
+# The normal stops and final bot cleanup have drained the retained stream.
+# Earlier point-in-time rejections keep their original behavior.
+foreach ($pattern in $terminalRejects) {
+    $hits = @(Get-ScenarioRejectMatches $script:all.ToArray() $pattern)
+    if ($hits.Count) { Write-Host "  FAIL: $($hits[0])" -ForegroundColor Red; $failures++ }
+    else { Write-Host "  ok: none" -ForegroundColor Green }
+    if ($FailFast -and $failures) { break }
 }
 if ($RequiredMmcCount) {
     # Lazy registration may fail after the host logged the aggregate load count.

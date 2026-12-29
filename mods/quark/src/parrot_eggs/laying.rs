@@ -21,6 +21,8 @@ const FOOD: &str = "quark:parrot_feed";
 struct Settings {
     chance: f64,
     egg_time: i32,
+    #[serde(rename = "eggTime", deserialize_with = "released_egg_time")]
+    released_egg_time: Option<i32>,
 }
 
 impl Default for Settings {
@@ -28,7 +30,21 @@ impl Default for Settings {
         Self {
             chance: 0.05,
             egg_time: 12_000,
+            released_egg_time: None,
         }
+    }
+}
+
+fn released_egg_time<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<i32>, D::Error> {
+    <i32 as serde::Deserialize>::deserialize(deserializer).map(Some)
+}
+
+impl Settings {
+    fn egg_time(&self) -> i32 {
+        // The release uses eggTime; retain the existing native egg_time spelling.
+        self.released_egg_time.unwrap_or(self.egg_time)
     }
 }
 
@@ -160,7 +176,7 @@ pub(super) fn feed(ctx: &mut UseMob<'_>) -> UseResult {
         .world
         .random_double()
         .is_some_and(|roll| roll < host.laying.settings.chance)
-        && set_remaining(parrot, host.laying.settings.egg_time);
+        && set_remaining(parrot, host.laying.settings.egg_time());
     let feedback = if success {
         "minecraft:happy_villager"
     } else {
@@ -210,4 +226,38 @@ fn lay(world: World<'_>, parrot: Entity<'_>) -> Option<()> {
         pitch,
     );
     Some(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn released_and_native_parrot_egg_time_options_are_preserved() {
+        for (raw, ticks, chance) in [
+            (r#"{}"#, 12_000, 0.05),
+            (r#"{"enabled":true,"chance":1.0,"egg_time":80}"#, 80, 1.0),
+            (r#"{"chance":0.5,"eggTime":60}"#, 60, 0.5),
+        ] {
+            let config: Settings = serde_json::from_str(raw).unwrap();
+            assert_eq!(config.egg_time(), ticks);
+            assert_eq!(config.chance, chance);
+        }
+        let raw = r#"{"egg_time":80,"eggTime":60,"chance":0.25}"#;
+        let config: Settings = serde_json::from_str(raw).unwrap();
+        assert_eq!(config.egg_time(), 60);
+        assert_eq!(config.chance, 0.25);
+    }
+
+    #[test]
+    fn released_egg_time_rejects_invalid_types_without_relaxing_legacy_validation() {
+        for raw in [
+            r#"{"eggTime":"60"}"#,
+            r#"{"eggTime":null}"#,
+            r#"{"egg_time":"60"}"#,
+            r#"{"egg_time":10,"egg_time":20}"#,
+        ] {
+            assert!(serde_json::from_str::<Settings>(raw).is_err());
+        }
+    }
 }

@@ -218,12 +218,25 @@ public final class LogicalBlockShapes {
     }
 
     /** Match the live logical supporting cell before overriding local landing restitution. */
-    public static double playerRestitution(BlockGetter world, BlockPos pos, double carrier) {
+    public static Double registeredPlayerRestitution(BlockGetter world, BlockPos pos) {
         var id = stateId(world, pos);
-        if (id == null) return carrier;
+        if (id == null) return null;
         var shape = Companion.logicalShape(id);
         return shape != null && shape.playerRestitution != null && world.getBlockState(pos) == shape.carrier
-                ? shape.playerRestitution : carrier;
+                ? shape.playerRestitution : null;
+    }
+
+    public static double playerRestitution(BlockGetter world, BlockPos pos, double carrier) {
+        Double registered = registeredPlayerRestitution(world, pos);
+        return registered == null ? carrier : registered;
+    }
+
+    /** Only an explicitly registered legacy rebound replaces the final vertical motion. */
+    public static double legacyPlayerLandingY(double incoming, double vanilla, boolean suppressing,
+            Double restitution) {
+        if (restitution == null) return vanilla;
+        if (suppressing) return 0.0;
+        return incoming < 0.0 ? -incoming * restitution : incoming;
     }
 
     private static Shape lookupShape(BlockState carrier, BlockGetter world, BlockPos pos) {

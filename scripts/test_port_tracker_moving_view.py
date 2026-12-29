@@ -45,17 +45,22 @@ def frame(packet, payload):
     return struct.pack(">iI", packet, len(payload)) + payload
 
 
-def login(distance=3):
+def login(distance=3, *, version=777):
     dimension = string("minecraft:overworld")
+    # The independently checked 778 writer removes the seed and debug flag.
+    seed = struct.pack(">q", 123) if version == 777 else b""
+    debug = bytes((0,)) if version == 777 else b""
     payload = (struct.pack(">i?", 1, False) + vi(1) + dimension + vi(20)
                + vi(distance) + vi(3) + bytes((0, 1, 0)) + vi(0) + dimension
-               + struct.pack(">q", 123) + vi(0) + vi(0) + bytes((0, 0, 0))
+               + seed + vi(0) + vi(0) + debug + bytes((0, 0))
                + vi(0) + vi(63) + bytes((0, 0)))
-    return frame(LOGIN, payload)
+    return frame(LOGIN if version == 777 else 51, payload)
 
 
-def spawn(entity_id, identity, *, sequence=b"\0", kind=None, x=None):
+def spawn(entity_id, identity, *, sequence=b"\0", kind=None, x=None, version=777):
     wanted_kind, wanted_x = MARKERS[identity]
+    if version == 778 and wanted_kind == 72:
+        wanted_kind = 74
     return frame(
         ADD, vi(entity_id) + identity + vi(wanted_kind if kind is None else kind)
         + struct.pack(">3d", wanted_x if x is None else x, 300, 1032.5)
@@ -63,43 +68,44 @@ def spawn(entity_id, identity, *, sequence=b"\0", kind=None, x=None):
     )
 
 
-def remove(*ids):
-    return frame(REMOVE, vi(len(ids)) + b"".join(vi(value) for value in ids))
+def remove(*ids, version=777):
+    return frame(REMOVE if version == 777 else 79, vi(len(ids)) + b"".join(vi(value) for value in ids))
 
 
-def forget(region):
+def forget(region, *, version=777):
     x, z = POSITIONS[region]
-    return frame(FORGET, struct.pack(">2i", z, x))
+    return frame(FORGET if version == 777 else 39, struct.pack(">2i", z, x))
 
 
-def center(region):
-    return frame(CENTER, b"".join(vi(value) for value in POSITIONS[region]))
+def center(region, *, version=777):
+    return frame(CENTER if version == 777 else 97, b"".join(vi(value) for value in POSITIONS[region]))
 
 
-def probe(name, phase, *, overlay=0, extra=b""):
+def probe(name, phase, *, overlay=0, extra=b"", version=777):
     text = ("tracker618_probe_" + name + "_" + phase).encode("ascii")
-    return frame(CHAT, b"\x08" + struct.pack(">H", len(text)) + text + bytes((overlay,)) + extra)
+    return frame(CHAT if version == 777 else 125,
+                 b"\x08" + struct.pack(">H", len(text)) + text + bytes((overlay,)) + extra)
 
 
-def capture(name, *, offset=0, fault=None):
+def capture(name, *, offset=0, fault=None, version=777):
     ids = {identity: index + 10 + offset for index, identity in enumerate(W + E)}
-    events = [login(), center("park")]
+    events = [login(version=version), center("park", version=version)]
     previous = None
     active = ()
     for phase, region in SCHEDULE[name]:
         wanted = {"park": (), "west": W, "east": E}[region]
         if previous is not None and previous != region:
-            events.append(forget(previous))
-        events.append(center(region))
+            events.append(forget(previous, version=version))
+        events.append(center(region, version=version))
         leaves = [identity for identity in active if identity not in wanted]
         enters = [identity for identity in wanted if identity not in active]
         if leaves:
-            events.append(remove(*(ids[identity] for identity in leaves)))
+            events.append(remove(*(ids[identity] for identity in leaves), version=version))
         for identity in enters:
-            events.append(spawn(ids[identity], identity))
+            events.append(spawn(ids[identity], identity, version=version))
         if fault == "churn" and phase == "b_east" and name == "watch_a":
-            events += [remove(ids[W[0]]), spawn(ids[W[0]], W[0])]
-        events.append(probe(name, phase))
+            events += [remove(ids[W[0]], version=version), spawn(ids[W[0]], W[0], version=version)]
+        events.append(probe(name, phase, version=version))
         active, previous = wanted, region
     return b"".join(events)
 
@@ -212,6 +218,51 @@ class TrackerReceiptTests(unittest.TestCase):
                 check.validate_registries(wrong, entities)
         with self.assertRaises(ValueError):
             check.validate_registries(packets, entities.replace(b"72", b"71"))
+
+    def test_current_registry_778_full_four_captures_and_layout(self):
+        # Independent exact current registry rows; not copied from checker constants.
+        packet_data = {"version": 778, "clientbound": {"play": {
+            "add_entity": 1, "forget_level_chunk": 39, "login": 51,
+            "remove_entities": 79, "respawn": 85, "set_chunk_cache_center": 97,
+            "set_chunk_cache_radius": 98, "system_chat": 125,
+        }}}
+        entity_data = {"item": {"id": 74}, "experience_orb": {"id": 50}}
+        packets = json.dumps(packet_data).encode()
+        entities = json.dumps(entity_data).encode()
+        version = check.validate_registries(packets, entities)
+        self.assertEqual(version, 778)
+        captures = {name: capture(name, offset=100 if name.startswith("cold") else 0, version=778)
+                    for name in SCHEDULE}
+        self.assertEqual(check.check_captures(captures, version),
+                         check.check_captures(self.captures))
+        # Historical metadata, incorrect IDs and unknown versions must not
+        # silently admit current captures or decode a different wire layout.
+        for wrong in (packets.replace(b"778", b"779"),
+                      packets.replace(b'"login": 51', b'"login": 50'),
+                      packets.replace(b"778", b"777")):
+            with self.assertRaises(ValueError):
+                check.validate_registries(wrong, entities)
+        with self.assertRaises(ValueError):
+            check.validate_registries(packets, entities.replace(b"74", b"72"))
+        with self.assertRaises((ValueError, struct.error)):
+            check.check_captures(self.captures, version)
+        with self.assertRaises((ValueError, struct.error)):
+            check.check_captures(captures, 777)
+        current = captures["watch_a"]
+        for bad in (
+            current.replace(login(version=778), frame(51, login()[8:]), 1),
+            current.replace(spawn(10, W[0], version=778),
+                            spawn(10, W[0], kind=72, version=778), 1),
+            current.replace(forget("west", version=778), b"", 1),
+            capture("watch_a", fault="churn", version=778),
+            current + frame(85, b""),
+            current + frame(98, vi(4)),
+            current[:-1],
+        ):
+            with self.subTest(bad=bad[:24]), self.assertRaises((ValueError, struct.error)):
+                check.check_captures(dict(captures, watch_a=bad), version)
+        historical = self.captures["watch_a"]
+        self.rejected("watch_a", historical.replace(login(), frame(50, login(version=778)[8:]), 1))
 
     def test_console_exact_clock_and_receipts(self):
         scene, console, raw = scenario_receipts()

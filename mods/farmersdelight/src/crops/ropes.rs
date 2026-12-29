@@ -447,19 +447,41 @@ fn supports_climb(state: u32, ids: &States) -> bool {
         })
 }
 
+fn climb_plan(
+    observed: Option<u32>,
+    next: u32,
+    supports: impl FnOnce(u32) -> bool,
+    same_below: impl FnOnce() -> bool,
+) -> Option<(u32, u32)> {
+    let expected = observed?;
+    if expected == moddedmc_api::abi::UNLOADED_STATE
+        || !supports(expected)
+        || same_below()
+        || next == moddedmc_api::abi::UNLOADED_STATE
+    {
+        return None;
+    }
+    Some((expected, next))
+}
+
 pub(super) fn climb(world: World<'_>, pos: Pos, kind: usize, ids: &States) {
     let above = offset(pos, 0, 1, 0);
-    if !at(world, above).is_some_and(|state| supports_climb(state, ids)) {
-        return;
-    }
-    // The release counts consecutive blocks of the same crop type below this segment.
-    let same_below = (1..=2).all(|dy| {
-        at(world, offset(pos, 0, -dy, 0))
-            .and_then(|state| ids.crops.get(&state))
-            .is_some_and(|crop| crop.kind == kind)
-    });
-    if !same_below {
-        world.write(&[update(above, ids.by_age[HANGING][0])]);
+    let plan = climb_plan(
+        at(world, above),
+        ids.by_age[HANGING][0],
+        |state| supports_climb(state, ids),
+        // The release counts consecutive blocks of the same crop type below this segment.
+        || {
+            (1..=2).all(|dy| {
+                at(world, offset(pos, 0, -dy, 0))
+                    .and_then(|state| ids.crops.get(&state))
+                    .is_some_and(|crop| crop.kind == kind)
+            })
+        },
+    );
+    if let Some((expected, next)) = plan {
+        // A rope with a different state or a different block may now occupy this cell.
+        world.compare_transition(update(above, next), expected, None);
     }
 }
 
@@ -483,18 +505,24 @@ fn can_feed(world: World<'_>, pos: Pos, crop: Crop, ids: &States) -> bool {
     false
 }
 
-pub(super) fn feed(world: World<'_>, mut pos: Pos, mut crop: Crop, ids: &States) -> bool {
+pub(super) fn feed(
+    world: World<'_>,
+    mut pos: Pos,
+    mut expected: u32,
+    mut crop: Crop,
+    ids: &States,
+) -> bool {
     if !can_feed(world, pos, crop, ids) {
         return false;
     }
     if crop.kind == TOMATO && crop.alternate {
-        return grow(world, pos, crop, 0, ids);
+        return grow(world, pos, expected, crop, 0, ids);
     }
     let mut rng = rand::rng();
     loop {
         let amount = rng.random_range(2..=5) / 2;
         if crop.age + amount <= 3 {
-            grow(world, pos, crop, amount, ids);
+            grow(world, pos, expected, crop, amount, ids);
             if rng.random_bool(0.3) {
                 climb(world, pos, crop.kind, ids);
             }
@@ -515,6 +543,7 @@ pub(super) fn feed(world: World<'_>, mut pos: Pos, mut crop: Crop, ids: &States)
         };
         crop = next;
         pos = above;
+        expected = state;
     }
     true
 }
@@ -564,5 +593,69 @@ pub(super) fn player_destroyed(ctx: &PlayerDestroyed<'_>) {
         })
     {
         restore(ctx.world, ctx.position, ids.air, ids);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::climb_plan;
+
+    const UNLOADED: u32 = moddedmc_api::abi::UNLOADED_STATE;
+
+    #[test]
+    fn climb_plan_rejects_missing_or_unsupported_rope_before_height_read() {
+        for observed in [None, Some(UNLOADED)] {
+            assert_eq!(
+                climb_plan(
+                    observed,
+                    9,
+                    |_| panic!("unloaded target must not query support"),
+                    || panic!("unloaded target must not query height"),
+                ),
+                None
+            );
+        }
+        assert_eq!(
+            climb_plan(
+                Some(3),
+                9,
+                |state| {
+                    assert_eq!(state, 3);
+                    false
+                },
+                || panic!("unsupported target must not query height"),
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn climb_plan_carries_observed_eligible_state_after_height_check() {
+        for observed in [3, 17] {
+            let stage = std::cell::Cell::new(0);
+            assert_eq!(
+                climb_plan(
+                    Some(observed),
+                    9,
+                    |state| {
+                        assert_eq!(state, observed);
+                        assert_eq!(stage.replace(1), 0);
+                        true
+                    },
+                    || {
+                        assert_eq!(stage.replace(2), 1);
+                        false
+                    },
+                ),
+                Some((observed, 9))
+            );
+            assert_eq!(stage.get(), 2);
+        }
+    }
+
+    #[test]
+    fn climb_plan_refuses_height_cap_and_unresolved_hanging_state() {
+        assert!(climb_plan(Some(3), 9, |_| true, || true).is_none());
+        assert!(climb_plan(Some(3), UNLOADED, |_| true, || false).is_none());
     }
 }

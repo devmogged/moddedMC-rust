@@ -690,11 +690,10 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>, states: &'static StateIds) -> Bl
     if !ctx.with_item {
         return BlockUseResult::Pass;
     }
-    let Some(item) = ctx
-        .stack
-        .read()
-        .and_then(|b| fastnbt::from_bytes::<Value>(&b).ok())
-    else {
+    let Some(bytes) = ctx.stack.read() else {
+        return BlockUseResult::Pass;
+    };
+    let Ok(item) = fastnbt::from_bytes::<Value>(&bytes) else {
         return BlockUseResult::Pass;
     };
     if item_id(&item) == Some(crate::logistics_port::FROG) {
@@ -844,6 +843,27 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>, states: &'static StateIds) -> Bl
         return BlockUseResult::Pass;
     }
     let angle = targeting::loop_angle(f64::from(ctx.hit[0]) - 0.5, f64::from(ctx.hit[2]) - 0.5);
+    if ctx.main_hand
+        && !ctx.creative
+        && !ctx.sneaking
+        && targeting::ordinary_loop_player(player)
+        && let Some(committed) = targeting::insert_paid_loop(
+            ctx.world,
+            ctx.position,
+            angle,
+            &bytes,
+            &item,
+            |before, after| ctx.compare_hand_block(&bytes, &[], before, after),
+        )
+    {
+        // A selected refusal cannot fall through to ordinary placement or
+        // a second detached debit. The native journal mirrors a paid hand.
+        return if committed {
+            BlockUseResult::Success
+        } else {
+            BlockUseResult::Consume
+        };
+    }
     let inserted = targeting::insert_loop(ctx.world, ctx.position, angle, item);
     if inserted {
         if !ctx.creative {

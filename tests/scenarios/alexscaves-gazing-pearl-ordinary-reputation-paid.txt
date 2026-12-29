@@ -1,0 +1,377 @@
+# Gazing Pearl ordinary Overworld actual carried reputation. Genuine marked eggs and ordinary hits, paid chest transfer of two untouched other marked pearls, dense exact 100→101 refresh boundaries, actual actor/payer identity, preserved authored lore and cold custody. No cross-dimension/global, malformed/custom-capacity visual or original color claim.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd weather clear
+cmd time set midnight
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 \bGAZE_SETUP_LOADED$ && execute if loaded 1032 149 1032 run say GAZE_SETUP_LOADED
+cmd fill 1024 149 1024 1039 149 1039 minecraft:smooth_stone
+cmd fill 1024 150 1024 1039 156 1039 minecraft:air
+cmd fill 1031 150 1032 1031 153 1033 minecraft:smooth_stone
+cmd fill 1033 150 1032 1033 153 1033 minecraft:smooth_stone
+cmd fill 1032 150 1033 1032 153 1033 minecraft:smooth_stone
+cmd fill 1037 150 1032 1037 152 1033 minecraft:smooth_stone
+cmd fill 1039 150 1032 1039 152 1033 minecraft:smooth_stone
+cmd fill 1038 150 1033 1038 152 1033 minecraft:smooth_stone
+cmd setblock 1036 150 1032 minecraft:chest[facing=north]
+cmd setworldspawn 1032 150 1030
+cmd item replace block 1036 150 1032 container.0 with alexscaves:gazing_pearl[minecraft:custom_data={GazePaid:7832},minecraft:lore=[{text:"Private lore",color:"gold",italic:0b}]] 1
+cmd item replace block 1036 150 1032 container.1 with alexscaves:gazing_pearl[minecraft:custom_data={GazePaid:7833}] 1
+botstart gaze_keeper
+await 30 \[bot\] joined as gaze_keeper
+bot physics manual
+cmd gamemode spectator gaze_keeper
+cmd tp gaze_keeper 1032.5 150 1030.5 0 0
+await 25 \[bot\] teleported to .*1032\.5.*150.*1030\.5
+bot expect pos 1032.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1032 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 149 1030 smooth_stone$
+cmd gamemode survival gaze_keeper
+await-cmd 30 gaze_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity gaze_keeper UUID
+cmd item replace entity gaze_keeper hotbar.0 with alexscaves:gazing_pearl[minecraft:custom_data={GazePaid:7831}] 1
+cmd item replace entity gaze_keeper hotbar.2 with alexscaves:spawn_egg_deep_one[minecraft:custom_data={GazePaid:7835}] 1
+cmd item replace entity gaze_keeper hotbar.3 with minecraft:cow_spawn_egg[minecraft:custom_data={GazePaid:7836}] 1
+cmd item replace entity gaze_keeper hotbar.5 with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={GazePaid:7834}] 1
+await-cmd 30 \bGAZE_REAL_FUNDS_UNTOUCHED_CHEST$ && execute if entity @a[name=gaze_keeper,gamemode=survival,limit=1] if data entity gaze_keeper Inventory[{id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831}}}] if data entity gaze_keeper Inventory[{id:"alexscaves:spawn_egg_deep_one",count:1,components:{"minecraft:custom_data":{GazePaid:7835}}}] if data entity gaze_keeper Inventory[{id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{GazePaid:7836}}}] if data entity gaze_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":7}}] if data block 1036 150 1032 Items[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832}, "minecraft:lore":[{text:"Private lore",color:"gold",italic:0b}]}}] unless data block 1036 150 1032 Items[{Slot:0b,components:{"minecraft:custom_data":{HasReputation:1b}}}] if data block 1036 150 1032 Items[{Slot:1b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7833}}}] unless data block 1036 150 1032 Items[{Slot:1b,components:{"minecraft:custom_data":{HasReputation:1b}}}] unless data entity gaze_keeper Inventory[{components:{"minecraft:custom_data":{GazePaid:7832}}}] unless data entity gaze_keeper Inventory[{components:{"minecraft:custom_data":{GazePaid:7833}}}] unless data entity gaze_keeper Inventory[{components:{"minecraft:custom_data":{HasReputation:1b}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] unless data entity gaze_keeper Inventory[{Slot:8b}] unless data entity gaze_keeper Inventory[{Slot:7b}] run say GAZE_REAL_FUNDS_UNTOUCHED_CHEST
+await-cmd 30 gaze_keeper has the following entity data: \[\{.*\}\]$ && data get entity gaze_keeper Inventory
+await-cmd 30 following block data: \[(?:\{.*\})?\]$ && data get block 1036 150 1032 Items
+await-cmd 45 ^Completed overworld game time 983101: [0-9]+ tick\(s\)$ && tick query completed 983101
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot hotbar 2
+await 25 ^\[bot\] did: hotbar 2$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 983102: [0-9]+ tick\(s\)$ && tick query completed 983102
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bGAZE_A_FIRST_ZERO_UNSELECTED$ && execute if data entity gaze_keeper Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":7}}] if data block 1036 150 1032 Items[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832}, "minecraft:lore":[{text:"Private lore",color:"gold",italic:0b}]}}] unless data block 1036 150 1032 Items[{Slot:0b,components:{"minecraft:custom_data":{HasReputation:1b}}}] if data block 1036 150 1032 Items[{Slot:1b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7833}}}] unless data block 1036 150 1032 Items[{Slot:1b,components:{"minecraft:custom_data":{HasReputation:1b}}}] unless data entity gaze_keeper Inventory[{components:{"minecraft:custom_data":{GazePaid:7832}}}] unless data entity gaze_keeper Inventory[{components:{"minecraft:custom_data":{GazePaid:7833}}}] run say GAZE_A_FIRST_ZERO_UNSELECTED
+await-cmd 30 gaze_keeper has the following entity data: \[\{.*\}\]$ && data get entity gaze_keeper Inventory
+await-cmd 30 following block data: \[(?:\{.*\})?\]$ && data get block 1036 150 1032 Items
+bot look-at 1032.5 149.99 1032.5
+await 25 ^\[bot\] did: look-at 1032\.5 149\.99 1032\.5$
+await-cmd 30 \bGAZE_DEEP_EGG_PAID_PRE$ && execute if data entity gaze_keeper Inventory[{id:"alexscaves:spawn_egg_deep_one",count:1,components:{"minecraft:custom_data":{GazePaid:7835}}}] unless entity @e[type=alexscaves:deep_one,x=1031,y=149,z=1031,dx=2,dy=4,dz=2] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_DEEP_EGG_PAID_PRE
+bot use 1032 149 1032 up
+await 15 ^\[bot\] did: use 1032 149 1032 up$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 983103: [0-9]+ tick\(s\)$ && tick query completed 983103
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one,x=1031,y=149,z=1031,dx=2,dy=4,dz=2]
+cmd tag @e[type=alexscaves:deep_one,x=1031,y=149,z=1031,dx=2,dy=4,dz=2,limit=1] add gaze_deep
+cmd data merge entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 30 \bGAZE_DEEP_REAL_ACTOR_AND_DEBIT$ && execute if entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] if data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {Health:30f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity gaze_keeper Inventory[{components:{"minecraft:custom_data":{GazePaid:7835}}}] if data entity gaze_keeper Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_DEEP_REAL_ACTOR_AND_DEBIT
+await-cmd 30 following entity data: \{.*\bHealth: [0-9]+(?:\.[0-9]+)?f,.*\bTags: \[.*"gaze_deep".*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1]
+await-cmd 30 gaze_keeper has the following entity data: \[\{.*\}\]$ && data get entity gaze_keeper Inventory
+cmd tp gaze_keeper 1038.5 150 1030.5 0 0
+await 25 \[bot\] teleported to .*1038\.5.*150.*1030\.5
+bot expect pos 1038.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1038 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1038 149 1030 smooth_stone$
+bot hotbar 3
+await 25 ^\[bot\] did: hotbar 3$
+bot look-at 1038.5 149.99 1032.5
+await 25 ^\[bot\] did: look-at 1038\.5 149\.99 1032\.5$
+await-cmd 30 \bGAZE_COW_EGG_PAID_PRE$ && execute if data entity gaze_keeper Inventory[{id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{GazePaid:7836}}}] unless entity @e[type=minecraft:cow,x=1037,y=149,z=1031,dx=2,dy=3,dz=2] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_COW_EGG_PAID_PRE
+bot use 1038 149 1032 up
+await 15 ^\[bot\] did: use 1038 149 1032 up$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 983104: [0-9]+ tick\(s\)$ && tick query completed 983104
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,x=1037,y=149,z=1031,dx=2,dy=3,dz=2]
+cmd tag @e[type=minecraft:cow,x=1037,y=149,z=1031,dx=2,dy=3,dz=2,limit=1] add gaze_cow
+cmd data merge entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 30 \bGAZE_COW_REAL_ACTOR_AND_DEBIT$ && execute if data entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {Health:10f,DeathTime:0s,NoAI:1b,PersistenceRequired:1b} unless data entity gaze_keeper Inventory[{components:{"minecraft:custom_data":{GazePaid:7836}}}] if data entity gaze_keeper Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_COW_REAL_ACTOR_AND_DEBIT
+await-cmd 30 following entity data: \{.*\bHealth: [0-9]+(?:\.[0-9]+)?f,.*\bTags: \[.*"gaze_cow".*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=gaze_cow,limit=1]
+await-cmd 30 gaze_keeper has the following entity data: \[\{.*\}\]$ && data get entity gaze_keeper Inventory
+cmd tp gaze_keeper 1032.5 150 1030.5 0 0
+await 25 \[bot\] teleported to .*1032\.5.*150.*1030\.5
+bot expect pos 1032.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1032 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 149 1030 smooth_stone$
+bot hotbar 5
+await 25 ^\[bot\] did: hotbar 5$
+cmd tick sprint 20t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 983105: [0-9]+ tick\(s\)$ && tick query completed 983105
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot look-at 1032.5 151.05 1032.5
+await 25 ^\[bot\] did: look-at 1032\.5 151\.05 1032\.5$
+await-cmd 30 \bGAZE_DEEP_FIRST_DIRECT_HIT_PRE$ && execute if entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] if data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {DeathTime:0s} if entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] if data entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {Health:30f} if data entity gaze_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":7}}] if data entity gaze_keeper Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] run say GAZE_DEEP_FIRST_DIRECT_HIT_PRE
+bot attack minecraft:drowned 1032.5 150 1032.5
+await 15 ^\[bot\] did: attack minecraft:drowned 1032\.5 150 1032\.5$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 983106: [0-9]+ tick\(s\)$ && tick query completed 983106
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bGAZE_DEEP_FIRST_ACCEPTED_PAID_A_STALE$ && execute if entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] if data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {DeathTime:0s} if entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] if data entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {DeathTime:0s} unless data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {Health:30f} if data entity gaze_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":8}}] if data entity gaze_keeper Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_DEEP_FIRST_ACCEPTED_PAID_A_STALE
+await-cmd 30 following entity data: \{.*\bHealth: [0-9]+(?:\.[0-9]+)?f,.*\bTags: \[.*"gaze_deep".*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1]
+await-cmd 30 gaze_keeper has the following entity data: \[\{.*\}\]$ && data get entity gaze_keeper Inventory
+cmd tp gaze_keeper 1036.5 150 1030.5 0 0
+await 25 \[bot\] teleported to .*1036\.5.*150.*1030\.5
+bot expect pos 1036.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1036 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1036 149 1030 smooth_stone$
+bot menu-mark closed
+await 15 ^\[bot\] menu mark ok closed generation \d+$
+bot look-at 1036.5 150.6 1032.01
+await 25 ^\[bot\] did: look-at 1036\.5 150\.6 1032\.01$
+bot use 1036 150 1032 north
+await 15 ^\[bot\] did: use 1036 150 1032 north$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 983107: [0-9]+ tick\(s\)$ && tick query completed 983107
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect inventory-within 15 menu-after 63
+await 17 ^\[bot\] expect inventory ok menu 63 after generation \d+: window [1-9]\d* generation \d+$
+await-cmd 30 \bGAZE_B_NOT_CARRIED_UNTIL_REAL_TRANSFER$ && execute if data block 1036 150 1032 Items[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832}, "minecraft:lore":[{text:"Private lore",color:"gold",italic:0b}]}}] unless data block 1036 150 1032 Items[{Slot:0b,components:{"minecraft:custom_data":{HasReputation:1b}}}] if data block 1036 150 1032 Items[{Slot:1b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7833}}}] unless data block 1036 150 1032 Items[{Slot:1b,components:{"minecraft:custom_data":{HasReputation:1b}}}] unless data entity gaze_keeper Inventory[{components:{"minecraft:custom_data":{GazePaid:7832}}}] unless data entity gaze_keeper Inventory[{components:{"minecraft:custom_data":{GazePaid:7833}}}] if data entity gaze_keeper Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] unless data entity gaze_keeper Inventory[{Slot:8b}] run say GAZE_B_NOT_CARRIED_UNTIL_REAL_TRANSFER
+await-cmd 30 following block data: \[(?:\{.*\})?\]$ && data get block 1036 150 1032 Items
+bot expect inventory-within 15 slot 0 alexscaves:gazing_pearl 1
+await 17 ^\[bot\] expect inventory ok slot 0 alexscaves:gazing_pearl 1$
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 983108: [0-9]+ tick\(s\)$ && tick query completed 983108
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect inventory-within 15 slot 0 minecraft:air 0
+await 17 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
+bot expect inventory-within 15 slot 62 alexscaves:gazing_pearl 1
+await 17 ^\[bot\] expect inventory ok slot 62 alexscaves:gazing_pearl 1$
+await-cmd 30 \bGAZE_B_FIRST_REAL_MINUS_FIVE_A_STALE$ && execute if data entity gaze_keeper Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-5},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] unless data entity gaze_keeper Inventory[{components:{"minecraft:custom_data":{GazePaid:7833}}}] unless data block 1036 150 1032 Items[{Slot:0b}] if data block 1036 150 1032 Items[{Slot:1b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7833}}}] unless data block 1036 150 1032 Items[{Slot:1b,components:{"minecraft:custom_data":{HasReputation:1b}}}] if data entity gaze_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":8}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_B_FIRST_REAL_MINUS_FIVE_A_STALE
+await-cmd 30 gaze_keeper has the following entity data: \[\{.*\}\]$ && data get entity gaze_keeper Inventory
+await-cmd 30 following block data: \[(?:\{.*\})?\]$ && data get block 1036 150 1032 Items
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 983109: [0-9]+ tick\(s\)$ && tick query completed 983109
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp gaze_keeper 1032.5 150 1030.5 0 0
+await 25 \[bot\] teleported to .*1032\.5.*150.*1030\.5
+bot expect pos 1032.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1032 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 149 1030 smooth_stone$
+bot hotbar 5
+await 25 ^\[bot\] did: hotbar 5$
+cmd tick sprint 20t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 983110: [0-9]+ tick\(s\)$ && tick query completed 983110
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot look-at 1032.5 151.05 1032.5
+await 25 ^\[bot\] did: look-at 1032\.5 151\.05 1032\.5$
+await-cmd 30 \bGAZE_DEEP_SECOND_DIRECT_HIT_PRE$ && execute if entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] if data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {DeathTime:0s} if entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] if data entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {DeathTime:0s} unless data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {Health:30f} if data entity gaze_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":8}}] if data entity gaze_keeper Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-5},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] run say GAZE_DEEP_SECOND_DIRECT_HIT_PRE
+bot attack minecraft:drowned 1032.5 150 1032.5
+await 15 ^\[bot\] did: attack minecraft:drowned 1032\.5 150 1032\.5$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 983111: [0-9]+ tick\(s\)$ && tick query completed 983111
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bGAZE_DEEP_SECOND_ACCEPTED_PAID_OLD_PEARLS$ && execute if entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] if data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {DeathTime:0s} if entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] if data entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {DeathTime:0s} unless data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {Health:30f} if data entity gaze_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":9}}] if data entity gaze_keeper Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-5},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_DEEP_SECOND_ACCEPTED_PAID_OLD_PEARLS
+await-cmd 30 following entity data: \{.*\bHealth: [0-9]+(?:\.[0-9]+)?f,.*\bTags: \[.*"gaze_deep".*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1]
+await-cmd 30 gaze_keeper has the following entity data: \[\{.*\}\]$ && data get entity gaze_keeper Inventory
+cmd tp gaze_keeper 1038.5 150 1030.5 0 0
+await 25 \[bot\] teleported to .*1038\.5.*150.*1030\.5
+bot expect pos 1038.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1038 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1038 149 1030 smooth_stone$
+bot hotbar 5
+await 25 ^\[bot\] did: hotbar 5$
+cmd tick sprint 20t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 983112: [0-9]+ tick\(s\)$ && tick query completed 983112
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot look-at 1038.5 150.85 1032.5
+await 25 ^\[bot\] did: look-at 1038\.5 150\.85 1032\.5$
+await-cmd 30 \bGAZE_COW_DIRECT_HIT_PRE$ && execute if entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] if data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {DeathTime:0s} if entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] if data entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {DeathTime:0s} if data entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {Health:10f} if data entity gaze_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":9}}] if data entity gaze_keeper Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-5},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] run say GAZE_COW_DIRECT_HIT_PRE
+bot attack minecraft:cow 1038.5 150 1032.5
+await 15 ^\[bot\] did: attack minecraft:cow 1038\.5 150 1032\.5$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 983113: [0-9]+ tick\(s\)$ && tick query completed 983113
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bGAZE_COW_ACCEPTED_PAID_OLD_PEARLS$ && execute if entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] if data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {DeathTime:0s} if entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] if data entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {DeathTime:0s} unless data entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {Health:10f} if data entity gaze_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":10}}] if data entity gaze_keeper Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-5},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_COW_ACCEPTED_PAID_OLD_PEARLS
+await-cmd 30 following entity data: \{.*\bHealth: [0-9]+(?:\.[0-9]+)?f,.*\bTags: \[.*"gaze_cow".*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=gaze_cow,limit=1]
+await-cmd 30 gaze_keeper has the following entity data: \[\{.*\}\]$ && data get entity gaze_keeper Inventory
+cmd tp gaze_keeper 1036.5 150 1030.5 0 0
+await 25 \[bot\] teleported to .*1036\.5.*150.*1030\.5
+bot expect pos 1036.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1036 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1036 149 1030 smooth_stone$
+bot menu-mark closed
+await 15 ^\[bot\] menu mark ok closed generation \d+$
+bot look-at 1036.5 150.6 1032.01
+await 25 ^\[bot\] did: look-at 1036\.5 150\.6 1032\.01$
+bot use 1036 150 1032 north
+await 15 ^\[bot\] did: use 1036 150 1032 north$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 983114: [0-9]+ tick\(s\)$ && tick query completed 983114
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect inventory-within 15 menu-after 63
+await 17 ^\[bot\] expect inventory ok menu 63 after generation \d+: window [1-9]\d* generation \d+$
+await-cmd 30 \bGAZE_C_UNTOUCHED_UNTIL_REAL_TRANSFER$ && execute if data block 1036 150 1032 Items[{Slot:1b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7833}}}] unless data block 1036 150 1032 Items[{Slot:1b,components:{"minecraft:custom_data":{HasReputation:1b}}}] unless data block 1036 150 1032 Items[{Slot:0b}] unless data entity gaze_keeper Inventory[{components:{"minecraft:custom_data":{GazePaid:7833}}}] if data entity gaze_keeper Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-5},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] unless data entity gaze_keeper Inventory[{Slot:7b}] run say GAZE_C_UNTOUCHED_UNTIL_REAL_TRANSFER
+await-cmd 30 following block data: \[(?:\{.*\})?\]$ && data get block 1036 150 1032 Items
+bot expect inventory-within 15 slot 1 alexscaves:gazing_pearl 1
+await 17 ^\[bot\] expect inventory ok slot 1 alexscaves:gazing_pearl 1$
+bot inventory-click 1 shift-left
+await 15 ^\[bot\] did: inventory-click 1 shift-left$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 983115: [0-9]+ tick\(s\)$ && tick query completed 983115
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect inventory-within 15 slot 1 minecraft:air 0
+await 17 ^\[bot\] expect inventory ok slot 1 (?:minecraft:)?air 0$
+bot expect inventory-within 15 slot 61 alexscaves:gazing_pearl 1
+await 17 ^\[bot\] expect inventory ok slot 61 alexscaves:gazing_pearl 1$
+await-cmd 30 \bGAZE_C_FIRST_MINUS_TEN_COW_NO_PENALTY$ && execute if entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] if data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {DeathTime:0s} if entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] if data entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {DeathTime:0s} if data entity gaze_keeper Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-5},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:7b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7833,HasReputation:1b,Reputation:-10},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":10}}] unless data block 1036 150 1032 Items[{Slot:0b}] unless data block 1036 150 1032 Items[{Slot:1b}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_C_FIRST_MINUS_TEN_COW_NO_PENALTY
+await-cmd 30 gaze_keeper has the following entity data: \[\{.*\}\]$ && data get entity gaze_keeper Inventory
+await-cmd 30 following block data: \[(?:\{.*\})?\]$ && data get block 1036 150 1032 Items
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 983116: [0-9]+ tick\(s\)$ && tick query completed 983116
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 29t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 983117: [0-9]+ tick\(s\)$ && tick query completed 983117
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bGAZE_A_STILL_ZERO_AT_100$ && execute if data entity gaze_keeper Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:0},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-5},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:7b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7833,HasReputation:1b,Reputation:-10},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":10}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_A_STILL_ZERO_AT_100
+await-cmd 30 gaze_keeper has the following entity data: \[\{.*\}\]$ && data get entity gaze_keeper Inventory
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 983118: [0-9]+ tick\(s\)$ && tick query completed 983118
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bGAZE_A_REFRESH_MINUS_TEN_AT_101$ && execute if data entity gaze_keeper Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:-10},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-5},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:7b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7833,HasReputation:1b,Reputation:-10},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":10}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_A_REFRESH_MINUS_TEN_AT_101
+await-cmd 30 gaze_keeper has the following entity data: \[\{.*\}\]$ && data get entity gaze_keeper Inventory
+cmd tick sprint 24t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 983119: [0-9]+ tick\(s\)$ && tick query completed 983119
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bGAZE_B_STILL_MINUS_FIVE_AT_100$ && execute if data entity gaze_keeper Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:-10},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-5},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_stalking",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:7b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7833,HasReputation:1b,Reputation:-10},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":10}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_B_STILL_MINUS_FIVE_AT_100
+await-cmd 30 gaze_keeper has the following entity data: \[\{.*\}\]$ && data get entity gaze_keeper Inventory
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 983120: [0-9]+ tick\(s\)$ && tick query completed 983120
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bGAZE_B_REFRESH_MINUS_TEN_AT_101_CUSTOM_LORE$ && execute if data entity gaze_keeper Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:-10},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-10},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:7b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7833,HasReputation:1b,Reputation:-10},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":10}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_B_REFRESH_MINUS_TEN_AT_101_CUSTOM_LORE
+await-cmd 30 gaze_keeper has the following entity data: \[\{.*\}\]$ && data get entity gaze_keeper Inventory
+cmd tp gaze_keeper 1036.5 150 1030.5 0 0
+await 25 \[bot\] teleported to .*1036\.5.*150.*1030\.5
+bot expect pos 1036.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1036 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1036 149 1030 smooth_stone$
+bot menu-mark closed
+await 15 ^\[bot\] menu mark ok closed generation \d+$
+bot look-at 1036.5 150.6 1032.01
+await 25 ^\[bot\] did: look-at 1036\.5 150\.6 1032\.01$
+bot use 1036 150 1032 north
+await 15 ^\[bot\] did: use 1036 150 1032 north$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 983121: [0-9]+ tick\(s\)$ && tick query completed 983121
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect inventory-within 15 menu-after 63
+await 17 ^\[bot\] expect inventory ok menu 63 after generation \d+: window [1-9]\d* generation \d+$
+await-cmd 30 \bGAZE_ALL_PAID_WARM_FINAL$ && execute if entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] if data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {DeathTime:0s} if entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] if data entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {DeathTime:0s} if data entity gaze_keeper Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:-10},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-10},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:7b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7833,HasReputation:1b,Reputation:-10},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":10}}] unless data entity gaze_keeper Inventory[{components:{"minecraft:custom_data":{GazePaid:7835}}}] unless data entity gaze_keeper Inventory[{components:{"minecraft:custom_data":{GazePaid:7836}}}] unless data block 1036 150 1032 Items[{Slot:0b}] unless data block 1036 150 1032 Items[{Slot:1b}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_ALL_PAID_WARM_FINAL
+await-cmd 30 gaze_keeper has the following entity data: \[\{.*\}\]$ && data get entity gaze_keeper Inventory
+await-cmd 30 following block data: \[(?:\{.*\})?\]$ && data get block 1036 150 1032 Items
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 983122: [0-9]+ tick\(s\)$ && tick query completed 983122
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 gaze_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity gaze_keeper UUID
+await-cmd 30 following entity data: \{.*\bHealth: [0-9]+(?:\.[0-9]+)?f,.*\bTags: \[.*"gaze_deep".*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1]
+await-cmd 30 following entity data: \{.*\bHealth: [0-9]+(?:\.[0-9]+)?f,.*\bTags: \[.*"gaze_cow".*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=gaze_cow,limit=1]
+await-cmd 30 gaze_keeper has the following entity data: \[\{.*\}\]$ && data get entity gaze_keeper Inventory
+await-cmd 30 following block data: \[(?:\{.*\})?\]$ && data get block 1036 150 1032 Items
+await-cmd 45 ^Completed overworld game time 983123: [0-9]+ tick\(s\)$ && tick query completed 983123
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start frozen
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 \bGAZE_COLD_ARENA_LOADED$ && execute if loaded 1032 149 1032 run say GAZE_COLD_ARENA_LOADED
+botstart gaze_keeper
+await 30 \[bot\] joined as gaze_keeper
+bot physics manual
+bot expect pos 1036.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1036 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1036 149 1030 smooth_stone$
+await-cmd 45 ^Completed overworld game time 983124: [0-9]+ tick\(s\)$ && tick query completed 983124
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 gaze_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity gaze_keeper UUID
+await-cmd 30 following entity data: \{.*\bHealth: [0-9]+(?:\.[0-9]+)?f,.*\bTags: \[.*"gaze_deep".*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1]
+await-cmd 30 following entity data: \{.*\bHealth: [0-9]+(?:\.[0-9]+)?f,.*\bTags: \[.*"gaze_cow".*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=gaze_cow,limit=1]
+await-cmd 30 gaze_keeper has the following entity data: \[\{.*\}\]$ && data get entity gaze_keeper Inventory
+await-cmd 30 following block data: \[(?:\{.*\})?\]$ && data get block 1036 150 1032 Items
+await-cmd 30 \bGAZE_COLD_SAME_THREE_MARKED_PEARLS_AND_PAYER$ && execute if entity @a[name=gaze_keeper,gamemode=survival,limit=1] if entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] if data entity @e[type=alexscaves:deep_one,tag=gaze_deep,limit=1] {DeathTime:0s} if entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] if data entity @e[type=minecraft:cow,tag=gaze_cow,limit=1] {DeathTime:0s} if data entity gaze_keeper Inventory[{Slot:0b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7831,HasReputation:1b,Reputation:-10},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:8b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7832,HasReputation:1b,Reputation:-10},"minecraft:lore":[{text:"Private lore",color:"gold",italic:0b},{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:7b,id:"alexscaves:gazing_pearl",count:1,components:{"minecraft:custom_data":{GazePaid:7833,HasReputation:1b,Reputation:-10},"minecraft:lore":[{translate:"item.alexscaves.gazing_pearl.desc_aggressive",color:"gray",italic:1b}]}}] if data entity gaze_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{GazePaid:7834},"minecraft:damage":10}}] unless data entity gaze_keeper Inventory[{components:{"minecraft:custom_data":{GazePaid:7835}}}] unless data entity gaze_keeper Inventory[{components:{"minecraft:custom_data":{GazePaid:7836}}}] unless data block 1036 150 1032 Items[{Slot:0b}] unless data block 1036 150 1032 Items[{Slot:1b}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7831}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7832}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7833}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7834}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7835}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GazePaid:7836}}}}] run say GAZE_COLD_SAME_THREE_MARKED_PEARLS_AND_PAYER
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one,tag=gaze_deep]
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,tag=gaze_cow]
+await-cmd 45 ^Completed overworld game time 983125: [0-9]+ tick\(s\)$ && tick query completed 983125
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

@@ -81,6 +81,9 @@ impl ClientBundlePins {
         if !metadata.is_file() || is_link(&metadata) || metadata.len() > MAX_CLIENT_RECEIPT {
             return Err("invalid prebuilt client bundle receipt".into());
         }
+        if has_nonexclusive_link_count(&metadata) {
+            return Err("hardlinked prebuilt client bundle receipt".into());
+        }
         let file = File::open(path).map_err(|error| error.to_string())?;
         let mut bytes = Vec::new();
         file.take(MAX_CLIENT_RECEIPT + 1)
@@ -142,13 +145,7 @@ impl ClientSlot {
     }
 
     fn acquire_single(path: &Path, wait: bool) -> Result<Self, String> {
-        let file = File::options()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(path)
-            .map_err(|error| format!("opening client slot {}: {error}", path.display()))?;
+        let file = open_slot_file(path)?;
         // MMC_CLIENT_WAIT=block queues for the slot instead of reporting it busy, so a run
         // started in the background takes the slot as soon as the previous one releases it.
         let locked = if wait {
@@ -166,13 +163,7 @@ impl ClientSlot {
     }
 
     fn try_acquire_at(path: &Path) -> Result<Option<Self>, String> {
-        let file = File::options()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(path)
-            .map_err(|error| format!("opening client slot {}: {error}", path.display()))?;
+        let file = open_slot_file(path)?;
         match file.try_lock() {
             Ok(()) => Ok(Some(Self { file })),
             Err(TryLockError::WouldBlock) => Ok(None),
@@ -190,6 +181,38 @@ impl Drop for ClientSlot {
         // Release the slot at the actual owning guard's lifetime, not the last FD close.
         let _ = self.file.unlock();
     }
+}
+
+// Only the final slot file is checked here. Linux also refuses following a
+// final-component symlink on open; this is not a general path-race guarantee.
+fn open_slot_file(path: &Path) -> Result<File, String> {
+    fn valid(metadata: &fs::Metadata) -> bool {
+        metadata.is_file() && !is_link(metadata) && !has_nonexclusive_link_count(metadata)
+    }
+    let invalid = || format!("invalid graphical client slot {}", path.display());
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if valid(&metadata) => {}
+        Ok(_) => return Err(invalid()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("checking client slot {}: {error}", path.display())),
+    }
+    let mut options = File::options();
+    options.create(true).truncate(false).read(true).write(true);
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.custom_flags(libc::O_NOFOLLOW)
+    };
+    let file = options
+        .open(path)
+        .map_err(|error| format!("opening client slot {}: {error}", path.display()))?;
+    let metadata = file
+        .metadata()
+        .map_err(|error| format!("checking open client slot {}: {error}", path.display()))?;
+    if !valid(&metadata) {
+        return Err(invalid());
+    }
+    Ok(file)
 }
 
 fn slot_path(root: &Path, index: usize) -> PathBuf {
@@ -401,6 +424,9 @@ impl RunArtifacts {
                 {
                     return Err("invalid client build receipt in the client run".into());
                 }
+                if has_nonexclusive_link_count(&metadata) {
+                    return Err("hardlinked client build receipt in the client run".into());
+                }
             }
             let destination = self.directory.join("client").join(relative);
             copy_artifacts(&source, &destination, &self.directory, &mut artifacts)
@@ -459,6 +485,21 @@ fn is_link(metadata: &fs::Metadata) -> bool {
     {
         metadata.file_type().is_symlink()
     }
+}
+
+/// Stable file custody only: a copied hardlink can disguise outside-run
+/// receipt bytes, or redirect a shared slot to a different file.
+/// The stable Rust link count is available on Unix; other platforms retain
+/// their link/reparse checks. This is not a concurrent path-replacement guard.
+#[cfg(unix)]
+fn has_nonexclusive_link_count(metadata: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    metadata.nlink() != 1
+}
+
+#[cfg(not(unix))]
+const fn has_nonexclusive_link_count(_: &fs::Metadata) -> bool {
+    false
 }
 
 /// Stop a shared client before its generated run can be removed or replaced.
@@ -549,6 +590,54 @@ fn run_name(name: &str) -> bool {
         })
 }
 
+// Stable destination custody inside an already-created report. This does
+// not defend against concurrent replacement, or ancestors above the report.
+fn prepare_report_destination(root: &Path, destination: &Path) -> io::Result<PathBuf> {
+    let invalid = |path: &Path| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("invalid retained artifact destination {}", path.display()),
+        )
+    };
+    let relative = destination.strip_prefix(root).map_err(io::Error::other)?;
+    if relative
+        .components()
+        .any(|part| !matches!(part, std::path::Component::Normal(_)))
+    {
+        return Err(invalid(destination));
+    }
+    let file_name = relative.file_name().ok_or_else(|| invalid(destination))?;
+    let parent = relative.parent().ok_or_else(|| invalid(destination))?;
+    let metadata = fs::symlink_metadata(root)?;
+    if !metadata.is_dir() || is_link(&metadata) {
+        return Err(invalid(root));
+    }
+    let mut path = root.to_owned();
+    for part in parent.components() {
+        let std::path::Component::Normal(name) = part else {
+            return Err(invalid(destination));
+        };
+        path.push(name);
+        match fs::symlink_metadata(&path) {
+            Ok(metadata) if metadata.is_dir() && !is_link(&metadata) => {}
+            Ok(_) => return Err(invalid(&path)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => fs::create_dir(&path)?,
+            Err(error) => return Err(error),
+        }
+    }
+    path.push(file_name);
+    match fs::symlink_metadata(&path) {
+        Ok(metadata)
+            if metadata.is_file()
+                && !is_link(&metadata)
+                && !has_nonexclusive_link_count(&metadata) => {}
+        Ok(_) => return Err(invalid(&path)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    Ok(relative.to_path_buf())
+}
+
 fn copy_artifacts(
     source: &Path,
     destination: &Path,
@@ -574,16 +663,17 @@ fn copy_artifacts(
             )?;
         }
     } else if metadata.is_file() {
-        if let Some(parent) = destination.parent() {
-            fs::create_dir_all(parent)?;
+        // A hardlink can make an ordinary artifact path refer to an inode
+        // also named outside the isolated run.
+        if has_nonexclusive_link_count(&metadata) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("hardlinked retained artifact source {}", source.display()),
+            ));
         }
-        fs::copy(source, destination)?;
-        artifacts.push(
-            destination
-                .strip_prefix(root)
-                .map_err(io::Error::other)?
-                .to_path_buf(),
-        );
+        let relative = prepare_report_destination(root, destination)?;
+        fs::copy(source, root.join(&relative))?;
+        artifacts.push(relative);
     }
     Ok(())
 }
@@ -605,6 +695,55 @@ mod tests {
             let third = ClientSlot::acquire_in(dir.path(), 1, false);
             assert!(third.is_ok());
         }
+    }
+
+    #[test]
+    fn slot_directory_is_refused_without_removing_it() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let slot = slot_path(root.path(), 0);
+        fs::create_dir(&slot)?;
+        for count in [1, 2] {
+            assert!(matches!(
+                ClientSlot::acquire_in(root.path(), count, false),
+                Err(error) if error.contains("invalid graphical client slot")
+            ));
+        }
+        assert!(slot.is_dir());
+        fs::remove_dir(&slot)?;
+        assert!(ClientSlot::acquire_in(root.path(), 1, false).is_ok());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn slot_refuses_stable_symlinks_and_hardlinks() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let slot = slot_path(root.path(), 0);
+        let outside = root.path().join("outside-slot");
+        fs::write(&outside, b"unrelated synthetic fixture")?;
+        std::os::unix::fs::symlink(&outside, &slot)?;
+        for count in [1, 2] {
+            assert!(matches!(
+                ClientSlot::acquire_in(root.path(), count, false),
+                Err(error) if error.contains("invalid graphical client slot")
+            ));
+        }
+        assert!(fs::symlink_metadata(&slot)?.file_type().is_symlink());
+        assert_eq!(fs::read(&outside)?, b"unrelated synthetic fixture");
+        fs::remove_file(&slot)?;
+        fs::hard_link(&outside, &slot)?;
+        for count in [1, 2] {
+            assert!(matches!(
+                ClientSlot::acquire_in(root.path(), count, false),
+                Err(error) if error.contains("invalid graphical client slot")
+            ));
+        }
+        assert!(slot.is_file());
+        assert_eq!(fs::read(&outside)?, b"unrelated synthetic fixture");
+        fs::remove_file(&slot)?;
+        assert!(ClientSlot::acquire_in(root.path(), 1, false).is_ok());
+        assert_eq!(fs::read(&outside)?, b"unrelated synthetic fixture");
+        Ok(())
     }
 
     #[cfg(unix)]
@@ -818,6 +957,149 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn artifact_destination_requires_existing_plain_report_root()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let active = root.path().join("active-client");
+        let report = root.path().join("report");
+        fs::create_dir(&active)?;
+        let source = active.join("companion-build.json");
+        fs::write(&source, b"first synthetic receipt")?;
+        let artifacts = RunArtifacts {
+            directory: report.clone(),
+            client_directory: active.clone(),
+            scenario_root: root.path().join("scenario"),
+        };
+        assert!(artifacts.collect_client_from(&active).is_err());
+        assert!(!report.exists());
+        fs::write(&report, b"not a directory")?;
+        assert!(artifacts.collect_client_from(&active).is_err());
+        assert_eq!(fs::read(&report)?, b"not a directory");
+        fs::remove_file(&report)?;
+        fs::create_dir(&report)?;
+        assert!(prepare_report_destination(&report, &report.join("client/../outside")).is_err());
+        assert!(!report.join("outside").exists());
+        assert!(!report.join("client").exists());
+
+        let expected = vec![PathBuf::from("client/companion-build.json")];
+        assert_eq!(artifacts.collect_client_from(&active)?, expected);
+        let copied = report.join("client/companion-build.json");
+        assert_eq!(fs::read(&copied)?, b"first synthetic receipt");
+        fs::write(&source, b"second synthetic receipt")?;
+        assert_eq!(artifacts.collect_client_from(&active)?, expected);
+        assert_eq!(fs::read(&copied)?, b"second synthetic receipt");
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn artifact_destination_refuses_linked_components_and_file()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let active = root.path().join("active-client");
+        let report = root.path().join("report");
+        let outside = root.path().join("outside");
+        fs::create_dir_all(active.join("game/logs"))?;
+        fs::create_dir_all(report.join("client/game"))?;
+        fs::create_dir(&outside)?;
+        fs::write(
+            active.join("game/logs/latest.log"),
+            b"synthetic retained text",
+        )?;
+        let outside_file = outside.join("latest.log");
+        fs::write(&outside_file, b"unrelated synthetic text")?;
+        let artifacts = RunArtifacts {
+            directory: report.clone(),
+            client_directory: active.clone(),
+            scenario_root: root.path().join("scenario"),
+        };
+        let linked_parent = report.join("client/game/logs");
+        std::os::unix::fs::symlink(&outside, &linked_parent)?;
+        assert!(artifacts.collect_client_from(&active).is_err());
+        assert_eq!(fs::read(&outside_file)?, b"unrelated synthetic text");
+        assert!(
+            fs::symlink_metadata(&linked_parent)?
+                .file_type()
+                .is_symlink()
+        );
+        fs::remove_file(&linked_parent)?;
+        fs::create_dir(&linked_parent)?;
+
+        let destination = linked_parent.join("latest.log");
+        std::os::unix::fs::symlink(&outside_file, &destination)?;
+        assert!(artifacts.collect_client_from(&active).is_err());
+        assert_eq!(fs::read(&outside_file)?, b"unrelated synthetic text");
+        assert!(fs::symlink_metadata(&destination)?.file_type().is_symlink());
+        fs::remove_file(&destination)?;
+        fs::hard_link(&outside_file, &destination)?;
+        assert!(artifacts.collect_client_from(&active).is_err());
+        assert_eq!(fs::read(&outside_file)?, b"unrelated synthetic text");
+        fs::remove_file(&destination)?;
+
+        let alias = root.path().join("linked-report");
+        std::os::unix::fs::symlink(&outside, &alias)?;
+        let linked_report = RunArtifacts {
+            directory: alias.clone(),
+            client_directory: active.clone(),
+            scenario_root: root.path().join("scenario"),
+        };
+        assert!(linked_report.collect_client_from(&active).is_err());
+        assert!(!outside.join("client").exists());
+        assert!(fs::symlink_metadata(&alias)?.file_type().is_symlink());
+
+        assert_eq!(
+            artifacts.collect_client_from(&active)?,
+            vec![PathBuf::from("client/game/logs/latest.log")]
+        );
+        assert_eq!(fs::read(&destination)?, b"synthetic retained text");
+        assert_eq!(fs::read(&outside_file)?, b"unrelated synthetic text");
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hardlinked_artifact_source_is_not_collected() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let active = root.path().join("active-client");
+        let report = root.path().join("report");
+        let nested = active.join("game/crash-reports/nested");
+        fs::create_dir_all(&nested)?;
+        fs::create_dir(&report)?;
+        let outside = root.path().join("outside-fixture.txt");
+        let source = nested.join("fixture.txt");
+        fs::write(&outside, b"unrelated synthetic text")?;
+        fs::hard_link(&outside, &source)?;
+        let artifacts = RunArtifacts {
+            directory: report.clone(),
+            client_directory: active.clone(),
+            scenario_root: root.path().join("scenario"),
+        };
+        assert!(matches!(
+            artifacts.collect_client_from(&active),
+            Err(error) if error.contains("hardlinked retained artifact source")
+        ));
+        assert!(!report.join("client").exists());
+        assert_eq!(fs::read(&outside)?, b"unrelated synthetic text");
+        fs::remove_file(&source)?;
+
+        // Preserve the existing symlink skip behavior in recursive collection.
+        std::os::unix::fs::symlink(&outside, &source)?;
+        assert!(artifacts.collect_client_from(&active)?.is_empty());
+        assert!(!report.join("client").exists());
+        fs::remove_file(&source)?;
+
+        fs::write(&source, b"owned synthetic text")?;
+        let relative = PathBuf::from("client/game/crash-reports/nested/fixture.txt");
+        assert_eq!(
+            artifacts.collect_client_from(&active)?,
+            vec![relative.clone()]
+        );
+        assert_eq!(fs::read(report.join(relative))?, b"owned synthetic text");
+        assert_eq!(fs::read(&outside)?, b"unrelated synthetic text");
+        Ok(())
+    }
+
+    #[test]
     fn oversized_companion_receipt_is_not_collected() -> Result<(), Box<dyn std::error::Error>> {
         let root = tempfile::tempdir()?;
         let active = root.path().join("active-client");
@@ -869,6 +1151,87 @@ mod tests {
         pins.verify(root.path())?;
         fs::write(path, vec![b'x'; 16 * 1024 + 1])?;
         assert!(pins.verify(root.path()).is_err());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hardlinked_receipts_are_not_verified_or_collected() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let root = tempfile::tempdir()?;
+        let active = root.path().join("active-client");
+        let report = root.path().join("report");
+        fs::create_dir(&active)?;
+        fs::create_dir(&report)?;
+        let digest = "a".repeat(64);
+        let companion = "b".repeat(40);
+        let testkit = "c".repeat(40);
+        let pins = ClientBundlePins::parse([
+            Some("bundle.zip".into()),
+            Some(digest.clone().into()),
+            Some(companion.clone().into()),
+            Some(testkit.clone().into()),
+        ])?
+        .ok_or("expected prebuilt pins")?;
+        let bundle = serde_json::to_vec(&serde_json::json!({
+            "schema": 1,
+            "origin": "prebuilt-bundle",
+            "bundle_sha256": digest,
+            "companion_commit": companion,
+            "testkit_commit": testkit,
+        }))?;
+        let outside_bundle = root.path().join("outside-bundle.json");
+        let bundle_path = active.join(BUNDLE_RECEIPT);
+        fs::write(&outside_bundle, &bundle)?;
+        fs::hard_link(&outside_bundle, &bundle_path)?;
+        let artifacts = RunArtifacts {
+            directory: report.clone(),
+            client_directory: active.clone(),
+            scenario_root: root.path().join("scenario"),
+        };
+        assert_eq!(
+            pins.verify(&active),
+            Err("hardlinked prebuilt client bundle receipt".into())
+        );
+        assert_eq!(
+            artifacts.collect_client_from(&active),
+            Err("hardlinked client build receipt in the client run".into())
+        );
+        assert!(!report.join("client").join(BUNDLE_RECEIPT).exists());
+        assert_eq!(fs::read(&outside_bundle)?, bundle);
+
+        fs::remove_file(&bundle_path)?;
+        fs::write(&bundle_path, &bundle)?;
+        pins.verify(&active)?;
+        assert_eq!(
+            artifacts.collect_client_from(&active)?,
+            vec![PathBuf::from("client").join(BUNDLE_RECEIPT)]
+        );
+        assert_eq!(
+            fs::read(report.join("client").join(BUNDLE_RECEIPT))?,
+            bundle
+        );
+
+        let build = br#"{"schema":1,"origin":"synthetic-build"}"#;
+        let outside_build = root.path().join("outside-build.json");
+        let build_path = active.join("companion-build.json");
+        fs::write(&outside_build, build)?;
+        fs::hard_link(&outside_build, &build_path)?;
+        assert_eq!(
+            artifacts.collect_client_from(&active),
+            Err("hardlinked client build receipt in the client run".into())
+        );
+        assert!(!report.join("client/companion-build.json").exists());
+        assert_eq!(fs::read(&outside_build)?, build);
+        fs::remove_file(&build_path)?;
+        fs::write(&build_path, build)?;
+        let mut expected = vec![
+            PathBuf::from("client").join(BUNDLE_RECEIPT),
+            PathBuf::from("client/companion-build.json"),
+        ];
+        expected.sort();
+        assert_eq!(artifacts.collect_client_from(&active)?, expected);
+        assert_eq!(fs::read(report.join("client/companion-build.json"))?, build);
         Ok(())
     }
 

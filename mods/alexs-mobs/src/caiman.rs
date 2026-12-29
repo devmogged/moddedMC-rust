@@ -23,7 +23,7 @@ pub const WATER: u64 = 659907;
 pub const SWIM: u64 = 659908;
 const BREED: &str = crate::release_diets::food::CAIMAN;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
     swim: i32,
@@ -63,12 +63,12 @@ impl Default for State {
 }
 impl State {
     fn load(e: Entity<'_>) -> Self {
-        crate::load_mob_state(e)
+        crate::load_mob_state_cached(e)
     }
     fn save(&self, e: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self))
-            && m.set_state(e, &b)
+        if crate::save_mob_state_cached(e, self)
             && let Some(owner) = self.owner
+            && let Ok(m) = mobs::require()
         {
             m.update_native_pet(e, owner, self.sitting);
         }
@@ -180,16 +180,22 @@ fn nearest(
 ) -> Option<(i32, [f64; 3])> {
     let es = entities::require().ok()?;
     let at = e.view()?.position;
-    es.entities_in(w, at.map(|x| x - radius), at.map(|x| x + radius), e.id())
-        .into_iter()
-        .filter_map(|id| {
-            es.with_entity(w, id, |other| {
-                let p = other.view()?.position;
-                (distance(at, p) <= radius && pred(other)).then_some((id, p))
-            })
-            .flatten()
+    es.entities_matching(
+        w,
+        at.map(|x| x - radius),
+        at.map(|x| x + radius),
+        e.id(),
+        entities::ENTITY_HANGING | entities::ENTITY_PUSH_IGNORED | entities::ENTITY_NON_LIVING,
+    )
+    .into_iter()
+    .filter_map(|id| {
+        es.with_entity(w, id, |other| {
+            let p = other.view()?.position;
+            (distance(at, p) <= radius && pred(other)).then_some((id, p))
         })
-        .min_by(|a, b| distance(at, a.1).total_cmp(&distance(at, b.1)))
+        .flatten()
+    })
+    .min_by(|a, b| distance(at, a.1).total_cmp(&distance(at, b.1)))
 }
 fn valid(m: mobs::Mobs, e: Entity<'_>, other: Entity<'_>, owner: Option<[u8; 16]>) -> bool {
     other.flags() & entities::ENTITY_ALIVE != 0

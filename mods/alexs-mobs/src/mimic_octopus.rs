@@ -317,6 +317,15 @@ fn tame_due(feedings: i32, coin: bool) -> bool {
 fn upgrade_due(feedings: i32, coin: bool) -> bool {
     feedings > 5 || feedings > 2 && coin
 }
+// The source starts its camouflage descent at AMBlockPos(x, eyeY, z).
+fn camouflage_start(position: [f64; 3], eye_height: f64) -> Pos {
+    Pos {
+        x: position[0] as i32,
+        y: (position[1] + eye_height) as i32,
+        z: position[2] as i32,
+    }
+}
+
 fn camouflage(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     if s.locked {
         return;
@@ -324,9 +333,8 @@ fn camouflage(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     let (Ok(c), Some(v)) = (content::require(), mob.view()) else {
         return;
     };
-    let x = v.position[0].floor() as i32;
-    let z = v.position[2].floor() as i32;
-    let top = (v.position[1] + mob.eye_height().unwrap_or_default()).floor() as i32;
+    let start = camouflage_start(v.position, mob.eye_height().unwrap_or_default());
+    let (x, z, top) = (start.x, start.z, start.y);
     let bottom = 1.min(top);
     s.stop = random(2200) as i32;
     for y in (bottom..=top).rev() {
@@ -817,4 +825,23 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         .and_then(|fx| fx.require_custom_explosion())
         .map_err(|_| RegistrationError::InvalidDefinition)?;
     items::register_lifecycle(reg, OCTOPUS)
+}
+
+#[cfg(test)]
+mod camouflage_start_tests {
+    use super::camouflage_start;
+
+    #[test]
+    fn camouflage_start_casts_signed_coordinates_after_eye_height() {
+        for (position, eye_height, expected) in [
+            ([-2.75, -3.5, -0.25], 0.5, [-2, -3, 0]),
+            ([0.75, -1.25, -0.75], 0.5, [0, 0, 0]),
+            ([2.75, 3.5, 0.25], 0.5, [2, 4, 0]),
+            ([1.0, -2.0, -4.0], 0.5, [1, -1, -4]),
+            ([-0.1, -0.3, 0.1], 1.0, [0, 0, 0]),
+        ] {
+            let start = camouflage_start(position, eye_height);
+            assert_eq!([start.x, start.y, start.z], expected);
+        }
+    }
 }

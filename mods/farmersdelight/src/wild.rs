@@ -204,7 +204,9 @@ pub(super) fn place_rice(context: Placement<'_>) -> Option<u32> {
         .inspect(context.world, context.position)?;
     if source.source
         && source.fluid.as_deref() == Some("minecraft:water")
-        && at(context.world, upper(context.position)).is_some_and(|top| ids.is_air(top))
+        && ids
+            .rice_upper_air(at(context.world, upper(context.position)))
+            .is_some()
     {
         return ids.rice[0][1];
     }
@@ -218,19 +220,26 @@ enum RiceHalf {
 }
 
 impl States {
-    // WildRiceBlock.getStateForPlacement uses BlockState.isAir, not
-    // replaceability. Only loaded cells reach this predicate.
-    fn is_air(&self, state: u32) -> bool {
-        state == self.air || self.other_air.contains(&Some(state))
+    fn is_builtin_air(&self, state: u32) -> bool {
+        state != UNLOADED_STATE && (state == self.air || self.other_air.contains(&Some(state)))
     }
 
-    // WildCropBlock uses LevelReader.isEmptyBlock. The sandy shrub's
-    // patch_sandy_shrub feature instead matches minecraft:air explicitly.
+    fn rice_upper_air(&self, state: Option<u32>) -> Option<u32> {
+        state.filter(|&id| self.is_builtin_air(id))
+    }
+
+    fn rice_upper_fits(&self, state: u32) -> bool {
+        state != UNLOADED_STATE
+            && (self.is_builtin_air(state) || self.rice[1].contains(&Some(state)))
+    }
+
     fn can_spread_into(&self, state: u32, sandy: bool) -> bool {
+        // Ordinary wild crops accept built-in air variants; the sandy shrub's
+        // configured feature instead matches the literal minecraft:air.
         if sandy {
-            state == self.air
+            state != UNLOADED_STATE && state == self.air
         } else {
-            self.is_air(state)
+            self.is_builtin_air(state)
         }
     }
 
@@ -283,8 +292,7 @@ pub(super) fn can_survive(world: World<'_>, pos: Pos, state: u32) -> Option<bool
         );
     }
     let below = at(world, lower(pos)).is_some_and(|base| floor_supported(base, false));
-    let upper_fits = at(world, upper(pos))
-        .is_some_and(|top| ids.is_air(top) || ids.rice[1].contains(&Some(top)));
+    let upper_fits = at(world, upper(pos)).is_some_and(|top| ids.rice_upper_fits(top));
     let water = HOST
         .get()?
         .fluids
@@ -317,11 +325,12 @@ pub(super) fn placed(context: &BlockItemPlaced<'_>) -> Option<()> {
     if !ids.rice[0].contains(&Some(context.state)) {
         return None;
     }
+    let upper_state = ids.rice[1][0]?;
     let top = upper(context.position);
-    let previous = at(context.world, top).filter(|&state| ids.is_air(state))?;
+    let previous = ids.rice_upper_air(at(context.world, top))?;
     context
         .world
-        .compare_transition(update(top, ids.rice[1][0]?), previous, None)
+        .compare_transition(update(top, upper_state), previous, None)
         .then_some(())
 }
 
@@ -415,36 +424,68 @@ pub(super) fn bonemeal(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
 
 #[cfg(test)]
 mod tests {
-    use super::RiceHalf::{Lower, Upper};
+    use super::*;
 
     #[test]
-    fn rice_and_wild_crops_accept_all_resolved_air_variants_but_shrubs_do_not() {
-        let ids = super::States {
+    fn ordinary_wild_crops_accept_resolved_builtin_air_but_shrubs_require_normal_air() {
+        let ids = States {
             air: 0,
             other_air: [Some(17), Some(27)],
-            plants: [None; super::PLANTS.len()],
+            plants: [None; PLANTS.len()],
             rice: [[None; 2]; 2],
         };
-        for air in [0, 17, 27] {
-            assert!(ids.is_air(air));
-            assert!(ids.can_spread_into(air, false));
-            assert_eq!(ids.can_spread_into(air, true), air == 0);
+        for state in [0, 17, 27] {
+            assert!(ids.can_spread_into(state, false));
+            assert_eq!(ids.can_spread_into(state, true), state == 0);
         }
-        for blocked in [8, super::UNLOADED_STATE] {
-            assert!(!ids.is_air(blocked));
+        for blocked in [8, 60, UNLOADED_STATE] {
             assert!(!ids.can_spread_into(blocked, false));
             assert!(!ids.can_spread_into(blocked, true));
         }
-        let partial = super::States {
+        let partial = States {
             other_air: [None, Some(27)],
             ..ids
         };
-        assert!(!partial.is_air(17));
-        assert!(partial.is_air(27));
+        assert!(!partial.can_spread_into(17, false));
+        assert!(partial.can_spread_into(27, false));
+        assert!(!partial.can_spread_into(27, true));
+        assert!(!partial.can_spread_into(UNLOADED_STATE, false));
+    }
+
+    #[test]
+    fn wild_rice_upper_target_preserves_exact_air_and_existing_upper_partner() {
+        let ids = States {
+            air: 0,
+            other_air: [Some(17), Some(27)],
+            plants: [None; PLANTS.len()],
+            rice: [[Some(40), Some(41)], [Some(42), Some(43)]],
+        };
+        for air in [0, 17, 27] {
+            assert_eq!(ids.rice_upper_air(Some(air)), Some(air));
+            assert!(ids.rice_upper_fits(air));
+        }
+        for upper in [42, 43] {
+            assert_eq!(ids.rice_upper_air(Some(upper)), None);
+            assert!(ids.rice_upper_fits(upper));
+        }
+        for blocked in [8, 40, 41, 60, UNLOADED_STATE] {
+            assert_eq!(ids.rice_upper_air(Some(blocked)), None);
+            assert!(!ids.rice_upper_fits(blocked));
+        }
+        assert_eq!(ids.rice_upper_air(None), None);
+        let partial = States {
+            other_air: [None, Some(27)],
+            ..ids
+        };
+        assert_eq!(partial.rice_upper_air(Some(17)), None);
+        assert!(!partial.rice_upper_fits(17));
+        assert_eq!(partial.rice_upper_air(Some(27)), Some(27));
     }
 
     #[test]
     fn rice_rechecks_only_the_changed_vertical_face() {
+        use RiceHalf::{Lower, Upper};
+
         for half in [Lower, Upper] {
             for direction in 2..6 {
                 assert!(half.survives_update(direction, None, || panic!("side checked ground")));

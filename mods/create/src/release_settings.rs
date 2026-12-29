@@ -149,6 +149,12 @@ pub(crate) const MOVE_ITEMS_TO_STORAGE: StartupScalar<bool> = StartupScalar {
     default: true,
     bounds: None,
 };
+pub(crate) const PLACEMENT_ASSIST_RANGE: StartupScalar<i32> = StartupScalar {
+    section: &["equipment"],
+    key: "placementAssistRange",
+    default: 12,
+    bounds: Some((3, 2147483647)),
+};
 pub(crate) const SURVIVAL_CONTRAPTION_PICKUP: StartupScalar<bool> = StartupScalar {
     section: &["kinetics", "contraptions"],
     key: "survivalContraptionPickup",
@@ -177,6 +183,7 @@ pub(crate) struct StartupSettings {
     pub(crate) enchanted_backtank_capacity: i32,
     pub(crate) max_extendo_grip_actions: i32,
     pub(crate) max_potato_cannon_shots: i32,
+    pub(crate) placement_assist_range: i32,
 }
 
 #[rustfmt::skip]
@@ -195,6 +202,7 @@ impl StartupSettings {
         enchanted_backtank_capacity: ENCHANTED_BACKTANK_CAPACITY.default,
         max_extendo_grip_actions: MAX_EXTENDO_GRIP_ACTIONS.default,
         max_potato_cannon_shots: MAX_POTATO_CANNON_SHOTS.default,
+        placement_assist_range: PLACEMENT_ASSIST_RANGE.default,
     };
 
     pub(crate) fn read(root: &toml::Table) -> Self {
@@ -212,6 +220,7 @@ impl StartupSettings {
             enchanted_backtank_capacity: ENCHANTED_BACKTANK_CAPACITY.or_default(root),
             max_extendo_grip_actions: MAX_EXTENDO_GRIP_ACTIONS.or_default(root),
             max_potato_cannon_shots: MAX_POTATO_CANNON_SHOTS.or_default(root),
+            placement_assist_range: PLACEMENT_ASSIST_RANGE.or_default(root),
         }
     }
 }

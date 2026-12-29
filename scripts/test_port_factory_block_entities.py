@@ -128,7 +128,7 @@ class FabricSidedItemAdapter(TestCase):
 
 
 class LocalServiceFactories(JavaFixture):
-    def fixture(self):
+    def fixture(self, contender=None):
         self.compile_fixture({
             "net/minecraft/core/Registry": "public class Registry {}",
             "net/minecraft/core/DefaultedRegistry": "public class DefaultedRegistry extends Registry {}",
@@ -180,7 +180,12 @@ class LocalServiceFactories(JavaFixture):
                         BlockEntityType.Builder.of(Service.FACTORY.computed(), RIGHT.get()).build(null));
                     static final Entry<BlockEntityType> UNPROVED = TYPES.register("different_holder", () ->
                         BlockEntityType.Builder.of(Service.FACTORY.create(), OTHER.get()).build(null));
-                }""",
+                    /*SECOND_LITERAL_REGISTRATION*/
+                }""".replace("/*SECOND_LITERAL_REGISTRATION*/", "" if contender is None else f"""
+                    static final Supplier<BlockEntityType> FALLBACK = () ->
+                        BlockEntityType.Builder.of(Service.FACTORY.create(), RIGHT.get()).build(null);
+                    static final Entry<BlockEntityType> SECOND = TYPES.register("{contender}", FALLBACK);
+                """),
             "trial/Factory": """
                 import net.minecraft.world.level.block.entity.BlockEntityType.BlockEntitySupplier;
                 public interface Factory { BlockEntitySupplier create(); BlockEntitySupplier computed(); }
@@ -230,6 +235,24 @@ class LocalServiceFactories(JavaFixture):
         self.assertEqual(entry["service_declaration"]["path"], "META-INF/services/trial.Factory")
         self.assertEqual({r["path"] for r in q["factories"]}, {"pair", "dynamic", "computed", "different_holder"})
         self.assertNotIn("constructor", next(r for r in q["factories"] if r["path"] == "pair"))
+
+    def test_second_literal_id_on_stored_supplier_blocks_local_constructor_link(self):
+        self.fixture("pair")
+        report, _ = port_factories.scan(self.archive("trial.Provider\n"))
+        # The second direct registration uses GETSTATIC instead of a lambda
+        # at the call site, so it has no separate discover row.
+        self.assertEqual(len(report["factories"]), 4)
+        self.assertEqual({r["path"] for r in report["factories"]},
+                         {"pair", "dynamic", "computed", "different_holder"})
+        self.assertNotIn("block_entity_factory_links", report)
+
+    def test_distinct_literal_id_on_stored_supplier_keeps_qualified_link(self):
+        self.fixture("other")
+        report, _ = port_factories.scan(self.archive("trial.Provider\n"))
+        [entry] = report["block_entity_factory_links"]
+        self.assertEqual(entry["id"], "trial:pair")
+        self.assertEqual([r["id"] for r in entry["blocks"]], ["trial:first", "trial:second"])
+        self.assertEqual(entry["constructor"]["owner"], "trial/Provider$Backing")
 
     def test_ambiguous_or_unlinked_service_never_becomes_constructor_evidence(self):
         self.fixture()
@@ -671,6 +694,17 @@ class DeferredMachineOwners(JavaFixture):
         return classes, jar, digest, previous, updated
 
     def test_additive_machine_owner_extension_real_deferred_groups(self):
+        # The Java fixture and nested importer must use the owned Git environment.
+        from unittest.mock import patch
+        from test_port_fast_tooling import PackModTests
+
+        def exercise(root):
+            with patch.object(self, "root", root):
+                self._exercise_additive_machine_owner_extension_real_deferred_groups()
+
+        PackModTests()._with_isolated_git_fixture(exercise)
+
+    def _exercise_additive_machine_owner_extension_real_deferred_groups(self):
         import io
         import subprocess
         from contextlib import redirect_stdout
@@ -684,6 +718,35 @@ class DeferredMachineOwners(JavaFixture):
         new_rows = entities.machine_owners(jar, updated, expected=digest)
         self.assertEqual(old_rows, {"FIRST": {"blocks": ["trial:first"], "factory": "trial/First"}})
         self.assertEqual(new_rows, {**old_rows, "SECOND": {"blocks": ["trial:second"], "factory": "trial/Second"}})
+
+        # Model the same boundary using only owned Java fixture bytes: the
+        # exact pinned owner class evidence cannot borrow another mod ID.
+        import hashlib
+
+        substituted = self.root / "substituted-owner.jar"
+        with zipfile.ZipFile(jar) as source, zipfile.ZipFile(substituted, "w") as archive:
+            for info in source.infolist():
+                raw = (b'{"id":"other","version":"1"}' if info.filename == "fabric.mod.json"
+                       else source.read(info))
+                archive.writestr(info, raw)
+        stale_digest = hashlib.sha256(substituted.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(ValueError, "release or namespace changed"):
+            entities.machine_owners(substituted, updated, expected=stale_digest)
+        verified = []
+        read_members = Release.members
+
+        def substitute_after_members(source, *args, **kwargs):
+            self.assertEqual(source, substituted)
+            receipt = read_members(source, *args, **kwargs)
+            verified.append(receipt.sha256)
+            source.write_bytes(jar.read_bytes())
+            return receipt
+
+        with patch.object(Release, "members", side_effect=substitute_after_members):
+            with self.assertRaisesRegex(ValueError, "metadata bytes changed since release analysis"):
+                entities.machine_owners(substituted, updated, expected=stale_digest)
+        self.assertEqual(verified, [stale_digest])
+        self.assertEqual(substituted.read_bytes(), jar.read_bytes())
         root = self.root / "repo"
         port = root / "mods" / "trial"
         (port / "src").mkdir(parents=True)

@@ -2,7 +2,7 @@
 
 use moddedmc_api::{
     Pos,
-    abi::{ENTITY_IS_PLAYER, ENTITY_NO_PHYSICS, ENTITY_PASSENGER},
+    abi::{ENTITY_IS_PLAYER, ENTITY_NO_PHYSICS, ENTITY_NON_LIVING, ENTITY_PASSENGER},
     content::{CollisionBox, World},
     entities::{
         ENTITY_ALIVE, ENTITY_HANGING, ENTITY_ITEM, ENTITY_LIVING, ENTITY_PLAYER,
@@ -254,7 +254,7 @@ impl Collider {
         }
     }
 
-    fn union(self, other: Self) -> Self {
+    pub(crate) fn union(self, other: Self) -> Self {
         Self {
             min: std::array::from_fn(|i| self.min[i].min(other.min[i])),
             max: std::array::from_fn(|i| self.max[i].max(other.max[i])),
@@ -458,17 +458,22 @@ pub(crate) fn grounded_train_contacts(
     let Some(entities) = ENTITIES.get() else {
         return;
     };
-    let colliders: Vec<_> = blocks.colliders().collect();
-    let Some(local) = colliders.iter().copied().reduce(Collider::union) else {
+    let geometry = blocks.cached_geometry();
+    let Some(local) = geometry.bounds else {
         return;
     };
+    let colliders = &geometry.colliders;
     let query = before.bounds(local).union(after.bounds(local)).inflate(2.0);
     for id in entities.entities_matching(
         world,
         query.min,
         query.max,
         -1,
-        ENTITY_HANGING | ENTITY_NO_PHYSICS | ENTITY_PUSH_IGNORED | ENTITY_PASSENGER,
+        ENTITY_HANGING
+            | ENTITY_NO_PHYSICS
+            | ENTITY_PUSH_IGNORED
+            | ENTITY_PASSENGER
+            | ENTITY_NON_LIVING,
     ) {
         entities.with_entity(world, id, |entity| {
             let Some(view) = entity.view() else { return };
@@ -490,14 +495,14 @@ pub(crate) fn grounded_train_contacts(
                 collide_many(
                     Collider::from_center(center, body.extents()).inflate(ENTITY_BOUNDS_EPSILON),
                     frame.rotation.inverse(),
-                    &colliders,
+                    colliders,
                     motion,
                     0.0,
                 )
             };
             let swept = contact_at(before, start, std::array::from_fn(|i| end[i] - start[i]));
             let final_overlap = contact_at(after, end, [0.0; 3]);
-            let standing = supported_in_frame(body, before, &colliders);
+            let standing = supported_in_frame(body, before, colliders);
             let horizontal =
                 |displacement: [f64; 3]| displacement[0] != 0.0 || displacement[2] != 0.0;
             if !standing
@@ -546,39 +551,30 @@ pub fn collide_rotating(
     axis: u8,
     before: f32,
     after: f32,
-) {
+) -> bool {
     let before = Frame::rotating(anchor, axis, before);
     let after = Frame::rotating(anchor, axis, after);
-    blocks.tick_bells(world, before, after, None);
-    collide(world, blocks, before, after);
+    let mut changed = blocks.tick_bells(world, before, after, None);
+    changed |= collide(world, blocks, before, after);
+    changed
 }
 
-fn collide(world: World<'_>, blocks: &mut Blocks, before: Frame, after: Frame) {
-    blocks.harvest(world, before, after);
-    blocks.tick_dispensing(world, before, after);
+fn collide(world: World<'_>, blocks: &mut Blocks, before: Frame, after: Frame) -> bool {
+    let mut changed = blocks.harvest(world, before, after);
+    changed |= blocks.tick_dispensing(world, before, after);
     for local in blocks.seats() {
         let point = seat::position(local);
         seat::move_carrier(world, before.to_world(point), after.to_world(point));
     }
     let Some(entities) = ENTITIES.get() else {
-        return;
+        return changed;
     };
     let movement = std::array::from_fn::<_, 3, _>(|i| after.origin[i] - before.origin[i]);
     let rotation = after.rotation.inverse();
-    let colliders: Vec<_> = blocks.colliders().collect();
-    if colliders.is_empty() {
-        return;
-    }
-    let mut bounds = Collider {
-        min: [f64::MAX; 3],
-        max: [f64::MIN; 3],
+    let geometry = blocks.cached_geometry();
+    let Some(bounds) = geometry.bounds else {
+        return changed;
     };
-    for collider in &colliders {
-        for i in 0..3 {
-            bounds.min[i] = bounds.min[i].min(collider.min[i]);
-            bounds.max[i] = bounds.max[i].max(collider.max[i]);
-        }
-    }
     let mut query = after.bounds(bounds).inflate(2.0);
     query.max[1] += 32.0;
     let ids = entities.entities_matching(
@@ -592,6 +588,10 @@ fn collide(world: World<'_>, blocks: &mut Blocks, before: Frame, after: Frame) {
             | ENTITY_PASSENGER
             | ENTITY_IS_PLAYER,
     );
+    if ids.is_empty() {
+        return changed;
+    }
+    let colliders = &geometry.colliders;
     for id in ids {
         entities.with_entity(world, id, |entity| {
             if entity.flags() & ENTITY_ALIVE == 0 {
@@ -625,7 +625,7 @@ fn collide(world: World<'_>, blocks: &mut Blocks, before: Frame, after: Frame) {
             let mut response = collide_many(
                 oriented_body,
                 rotation,
-                &colliders,
+                colliders,
                 relative_motion,
                 entity.step_height().unwrap_or(0.0),
             );
@@ -636,7 +636,7 @@ fn collide(world: World<'_>, blocks: &mut Blocks, before: Frame, after: Frame) {
                 && before.rotation.identity()
             {
                 // The separation slop leaves a resting body just above the previous top face.
-                response.surface = supported_in_frame(body, before, &colliders);
+                response.surface = supported_in_frame(body, before, colliders);
             }
             let mut motion = view.motion;
             let mut change = EntityChange {
@@ -677,4 +677,5 @@ fn collide(world: World<'_>, blocks: &mut Blocks, before: Frame, after: Frame) {
             }
         });
     }
+    changed
 }

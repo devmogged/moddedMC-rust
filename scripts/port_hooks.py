@@ -12,7 +12,7 @@ from functools import partial
 from pathlib import Path
 
 import port_actions
-from port_classfile import control_edges, control_reachable, owned_control_scope, read_classes
+from port_classfile import control_edges, control_reachable, owned_control_scope, read_classes, reuse_registration_process
 from port_config_static import SPECS
 from port_jar import MAX_TOTAL, RESERVED, Release, decode, safe_path
 
@@ -487,6 +487,11 @@ def aliases():
 
 
 def scan(entries, trace=(), *, draft_settings=False, include_members=False):
+    with reuse_registration_process():
+        return _scan_inner(entries, trace=trace, draft_settings=draft_settings, include_members=include_members)
+
+
+def _scan_inner(entries, trace=(), *, draft_settings=False, include_members=False):
     contracts = sorted(target for target, group in aliases().items() if group.get("kind") == "override")
     batches = Batch(False, contracts), Batch(True, contracts)
     rows = []
@@ -1024,7 +1029,7 @@ def release_admission(jar, policy, *, expected=None):
     if expected and release.sha256 != expected:
         raise ValueError("release changed during offer analysis")
     found = {}
-    with zipfile.ZipFile(jar) as archive:
+    with zipfile.ZipFile(jar) as archive, reuse_registration_process():
         index = ClassIndex(archive, release.hashes, {"--tables": "<type>"})
         methods = index.tables["--tables"]
         traced = {}

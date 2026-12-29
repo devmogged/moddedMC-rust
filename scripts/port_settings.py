@@ -13,7 +13,7 @@ from pathlib import Path
 import port_config_static
 import port_settings_probe
 import port_settings_provider as provider
-from port_classfile import dense_array_rows, owner_method_items
+from port_classfile import class_members, dense_array_rows, owner_method_items, reuse_registration_process
 from port_items import Registrations, method_groups, nested_methods_many
 from port_jar import Release, changed_files, decode, safe_path, write_files
 
@@ -848,6 +848,11 @@ def scan(jar, expected=None, *, source_facades=False):
 
 
 def analyze(release, sources):
+    with reuse_registration_process():
+        return _analyze_inner(release, sources)
+
+
+def _analyze_inner(release, sources):
     import port_config_fields
     jar = release.source_path
     reg, sections, annotated = sources.reg, sources.sections, sources.annotated
@@ -931,6 +936,11 @@ def analyze(release, sources):
             owners[declaring] = dict(descriptor=desc, review={}, catnip_bools=literals,
                                      startup_scalars=scalars,
                                      startup_review=review or (catnip_ranges if isinstance(catnip_ranges, str) else None))
+    # A numeric version can replace a direct owner without retaining any
+    # settings marker. Keep the decoded base receipt, not a native policy.
+    for owner in class_members(release.hashes).numeric_shadows & owners.keys():
+        if ("class", owner + ".class") in release.hashes:
+            owners[owner]["versioned_owner"] = True
     blockstates = sorted(f"{m[1]}:{m[2]}" for kind, path in release.hashes
                          if kind == "assets" and (m := re.fullmatch(r"assets/([^/]+)/blockstates/(.+)\.json", path)))
     report = dict(sha256=release.sha256, owners=owners, blockstates=blockstates)
@@ -1072,6 +1082,8 @@ def select(report, policy, *, proof=None):
         row = report["owners"].get(name)
         if not row or name in row["review"]:
             raise ValueError(f"{name}: missing or unsupported settings constructor")
+        if row.get("versioned_owner"):
+            raise ValueError(f"{name}: review versioned settings owner")
         return row
 
     owner = policy["owner"]
@@ -1805,6 +1817,10 @@ def drafts(report, policy=None):
                    for name, reason in row["review"].items() if (owner, name) not in selected}
         if row.get("startup_review"):
             pending["<startup>"] = row["startup_review"]
+        if row.get("versioned_owner"):
+            pending["<owner>"] = f"{owner}: review versioned settings owner"
+            review[owner] = pending
+            continue
         keys = Counter(value["key"] for source in ("values", "initializers")
                        for value in row.get(source, {}).values())
         rules, seen = {}, set()

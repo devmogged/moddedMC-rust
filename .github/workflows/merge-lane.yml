@@ -79,7 +79,7 @@ jobs:
               devs.set(login, ["admin", "maintain", "write"].includes(data.permission));
             }
             const requested = changesRequested(reviews, pr.user.login, (login) => devs.get(login) === true);
-            const verdict = decide(lane, labels, process.env.ENFORCE === "true", outside, requested);
+            const verdict = decide(lane, labels, process.env.ENFORCE === "true", outside, requested, pr.user.login);
             await core.summary
               .addHeading(`Merge lane: ${lane}`, 2)
               .addList(why.length ? why : ["port content, scenarios or docs: required checks decide"])

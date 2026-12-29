@@ -186,12 +186,24 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
 fn dropped_search_bounds(at: [f64; 3]) -> ([f64; 3], [f64; 3]) {
     (at.map(|v| v + 0.5 - 9.), at.map(|v| v + 0.5 + 9.))
 }
+fn dropped_candidates(
+    at: [f64; 3],
+    wolf: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    let (min, max) = dropped_search_bounds(at);
+    if (0..3).any(|i| !min[i].is_finite() || !max[i].is_finite() || min[i] > max[i]) {
+        return Vec::new();
+    }
+    query(min, max, wolf, 0)
+}
+
 fn dropped(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
     let st = stacks::require().ok()?;
     let es = entities::require().ok()?;
     let at = mob.view()?.position;
-    let (min, max) = dropped_search_bounds(at);
-    es.entities_in(world, min, max, mob.id())
+    let query = |min, max, except, exclude| es.entities_matching(world, min, max, except, exclude);
+    dropped_candidates(at, mob.id(), query)
         .into_iter()
         .filter_map(|id| {
             es.with_entity(world, id, |e| {
@@ -321,7 +333,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     let Some((_, at)) = s
         .temptation_ready()
-        .then(|| items::nearest(world, mob, 10., |player| LURE.attracts(player)))
+        .then(|| items::nearest_player(world, mob, 10., |player| LURE.attracts(player)))
         .flatten()
     else {
         return false;
@@ -342,6 +354,24 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
+fn attraction_candidates(
+    min: [f64; 3],
+    max: [f64; 3],
+    wolf: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    if (0..3).any(|i| !min[i].is_finite() || !max[i].is_finite() || min[i] > max[i]) {
+        return Vec::new();
+    }
+    let extent = [16.0, 8.0, 16.0];
+    let min = std::array::from_fn(|i| min[i] - extent[i]);
+    let max = std::array::from_fn(|i| max[i] + extent[i]);
+    if min.iter().chain(&max).any(|v| !v.is_finite()) {
+        return Vec::new();
+    }
+    query(min, max, wolf, moddedmc_api::abi::ENTITY_NON_LIVING)
+}
+
 fn attract(world: World<'_>, mob: Entity<'_>) {
     let (Ok(es), Ok(ai), Ok(m), Some(v)) = (
         entities::require(),
@@ -355,12 +385,8 @@ fn attract(world: World<'_>, mob: Entity<'_>) {
     let (min, max) = mob
         .body()
         .map_or((v.position, v.position), |b| (b.min, b.max));
-    for id in es.entities_in(
-        world,
-        [min[0] - 16., min[1] - 8., min[2] - 16.],
-        [max[0] + 16., max[1] + 8., max[2] + 16.],
-        mob.id(),
-    ) {
+    let query = |min, max, except, exclude| es.entities_matching(world, min, max, except, exclude);
+    for id in attraction_candidates(min, max, mob.id(), query) {
         es.with_entity(world, id, |e| {
             let kind = m.kind(e).unwrap_or(e.registry_id());
             if kind == KIND || e.flags() & entities::ENTITY_ALIVE == 0 {
@@ -644,5 +670,87 @@ mod pollination_tests {
         assert!(state.start_shake(6));
         assert_eq!(state.shake, 106);
         assert_eq!(state.pollination_hill, None);
+    }
+}
+
+#[cfg(test)]
+mod dropped_query_tests {
+    use super::dropped_candidates;
+
+    #[test]
+    fn dropped_query_keeps_point_center_and_late_item_order() {
+        let ids = dropped_candidates([-2.25, 10.0, 34.75], 701, |min, max, except, exclude| {
+            assert_eq!(min, [-10.75, 1.5, 26.25]);
+            assert_eq!(max, [7.25, 19.5, 44.25]);
+            assert_eq!(except, 701);
+            assert_eq!(exclude, 0);
+            (1..=300).collect()
+        });
+        assert_eq!(ids, (1..=300).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn nonfinite_dropped_query_never_runs() {
+        for at in [
+            [f64::NAN, 0.0, 0.0],
+            [0.0, f64::INFINITY, 0.0],
+            [0.0, 0.0, f64::NEG_INFINITY],
+        ] {
+            assert!(
+                dropped_candidates(at, 701, |_, _, _, _| {
+                    panic!("invalid bounds must not query")
+                })
+                .is_empty()
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod attraction_query_tests {
+    use super::attraction_candidates;
+
+    #[test]
+    fn attraction_query_preserves_body_and_legacy_point_bounds() {
+        for (min, max, expected_min, expected_max) in [
+            (
+                [10.0, 20.0, 30.0],
+                [14.0, 24.0, 34.0],
+                [-6.0, 12.0, 14.0],
+                [30.0, 32.0, 50.0],
+            ),
+            (
+                [10.0, 20.0, 30.0],
+                [10.0, 20.0, 30.0],
+                [-6.0, 12.0, 14.0],
+                [26.0, 28.0, 46.0],
+            ),
+        ] {
+            let ids = attraction_candidates(min, max, 701, |min, max, except, exclude| {
+                assert_eq!(min, expected_min);
+                assert_eq!(max, expected_max);
+                assert_eq!(except, 701);
+                assert_eq!(exclude, moddedmc_api::abi::ENTITY_NON_LIVING);
+                (1..=300).collect()
+            });
+            assert_eq!(ids, (1..=300).collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn malformed_attraction_bounds_never_query() {
+        for (min, max) in [
+            ([f64::NAN, 0.0, 0.0], [1.0; 3]),
+            ([0.0; 3], [1.0, f64::INFINITY, 1.0]),
+            ([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3]),
+            ([0.0, 2.0, 0.0], [1.0; 3]),
+        ] {
+            assert!(
+                attraction_candidates(min, max, 701, |_, _, _, _| {
+                    panic!("invalid bounds must not query")
+                })
+                .is_empty()
+            );
+        }
     }
 }

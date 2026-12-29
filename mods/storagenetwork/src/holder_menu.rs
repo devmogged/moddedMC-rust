@@ -285,6 +285,7 @@ struct ReceiverView {
 }
 
 static VIEWS: Mutex<Vec<ReceiverView>> = Mutex::new(Vec::new());
+static HAS_VIEWS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 impl ReceiverView {
     fn watch(self, opened: bool) {
@@ -297,22 +298,29 @@ impl ReceiverView {
         } else {
             views.push(self);
         }
+        HAS_VIEWS.store(true, std::sync::atomic::Ordering::Release);
     }
 }
 
 /// Poll only visible receivers. Their roots can load or unload in another dimension.
 pub fn tick(api: crate::Runtime, world: World<'_>) {
+    if !HAS_VIEWS.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
     let pending: Vec<_> = {
         let Ok(mut views) = VIEWS.lock() else { return };
         if views.is_empty() {
+            HAS_VIEWS.store(false, std::sync::atomic::Ordering::Release);
             return;
         }
         let Some(dimension) = world.dimension_id() else {
             return;
         };
-        views
+        let extracted = views
             .extract_if(.., |view| view.site.dimension == dimension)
-            .collect()
+            .collect();
+        HAS_VIEWS.store(!views.is_empty(), std::sync::atomic::Ordering::Release);
+        extracted
     };
     let Some((managed, menu)) = craft::managed() else {
         return;
