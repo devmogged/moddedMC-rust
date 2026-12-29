@@ -2199,6 +2199,7 @@ unsafe extern "C" fn snapshot_living_root(raw: EntityRef, out: Sink) -> bool {
     // Same native eligibility predicate as the v2 storable-mob observation:
     // saveable living root, alive, registered or ordinary, no player, vehicle,
     // passengers or sleeping. Unlike v1 save, this never authorizes restoration.
+    // SAFETY: raw is still borrowed by the caller for this synchronous request.
     if unsafe { storable_mob(raw) } == 0 {
         return false;
     }
@@ -2212,6 +2213,7 @@ unsafe extern "C" fn snapshot_living_root(raw: EntityRef, out: Sink) -> bool {
     };
     // Do not publish a snapshot of an actor that ceased to be eligible while
     // serializing; the recorded UUID and physical carrier must still be valid.
+    // SAFETY: serialization did not consume the caller's synchronous entity borrow.
     if unsafe { storable_mob(raw) } == 0 || registered_kind(base) != kind {
         return false;
     }
