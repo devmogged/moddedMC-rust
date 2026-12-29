@@ -424,7 +424,19 @@ fn hatch(world: World<'_>, pos: Pos, state: u32, egg: &Clutch, nearest: Option<(
                     && let Some((distance, owner)) = nearest
                     && distance < 100.
                 {
-                    mobs.update_native_pet(baby, owner, true);
+                    // A newly hatched ordinary Vallumraptor retains its released
+                    // 28 health. Its native Wolf carrier's tame setter otherwise
+                    // replaces both the registered maximum and health with 40.
+                    let raptor =
+                        kind == "alexscaves:vallumraptor" && mobs.health(baby) == Some((28., 28.));
+                    if mobs.update_native_pet(baby, owner, true)
+                        && raptor
+                        && mobs.health(baby) == Some((40., 40.))
+                        && let Ok(health) = mobs::require_health()
+                        && health.set_attribute(baby, "minecraft:max_health", 28.)
+                    {
+                        let _ = health.set(baby, 28.);
+                    }
                 }
             });
         }
