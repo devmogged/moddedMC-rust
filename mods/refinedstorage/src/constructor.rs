@@ -1097,22 +1097,55 @@ fn place_fluid(
     destination: (Pos, u32),
     fluid: &Fluid,
 ) -> DropResult {
-    let Ok(placement) = moddedmc_api::fluid_world::require_machine_source_placement()
-        .or_else(|_| moddedmc_api::fluid_world::require_source_placement())
-    else {
+    let vanilla = placement_cue(fluid);
+    let Some(cue) = vanilla.or_else(|| registered_machine_cue(fluid)) else {
         return DropResult::Skipped;
     };
-    let Some(sources) = BucketTargets::network(api, world, net, false) else {
-        return DropResult::Skipped;
+    let (placement, sources) = if vanilla.is_some() {
+        let Ok(placement) = fluid_world::require_machine_source_placement()
+            .or_else(|_| fluid_world::require_source_placement())
+        else {
+            return DropResult::Skipped;
+        };
+        let Some(sources) = BucketTargets::network(api, world, net, false) else {
+            return DropResult::Skipped;
+        };
+        (placement, sources)
+    } else {
+        let Ok(placement) = fluid_world::require_machine_source_placement() else {
+            return DropResult::Skipped;
+        };
+        let Some(targets) = storage_policy::targets(api, world, net, false) else {
+            return DropResult::Skipped;
+        };
+        // A custom native source currently uses only ordinary owned digital
+        // banks. Refuse a mixed provider order rather than skip its candidates.
+        if targets.iter().any(storage_policy::Target::is_interface)
+            || transfer::external_connections(world, net, false)
+                .iter()
+                .any(|(_, policy)| policy.can_extract)
+        {
+            return DropResult::Skipped;
+        }
+        (placement, BucketTargets::digital(targets))
     };
-    place_funded_fluid(
+    let result = place_funded_fluid(
         api,
         world,
         (world, &sources),
         destination.0,
         fluid,
+        cue,
         |banks| placement.place(world, destination, &fluid.id, banks),
-    )
+    );
+    // Custom callback-bearing registrations are fail-closed in the host.
+    // Missing custom stock must not start a new autocraft through this
+    // bounded ordinary paid-placement route.
+    if vanilla.is_none() && result == DropResult::Missing {
+        DropResult::Skipped
+    } else {
+        result
+    }
 }
 
 /// A complete native source and its sound belong to the destination world,
@@ -1123,11 +1156,9 @@ fn place_funded_fluid(
     (source_world, sources): (World<'_>, &BucketTargets),
     target: Pos,
     fluid: &Fluid,
+    cue: &str,
     compare: impl FnOnce(&[Participant<'_>]) -> bool,
 ) -> DropResult {
-    let Some(cue) = placement_cue(fluid) else {
-        return DropResult::Skipped;
-    };
     let Some(edits) = sources.prepare(source_world, fluid, false, Some(ACTOR)) else {
         return DropResult::Missing;
     };
@@ -1154,6 +1185,28 @@ fn placement_cue(fluid: &Fluid) -> Option<&'static str> {
         "minecraft:lava" => Some("minecraft:item.bucket.empty_lava"),
         _ => None,
     }
+}
+
+/// Read only the live native identity and release cue. The host independently
+/// fences the exact source block and refuses any custom placement callback.
+fn registered_machine_cue(fluid: &Fluid) -> Option<&'static str> {
+    if !fluid.components.is_empty() {
+        return None;
+    }
+    let identity = fluid_world::require_registration().ok()?.by_fluid(&fluid.id)?;
+    if identity.source != fluid.id {
+        return None;
+    }
+    let native = fluid_world::require_placement().ok()?.definition(&fluid.id)?;
+    if native.properties.experience_vaporize_on_placement {
+        return None;
+    }
+    let lava = moddedmc_api::tags::require().ok()?.values("fluid", "minecraft:lava")?;
+    Some(if lava.iter().any(|id| id == &fluid.id) {
+        "minecraft:item.bucket.empty_lava"
+    } else {
+        "minecraft:item.bucket.empty"
+    })
 }
 
 fn emit_fluid_placement(api: Runtime, world: World<'_>, target: Pos, cue: &str) -> DropResult {
@@ -1327,15 +1380,23 @@ pub fn work_linked(
                     MachinePayment::Paid => emit_fluid_placement(api, local, target, cue),
                     MachinePayment::Refused => DropResult::Missing,
                     MachinePayment::FarOnly => {
-                        place_funded_fluid(api, local, (remote, &sources), target, fluid, |banks| {
-                            placement.compare(
-                                local,
-                                target_edit(),
-                                &local_guards,
-                                remote,
-                                &bridge::with_route(banks, &remote_route),
-                            )
-                        })
+                        place_funded_fluid(
+                            api,
+                            local,
+                            (remote, &sources),
+                            target,
+                            fluid,
+                            cue,
+                            |banks| {
+                                placement.compare(
+                                    local,
+                                    target_edit(),
+                                    &local_guards,
+                                    remote,
+                                    &bridge::with_route(banks, &remote_route),
+                                )
+                            },
+                        )
                     }
                 };
                 let indicator = if result == DropResult::Missing {
@@ -1388,6 +1449,26 @@ fn run_schedule(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn machine_fluid_cues_keep_vanilla_and_reject_typed_sources() {
+        let water = Fluid {
+            id: "minecraft:water".into(),
+            components: Compound::new(),
+        };
+        let lava = Fluid {
+            id: "minecraft:lava".into(),
+            components: Compound::new(),
+        };
+        let typed = Fluid {
+            id: "alexscaves:acid".into(),
+            components: Compound::from([("variant".into(), Value::Int(1))]),
+        };
+        assert_eq!(placement_cue(&water), Some("minecraft:item.bucket.empty"));
+        assert_eq!(placement_cue(&lava), Some("minecraft:item.bucket.empty_lava"));
+        assert!(placement_cue(&typed).is_none());
+        assert!(registered_machine_cue(&typed).is_none());
+    }
 
     #[test]
     fn constructor_keeps_old_bucket_items_and_compacts_new_typed_filters() {

@@ -1,0 +1,342 @@
+# packages: alexscaves.mmc refinedstorage.mmc
+# Same actual finite controller, physical Acid/lava bucket deposits and ordinary native source/cold refill.
+seed 2179
+area 0 148 0 15 159 15
+properties save-player-data=true
+gamerules deterministic
+config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+start
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is 40 tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 15 159 15
+expect ^Test passed$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:block_drops true
+cmd fill 0 149 0 15 149 15 minecraft:stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+# Controlled apparatus only: ordinary finite charged Controller, empty typed bank, disconnected Constructor, narrow stone spillway. No synthetic fluid-bank writes.
+cmd setblock 5 150 5 refinedstorage:controller
+cmd data merge block 5 150 5 {stored:90000L}
+cmd setblock 4 150 5 refinedstorage:64b_fluid_storage_block
+cmd setblock 5 150 6 refinedstorage:grid[facing=south]
+cmd setblock 7 150 5 refinedstorage:constructor[facing=east]
+cmd fill 8 150 4 11 150 4 minecraft:stone
+cmd fill 8 150 6 11 150 6 minecraft:stone
+cmd setblock 11 150 5 minecraft:stone
+cmd setblock 8 150 5 minecraft:stone
+cmd setworldspawn 5 150 8
+cmd execute if data block 5 150 5 {stored:90000L} if data block 5 150 5 {capacity:100000L} unless data block 4 150 5 refinedstorage_storage_block.fluids[0] if block 6 150 5 minecraft:air if block 8 150 5 minecraft:stone run say RSACID_EMPTY_FINITE_BANK
+expect \bRSACID_EMPTY_FINITE_BANK$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with alexscaves:acid_bucket 1
+cmd item replace entity TestClient hotbar.1 with alexscaves:acid_bucket 1
+cmd item replace entity TestClient hotbar.2 with minecraft:lava_bucket 1
+cmd item replace entity TestClient hotbar.3 with alexscaves:acid_bucket 1
+cmd item replace entity TestClient hotbar.7 with minecraft:diamond[minecraft:custom_data={AcidPaid:7201}] 7
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:acid_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:acid_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:acid_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{AcidPaid:7201}}}] unless data block 4 150 5 refinedstorage_storage_block.fluids[{id:"alexscaves:acid"}] unless data block 4 150 5 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RSACID_REAL_BUCKET_FUNDS
+expect \bRSACID_REAL_BUCKET_FUNDS$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd tp TestClient 5.5 150 8.5 180 25
+client wait_position {"pos":[5.5,150,8.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.5,6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,6]}
+client-step 16 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 56 tick\(s\)$
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 68 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/81/item","equals":"alexscaves:acid_bucket"}
+client assert_result {"pointer":"/slots/81/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 80 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"alexscaves:acid_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":4,"button":1,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 92 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 104 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:acid_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{AcidPaid:7201}}}] if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"alexscaves:acid",amount:1000L}] unless data block 4 150 5 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RSACID_PAID_DEPOSIT_1
+expect \bRSACID_PAID_DEPOSIT_1$
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"alexscaves:acid_bucket"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 116 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"alexscaves:acid_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":4,"button":1,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 128 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 140 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:acid_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{AcidPaid:7201}}}] if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"alexscaves:acid",amount:2000L}] unless data block 4 150 5 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RSACID_PAID_DEPOSIT_2
+expect \bRSACID_PAID_DEPOSIT_2$
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 152 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":4,"button":1,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 164 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 176 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:acid_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{AcidPaid:7201}}}] if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"alexscaves:acid",amount:2000L}] if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RSACID_PAID_DEPOSIT_3
+expect \bRSACID_PAID_DEPOSIT_3$
+client-step 16 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 192 tick\(s\)$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd tp TestClient 7.5 150 8.5 180 25
+client wait_position {"pos":[7.5,150,8.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[7.5,150.5,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,150,5]}
+client-step 16 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 208 tick\(s\)$
+client read_screen
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 220 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"alexscaves:acid_bucket"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 232 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"alexscaves:acid_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 244 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"alexscaves:acid_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"alexscaves:acid_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 256 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is 272 tick\(s\)$
+cmd data get block 7 150 5 refinedstorage_constructor.fluid_filters[0].id
+expect following block data: "alexscaves:acid"$
+cmd data get block 7 150 5 refinedstorage_constructor.fluid_filters[0].amount
+expect following block data: 1000L$
+cmd execute if data block 7 150 5 refinedstorage_constructor.fluid_filters[{id:"alexscaves:acid",amount:1000L}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:acid_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{AcidPaid:7201}}}] if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"alexscaves:acid",amount:2000L}] if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RSACID_REAL_GHOST_SAMPLE_UNSPENT
+expect \bRSACID_REAL_GHOST_SAMPLE_UNSPENT$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd setblock 6 150 5 refinedstorage:cable
+tick 60
+completed-clock
+cmd time query gametime
+expect ^The game time is 332 tick\(s\)$
+cmd execute if data block 7 150 5 refinedstorage_constructor.fluid_filters[{id:"alexscaves:acid",amount:1000L}] if block 8 150 5 minecraft:stone if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"alexscaves:acid",amount:2000L}] if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:acid_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{AcidPaid:7201}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RSACID_BLOCKED_ZERO_DEBIT
+expect \bRSACID_BLOCKED_ZERO_DEBIT$
+cmd setblock 8 150 5 minecraft:air
+tick 60
+completed-clock
+cmd time query gametime
+expect ^The game time is 392 tick\(s\)$
+cmd execute if block 8 150 5 alexscaves:acid[level=0] if block 9 150 5 alexscaves:acid unless block 9 150 5 alexscaves:acid[level=0] if data block 7 150 5 refinedstorage_constructor.fluid_filters[{id:"alexscaves:acid",amount:1000L}] if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"alexscaves:acid",amount:1000L}] if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:acid_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{AcidPaid:7201}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RSACID_NATIVE_SOURCE_AND_FLOW_PAID
+expect \bRSACID_NATIVE_SOURCE_AND_FLOW_PAID$
+client assert_sound {"id":"minecraft:item.bucket.empty","since_tick":0}
+tick 60
+completed-clock
+cmd time query gametime
+expect ^The game time is 452 tick\(s\)$
+cmd execute if block 8 150 5 alexscaves:acid[level=0] if block 9 150 5 alexscaves:acid unless block 9 150 5 alexscaves:acid[level=0] if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"alexscaves:acid",amount:1000L}] if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:acid_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{AcidPaid:7201}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RSACID_EXISTING_SOURCE_ZERO_DEBIT
+expect \bRSACID_EXISTING_SOURCE_ZERO_DEBIT$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 452 tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 457 tick\(s\)$
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if block 8 150 5 alexscaves:acid[level=0] if block 9 150 5 alexscaves:acid unless block 9 150 5 alexscaves:acid[level=0] if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"alexscaves:acid",amount:1000L}] if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block 7 150 5 refinedstorage_constructor.fluid_filters[{id:"alexscaves:acid",amount:1000L}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:acid_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{AcidPaid:7201}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RSACID_COLD_SOURCE_BANK_AND_PAYER
+expect \bRSACID_COLD_SOURCE_BANK_AND_PAYER$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+# Controlled cable cut prevents the Constructor from claiming the remaining paid bank while the first real source is physically scooped and used as the adjacent seed.
+cmd setblock 6 150 5 minecraft:air
+cmd tp TestClient 8.5 151 6.5 180 50
+client wait_position {"pos":[8.5,151,6.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[8.5,150.73,5.5]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 469 tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:acid_bucket",count:1}] if block 6 150 5 minecraft:air unless block 8 150 5 alexscaves:acid[level=0] if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"alexscaves:acid",amount:1000L}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:acid_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{AcidPaid:7201}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block 7 150 5 refinedstorage_constructor.fluid_filters[{id:"alexscaves:acid",amount:1000L}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RSACID_ACTUAL_COLD_BUCKET_SCOOP
+expect \bRSACID_ACTUAL_COLD_BUCKET_SCOOP$
+tick 60
+completed-clock
+cmd time query gametime
+expect ^The game time is 529 tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:acid_bucket",count:1}] if block 8 150 5 minecraft:air if block 9 150 5 minecraft:air if block 6 150 5 minecraft:air if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"alexscaves:acid",amount:1000L}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:acid_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{AcidPaid:7201}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block 7 150 5 refinedstorage_constructor.fluid_filters[{id:"alexscaves:acid",amount:1000L}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RSACID_FIRST_FLOW_FULLY_DRAINED
+expect \bRSACID_FIRST_FLOW_FULLY_DRAINED$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+# Use that same paid real Acid bucket on the flat spillway floor. It becomes a separate ordinary source and returns the original empty shell. No fluid is injected.
+cmd tp TestClient 9.5 151 6.5 180 70
+client wait_position {"pos":[9.5,151,6.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[9.5,149.7,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,149,5]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 541 tick\(s\)$
+cmd execute if block 9 150 5 alexscaves:acid[level=0] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if block 6 150 5 minecraft:air if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"alexscaves:acid",amount:1000L}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:acid_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{AcidPaid:7201}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block 7 150 5 refinedstorage_constructor.fluid_filters[{id:"alexscaves:acid",amount:1000L}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RSACID_ACTUAL_ADJACENT_SEED_PAID
+expect \bRSACID_ACTUAL_ADJACENT_SEED_PAID$
+tick 60
+completed-clock
+cmd time query gametime
+expect ^The game time is 601 tick\(s\)$
+cmd execute if block 9 150 5 alexscaves:acid[level=0] if block 8 150 5 alexscaves:acid[level=1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if block 6 150 5 minecraft:air if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"alexscaves:acid",amount:1000L}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:acid_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{AcidPaid:7201}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block 7 150 5 refinedstorage_constructor.fluid_filters[{id:"alexscaves:acid",amount:1000L}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RSACID_EXACT_NATIVE_NONFALLING_PREIMAGE
+expect \bRSACID_EXACT_NATIVE_NONFALLING_PREIMAGE$
+cmd setblock 6 150 5 refinedstorage:cable
+tick 60
+completed-clock
+cmd time query gametime
+expect ^The game time is 661 tick\(s\)$
+cmd execute if block 9 150 5 alexscaves:acid[level=0] if block 8 150 5 alexscaves:acid[level=0] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data block 4 150 5 refinedstorage_storage_block.fluids[{id:"alexscaves:acid"}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:acid_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{AcidPaid:7201}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block 7 150 5 refinedstorage_constructor.fluid_filters[{id:"alexscaves:acid",amount:1000L}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RSACID_COLD_REAL_SECOND_PAID_SOURCE
+expect \bRSACID_COLD_REAL_SECOND_PAID_SOURCE$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+# One more genuine scoop of the second paid source produces the final carried Acid. The adjacent real seed now fills the eligible target with ordinary non-source flow; the powered Constructor has no Acid remaining and must not copy a source.
+cmd tp TestClient 8.5 151 6.5 180 50
+client wait_position {"pos":[8.5,151,6.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[8.5,150.73,5.5]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 673 tick\(s\)$
+cmd execute if block 9 150 5 alexscaves:acid[level=0] unless block 8 150 5 alexscaves:acid[level=0] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:acid_bucket",count:1}] unless data block 4 150 5 refinedstorage_storage_block.fluids[{id:"alexscaves:acid"}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:acid_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{AcidPaid:7201}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block 7 150 5 refinedstorage_constructor.fluid_filters[{id:"alexscaves:acid",amount:1000L}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RSACID_ACTUAL_SECOND_PAID_BUCKET
+expect \bRSACID_ACTUAL_SECOND_PAID_BUCKET$
+tick 60
+completed-clock
+cmd time query gametime
+expect ^The game time is 733 tick\(s\)$
+cmd execute if block 9 150 5 alexscaves:acid[level=0] if block 8 150 5 alexscaves:acid[level=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:acid_bucket",count:1}] unless data block 4 150 5 refinedstorage_storage_block.fluids[{id:"alexscaves:acid"}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:acid_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{AcidPaid:7201}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block 7 150 5 refinedstorage_constructor.fluid_filters[{id:"alexscaves:acid",amount:1000L}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RSACID_ZERO_FUNDS_VALID_NONFALLING_REFUSAL
+expect \bRSACID_ZERO_FUNDS_VALID_NONFALLING_REFUSAL$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 733 tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 738 tick\(s\)$
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if block 9 150 5 alexscaves:acid[level=0] if block 8 150 5 alexscaves:acid[level=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:acid_bucket",count:1}] unless data block 4 150 5 refinedstorage_storage_block.fluids[{id:"alexscaves:acid"}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:acid_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{AcidPaid:7201}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data block 4 150 5 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block 7 150 5 refinedstorage_constructor.fluid_filters[{id:"alexscaves:acid",amount:1000L}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RSACID_FINAL_COLD_TWO_MEASURES_NO_COPY
+expect \bRSACID_FINAL_COLD_TWO_MEASURES_NO_COPY$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+client assert_no_render_errors
+client disconnect
+stop
