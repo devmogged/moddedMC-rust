@@ -27,6 +27,10 @@ cmd scoreboard objectives add base_count dummy
 cmd scoreboard players set #shots base_count 0
 cmd execute as @e[tag=baseline_shot] run scoreboard players add #shots base_count 1
 await-cmd 6 ^Test passed && execute if score #shots base_count matches 1
+# Vanilla rolls 10 to 50 ticks before turning. A short first leg can turn back
+# into the shooter. Use the longest vanilla leg on both genuine shots.
+cmd execute unless entity @e[tag=baseline_shot,nbt={Steps:50}] run data modify entity @e[tag=baseline_shot,limit=1] Steps set value 50
+await-cmd 6 ^Test passed && execute as @e[tag=baseline_shot,nbt={Steps:50,Dir:4b}] if data entity @s Owner if data entity @s Target
 cmd data get entity @e[tag=baseline_shot,limit=1] UUID
 await 6 following entity data: \[I;
 # The same live shooter stays in-world but cannot fire a second shot.
@@ -71,6 +75,9 @@ cmd scoreboard objectives add guard_count dummy
 cmd scoreboard players set #shots guard_count 0
 cmd execute as @e[tag=marked_owned_shot] run scoreboard players add #shots guard_count 1
 await-cmd 6 ^Test passed && execute if score #shots guard_count matches 1
+# Match the unguarded shot without changing its owner, target or motion.
+cmd execute unless entity @e[tag=marked_owned_shot,nbt={Steps:50}] run data modify entity @e[tag=marked_owned_shot,limit=1] Steps set value 50
+await-cmd 6 ^Test passed && execute as @e[tag=marked_owned_shot,nbt={Steps:50,Dir:4b}] if data entity @s Owner if data entity @s Target
 cmd data get entity @e[tag=marked_owned_shot,limit=1] UUID
 await 6 following entity data: \[I;
 # The same live shooter stays in-world but cannot fire a second shot.
