@@ -2135,6 +2135,126 @@ import net.minecraft.world.level.block.state.properties.*;
         with self.assertRaisesRegex(ValueError, "unproved embedded Catnip enum serialization"):
             port_blocks.block_defaults_module(wrong, policy, Release(wrong).sha256)
 
+    def test_native_domain_fragments_preserve_proved_enum_and_integer_values(self):
+        jar = self.fixture()
+        archive_pin = hashlib.sha256(jar.read_bytes()).hexdigest()
+        previous = {
+            "archive": {"file": jar.name, "sha256": archive_pin},
+            "bindings": {
+                "legacy": dict(self.policy("Legacy", "net/minecraft/world/level/block/BaseEntityBlock",
+                                           ["active", "waterlogged"]), boolean_constants=True),
+            },
+            "native_boolean_variants": {"legacy": "rows_and_selector"},
+            "domains": {"switch_level": dict(owner="trial/Threshold", field="LEVEL", property="level",
+                                             origin="literal", count=6)},
+            "enums": self.enum_policy(),
+        }
+        updated = dict(previous, native_domain_fragments=["tube_type", "switch_level", "whistle_size"])
+        old_rust, old_proof = port_blocks.block_defaults_module(jar, previous, archive_pin)
+        expected, proof = port_blocks.block_defaults_module(jar, updated, archive_pin)
+        self.assertEqual(proof, old_proof)
+        self.assertTrue(expected.startswith(old_rust))
+        retain = port_blocks.render_locked_domain_fragments
+        self.assertEqual(retain(old_rust, previous, updated), expected)
+        suffix = expected[len(old_rust):].decode()
+        self.assertEqual(re.findall(r'"(level=[^"]+)"', suffix), [f"level={i}" for i in range(6)])
+        self.assertEqual(re.findall(r'"(type=[^"]+)"', suffix),
+                         ["type=straight", "type=turn", "type=elbow"])
+        self.assertEqual(re.findall(r'"(size=[^"]+)"', suffix),
+                         ["size=small", "size=medium", "size=large"])
+        self.assertNotIn("EXTENSION_SHAPE_NATIVE_PROPERTIES", suffix)
+        for invalid in ([], ["unknown"], ["legacy"], ["tube_type", "tube_type"], [True], "tube_type"):
+            with self.assertRaises(ValueError):
+                retain(old_rust, previous, dict(previous, native_domain_fragments=invalid))
+        for changed in (
+                dict(updated, archive={"file": jar.name, "sha256": "0" * 64}),
+                dict(updated, native_boolean_variants={"legacy": "rows"}),
+                dict(updated, bindings={"legacy": dict(previous["bindings"]["legacy"], boolean_constants=1)}),
+                dict(updated, domains={"switch_level": dict(previous["domains"]["switch_level"], count=6.0)}),
+                dict(updated, domains={"switch_level": dict(previous["domains"]["switch_level"], count=7)}),
+                dict(updated, enums={**previous["enums"], "tube_type": dict(
+                    previous["enums"]["tube_type"], property="different")})):
+            with self.assertRaisesRegex(ValueError, "only add"):
+                retain(old_rust, previous, changed)
+        for wrong in (
+                old_rust.replace(b'const SWITCH_LEVEL: std::ops::RangeInclusive<u8> = 0..=5;',
+                                 b'const SWITCH_LEVEL: std::ops::RangeInclusive<u8> = 0..=4;'),
+                old_rust.replace(b'"straight", "turn", "elbow"', b'"straight", "straight", "elbow"'),
+                old_rust.replace(b'"straight", "turn", "elbow"', b'"straight","turn","elbow"'),
+                expected):
+            self.assertNotEqual(wrong, old_rust)
+            with self.assertRaises(ValueError):
+                retain(wrong, previous, updated)
+
+        # A protected previous module may be bound to an explicitly reviewed
+        # alternate archive. Keep the primary package pin separate, unchanged,
+        # and do not extract either archive when rendering the locked fragments.
+        root = (self.root / "domain-fragment-repo").resolve()
+        port = root / "mods" / "trial"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname="trial"\nversion="0.1.0"\n', encoding="utf-8")
+        primary = root / "primary.jar"
+        with zipfile.ZipFile(primary, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"trial","version":"primary"}')
+        primary_pin = hashlib.sha256(primary.read_bytes()).hexdigest()
+        self.assertNotEqual(primary_pin, archive_pin)
+        rule = port / "block_defaults-rules.json"
+        output = port / port_blocks.BLOCK_DEFAULTS
+        lock = port / port_modules.LOCK
+
+        def raw(value):
+            return (json.dumps(value, sort_keys=True, indent=2) + "\n").encode()
+
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+        def commit(message):
+            git("add", "mods")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", message)
+            return git("rev-parse", "HEAD")
+
+        rule.write_bytes(raw(previous))
+        output.write_bytes(old_rust)
+        old_record = {"format": 1, "mods": ["trial"], "package": "trial", "sha256": primary_pin,
+                      "modules": {"block_defaults": {"path": port_blocks.BLOCK_DEFAULTS,
+                                  "sha256": hashlib.sha256(old_rust).hexdigest(),
+                                  "rules": {rule.name: hashlib.sha256(rule.read_bytes()).hexdigest()}}}}
+        old_lock = raw(old_record)
+        lock.write_bytes(old_lock)
+        git("init", "-q")
+        revision = commit("protected exact prior domain module")
+        git("update-ref", "refs/remotes/origin/main", revision)
+        rule.write_bytes(raw(updated))
+        commit("reviewed property fragment selection")
+        entries = [{"port": str(port)}]
+        with patch.object(port_modules, "ROOT", root):
+            output.write_bytes(old_rust + b"\n")
+            with self.assertRaisesRegex(ValueError, "exact old or complete rendered pair"):
+                port_modules.render_locked_domain_fragments(entries, revision, write=True)
+            output.write_bytes(old_rust)
+            self.assertEqual(lock.read_bytes(), old_lock)
+            manifest = root / "manifest.json"
+            manifest.write_bytes(raw(entries))
+            command = ["--render-locked-domain-fragments", str(manifest),
+                       "--prior-commit", revision, "--json"]
+            with redirect_stdout(io.StringIO()) as preview:
+                self.assertEqual(port_batch.main(command), 1)
+            receipt = json.loads(preview.getvalue())
+            self.assertFalse(receipt["fresh_archive_verified"])
+            self.assertEqual(receipt["ports"][0]["retained_domain_archive"], previous["archive"])
+            self.assertEqual(receipt["ports"][0]["primary_sha256"], primary_pin)
+            self.assertEqual(receipt["ports"][0]["changes"], [port_blocks.BLOCK_DEFAULTS, port_modules.LOCK])
+            with redirect_stdout(io.StringIO()) as applied:
+                self.assertEqual(port_batch.main(command + ["--write"]), 0)
+            self.assertEqual(json.loads(applied.getvalue()), receipt)
+            with redirect_stdout(io.StringIO()) as clean:
+                self.assertEqual(port_batch.main(command), 0)
+            self.assertEqual(json.loads(clean.getvalue())["ports"][0]["changes"], [])
+            self.assertEqual(output.read_bytes(), expected)
+            record = json.loads(lock.read_bytes())
+            self.assertEqual(record["sha256"], primary_pin)
+            self.assertEqual(record["modules"]["block_defaults"]["sha256"], hashlib.sha256(expected).hexdigest())
+
     def test_generic_property_erasure_still_requires_exact_unfiltered_enum_factory(self):
         jar = self.fixture()
         digest = Release(jar).sha256
