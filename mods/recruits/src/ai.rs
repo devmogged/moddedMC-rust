@@ -13,7 +13,10 @@ pub(crate) use owner_hit::clear as clear_owner_hit;
 
 use std::{
     collections::HashMap,
-    sync::{LazyLock, Mutex, PoisonError},
+    sync::{
+        LazyLock, Mutex, PoisonError,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
 };
 
 use moddedmc_api::{
@@ -22,7 +25,7 @@ use moddedmc_api::{
     entities::{
         ENTITY_ALIVE, Entity, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW,
     },
-    mob_ai::{Goal, MobAi, goal_control, goal_phase},
+    mob_ai::{self, Goal, MobAi, StatefulGoal, goal_control, goal_phase},
     tick_count,
 };
 
@@ -48,6 +51,35 @@ const FLEE_FIRE: u64 = 13;
 const FLOAT: u64 = 14;
 const WATCH_PLAYER: u64 = 16;
 const LOOK_AROUND: u64 = 17;
+const PRESENCE: u64 = 18;
+
+static LIVE_RECRUITS: AtomicUsize = AtomicUsize::new(0);
+static PRESENCE_TRACKED: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn has_live_recruits() -> bool {
+    !PRESENCE_TRACKED.load(Ordering::Acquire) || LIVE_RECRUITS.load(Ordering::Acquire) > 0
+}
+
+struct RecruitPresence;
+
+impl Default for RecruitPresence {
+    fn default() -> Self {
+        LIVE_RECRUITS.fetch_add(1, Ordering::Release);
+        Self
+    }
+}
+
+impl Drop for RecruitPresence {
+    fn drop(&mut self) {
+        LIVE_RECRUITS.fetch_sub(1, Ordering::Release);
+    }
+}
+
+impl StatefulGoal for RecruitPresence {
+    fn can_start(&mut self, _world: World<'_>, _mob: Entity<'_>) -> bool {
+        false
+    }
+}
 
 // RecruitWanderGoal restricts ground wandering to 20 blocks from goal start.
 const PATROL_DISTANCE: f64 = 20.0;
@@ -394,6 +426,18 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
                 controls,
             },
         )?;
+    }
+    if let Ok(stateful) = mob_ai::require_stateful_goals() {
+        stateful.add::<RecruitPresence>(
+            reg,
+            &Goal {
+                kind,
+                key: PRESENCE,
+                priority: 15,
+                controls: 0,
+            },
+        )?;
+        PRESENCE_TRACKED.store(true, Ordering::Release);
     }
     Ok(())
 }
@@ -1201,7 +1245,15 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
         .map_or((center, center), |body| (body.min, body.max));
     let (min, max) = target_search_bounds(body_min, body_max);
     let candidates = entities
-        .entities_in(world, min, max, mob.id())
+        .entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING,
+        )
         .into_iter()
         .filter(|id| target_allowed(state, world, mob, *id, false, &factions))
         .filter_map(|id| {

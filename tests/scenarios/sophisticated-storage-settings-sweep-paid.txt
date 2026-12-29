@@ -1,0 +1,313 @@
+# Ordinary paid unlinked Barrel settings: Native per-slot physical single-click controls, matching Stock real graphical sweep.
+# -Seed 26621
+mods target/mods/sophisticated-storage.mmc
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+await-cmd 45 ^Completed overworld game time 6621001: 0 tick\(s\)$ && tick query completed 6621001
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6621002: 5 tick\(s\)$ && tick query completed 6621002
+await-cmd 30 \bSWEEP_LOADED$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 run say SWEEP_LOADED
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 1
+await-cmd 30 \bSWEEP_ARENA_READY$ && execute if block 4 149 4 minecraft:smooth_stone if block 4 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SWEEP_ARENA_READY
+botstart SweepKeeper
+await 30 \[bot\] joined as SweepKeeper
+bot physics manual
+cmd gamemode survival SweepKeeper
+cmd tp SweepKeeper 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+await-cmd 30 SweepKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity SweepKeeper UUID
+cmd item replace entity SweepKeeper hotbar.0 with sophisticatedstorage:barrel 1
+cmd item replace entity SweepKeeper hotbar.1 with minecraft:diamond[minecraft:custom_data={SettingsSweep:6621}] 3
+cmd item replace entity SweepKeeper hotbar.2 with minecraft:emerald[minecraft:custom_data={SettingsSweep:6622}] 4
+cmd item replace entity SweepKeeper hotbar.3 with minecraft:gold_ingot[minecraft:custom_data={SettingsSweep:6623}] 5
+cmd item replace entity SweepKeeper hotbar.4 with minecraft:iron_nugget[minecraft:custom_data={SettingsSweep:6624}] 1
+await-cmd 30 \bSWEEP_REAL_SURVIVAL_FUNDING$ && execute if entity @a[name=SweepKeeper,gamemode=survival,limit=1] if data entity SweepKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:barrel",count:1}] if data entity SweepKeeper Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] if data entity SweepKeeper Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data entity SweepKeeper Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] if data entity SweepKeeper Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] unless data entity SweepKeeper Inventory[{Slot:8b}] if block 4 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SWEEP_REAL_SURVIVAL_FUNDING
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot look-at 4.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 4\.5 149\.99 4\.5$
+bot place 4 149 4 up
+await 15 ^\[bot\] did: place 4 149 4 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621003: 29 tick\(s\)$ && tick query completed 6621003
+await-cmd 30 \bSWEEP_REAL_BARREL_PAID$ && execute if entity @a[name=SweepKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity SweepKeeper Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 Items[0] unless data block 4 150 4 "sophisticatedstorage:memorySlots" unless data block 4 150 4 "sophisticatedstorage:noSortSlots" if data entity SweepKeeper Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] if data entity SweepKeeper Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data entity SweepKeeper Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] if data entity SweepKeeper Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] run say SWEEP_REAL_BARREL_PAID
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621004: 53 tick\(s\)$ && tick query completed 6621004
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 64 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 64 minecraft:diamond 3$
+bot inventory-click 64 shift-left
+await 15 ^\[bot\] did: inventory-click 64 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621005: 73 tick\(s\)$ && tick query completed 6621005
+bot expect inventory-within 12 slot 0 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 3$
+bot expect inventory-within 12 slot 64 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 64 minecraft:air 0$
+await-cmd 30 \bSWEEP_CARGO_1_PAID$ && execute if entity @a[name=SweepKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity SweepKeeper Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] unless data block 4 150 4 Items[1] unless data entity SweepKeeper Inventory[{id:"minecraft:diamond"}] if data entity SweepKeeper Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data entity SweepKeeper Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] if data entity SweepKeeper Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] run say SWEEP_CARGO_1_PAID
+bot expect inventory-within 12 slot 65 minecraft:emerald 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 65 minecraft:emerald 4$
+bot inventory-click 65 shift-left
+await 15 ^\[bot\] did: inventory-click 65 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621006: 93 tick\(s\)$ && tick query completed 6621006
+bot expect inventory-within 12 slot 1 minecraft:emerald 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 4$
+bot expect inventory-within 12 slot 65 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 65 minecraft:air 0$
+await-cmd 30 \bSWEEP_CARGO_2_PAID$ && execute if entity @a[name=SweepKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity SweepKeeper Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] unless data block 4 150 4 Items[2] unless data entity SweepKeeper Inventory[{id:"minecraft:diamond"}] unless data entity SweepKeeper Inventory[{id:"minecraft:emerald"}] if data entity SweepKeeper Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] if data entity SweepKeeper Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] run say SWEEP_CARGO_2_PAID
+bot expect inventory-within 12 slot 66 minecraft:gold_ingot 5
+await 15 ^\[bot\] did: expect inventory-within 12 slot 66 minecraft:gold_ingot 5$
+bot inventory-click 66 shift-left
+await 15 ^\[bot\] did: inventory-click 66 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621007: 113 tick\(s\)$ && tick query completed 6621007
+bot expect inventory-within 12 slot 2 minecraft:gold_ingot 5
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 66 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 66 minecraft:air 0$
+await-cmd 30 \bSWEEP_CARGO_3_PAID$ && execute if entity @a[name=SweepKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity SweepKeeper Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[3] unless data entity SweepKeeper Inventory[{id:"minecraft:diamond"}] unless data entity SweepKeeper Inventory[{id:"minecraft:emerald"}] unless data entity SweepKeeper Inventory[{id:"minecraft:gold_ingot"}] if data entity SweepKeeper Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] run say SWEEP_CARGO_3_PAID
+await-cmd 30 \bSWEEP_THREE_REAL_STACKS$ && execute if entity @a[name=SweepKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity SweepKeeper Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[3] unless data entity SweepKeeper Inventory[{id:"minecraft:diamond"}] unless data entity SweepKeeper Inventory[{id:"minecraft:emerald"}] unless data entity SweepKeeper Inventory[{id:"minecraft:gold_ingot"}] if data entity SweepKeeper Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] run say SWEEP_THREE_REAL_STACKS
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 SweepKeeper has the following entity data: \[.*\]$ && data get entity SweepKeeper Inventory
+bot expect inventory-within 12 slot 33 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 33 minecraft:redstone 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 33 shift-left
+await 15 ^\[bot\] did: inventory-click 33 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621008: 133 tick\(s\)$ && tick query completed 6621008
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621009: 157 tick\(s\)$ && tick query completed 6621009
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621010: 181 tick\(s\)$ && tick query completed 6621010
+bot expect inventory-within 12 slot 0 minecraft:diamond 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 1$
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 1$
+await-cmd 30 \bSWEEP_MEMORY_LEFT_ONLY_TWO$ && execute if entity @a[name=SweepKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity SweepKeeper Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[3] unless data entity SweepKeeper Inventory[{id:"minecraft:diamond"}] unless data entity SweepKeeper Inventory[{id:"minecraft:emerald"}] unless data entity SweepKeeper Inventory[{id:"minecraft:gold_ingot"}] if data entity SweepKeeper Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond","1":"minecraft:emerald"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 4 150 4 "sophisticatedstorage:noSortSlots" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_MEMORY_LEFT_ONLY_TWO
+bot inventory-click 2 left
+await 15 ^\[bot\] did: inventory-click 2 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621011: 205 tick\(s\)$ && tick query completed 6621011
+await-cmd 30 \bSWEEP_MEMORY_SINGLE_THIRD$ && execute if entity @a[name=SweepKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity SweepKeeper Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[3] unless data entity SweepKeeper Inventory[{id:"minecraft:diamond"}] unless data entity SweepKeeper Inventory[{id:"minecraft:emerald"}] unless data entity SweepKeeper Inventory[{id:"minecraft:gold_ingot"}] if data entity SweepKeeper Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond","1":"minecraft:emerald","2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_MEMORY_SINGLE_THIRD
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621012: 229 tick\(s\)$ && tick query completed 6621012
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621013: 253 tick\(s\)$ && tick query completed 6621013
+await-cmd 30 \bSWEEP_MEMORY_LEFT_IDEMPOTENT$ && execute if entity @a[name=SweepKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity SweepKeeper Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[3] unless data entity SweepKeeper Inventory[{id:"minecraft:diamond"}] unless data entity SweepKeeper Inventory[{id:"minecraft:emerald"}] unless data entity SweepKeeper Inventory[{id:"minecraft:gold_ingot"}] if data entity SweepKeeper Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond","1":"minecraft:emerald","2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_MEMORY_LEFT_IDEMPOTENT
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 53 left
+await 15 ^\[bot\] did: inventory-click 53 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621014: 273 tick\(s\)$ && tick query completed 6621014
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 0 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 3$
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621015: 293 tick\(s\)$ && tick query completed 6621015
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+await-cmd 30 \bSWEEP_REAL_DIAMOND_REFUNDED$ && execute if entity @a[name=SweepKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity SweepKeeper Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 Items[{Slot:0b}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[2] if data entity SweepKeeper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] unless data entity SweepKeeper Inventory[{id:"minecraft:emerald"}] unless data entity SweepKeeper Inventory[{id:"minecraft:gold_ingot"}] if data entity SweepKeeper Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond","1":"minecraft:emerald","2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_REAL_DIAMOND_REFUNDED
+await-cmd 30 Found 3 matching item && clear SweepKeeper minecraft:diamond 0
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 SweepKeeper has the following entity data: \[.*\]$ && data get entity SweepKeeper Inventory
+bot expect inventory-within 12 slot 33 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 33 minecraft:redstone 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 33 shift-left
+await 15 ^\[bot\] did: inventory-click 33 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621016: 313 tick\(s\)$ && tick query completed 6621016
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot inventory-click 0 right
+await 15 ^\[bot\] did: inventory-click 0 right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621017: 337 tick\(s\)$ && tick query completed 6621017
+bot inventory-click 1 right
+await 15 ^\[bot\] did: inventory-click 1 right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621018: 361 tick\(s\)$ && tick query completed 6621018
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 1$
+await-cmd 30 \bSWEEP_MEMORY_RIGHT_EMPTY_AND_OCCUPIED$ && execute if entity @a[name=SweepKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity SweepKeeper Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 Items[{Slot:0b}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[2] if data entity SweepKeeper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] unless data entity SweepKeeper Inventory[{id:"minecraft:emerald"}] unless data entity SweepKeeper Inventory[{id:"minecraft:gold_ingot"}] if data entity SweepKeeper Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_MEMORY_RIGHT_EMPTY_AND_OCCUPIED
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 48 left
+await 15 ^\[bot\] did: inventory-click 48 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621019: 381 tick\(s\)$ && tick query completed 6621019
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621020: 405 tick\(s\)$ && tick query completed 6621020
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621021: 429 tick\(s\)$ && tick query completed 6621021
+await-cmd 30 \bSWEEP_NOSORT_LEFT_EMPTY_AND_OCCUPIED$ && execute if entity @a[name=SweepKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity SweepKeeper Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 Items[{Slot:0b}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[2] if data entity SweepKeeper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] unless data entity SweepKeeper Inventory[{id:"minecraft:emerald"}] unless data entity SweepKeeper Inventory[{id:"minecraft:gold_ingot"}] if data entity SweepKeeper Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;0,1]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_NOSORT_LEFT_EMPTY_AND_OCCUPIED
+await-cmd 30 \b4, 150, 4 has the following block data: \[I;\s*0,\s*1\]$ && data get block 4 150 4 "sophisticatedstorage:noSortSlots"
+bot inventory-click 2 left
+await 15 ^\[bot\] did: inventory-click 2 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621022: 453 tick\(s\)$ && tick query completed 6621022
+await-cmd 30 \bSWEEP_NOSORT_SINGLE_THIRD$ && execute if entity @a[name=SweepKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity SweepKeeper Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 Items[{Slot:0b}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[2] if data entity SweepKeeper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] unless data entity SweepKeeper Inventory[{id:"minecraft:emerald"}] unless data entity SweepKeeper Inventory[{id:"minecraft:gold_ingot"}] if data entity SweepKeeper Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;0,1,2]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_NOSORT_SINGLE_THIRD
+await-cmd 30 \b4, 150, 4 has the following block data: \[I;\s*0,\s*1,\s*2\]$ && data get block 4 150 4 "sophisticatedstorage:noSortSlots"
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621023: 477 tick\(s\)$ && tick query completed 6621023
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621024: 501 tick\(s\)$ && tick query completed 6621024
+await-cmd 30 \bSWEEP_NOSORT_LEFT_IDEMPOTENT$ && execute if entity @a[name=SweepKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity SweepKeeper Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 Items[{Slot:0b}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[2] if data entity SweepKeeper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] unless data entity SweepKeeper Inventory[{id:"minecraft:emerald"}] unless data entity SweepKeeper Inventory[{id:"minecraft:gold_ingot"}] if data entity SweepKeeper Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;0,1,2]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_NOSORT_LEFT_IDEMPOTENT
+await-cmd 30 \b4, 150, 4 has the following block data: \[I;\s*0,\s*1,\s*2\]$ && data get block 4 150 4 "sophisticatedstorage:noSortSlots"
+bot inventory-click 0 right
+await 15 ^\[bot\] did: inventory-click 0 right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621025: 525 tick\(s\)$ && tick query completed 6621025
+bot inventory-click 1 right
+await 15 ^\[bot\] did: inventory-click 1 right$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621026: 549 tick\(s\)$ && tick query completed 6621026
+await-cmd 30 \bSWEEP_NOSORT_RIGHT_ONLY_TWO$ && execute if entity @a[name=SweepKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity SweepKeeper Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 Items[{Slot:0b}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[2] if data entity SweepKeeper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] unless data entity SweepKeeper Inventory[{id:"minecraft:emerald"}] unless data entity SweepKeeper Inventory[{id:"minecraft:gold_ingot"}] if data entity SweepKeeper Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;2]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_NOSORT_RIGHT_ONLY_TWO
+await-cmd 30 \b4, 150, 4 has the following block data: \[I;\s*2\]$ && data get block 4 150 4 "sophisticatedstorage:noSortSlots"
+await-cmd 30 \bSWEEP_WARM_REAL_CUSTODY_AND_SETTINGS$ && execute if entity @a[name=SweepKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity SweepKeeper Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 Items[{Slot:0b}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[2] if data entity SweepKeeper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] unless data entity SweepKeeper Inventory[{id:"minecraft:emerald"}] unless data entity SweepKeeper Inventory[{id:"minecraft:gold_ingot"}] if data entity SweepKeeper Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;2]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_WARM_REAL_CUSTODY_AND_SETTINGS
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 SweepKeeper has the following entity data: \[.*\]$ && data get entity SweepKeeper Inventory
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 SweepKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity SweepKeeper UUID
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 45 ^Completed overworld game time 6621027: 549 tick\(s\)$ && tick query completed 6621027
+await-cmd 30 \bSWEEP_COLD_BLOCK_READY$ && execute if loaded 4 150 4 if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;2]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_COLD_BLOCK_READY
+botstart SweepKeeper
+await 30 \[bot\] joined as SweepKeeper
+bot physics manual
+cmd gamemode survival SweepKeeper
+cmd tp SweepKeeper 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+await-cmd 30 SweepKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity SweepKeeper UUID
+await-cmd 30 \bSWEEP_COLD_TYPED_PAYER_BANK_EXACT$ && execute if entity @a[name=SweepKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity SweepKeeper Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 Items[{Slot:0b}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[2] if data entity SweepKeeper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] unless data entity SweepKeeper Inventory[{id:"minecraft:emerald"}] unless data entity SweepKeeper Inventory[{id:"minecraft:gold_ingot"}] if data entity SweepKeeper Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;2]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_COLD_TYPED_PAYER_BANK_EXACT
+await-cmd 30 \b4, 150, 4 has the following block data: \[I;\s*2\]$ && data get block 4 150 4 "sophisticatedstorage:noSortSlots"
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 SweepKeeper has the following entity data: \[.*\]$ && data get entity SweepKeeper Inventory
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621028: 573 tick\(s\)$ && tick query completed 6621028
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:emerald 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 4$
+bot expect inventory-within 12 slot 2 minecraft:gold_ingot 5
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:gold_ingot 5$
+bot expect inventory-within 12 slot 33 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 33 minecraft:redstone 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 33 shift-left
+await 15 ^\[bot\] did: inventory-click 33 shift-left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621029: 593 tick\(s\)$ && tick query completed 6621029
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:emerald 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:emerald 1$
+bot expect inventory-within 12 slot 2 minecraft:gold_ingot 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:gold_ingot 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 48 left
+await 15 ^\[bot\] did: inventory-click 48 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6621030: 613 tick\(s\)$ && tick query completed 6621030
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+await-cmd 30 \bSWEEP_COLD_VISIBLE_AND_NO_COPY$ && execute if entity @a[name=SweepKeeper,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity SweepKeeper Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 Items[{Slot:0b}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[2] if data entity SweepKeeper Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] unless data entity SweepKeeper Inventory[{id:"minecraft:emerald"}] unless data entity SweepKeeper Inventory[{id:"minecraft:gold_ingot"}] if data entity SweepKeeper Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;2]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_COLD_VISIBLE_AND_NO_COPY
+await-cmd 30 \b4, 150, 4 has the following block data: \[I;\s*2\]$ && data get block 4 150 4 "sophisticatedstorage:noSortSlots"
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 SweepKeeper has the following entity data: \[.*\]$ && data get entity SweepKeeper Inventory
+await-cmd 30 SweepKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity SweepKeeper UUID
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot quit
+reject \[bot\] error:|panicked
+stop

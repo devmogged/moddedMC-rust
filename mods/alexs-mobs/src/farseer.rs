@@ -20,7 +20,7 @@ const ARM: &str = "alexsmobs:farseer_arm";
 const BIOMES: &str = "!#forge:no_default_monsters&!minecraft:mushroom_fields";
 const EMERGE: u8 = 50;
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 struct State {
     emerged: bool,
@@ -54,10 +54,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        crate::save_mob_state(mob, self);
+        crate::save_mob_state_cached(mob, self);
     }
     fn ready(&self) -> bool {
         self.emerged && self.emerge_ticks == 0

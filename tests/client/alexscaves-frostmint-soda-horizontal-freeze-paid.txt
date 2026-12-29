@@ -1,0 +1,272 @@
+# Same selected real ordinary horizontal Frostmint/Soda timer case.
+# packages: alexscaves.mmc
+seed 12345
+area 1024 149 1024 1055 155 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:freeze_damage false
+cmd gamerule minecraft:advance_time false
+cmd forceload add 1024 1024 1055 1039
+cmd execute if loaded 1032 149 1032 if loaded 1048 149 1032 run say MINTSODA_ALL_LANES_LOADED
+expect \bMINTSODA_ALL_LANES_LOADED$
+cmd fill 1028 149 1026 1052 149 1038 minecraft:bedrock
+cmd fill 1028 150 1026 1052 154 1038 minecraft:air
+cmd execute if block 1032 149 1032 minecraft:bedrock if block 1032 150 1032 minecraft:air if block 1032 151 1032 minecraft:air unless entity @e[x=1032.5,y=150,z=1032.5,distance=..2] run say MINTSODA_INITIAL_SPAWN_SUPPORTED
+expect \bMINTSODA_INITIAL_SPAWN_SUPPORTED$
+cmd setworldspawn 1032 150 1032
+expect ^Set the world spawn point to 1032, 150, 1032 .* in minecraft:overworld$
+client join
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: 20f$
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1032.5,150,1032.5],"tolerance":0.05}
+cmd data get entity TestClient Pos
+expect ^TestClient has the following entity data: \[1032\.5d,\s*150d,\s*1032\.5d\]$
+cmd gamemode survival TestClient
+cmd tp TestClient 1032.5 150 1032.5 0 0
+client wait_position {"pos":[1032.5,150,1032.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1032,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1032,149,1035],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1032.5,150,1032.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1032.5,y=150,z=1032.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1032\.5d,\s*150d,\s*1032\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: (?:\[\]|\[\{.*\}\])$
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_golem_spawn_egg[minecraft:custom_name="Frostmint Soda Target",minecraft:custom_data={SodaFrostPaid:9905311}]
+cmd item replace entity TestClient hotbar.1 with minecraft:iron_golem_spawn_egg[minecraft:custom_name="Frostmint Soda Far",minecraft:custom_data={SodaFrostPaid:9905312}]
+cmd item replace entity TestClient hotbar.2 with alexscaves:frostmint[minecraft:custom_data={SodaFrostPaid:9905313}]
+cmd item replace entity TestClient hotbar.3 with alexscaves:frostmint[minecraft:custom_data={SodaFrostPaid:9905314}]
+cmd item replace entity TestClient hotbar.4 with alexscaves:purple_soda_bucket[minecraft:custom_data={SodaFrostPaid:9905315}]
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_golem_spawn_egg",count:1,components:{"minecraft:custom_data":{SodaFrostPaid:9905311}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_golem_spawn_egg",count:1,components:{"minecraft:custom_data":{SodaFrostPaid:9905312}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:frostmint",count:1,components:{"minecraft:custom_data":{SodaFrostPaid:9905313}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:frostmint",count:1,components:{"minecraft:custom_data":{SodaFrostPaid:9905314}}}] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:purple_soda_bucket",count:1,components:{"minecraft:custom_data":{SodaFrostPaid:9905315}}}] unless entity @e[type=minecraft:iron_golem,name="Frostmint Soda Target",x=1032.5,y=150,z=1035.5,distance=..0.25] unless entity @e[type=minecraft:iron_golem,name="Frostmint Soda Far",x=1048.5,y=150,z=1035.5,distance=..0.25] if block 1048 150 1032 minecraft:air if block 1032 150 1032 minecraft:air if block 1033 150 1032 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905311}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905312}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905313}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905314}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905315}}}}] run say MINTSODA_PAID_INPUTS_BEFORE
+expect \bMINTSODA_PAID_INPUTS_BEFORE$
+cmd tp TestClient 1032.5 150 1032.5 0 0
+client wait_position {"pos":[1032.5,150,1032.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1032,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1032,149,1035],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1032.5,150,1032.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1032.5,y=150,z=1032.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1032\.5d,\s*150d,\s*1032\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1032.5,149.99,1035.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1035],"face":"up"}}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:iron_golem,name="Frostmint Soda Target",x=1032.5,y=150,z=1035.5,distance=..0.25]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:iron_golem,name="Frostmint Soda Target",x=1032.5,y=150,z=1035.5,distance=..0.25] add mint_soda_target
+cmd data merge entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if data entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] {Health:100f,NoAI:1b,DeathTime:0s} unless data entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] TicksFrozen unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SodaFrostPaid:9905311}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905311}}}}] run say MINTSODA_REAL_TARGET_PAID
+expect \bMINTSODA_REAL_TARGET_PAID$
+cmd data get entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] UUID
+expect ^Frostmint Soda Target has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] Pos
+expect ^Frostmint Soda Target has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd tp TestClient 1048.5 150 1032.5 0 0
+client wait_position {"pos":[1048.5,150,1032.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1048,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1048,149,1035],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1048.5,150,1032.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1048.5,y=150,z=1032.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1048\.5d,\s*150d,\s*1032\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":1}
+client look_at {"pos":[1048.5,149.99,1035.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1048,149,1035],"face":"up"}}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:iron_golem,name="Frostmint Soda Far",x=1048.5,y=150,z=1035.5,distance=..0.25]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:iron_golem,name="Frostmint Soda Far",x=1048.5,y=150,z=1035.5,distance=..0.25] add mint_soda_far
+cmd data merge entity @e[type=minecraft:iron_golem,tag=mint_soda_far,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if data entity @e[type=minecraft:iron_golem,tag=mint_soda_far,limit=1] {Health:100f,NoAI:1b,DeathTime:0s} unless data entity @e[type=minecraft:iron_golem,tag=mint_soda_far,limit=1] TicksFrozen unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SodaFrostPaid:9905312}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905312}}}}] run say MINTSODA_REAL_FAR_PAID
+expect \bMINTSODA_REAL_FAR_PAID$
+cmd data get entity @e[type=minecraft:iron_golem,tag=mint_soda_far,limit=1] UUID
+expect ^Frostmint Soda Far has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:iron_golem,tag=mint_soda_far,limit=1] Pos
+expect ^Frostmint Soda Far has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd tp TestClient 1048.5 150 1029.5 0 0
+client wait_position {"pos":[1048.5,150,1029.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1048,149,1029],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1048,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1048.5,150,1029.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1048.5,y=150,z=1029.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1048\.5d,\s*150d,\s*1029\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":2}
+client look_at {"pos":[1048.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1048,149,1032],"face":"up"}}
+client-step 1 use {"phase":"tap"}
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1048 150 1032 alexscaves:frostmint[type=bottom,waterlogged=false] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SodaFrostPaid:9905313}}}] if data entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] {Health:100f,NoAI:1b,DeathTime:0s} unless data entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] TicksFrozen if data entity @e[type=minecraft:iron_golem,tag=mint_soda_far,limit=1] {Health:100f,NoAI:1b,DeathTime:0s} unless data entity @e[type=minecraft:iron_golem,tag=mint_soda_far,limit=1] TicksFrozen unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905311}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905312}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905313}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905314}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905315}}}}] run say MINTSODA_REAL_DRY_SLAB_PAID
+expect \bMINTSODA_REAL_DRY_SLAB_PAID$
+cmd tp TestClient 1033.5 150 1028.5 0 0
+client wait_position {"pos":[1033.5,150,1028.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1033,149,1028],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1033,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1033.5,150,1028.5],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1033.5,y=150,z=1028.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1033\.5d,\s*150d,\s*1028\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":4}
+client look_at {"pos":[1033.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1033,149,1032],"face":"up"}}
+client-step 1 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1033 150 1032 alexscaves:purple_soda[level=0] if block 1032 150 1032 minecraft:air if block 1048 150 1032 alexscaves:frostmint[type=bottom,waterlogged=false] if data entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] {Health:100f,NoAI:1b,DeathTime:0s} unless data entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] TicksFrozen if data entity @e[type=minecraft:iron_golem,tag=mint_soda_far,limit=1] {Health:100f,NoAI:1b,DeathTime:0s} unless data entity @e[type=minecraft:iron_golem,tag=mint_soda_far,limit=1] TicksFrozen unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SodaFrostPaid:9905315}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:frostmint",count:1,components:{"minecraft:custom_data":{SodaFrostPaid:9905314}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905311}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905312}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905313}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905314}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905315}}}}] run say MINTSODA_REAL_SOURCE_PAID_NO_FREEZE
+expect \bMINTSODA_REAL_SOURCE_PAID_NO_FREEZE$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: (?:\[\]|\[\{.*\}\])$
+cmd tp TestClient 1032.5 150 1027.9 0 0
+client wait_position {"pos":[1032.5,150,1027.9],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1032,149,1027],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1032,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:bedrock"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1032.5,150,1027.9],"yaw":0,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1032.5,y=150,z=1027.9,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1032\.5d,\s*150d,\s*1027\.9d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: 20f$
+client hotbar_select {"slot":3}
+client look_at {"pos":[1032.5,149.99,1032.07]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1032],"face":"up"}}
+client-step 1 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] {NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] attributes[{id:"minecraft:max_health",base:100d}] unless data entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] {Health:100f} if data entity @e[type=minecraft:iron_golem,tag=mint_soda_far,limit=1] {Health:100f,NoAI:1b,DeathTime:0s} unless data entity @e[type=minecraft:iron_golem,tag=mint_soda_far,limit=1] TicksFrozen if block 1048 150 1032 alexscaves:frostmint[type=bottom,waterlogged=false] if block 1033 150 1032 alexscaves:purple_soda[level=0] unless block 1032 150 1032 alexscaves:frostmint unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SodaFrostPaid:9905311}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SodaFrostPaid:9905312}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SodaFrostPaid:9905313}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SodaFrostPaid:9905314}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SodaFrostPaid:9905315}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:frostmint"}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905311}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905312}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905313}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905314}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905315}}}}] if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {DeathTime:0s} run say MINTSODA_HORIZONTAL_PAID_REACTION
+expect \bMINTSODA_HORIZONTAL_PAID_REACTION$
+cmd data get entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] Health
+expect ^Frostmint Soda Target has the following entity data: (?:[1-9]|[1-9][0-9])(?:\.\d+)?f$
+cmd data get entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] TicksFrozen
+expect ^Frostmint Soda Target has the following entity data: (?:338|340)$
+cmd data get entity TestClient Health
+expect ^TestClient has the following entity data: (?:[1-9]|1[0-9]|20)(?:\.\d+)?f$
+cmd data get entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] UUID
+expect ^Frostmint Soda Target has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] Pos
+expect ^Frostmint Soda Target has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity @e[type=minecraft:iron_golem,tag=mint_soda_far,limit=1] UUID
+expect ^Frostmint Soda Far has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:iron_golem,tag=mint_soda_far,limit=1] Pos
+expect ^Frostmint Soda Far has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: (?:\[\]|\[\{.*\}\])$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client disconnect
+restart
+cmd forceload add 1024 1024 1055 1039
+cmd execute if loaded 1032 149 1032 if loaded 1048 149 1032 run say MINTSODA_COLD_LOADED
+expect \bMINTSODA_COLD_LOADED$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] {NoAI:1b,DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] attributes[{id:"minecraft:max_health",base:100d}] unless data entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] {Health:100f} if data entity @e[type=minecraft:iron_golem,tag=mint_soda_far,limit=1] {Health:100f,NoAI:1b,DeathTime:0s} unless data entity @e[type=minecraft:iron_golem,tag=mint_soda_far,limit=1] TicksFrozen if block 1048 150 1032 alexscaves:frostmint[type=bottom,waterlogged=false] if block 1033 150 1032 alexscaves:purple_soda[level=0] unless block 1032 150 1032 alexscaves:frostmint unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SodaFrostPaid:9905311}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SodaFrostPaid:9905312}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SodaFrostPaid:9905313}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SodaFrostPaid:9905314}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SodaFrostPaid:9905315}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:frostmint"}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905311}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905312}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905313}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905314}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SodaFrostPaid:9905315}}}}] run say MINTSODA_COLD_SAME_REACTION_AND_PAID_CUSTODY
+expect \bMINTSODA_COLD_SAME_REACTION_AND_PAID_CUSTODY$
+cmd data get entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] Health
+expect ^Frostmint Soda Target has the following entity data: (?:[1-9]|[1-9][0-9])(?:\.\d+)?f$
+cmd data get entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] TicksFrozen
+expect ^Frostmint Soda Target has the following entity data: (?:336|338|340)$
+cmd data get entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] UUID
+expect ^Frostmint Soda Target has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:iron_golem,tag=mint_soda_target,limit=1] Pos
+expect ^Frostmint Soda Target has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity @e[type=minecraft:iron_golem,tag=mint_soda_far,limit=1] UUID
+expect ^Frostmint Soda Far has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:iron_golem,tag=mint_soda_far,limit=1] Pos
+expect ^Frostmint Soda Far has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: (?:\[\]|\[\{.*\}\])$
+client assert_no_render_errors
+client disconnect
+stop

@@ -13,7 +13,9 @@ SCENE = ROOT / "tests/scenarios/storagenetwork-stock-import-components.txt"
 
 
 def synthetic_log(sha="A" * 64):
-    marker = lambda name: "[Server] " + name
+    def marker(name):
+        return ["12:00:01 INFO [Not Secure] [Server] " + name,
+                "12:00:01 INFO [Server] " + name]
 
     def boot(number):
         return [f"[mods] SHA256 {sha} storagenetwork.mmc",
@@ -28,15 +30,15 @@ def synthetic_log(sha="A" * 64):
     lines = [
         *boot(1), "Found 5 matching item(s)", "No items were found",
         "Found 1 matching item(s)", "[bot] chat: Storage cable upgrade installed",
-        marker("ssn-stock-strict-source"), *named(), "Barrel has the following block data: []",
-        marker("ssn-stock-loose-paid"), *named(), stop,
-        *boot(2), marker("ssn-stock-loose-cold"), *named(),
-        marker("ssn-stock-void-initial"), marker("ssn-stock-void-paid"),
-        marker("ssn-stock-void-no-loss"), "Found 1 matching item(s)",
+        *marker("ssn-stock-strict-source"), *named(), "Barrel has the following block data: []",
+        *marker("ssn-stock-loose-paid"), *named(), stop,
+        *boot(2), *marker("ssn-stock-loose-cold"), *named(),
+        *marker("ssn-stock-void-initial"), *marker("ssn-stock-void-paid"),
+        *marker("ssn-stock-void-no-loss"), "Found 1 matching item(s)",
         "[bot] chat: Storage cable upgrade installed", "No items were found",
-        marker("ssn-stock-void-unpowered"), marker("ssn-stock-void-only-surplus"),
-        marker("ssn-stock-void-stable"), stop,
-        *boot(3), marker("ssn-stock-void-cold"), marker("ssn-stock-first-arena-cold"), stop,
+        *marker("ssn-stock-void-unpowered"), *marker("ssn-stock-void-only-surplus"),
+        *marker("ssn-stock-void-stable"), stop,
+        *boot(3), *marker("ssn-stock-void-cold"), *marker("ssn-stock-first-arena-cold"), stop,
     ]
     return "\n".join(lines)
 
@@ -59,8 +61,8 @@ class StockVoidReceipt(unittest.TestCase):
     def test_identical_read_only_retry_is_not_a_new_acceptance_phase(self):
         log = synthetic_log()
         repeated = log.replace("Found 1 matching item(s)", "Found 1 matching item(s)\nFound 1 matching item(s)", 1)
-        repeated = repeated.replace("[Server] ssn-stock-loose-cold",
-                                    "[Server] ssn-stock-loose-cold\n[Server] ssn-stock-loose-cold", 1)
+        pair = "12:00:01 INFO [Not Secure] [Server] ssn-stock-loose-cold\n12:00:01 INFO [Server] ssn-stock-loose-cold"
+        repeated = repeated.replace(pair, pair + "\n" + pair, 1)
         repeated = repeated.replace('Barrel has the following block data: "Sharpness"',
                                     'Barrel has the following block data: "Sharpness"\n'
                                     'Barrel has the following block data: "Sharpness"', 1)
@@ -74,9 +76,22 @@ class StockVoidReceipt(unittest.TestCase):
             log.replace("boot=2", "boot=1", 1),
             log.replace("[scenario] normal-stop exit-code=0", "[scenario] normal-stop exit-code=1", 1),
             log.replace("[scenario] normal-stop exit-code=0\n", "", 1),
-            log.replace("[Server] ssn-stock-void-paid\n", "", 1),
-            log.replace("[Server] ssn-stock-void-stable", "[Server] ssn-stock-void-paid", 1),
-            log.replace("[Server] ssn-stock-void-cold", "[Server] ssn-stock-first-arena-cold", 1),
+            log.replace("12:00:01 INFO [Not Secure] [Server] ssn-stock-void-paid\n"
+                        "12:00:01 INFO [Server] ssn-stock-void-paid\n", "", 1),
+            log.replace("ssn-stock-void-stable", "ssn-stock-void-paid"),
+            log.replace("ssn-stock-void-cold", "ssn-stock-first-arena-cold"),
+            log.replace("12:00:01 INFO [Not Secure] [Server] ssn-stock-void-paid\n", "", 1),
+            log.replace("12:00:01 INFO [Server] ssn-stock-void-paid\n", "", 1),
+            log.replace("12:00:01 INFO [Not Secure] [Server] ssn-stock-void-paid\n"
+                        "12:00:01 INFO [Server] ssn-stock-void-paid",
+                        "12:00:01 INFO [Server] ssn-stock-void-paid\n"
+                        "12:00:01 INFO [Not Secure] [Server] ssn-stock-void-paid", 1),
+            log.replace("12:00:01 INFO [Server] ssn-stock-void-paid",
+                        "12:00:01 INFO [Server] ssn-stock-void-no-loss", 1),
+            log.replace("12:00:01 INFO [Server] ssn-stock-first-arena-cold\n"
+                        "[scenario] normal-stop exit-code=0",
+                        "[scenario] normal-stop exit-code=0\n"
+                        "12:00:01 INFO [Server] ssn-stock-first-arena-cold", 1),
             log.replace('Barrel has the following block data: "Sharpness"',
                         'Barrel has the following block data: "Sharpness II"', 1),
             log.replace("Barrel has the following block data: []",
@@ -92,6 +107,26 @@ class StockVoidReceipt(unittest.TestCase):
         for bad in examples:
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 verify(bad)
+
+    def test_native_storage_failures_refuse_even_with_three_zero_exits(self):
+        markers = (
+            "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
+            "Failed to join map save task:", "Failed to join map save task during shutdown:",
+            "Failed flushing chunk data:", "Failed flushing entity data:",
+            "Failed flushing due regions:", "Failed syncing idle regions:",
+            "Failed writing Chunk to disk ", "Failed writing region file:",
+        )
+        self.assertEqual(CHECKER["NATIVE_STOP_FAILURES"], markers)
+        stop = "[scenario] normal-stop exit-code=0"
+        pieces = synthetic_log().split(stop)
+        self.assertEqual(len(pieces), 4)
+        for boot in range(3):
+            for marker in markers:
+                altered = pieces.copy()
+                altered[boot] += "12:04:00 ERROR " + marker + " xyz\n"
+                with self.subTest(boot=boot, marker=marker), self.assertRaises(ValueError):
+                    verify(stop.join(altered))
+        self.assertEqual(verify(synthetic_log() + "\nFailed to connect to test client"), "a" * 64)
 
     def test_exact_existing_scene_stage_conditions(self):
         lines = SCENE.read_text(encoding="utf-8").splitlines()

@@ -113,7 +113,7 @@ def providers(jars, packages, *, plain_pins=()):
                 props(kind, name, raw)
 
         release = Release(path, visit, normalize=False)
-        matching = java_ids(path) & native
+        matching = java_ids(path, hashes=release.hashes) & native
         if not matching:
             raise ValueError(f"{path} requires a matching native --dependency")
         if overlap := seen & matching:
@@ -144,12 +144,14 @@ def providers(jars, packages, *, plain_pins=()):
                         code == [("STATIC",), *constructor(PROPS), ("ARETURN",)]):
                     result.plain_properties[method] = dict(provider=identity, jar_sha256=java_hash,
                                                            class_sha256=class_hash, native_sha256=native_hash)
+        shadowed = class_members(release.hashes).numeric_shadows
         for key, effect, factory in declarations(reg.methods(), matching):
             if key in fields or effect in ids:
                 raise ValueError(f"ambiguous effect registration {key} or {effect}")
             fields.add(key)
             ids.add(effect)
-            if ("class", factory + ".class") not in release.hashes:
+            if (("class", factory + ".class") not in release.hashes
+                    or key[0] in shadowed or factory in shadowed):
                 continue
             result[key] = dict(id=effect, owner=key[0], field=key[1], descriptor=key[2],
                                factory=factory, sha256=release.sha256)
@@ -168,17 +170,22 @@ def providers(jars, packages, *, plain_pins=()):
 
 
 def bindings(providers, release):
-    # A class shipped by the consumer can shadow a dependency's registration.
+    # A base or numeric versioned class shipped by the consumer can shadow
+    # a dependency's exact registrar or constructor class.
+    shadowed = class_members(release.hashes).numeric_shadows
     return {key: row["id"] for key, row in providers.items()
             if ("class", key[0] + ".class") not in release.hashes
-            and ("class", row["factory"] + ".class") not in release.hashes}
+            and ("class", row["factory"] + ".class") not in release.hashes
+            and key[0] not in shadowed and row["factory"] not in shadowed}
 
 
 def drink_bindings(providers, release):
-    if ("class", port_item_profiles.CONSUMABLE + ".class") in release.hashes:
+    parent = port_item_profiles.CONSUMABLE
+    shadowed = class_members(release.hashes).numeric_shadows
+    if ("class", parent + ".class") in release.hashes or parent in shadowed:
         return {}
     return {name: profile for name, profile in getattr(providers, "drinks", {}).items()
-            if ("class", name + ".class") not in release.hashes}
+            if ("class", name + ".class") not in release.hashes and name not in shadowed}
 
 
 def used(providers, items):

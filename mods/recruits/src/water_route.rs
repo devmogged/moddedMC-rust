@@ -18,6 +18,17 @@ struct Route {
 static ROUTES: LazyLock<Mutex<HashMap<(usize, i32), Route>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 const SEARCH_LIMIT: usize = 768;
+const TURN_REACHED: f64 = 1.2;
+
+fn search_reach(reach: f64) -> i32 {
+    // A cell is popped as soon as the hull is within TURN_REACHED of its
+    // center, and a moving target may be anywhere in its own cell. Plan far
+    // enough in that discarding the final turn cannot strand a vessel just
+    // outside its real arrival radius. The Captain still stops at that radius.
+    (reach - TURN_REACHED - std::f64::consts::FRAC_1_SQRT_2)
+        .max(0.)
+        .floor() as i32
+}
 
 pub(crate) fn steering_target(
     world: World<'_>,
@@ -67,7 +78,7 @@ pub(crate) fn steering_target(
         {
             while route.points.front().is_some_and(|&point| {
                 (f64::from(point[0]) + 0.5 - origin[0]).hypot(f64::from(point[1]) + 0.5 - origin[2])
-                    <= 1.2
+                    <= TURN_REACHED
             }) {
                 route.points.pop_front();
             }
@@ -86,7 +97,7 @@ pub(crate) fn steering_target(
     }
     // Land or unavailable chunks never count as water nodes. If the final
     // waypoint is beyond the search budget, progress only along known water.
-    let points = water_path(start, goal, reach.floor() as i32, clear);
+    let points = water_path(start, goal, search_reach(reach), clear);
     let steering = points.front().map(|&point| center(point, origin[1]));
     let mut routes = ROUTES.lock().ok()?;
     routes.retain(|_, route| route.deadline > now);
@@ -171,4 +182,28 @@ fn water_path(
         turns.push_back(previous);
     }
     turns
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn captain_keeps_steering_until_the_hull_reaches_the_waypoint() {
+        let reach = 150_f64.sqrt();
+        let goal = [1025, 1024];
+        // On a return trip the cog settled 12.65 blocks out. The old last
+        // cell at z=1036.5 was consumed early, leaving no forward input.
+        let point = water_path([1025, 1037], goal, search_reach(reach), |_| true)
+            .pop_front()
+            .unwrap();
+        let [x, _, z] = center(point, 0.);
+        assert!((x - 1025.04).hypot(z - 1037.145) > TURN_REACHED);
+        assert!((x - 1025.5).hypot(z - 1024.5) + TURN_REACHED <= reach);
+        // An unavailable channel still stops the search short of the goal.
+        let path = water_path([1025, 1037], goal, search_reach(reach), |[x, z]| {
+            x == 1025 && z >= 1036
+        });
+        assert_eq!(path.back(), Some(&[1025, 1036]));
+    }
 }

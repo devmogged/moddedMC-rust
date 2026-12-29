@@ -634,6 +634,10 @@ pub(crate) fn advance_age(bytes: &mut Vec<u8>, amount: i32) -> bool {
     set_age(bytes, previous.saturating_add(amount).min(0))
 }
 
+pub(crate) fn is_baby(villager: &[u8]) -> bool {
+    age(villager).is_some_and(|age| age < 0)
+}
+
 fn is_adult(villager: &[u8]) -> bool {
     age(villager).is_some_and(|age| age >= 0)
 }
@@ -2572,7 +2576,79 @@ pub fn tick_due(id: &str, now: i64) -> bool {
     !matches!(id, TRADER | FARMER | IRON_FARM) || breeding_boundary(now, INTERVAL as i64)
 }
 
+const MACHINE_WAKE_CACHE_CAP: usize = 4096;
+
+struct CachedMachineWake {
+    incarnation: u64,
+    nbt: Vec<u8>,
+    inert: bool,
+    occupied: bool,
+    has_baby: bool,
+    all_adults: bool,
+    has_input: bool,
+}
+
+static MACHINE_WAKE_CACHE: std::sync::LazyLock<
+    std::sync::Mutex<HashMap<(usize, Pos), CachedMachineWake>>,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(HashMap::new()));
+
+impl Machine {
+    fn wake_summary(&self, incarnation: u64, nbt: Vec<u8>) -> CachedMachineWake {
+        let occupied = self.villagers.iter().any(Option::is_some);
+        let inert = !occupied
+            && !(self.kind == Kind::Farmer && self.seed.is_some())
+            && !(matches!(self.kind, Kind::Converter | Kind::Incubator)
+                && self
+                    .input
+                    .iter()
+                    .flatten()
+                    .any(|item| stack_id(item).as_deref() == Some(capsule::ITEM)));
+        let has_baby = self.villagers.iter().flatten().any(|v| is_baby(v));
+        let all_adults = self
+            .villagers
+            .iter()
+            .all(|v| v.as_deref().is_some_and(is_adult));
+        let has_input = self.input.iter().any(Option::is_some);
+        CachedMachineWake {
+            incarnation,
+            nbt,
+            inert,
+            occupied,
+            has_baby,
+            all_adults,
+            has_input,
+        }
+    }
+}
+
+fn cache_machine_wake(world_id: usize, pos: Pos, summary: CachedMachineWake) {
+    if let Ok(mut cache) = MACHINE_WAKE_CACHE.lock() {
+        if cache.len() >= MACHINE_WAKE_CACHE_CAP && !cache.contains_key(&(world_id, pos)) {
+            cache.clear();
+        }
+        cache.insert((world_id, pos), summary);
+    }
+}
+
 fn tick_interval(world: World<'_>, now: i64, pos: Pos, snapshot: &EntitySnapshot, kind: Kind) {
+    let world_id = world.id();
+    if let Ok(cache) = MACHINE_WAKE_CACHE.lock()
+        && let Some(entry) = cache.get(&(world_id, pos))
+        && entry.incarnation == snapshot.incarnation
+        && entry.nbt == snapshot.nbt
+    {
+        if kind == Kind::InventoryViewer {
+            let occupied = entry.occupied;
+            drop(cache);
+            if occupied {
+                crate::sound::ambient(world, pos, now, INTERVAL, crate::sound::AMBIENT);
+            }
+            return;
+        }
+        if entry.inert && !entry.occupied {
+            return;
+        }
+    }
     let Some(mut machine) = Machine::read(kind, &snapshot.nbt) else {
         return;
     };
@@ -2594,14 +2670,27 @@ fn tick_interval(world: World<'_>, now: i64, pos: Pos, snapshot: &EntitySnapshot
         && machine.villagers[0]
             .as_mut()
             .is_some_and(|villager| crate::trading::ensure_native_offers(world, pos, villager));
-    if (machine.tick(pos, now, None, &harvest, |_| false) || initialized)
-        && let Some(saved) = machine.write(pos)
+    let changed = machine.tick(pos, now, None, &harvest, |_| false) || initialized;
+    if !changed {
+        cache_machine_wake(
+            world_id,
+            pos,
+            machine.wake_summary(snapshot.incarnation, snapshot.nbt.clone()),
+        );
+        return;
+    }
+    if let Some(saved) = machine.write(pos)
         && if machine.input != previous_slots.0 || machine.output != previous_slots.1 {
             save_station_projection(world, pos, snapshot, &machine, &saved)
         } else {
             world.compare_entity(pos, snapshot, &saved)
         }
     {
+        cache_machine_wake(
+            world_id,
+            pos,
+            machine.wake_summary(snapshot.incarnation, saved),
+        );
         if occupied || previous_crop != machine.crop_age {
             crate::publish_station(world, pos, snapshot.state);
         } else {
@@ -2642,10 +2731,29 @@ pub fn tick_active(world: World<'_>, now: i64, pos: Pos, snapshot: &EntitySnapsh
     let Some(runtime) = RUNTIME.get() else {
         return;
     };
+    let settings = crate::config::get();
+    let world_id = world.id();
+    if let Ok(cache) = MACHINE_WAKE_CACHE.lock()
+        && let Some(entry) = cache.get(&(world_id, pos))
+        && entry.incarnation == snapshot.incarnation
+        && entry.nbt == snapshot.nbt
+    {
+        if entry.inert && !entry.occupied {
+            return;
+        }
+        if kind == Kind::Breeder && !entry.has_baby {
+            let ambient_due = entry.occupied && breeding_boundary(now, INTERVAL as i64);
+            let breed_due = entry.all_adults
+                && entry.has_input
+                && breeding_boundary(now, settings.breeding_time);
+            if !ambient_due && !breed_due {
+                return;
+            }
+        }
+    }
     let Some(mut machine) = Machine::read(kind, &snapshot.nbt) else {
         return;
     };
-    let settings = crate::config::get();
     let previous_progress = machine.progress;
     let occupied = machine.villagers.iter().any(Option::is_some);
     if occupied && breeding_boundary(now, INTERVAL as i64) {
@@ -2672,14 +2780,28 @@ pub fn tick_active(world: World<'_>, now: i64, pos: Pos, snapshot: &EntitySnapsh
     };
     let previous_output = machine.output.iter().flatten().count();
     let harvest = WorldHarvest { world, runtime };
-    if machine.tick(pos, now, biome.as_deref(), &harvest, |owner| {
+    let changed = machine.tick(pos, now, biome.as_deref(), &harvest, |owner| {
         runtime
             .entities
             .with_entity_uuid(world, owner, |_, entity| entity.as_player().is_some())
             == Some(true)
-    }) && let Some(saved) = machine.write(pos)
+    });
+    if !changed {
+        cache_machine_wake(
+            world_id,
+            pos,
+            machine.wake_summary(snapshot.incarnation, snapshot.nbt.clone()),
+        );
+        return;
+    }
+    if let Some(saved) = machine.write(pos)
         && world.compare_entity(pos, snapshot, &saved)
     {
+        cache_machine_wake(
+            world_id,
+            pos,
+            machine.wake_summary(snapshot.incarnation, saved),
+        );
         if occupied != machine.villagers.iter().any(Option::is_some)
             || breeding_boundary(now, INTERVAL as i64)
             || (kind == Kind::Converter

@@ -159,16 +159,18 @@ def native_report(entries, *, preloaded=None):
     return dict(releases=releases, gaps=gaps)
 
 
-def plan_report(entries, allowed):
+def plan_report(entries, allowed, *, args=None):
     """Use the same release, method, registration and policy checks for every planning entry point."""
     from concurrent.futures import ThreadPoolExecutor
-    import os
     import port_plan
     from port_factory_receivers import reuse_class_tables
     from port_jar import reuse_release_metadata
     with reuse_release_metadata(), reuse_class_tables():
-        scan_jobs = min(len(entries), max(1, os.cpu_count() or 4), 8)
-        data = scan(entries, allowed, methods=True, allow_new=True, jobs=scan_jobs)
+        paired = any(isinstance(entry, dict) and "against" in entry for entry in entries)
+        # The planner's first pass uses the same host/queue ceiling as ordinary
+        # scans. Method pairs stay serial; retain the existing eight-job cap.
+        with port_capacity.batch_workers(args, 1 if paired else min(len(entries), 8), "scan") as scan_jobs:
+            data = scan(entries, allowed, methods=True, allow_new=True, jobs=scan_jobs)
         if not isinstance(data, dict) or "releases" not in data:
             native = native_report(entries)
             return port_plan.build(data, native, entries)
@@ -439,6 +441,7 @@ def locked_binding_main(argv, family):
         "layouts": ("render-locked-saved-banks", "fixed saved banks"),
         "native_screen_slots": ("render-locked-native-screen-slots", "native screen slots"),
         "block_defaults": ("render-locked-boolean-variants", "native boolean variants"),
+        "block_domain_fragments": ("render-locked-domain-fragments", "native domain property fragments"),
         "item_stack_limits": ("render-locked-native-stack-limits", "native stack limits"),
         "machine_owners": ("render-locked-native-machine-owner-unions", "native machine owner unions"),
         "tool": ("render-locked-native-armor-components", "native armor components"),
@@ -479,6 +482,7 @@ def locked_binding_main(argv, family):
             "layouts": port_modules.render_locked_saved_banks,
             "native_screen_slots": port_modules.render_locked_native_screen_slots,
             "block_defaults": port_modules.render_locked_boolean_variants,
+            "block_domain_fragments": port_modules.render_locked_domain_fragments,
             "item_stack_limits": port_modules.render_locked_native_stack_limits,
             "machine_owners": port_modules.render_locked_native_machine_owner_unions,
             "tool": port_modules.render_locked_native_armor_components,
@@ -539,6 +543,8 @@ def main(argv=None):
         return locked_binding_main(argv[1:], "native_screen_slots")
     if argv[:1] == ["--render-locked-boolean-variants"]:
         return locked_binding_main(argv[1:], "block_defaults")
+    if argv[:1] == ["--render-locked-domain-fragments"]:
+        return locked_binding_main(argv[1:], "block_domain_fragments")
     if argv[:1] == ["--render-locked-native-stack-limits"]:
         return locked_binding_main(argv[1:], "item_stack_limits")
     if argv[:1] == ["--render-locked-native-machine-owner-unions"]:
@@ -620,7 +626,7 @@ def main(argv=None):
                         print(f"{row['port']} ({', '.join(row['modules'])}) {detail}")
                 return port_audit.module_exit(rows, args.write)
             import port_plan
-            report = plan_report(entries, set(args.recipe_type))
+            report = plan_report(entries, set(args.recipe_type), args=args)
             if args.goal_adapters:
                 report = port_plan.shared_goals(report, args.select)
             if args.json:

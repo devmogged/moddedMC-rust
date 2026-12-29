@@ -35,7 +35,7 @@ enum InputResult<T = ()> {
     Blocked,
     Pending,
     Transfer(Stack, T),
-    /// The selected complete multi-row work proved its source exhausted
+    /// The selected complete work proved its source exhausted
     /// (or this cartridge full) in the same paid work image.
     TransferComplete(Stack, T),
 }
@@ -239,13 +239,11 @@ impl Interface {
                 InputResult::Blocked => continue,
                 InputResult::Pending => return None,
                 InputResult::Transfer(replacement, edit) => {
-                    // The released insert operation tests its source again
-                    // after the paid transfer and moves a finished cartridge
-                    // to the first free output in that same work cycle.
-                    // Keep other transfer modes on their existing path.
-                    let destination = if !self.extract
-                        && !disk.tier.fluid()
-                        && cartridge_ready(&disk::load_cartridge(&replacement)?, self)
+                    // The released operation rechecks readiness after the
+                    // paid transfer: no allowed resources left on the insert
+                    // cartridge, or a full finite extract cartridge. This
+                    // does not infer exhaustion of the network source.
+                    let destination = if cartridge_ready(&disk::load_cartridge(&replacement)?, self)
                     {
                         (INPUTS..SLOTS)
                             .find(|&i| self.disks[i].is_none())
@@ -475,6 +473,18 @@ fn stack_work_rows(
     source: &[disk::Record],
     quota: u64,
     capacity: u64,
+    allows: impl FnMut(&Stack) -> bool,
+) -> Option<Vec<&disk::Record>> {
+    bounded_stack_work_rows(source, quota, capacity, false, allows)
+}
+
+/// The exact owned extraction path can also prove a sole complete row.
+/// Keep the ordinary insert and native Barrel Stack paths at two or more.
+fn bounded_stack_work_rows(
+    source: &[disk::Record],
+    quota: u64,
+    capacity: u64,
+    allow_single: bool,
     mut allows: impl FnMut(&Stack) -> bool,
 ) -> Option<Vec<&disk::Record>> {
     let mut rows = Vec::new();
@@ -495,7 +505,20 @@ fn stack_work_rows(
         }
         rows.push(entry);
     }
-    (rows.len() > 1).then_some(rows)
+    (rows.len() > 1 || (allow_single && !rows.is_empty())).then_some(rows)
+}
+
+fn owned_extract_ready(
+    cartridge: &disk::Disk,
+    staged: &disk::Disk,
+    state: &Interface,
+    mut target_allows: impl FnMut(&Stack) -> bool,
+) -> bool {
+    cartridge_ready(cartridge, state)
+        || !staged
+            .items
+            .iter()
+            .any(|row| state.policy.allows(&row.sample) && target_allows(&row.sample))
 }
 
 /// Carry the released Stack quota across the actual resources of one
@@ -514,10 +537,11 @@ fn classify_owned_stack_work<'w>(
     } else {
         (&disk.items, bank_contents.remaining())
     };
-    let rows = stack_work_rows(
+    let rows = bounded_stack_work_rows(
         source,
         transfer_quota(disk, &state.policy),
         capacity,
+        state.extract,
         |item| state.policy.allows(item) && target.stack_work_allows(item, !state.extract),
     )?;
     let mut bank = before.nbt.clone();
@@ -551,10 +575,9 @@ fn classify_owned_stack_work<'w>(
     // eligible stock, so it can move the paid cartridge in the same CAS.
     let complete = if state.extract {
         let staged = disk::decode_block(&fastnbt::from_bytes(&bank).ok()?, bank_contents.tier)?;
-        cartridge_ready(&cartridge, state)
-            || !staged.items.iter().any(|row| {
-                state.policy.allows(&row.sample) && target.stack_work_allows(&row.sample, false)
-            })
+        owned_extract_ready(&cartridge, &staged, state, |item| {
+            target.stack_work_allows(item, false)
+        })
     } else {
         false
     };
@@ -1589,243 +1612,4 @@ pub fn drop_contents(api: Runtime, ctx: &PlayerWillDestroy<'_>) {
 }
 
 #[cfg(test)]
-mod completion_tests {
-    use super::*;
-
-    #[test]
-    fn stack_work_admission_does_not_depend_on_contested_resource_order() -> Result<(), &'static str>
-    {
-        let iron = Stack::of("minecraft:iron_ingot").ok_or("iron")?;
-        let gold = Stack::of("minecraft:gold_ingot").ok_or("gold")?;
-        let dirt = Stack::of("minecraft:dirt").ok_or("dirt")?;
-        let rows = [
-            disk::Record {
-                sample: iron.clone(),
-                count: 35,
-            },
-            disk::Record {
-                sample: dirt,
-                count: 4,
-            },
-            disk::Record {
-                sample: gold,
-                count: 29,
-            },
-        ];
-        let admitted = |item: &Stack| item.id != "minecraft:dirt";
-        let paid = stack_work_rows(&rows, 64, 64, admitted).ok_or("whole rows")?;
-        assert_eq!(paid.len(), 2);
-        assert_eq!(paid.iter().map(|row| row.count).sum::<u64>(), 64);
-        let reverse = [rows[2].clone(), rows[1].clone(), rows[0].clone()];
-        let reversed = stack_work_rows(&reverse, 64, 64, admitted).ok_or("reverse")?;
-        assert_eq!(reversed.len(), 2);
-        assert_eq!(reversed.iter().map(|row| row.count).sum::<u64>(), 64);
-        assert!(reversed[0].sample.same_item(&paid[1].sample));
-        assert!(reversed[1].sample.same_item(&paid[0].sample));
-        assert!(stack_work_rows(&rows, 63, 64, admitted).is_none());
-        assert!(stack_work_rows(&rows, 64, 63, admitted).is_none());
-        assert!(stack_work_rows(&rows, 64, 64, |_| true).is_none());
-        assert!(stack_work_rows(&rows, 64, 64, |item| item.same_item(&iron)).is_none());
-        let duplicate = [
-            disk::Record {
-                sample: iron.clone(),
-                count: 1,
-            },
-            disk::Record {
-                sample: iron,
-                count: 1,
-            },
-        ];
-        assert!(stack_work_rows(&duplicate, 64, 64, |_| true).is_none());
-        Ok(())
-    }
-
-    #[test]
-    fn native_stack_room_requires_one_exact_matching_partial_slot() -> Result<(), &'static str> {
-        let marked = |mark: i32, count| {
-            Stack::parse(
-                &fastnbt::to_bytes(&Compound::from([
-                    ("id".into(), Value::String("minecraft:diamond".into())),
-                    ("count".into(), Value::Int(count)),
-                    (
-                        "components".into(),
-                        Value::Compound(Compound::from([(
-                            "minecraft:custom_data".into(),
-                            Value::Compound(Compound::from([("mark".into(), Value::Int(mark))])),
-                        )])),
-                    ),
-                ]))
-                .ok()?,
-            )
-        };
-        let sample = marked(7, 1).ok_or("sample")?;
-        let matching = marked(7, 29).ok_or("matching slot")?;
-        let other_mark = marked(8, 2).ok_or("other mark")?;
-        let full = marked(7, 64).ok_or("full")?;
-        let rows = [(0, other_mark), (1, matching.clone()), (2, full)];
-        assert_eq!(
-            unique_native_stack_room(&rows, &sample, 35).map(|row| row.0),
-            Some(1)
-        );
-        assert!(unique_native_stack_room(&rows, &sample, 36).is_none());
-        assert!(unique_native_stack_room(&rows, &sample, 0).is_none());
-        assert!(unique_native_stack_room(&rows, &sample, 65).is_none());
-        let competing = [(1, matching.clone()), (3, matching)];
-        assert!(unique_native_stack_room(&competing, &sample, 1).is_none());
-        let malformed = [(1, marked(7, 65).ok_or("malformed")?)];
-        assert!(unique_native_stack_room(&malformed, &sample, 1).is_none());
-        Ok(())
-    }
-
-    #[test]
-    fn complete_owned_stack_extract_ejects_paid_disk_without_losing_full_tray()
-    -> Result<(), &'static str> {
-        let empty = marked_disk(41, 0).ok_or("empty")?;
-        let paid = marked_disk(41, 64).ok_or("paid")?;
-        let occupied = marked_disk(42, 1).ok_or("occupied")?;
-        let mut state = Interface {
-            extract: true,
-            ..Interface::default()
-        };
-        state.disks[0] = Some(empty.clone());
-        state.disks[INPUTS] = Some(occupied.clone());
-        assert_eq!(
-            state.prepare_work(|_, _, _| InputResult::TransferComplete(paid.clone(), 1)),
-            Some(Some(1))
-        );
-        assert!(state.disks[0].is_none());
-        assert!(
-            state.disks[INPUTS]
-                .as_ref()
-                .is_some_and(|item| item.raw == occupied.raw)
-        );
-        assert!(
-            state.disks[INPUTS + 1]
-                .as_ref()
-                .is_some_and(|item| item.raw == paid.raw)
-        );
-        state.disks[0] = Some(empty);
-        for slot in &mut state.disks[INPUTS..] {
-            *slot = Some(occupied.clone());
-        }
-        assert_eq!(
-            state.prepare_work(|_, _, _| InputResult::TransferComplete(paid.clone(), 2)),
-            Some(Some(2))
-        );
-        assert!(
-            state.disks[0]
-                .as_ref()
-                .is_some_and(|item| item.raw == paid.raw)
-        );
-        assert!(
-            state.disks[INPUTS..]
-                .iter()
-                .all(|slot| slot.as_ref().is_some_and(|item| item.raw == occupied.raw))
-        );
-        state.disks[SLOTS - 1] = None;
-        assert_eq!(
-            state.prepare_work(|_, _, _| InputResult::<u8>::Ready),
-            Some(None)
-        );
-        assert!(state.disks[0].is_none());
-        assert!(
-            state.disks[SLOTS - 1]
-                .as_ref()
-                .is_some_and(|item| item.raw == paid.raw)
-        );
-        Ok(())
-    }
-
-    fn marked_disk(marker: i32, amount: u64) -> Option<Stack> {
-        let bytes = fastnbt::to_bytes(&fastnbt::nbt!({
-            "id": "refinedstorage:1k_storage_disk",
-            "count": 1i32,
-            "components": {"minecraft:custom_data": {"CompletionDisk": marker}}
-        }))
-        .ok()?;
-        let original = Stack::parse(&bytes)?;
-        let mut contents = disk::Disk::empty(disk::Tier::OneK);
-        if amount != 0 {
-            contents.items.push(disk::Record {
-                sample: Stack::of("minecraft:diamond")?,
-                count: amount,
-            });
-        }
-        disk::replace_cartridge_contents(&original, &contents)
-    }
-
-    #[test]
-    fn paid_item_insert_completes_into_first_free_output() -> Result<(), &'static str> {
-        let full = marked_disk(1, 2).ok_or("full")?;
-        let partial = marked_disk(1, 1).ok_or("partial")?;
-        let empty = marked_disk(1, 0).ok_or("empty")?;
-        let other = marked_disk(2, 0).ok_or("other")?;
-        let mut state = Interface::default();
-        state.disks[0] = Some(full);
-        state.disks[3] = Some(other.clone());
-        let paid = state.prepare_work(|_, _, _| InputResult::Transfer(partial.clone(), 7));
-        assert_eq!(paid, Some(Some(7)));
-        assert!(
-            state.disks[0]
-                .as_ref()
-                .is_some_and(|stack| stack.raw == partial.raw)
-        );
-        assert!(state.disks[4].is_none());
-        let paid = state.prepare_work(|_, _, _| InputResult::Transfer(empty.clone(), 8));
-        assert_eq!(paid, Some(Some(8)));
-        assert!(state.disks[0].is_none());
-        assert!(
-            state.disks[3]
-                .as_ref()
-                .is_some_and(|stack| stack.raw == other.raw)
-        );
-        assert!(
-            state.disks[4]
-                .as_ref()
-                .is_some_and(|stack| stack.raw == empty.raw)
-        );
-        assert!(state.disks[5].is_none());
-        Ok(())
-    }
-
-    #[test]
-    fn paid_item_insert_with_full_tray_keeps_cartridge_until_space() -> Result<(), &'static str> {
-        let full = marked_disk(1, 1).ok_or("full")?;
-        let empty = marked_disk(1, 0).ok_or("empty")?;
-        let mut state = Interface::default();
-        state.disks[0] = Some(full);
-        for (slot, disk) in state.disks.iter_mut().enumerate().skip(INPUTS) {
-            *disk = Some(marked_disk(slot as i32, 0).ok_or("output")?);
-        }
-        let tray = state.disks[INPUTS..].to_vec();
-        let paid = state.prepare_work(|_, _, _| InputResult::Transfer(empty.clone(), 9));
-        assert_eq!(paid, Some(Some(9)));
-        assert!(
-            state.disks[0]
-                .as_ref()
-                .is_some_and(|stack| stack.raw == empty.raw)
-        );
-        assert!(
-            state.disks[INPUTS..]
-                .iter()
-                .zip(&tray)
-                .all(|(left, right)| {
-                    left.as_ref()
-                        .zip(right.as_ref())
-                        .is_some_and(|(left, right)| left.raw == right.raw)
-                })
-        );
-        state.disks[4] = None;
-        assert_eq!(
-            state.prepare_work(|_, _, _| InputResult::<u32>::Ready),
-            Some(None)
-        );
-        assert!(state.disks[0].is_none());
-        assert!(
-            state.disks[4]
-                .as_ref()
-                .is_some_and(|stack| stack.raw == empty.raw)
-        );
-        Ok(())
-    }
-}
+mod completion_tests;

@@ -18,11 +18,15 @@ in its pass receipt, and independently checks the packaged-only boot/
 readiness/normal-stop sequence. The separate raw checker additionally
 requires one exact `storagenetwork.mmc` digest *identical across all
 three* actual normal package boots, exact ordered conditional stage
-groups before the matching stops, no local-JAR or failure admission,
+groups before the matching stops, each actual unsigned/plain console /say
+announcement pair in order, no local-JAR or failure admission (including all
+known pinned native map, chunk, entity and region terminal failure messages
+even when the wrapper reports exit 0),
 the strict source/destination name/empty data receipts, the loose paid
 and cold name receipts, and the initial paper/Stock and separate
 Void-upgrade item/installation receipt order. It tolerates consecutive
-identical read-only retries, not a mixed package, missing/changed
+identical read-only retries with complete paired announcements, not single,
+reversed or mismatched marker echoes, a mixed package, missing/changed
 or reordered distinct receipt, invalid stop, or fabricated later
 phase. Name literals are exact quoted text tokens in the actual
 raw data responses, not arbitrary substrings; this is not a full
@@ -53,7 +57,8 @@ python tests/fixtures/storagenetwork-stock-import-components-receipt/verify.py r
 
 The sample port is not reserved. Require the actual exact authored
 scenario PASS, normal process exits, independently matched current
-host/bot/package provenance and the complete retained run. Raw marker
+host/bot/package provenance (engine 8619917b for this current-source
+candidate) and the complete retained run. Raw marker
 verification alone is not an independent transaction test. Synthetic
 checks never launch a game. The existing draft remains held for real
 mixed-component Stock/Void paid/refusal, exact identities, no excess

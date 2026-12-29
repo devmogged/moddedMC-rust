@@ -10,7 +10,7 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     abi::ENTITY_PASSENGER,
     content::World,
-    entities::{ENTITY_ALIVE, Entity, EntityChange, SET_MOTION},
+    entities::{ENTITY_ALIVE, ENTITY_LIVING, Entity, EntityChange, SET_MOTION},
     mob_ai::{Goal, goal_control, goal_phase},
 };
 
@@ -148,14 +148,47 @@ fn online_owner(host: &Host, world: World<'_>, mob: Entity<'_>) -> Option<i32> {
     host.mobs.by_uuid(world, &host.mobs.pet_owner(mob)?)
 }
 
-fn owner_holds_light(host: &Host, world: World<'_>, id: i32) -> bool {
-    host.entities.with_entity(world, id, |player| {
-        [true, false].iter().any(|&hand| {
-            host.equipment
-                .living_held_item(player, hand)
-                .is_some_and(|item| host.tags.contains("item", "quark:shiba_lights", &item))
+#[derive(Clone, Copy)]
+enum FocusOwner {
+    Missing,
+    Player { id: i32, light: bool },
+    OtherLiving,
+}
+
+impl FocusOwner {
+    fn absent(self) -> bool {
+        matches!(self, Self::Missing | Self::Player { light: false, .. })
+    }
+
+    fn holding_player(self) -> Option<i32> {
+        match self {
+            Self::Player { id, light: true } => Some(id),
+            _ => None,
+        }
+    }
+}
+
+// Shiba retains an existing focus for a non-player living owner, but only
+// an actual player holding a light can initiate one or earn the advancement.
+fn focus_owner(host: &Host, world: World<'_>, owner: Option<[u8; 16]>) -> FocusOwner {
+    let Some(id) = owner.and_then(|uuid| host.mobs.by_uuid(world, &uuid)) else {
+        return FocusOwner::Missing;
+    };
+    host.entities
+        .with_entity(world, id, |actor| {
+            if actor.as_player().is_some() {
+                let light = [true, false].iter().any(|&hand| {
+                    let item = host.equipment.living_held_item(actor, hand);
+                    item.is_some_and(|item| host.tags.contains("item", "quark:shiba_lights", &item))
+                });
+                FocusOwner::Player { id, light }
+            } else if actor.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0) {
+                FocusOwner::OtherLiving
+            } else {
+                FocusOwner::Missing
+            }
         })
-    }) == Some(true)
+        .unwrap_or(FocusOwner::Missing)
 }
 
 fn dark_spot(world: World<'_>, mob: Entity<'_>, eyes: [f64; 3], pos: Pos) -> bool {
@@ -190,12 +223,11 @@ impl Behavior {
             self.focus = None;
             return;
         }
-        let holding = owner
-            .and_then(|uuid| host.mobs.by_uuid(world, &uuid))
-            .filter(|id| owner_holds_light(host, world, *id));
+        let owner = focus_owner(host, world, owner);
+        let holding = owner.holding_player();
         if let Some(pos) = self.focus {
             let lit = world.raw_brightness(pos, 15).is_some_and(|b| b > 0);
-            if lit || holding.is_none() {
+            if lit || owner.absent() {
                 self.focus = None;
                 self.cooldown = 40;
                 if lit && let Some(id) = holding {
@@ -417,4 +449,26 @@ pub(in crate::mob_catalogue) fn world_tick(world: World<'_>, tick: u64) {
             model::remove(world, id);
         }
     }
+}
+
+#[test]
+fn shiba_focus_distinguishes_missing_player_lights_and_other_living_owners() {
+    let missing = FocusOwner::Missing;
+    assert!(missing.absent());
+    assert_eq!(missing.holding_player(), None);
+    let player_without_light = FocusOwner::Player {
+        id: 17,
+        light: false,
+    };
+    assert!(player_without_light.absent());
+    assert_eq!(player_without_light.holding_player(), None);
+    let player_with_light = FocusOwner::Player {
+        id: 17,
+        light: true,
+    };
+    assert!(!player_with_light.absent());
+    assert_eq!(player_with_light.holding_player(), Some(17));
+    let other_living = FocusOwner::OtherLiving;
+    assert!(!other_living.absent());
+    assert_eq!(other_living.holding_player(), None);
 }

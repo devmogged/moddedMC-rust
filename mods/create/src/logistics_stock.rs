@@ -20,7 +20,8 @@ use moddedmc_api::{
     },
     entities::{ENTITY_LIVING, Entity},
     interaction::{
-        BlockUseResult, ItemUse, ItemUsePhase, ItemUseResult, UseBlock, UseMob, UseResult,
+        BlockUseResult, ItemUse, ItemUsePhase, ItemUseResult, PreUseRay, UseBlock, UseMob,
+        UseResult,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -982,7 +983,7 @@ pub(crate) fn item_use(ctx: &mut ItemUse<'_>) -> ItemUseResult {
 fn keeper(world: World<'_>, pos: Pos) -> bool {
     for d in 2..6 {
         let adjacent = shift(pos, d);
-        if blaze_keeper(world, adjacent) {
+        if blaze_keeper(world, adjacent) || cooler_keeper(world, adjacent) {
             return true;
         }
         for seat in [adjacent, shift(adjacent, 0)] {
@@ -999,6 +1000,79 @@ fn blaze_keeper(world: World<'_>, pos: Pos) -> bool {
     crate::blaze_burner::is_burner(id)
         && crate::blaze_burner::heat_for_state(id)
             .is_some_and(|heat| heat != crate::blaze_burner::Heat::None)
+}
+
+// CMR's StockTickerBlockEntityMixin admits its filled cooler at the same
+// height. A bare empty cooler is a distinct logical block and has no keeper.
+fn cooler_keeper(world: World<'_>, pos: Pos) -> bool {
+    let id = read(world, pos);
+    if !CONTENT
+        .get()
+        .and_then(|content| content.describe_state(id))
+        .is_some_and(|selector| selector.split('[').next() == Some("cmr:snowman_cooler"))
+    {
+        return false;
+    }
+    world
+        .entity_snapshot(pos)
+        .is_some_and(|saved| saved.state == id)
+}
+
+// CMR's ordinary keeper interaction precedes fuel and empty-hand goggles
+// removal. Treat its authenticated real block ray like the existing keeper
+// route, not a click on the ticker itself (which can withdraw its till).
+pub(crate) fn use_cooler_keeper(ctx: &PreUseRay<'_>) -> bool {
+    let player = ctx.player;
+    if !ctx.main_hand || ctx.sneaking || !ctx.may_build {
+        return false;
+    }
+    let Some((pos, _)) = ctx.block else {
+        return false;
+    };
+    if !cooler_keeper(ctx.world, pos)
+        || player.is_simulated_player()
+        || moddedmc_api::mobs::require()
+            .ok()
+            .and_then(|mobs| mobs.game_mode(player))
+            != Some(0)
+        || player.player_inventory_item(40).is_some()
+    {
+        return false;
+    }
+    let Some(slot) = player.player_selected_slot().filter(|&slot| slot < 9) else {
+        return false;
+    };
+    if ctx.stack_nbt.is_empty() {
+        if player.player_inventory_item(slot).is_some() {
+            return false;
+        }
+    } else {
+        if player.player_inventory_stack(slot).as_deref() != Some(ctx.stack_nbt) {
+            return false;
+        }
+        let Ok(stack) = fastnbt::from_bytes::<Value>(ctx.stack_nbt) else {
+            return false;
+        };
+        if !matches!(
+            item_id(&stack),
+            Some("minecraft:snowball" | crate::logistics_shop::LIST)
+        ) || count(&stack) <= 0
+        {
+            return false;
+        }
+    }
+    let mut tickers = (2..6).filter_map(|side| {
+        let adjacent = shift(pos, side);
+        let (before, fields) = ticker_snapshot(ctx.world, adjacent)?;
+        Some((adjacent, before, fields))
+    });
+    let Some((ticker, before, fields)) = tickers.next() else {
+        return false;
+    };
+    if tickers.next().is_some() {
+        return false;
+    }
+    interact_keeper(ctx.world, ticker, player, &before, &fields).is_some()
 }
 
 /// A living Blaze Burner beside a ticker acts as its keeper. Unlike clicking

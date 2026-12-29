@@ -14,7 +14,9 @@ STAGES = (
     ("ssn-stock-void-cold", "ssn-stock-first-arena-cold"),
 )
 PREFIX = r"(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?"
-MARKER = re.compile(PREFIX + r"(?:\[Not Secure\]\s+)?\[Server\] (ssn-stock-[a-z-]+)$")
+MARKER = re.compile(
+    PREFIX + r"(?:(?P<unsigned>\[Not Secure\])\s+)?\[Server\] (?P<name>ssn-stock-[a-z-]+)$"
+)
 PACKAGE = re.compile(r"\[mods\] SHA256 ([0-9A-Fa-f]{64}) ([^\s]+\.mmc)$")
 BOOT = re.compile(r"\[scenario\] packaged-assets-only=1 boot=([123])$")
 READY = re.compile(PREFIX + r"Started server; took(?:\s|$)")
@@ -25,6 +27,15 @@ NONE = re.compile(PREFIX + r"No items were found")
 FORBIDDEN = re.compile(
     r"panicked|could not restore|\[bot\] error:|moddedmc: cannot read local asset JAR|"
     r"moddedmc: using local |Server did not stop within", re.IGNORECASE,
+)
+# The pinned native engine can report storage failure while the wrapper
+# still returns normal exit code 0. Recognize the actual terminal messages.
+NATIVE_STOP_FAILURES = (
+    "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
+    "Failed to join map save task:", "Failed to join map save task during shutdown:",
+    "Failed flushing chunk data:", "Failed flushing entity data:",
+    "Failed flushing due regions:", "Failed syncing idle regions:",
+    "Failed writing Chunk to disk ", "Failed writing region file:",
 )
 
 
@@ -51,10 +62,30 @@ def name_literal(value: str, name: str) -> bool:
     return re.search(r'\\?"' + re.escape(name) + r'\\?"', value) is not None
 
 
+def marker_receipts(lines: list[str]) -> list[tuple[int, int, str]]:
+    # Current console /say logs the accepted unsigned broadcast first,
+    # then the ordinary announcement. Whole paired read-only retries are
+    # equivalent only when consecutive in the relevant marker stream.
+    raw = [(i, m.group("name"), bool(m.group("unsigned")))
+           for i, line in enumerate(lines) if (m := MARKER.fullmatch(line))]
+    require(len(raw) % 2 == 0, "incomplete Stock/Void announcement pair")
+    paired = []
+    for first, echo in zip(raw[::2], raw[1::2]):
+        require(first[2] and not echo[2] and first[1] == echo[1],
+                "missing, reversed or mismatched Stock/Void announcement echo")
+        if paired and paired[-1][2] == first[1]:
+            paired[-1] = (paired[-1][0], echo[0], first[1])
+        else:
+            paired.append((first[0], echo[0], first[1]))
+    return paired
+
+
 def verify(log: str) -> str:
     lines = [line.strip() for line in log.lstrip("\ufeff").splitlines()]
     require(not any(FORBIDDEN.search(line) for line in lines), "server, bot or packaged-only failure")
-    packages, boots, ready, stops, markers = [], [], [], [], []
+    require(not any(marker in line for line in lines for marker in NATIVE_STOP_FAILURES),
+            "native storage failure")
+    packages, boots, ready, stops = [], [], [], []
     for i, line in enumerate(lines):
         if match := PACKAGE.fullmatch(line):
             require(match.group(2) == "storagenetwork.mmc", "unexpected package")
@@ -66,22 +97,20 @@ def verify(log: str) -> str:
         if match := STOP.fullmatch(line):
             require(match.group(1) == "0", "nonzero normal stop")
             stops.append(i)
-        if match := MARKER.fullmatch(line):
-            name = match.group(1)
-            if not markers or markers[-1][1] != name:
-                markers.append((i, name))
+    markers = marker_receipts(lines)
     require(len(packages) == len(boots) == len(ready) == len(stops) == 3,
             "expected three complete packaged-only normal boots/stops")
     require([number for _, number in boots] == [1, 2, 3] and
             len({digest for _, digest in packages}) == 1,
             "boot sequence or retained exact package SHA-256 changed")
-    require(tuple(name for _, name in markers) == sum(STAGES, ()),
+    require(tuple(name for _, _, name in markers) == sum(STAGES, ()),
             "missing, extra or reordered Stock/Void custody markers")
-    positions = {name: i for i, name in markers}
+    first_positions = {name: first for first, _, name in markers}
+    last_positions = {name: last for _, last, name in markers}
     for boot, stages in enumerate(STAGES):
         lower = -1 if boot == 0 else stops[boot - 1]
         require(lower < packages[boot][0] < boots[boot][0] < ready[boot] <
-                positions[stages[0]] <= positions[stages[-1]] < stops[boot],
+                first_positions[stages[0]] <= last_positions[stages[-1]] < stops[boot],
                 f"stage group {boot + 1} is not within its own normal package boot")
 
     def raw(start: int, end: int) -> list[str]:
@@ -89,15 +118,15 @@ def verify(log: str) -> str:
                                    if (m := DATA.fullmatch(line))])
 
     def names(start: str, end: int, strict: bool = False) -> None:
-        values = raw(positions[start], end)
+        values = raw(last_positions[start], end)
         require(len(values) == (3 if strict else 2) and name_literal(values[0], "Sharpness") and
                 not name_literal(values[0], "Unbreaking") and name_literal(values[1], "Unbreaking") and
                 not name_literal(values[1], "Sharpness") and (not strict or values[2] == "[]"),
                 f"{start}: missing/reordered exact named/empty raw block receipt")
 
-    names("ssn-stock-strict-source", positions["ssn-stock-loose-paid"], strict=True)
+    names("ssn-stock-strict-source", first_positions["ssn-stock-loose-paid"], strict=True)
     names("ssn-stock-loose-paid", stops[0])
-    names("ssn-stock-loose-cold", positions["ssn-stock-void-initial"])
+    names("ssn-stock-loose-cold", first_positions["ssn-stock-void-initial"])
 
     def paid_receipts(start: int, end: int) -> list[str]:
         values = []
@@ -110,10 +139,10 @@ def verify(log: str) -> str:
                 values.append("installed")
         return consecutive_unique(values)
 
-    require(paid_receipts(ready[0], positions["ssn-stock-strict-source"]) ==
+    require(paid_receipts(ready[0], first_positions["ssn-stock-strict-source"]) ==
             ["found:5", "none", "found:1", "installed"],
             "missing/reordered initial paper/Stock item and install receipts")
-    require(paid_receipts(positions["ssn-stock-void-no-loss"], positions["ssn-stock-void-unpowered"]) ==
+    require(paid_receipts(last_positions["ssn-stock-void-no-loss"], first_positions["ssn-stock-void-unpowered"]) ==
             ["found:1", "installed", "none"],
             "missing/reordered separately paid Void item/install/refusal-state receipts")
     return packages[-1][1]

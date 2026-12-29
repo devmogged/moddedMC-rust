@@ -289,7 +289,7 @@ pub(crate) fn tick(world: World<'_>) {
             let Some(recruits) = current_golem_neighborhood_count(world, id, uuid) else {
                 continue;
             };
-            if recruits >= config::max_village_recruits() {
+            if config::golem_census_full(recruits) {
                 let _ = entities.with_entity(world, id, |mob| {
                     if mobs.uuid(mob) == Some(uuid)
                         && units::natural_snapshot(mob).is_some_and(|data| natural_golem(&data))

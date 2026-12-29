@@ -151,6 +151,87 @@ class PackModTests(unittest.TestCase):
     def test_tracked_generated_module_lock_preflight(self):
         self._with_isolated_git_fixture(self._exercise_tracked_generated_module_lock_preflight)
 
+    def test_fixture_preflight_reads_tracked_locks_from_the_actual_checkout(self):
+        self._with_isolated_git_fixture(self._exercise_fixture_preflight_git_context)
+
+    def _exercise_fixture_preflight_git_context(self, root):
+        import subprocess
+        from port_modules import LOCK
+
+        def git(repo, *args):
+            return subprocess.run(["git", "--no-replace-objects", "--literal-pathspecs", *args], cwd=repo,
+                                  check=True, capture_output=True).stdout
+
+        def prepare(repo, message):
+            git(repo, "init")
+            git(repo, "config", "user.name", "Fixture Test")
+            git(repo, "config", "user.email", "fixture@example.invalid")
+            git(repo, "config", "core.autocrlf", "false")
+            for name, data in (("Cargo.toml", b'[package]\nname="demo"\n'),
+                               ("src/lib.rs", b"// owned fixture source\n")):
+                path = repo / "mods/demo" / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+            git(repo, "add", ".")
+            git(repo, "commit", "-m", message)
+            return git(repo, "rev-parse", "HEAD").decode("ascii").strip()
+
+        original = prepare(root, "actual selected fixture")
+        # The actual checkout now has an invalid *tracked* lock, unlike the
+        # independent shadow checkout with the same selected Rust and manifest.
+        lock = root / "mods/demo" / LOCK
+        lock.write_bytes(b"{}")
+        git(root, "add", str(lock.relative_to(root)))
+        git(root, "commit", "-m", "actual tracked invalid lock")
+        shadow = root.parent / "shadow"
+        shadow.mkdir()
+        shadow_head = prepare(shadow, "different selected shadow fixture")
+        self.assertNotEqual(shadow_head, git(root, "rev-parse", "HEAD").decode("ascii").strip())
+
+        hostile = {
+            "GIT_DIR": str(shadow / ".git"),
+            "GIT_WORK_TREE": str(root),
+            "GIT_INDEX_FILE": str(shadow / ".git/index"),
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "core.worktree",
+            "GIT_CONFIG_VALUE_0": str(root),
+            "GIT_NO_REPLACE_OBJECTS": "0",
+            "git_no_lazy_fetch": "0",
+            "GIT_ALLOW_PROTOCOL": "file",
+        }
+        with mock.patch.dict(os.environ, hostile):
+            # Raw Git accepts the requested top level but reads the shadow
+            # commit, which omits the actual checkout's invalid tracked lock.
+            self.assertEqual(Path(git(root, "rev-parse", "--show-toplevel").decode().strip()).resolve(), root)
+            self.assertEqual(git(root, "rev-parse", "HEAD").decode("ascii").strip(), shadow_head)
+            self.assertEqual(git(root, "ls-tree", "-rz", "--full-tree", shadow_head, "--", f"mods/demo/{LOCK}"), b"")
+            with self.assertRaisesRegex(ValueError, "invalid .*module-lock"):
+                pack_mod.check_test_fixture_includes(root, ["demo"])
+
+        # Every actual fixture checkout mutation occurs outside the hostile
+        # context; the shared isolation helper protects the owned caller.
+        git(root, "checkout", "--detach", original)
+        with (mock.patch.dict(os.environ, hostile),
+              mock.patch.object(pack_mod.subprocess, "run", wraps=pack_mod.subprocess.run) as calls):
+            receipt = pack_mod.check_test_fixture_includes(root, ["demo"])
+        self.assertEqual(receipt["revision"], original)
+        self.assertEqual(receipt["module_locks"], [{"crate": "demo", "status": "not_tracked"}])
+        self.assertEqual(receipt["source_files"], 1)
+        self.assertTrue(calls.call_args_list)
+        redirected = {key.upper() for key in hostile} - {
+            "GIT_NO_REPLACE_OBJECTS", "GIT_NO_LAZY_FETCH", "GIT_ALLOW_PROTOCOL",
+        }
+        for call in calls.call_args_list:
+            env = call.kwargs["env"]
+            self.assertFalse(redirected & {key.upper() for key in env})
+            self.assertEqual(env["GIT_NO_REPLACE_OBJECTS"], "1")
+            self.assertEqual(env["GIT_NO_LAZY_FETCH"], "1")
+            self.assertEqual(env["GIT_ALLOW_PROTOCOL"], "")
+            self.assertEqual(env["GIT_CONFIG_GLOBAL"], os.devnull)
+            self.assertEqual(env["GIT_CONFIG_NOSYSTEM"], "1")
+            self.assertEqual(env["GIT_OPTIONAL_LOCKS"], "0")
+            self.assertEqual(env["GIT_TERMINAL_PROMPT"], "0")
+
     def _with_isolated_git_fixture(self, exercise):
         import subprocess
 

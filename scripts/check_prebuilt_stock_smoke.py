@@ -10,6 +10,8 @@ from pathlib import Path
 from check_fd_safety_net_landing import invalid_constant, require, steps_from, unique_object
 
 SMOKE = Path(__file__).resolve().parents[1] / "tests/client/harness-smoke.txt"
+# Exact tracked stock smoke source. A different scene needs separate review.
+SMOKE_BLOB = "fdfa90bf021562aaf612f91def3390621fa69f34"
 MAX_JSON = 16 * 1024
 MAX_LOG = 64 * 1024 * 1024
 MAX_MANIFEST = 24 * 1024 * 1024
@@ -107,7 +109,15 @@ def verify_bundle(bundle, build, launcher, pins):
             "Missing or ambiguous actual launcher bundle verification")
 
 
+def require_scene_blob(scenario, expected_blob):
+    require(isinstance(scenario, str), "Missing exact receipt scene")
+    data = scenario.encode("utf-8")
+    actual = hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + b"\0" + data).hexdigest()
+    require(actual == expected_blob, "Changed/missing exact receipt scene provenance")
+
+
 def verify_report(report, scenario, run_name):
+    require_scene_blob(scenario, SMOKE_BLOB)
     require(isinstance(report, dict) and report.get("status") == "PASS"
             and report.get("error", "missing") is None, "Incomplete/not-PASS smoke report")
     name = report.get("scenario")
@@ -182,6 +192,10 @@ def verify_epochs(log):
             # Protocol.HASHED_ASSETS=1, ZIP_ASSETS=8, GAME_PACK_ASSETS=0x20000.
             require(0 < flags < 2**31 and flags & 1 and not flags & 8,
                     "Configuration answer did not negotiate hashed assets")
+            # The current Protocol.answer logs only FLAGS-masked answers
+            # (bits 0..20); archive slices (0x100000) require GAME_PACK_ASSETS.
+            require(not flags & ~0x1fffff and (not flags & 0x100000 or flags & 0x20000),
+                    "Impossible configuration answer capability combination")
             epochs.append({"flags": flags, "manifests": []})
         elif message.startswith("Loaded verified moddedMC "):
             materialized = MATERIALIZED.fullmatch(message)
@@ -200,14 +214,18 @@ def verify_epochs(log):
                      "verified_materializations": len(e["manifests"])} for e in epochs]
 
 
+def require_clean_native_stop(text):
+    # Mirror Server::finish_stop: a retained PASS report cannot override
+    # an explicit save/flush failure in a raw native boot log.
+    require(not any(marker in text for marker in (
+        "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
+    )), "Native boot log reports save or flush failure")
+
+
 def verify_server(logs, manifest, digest):
     packs, mods = [], []
     for text in logs:
-        # Mirror Server::finish_stop: a retained PASS report cannot override
-        # an explicit save/flush failure in either raw native boot log.
-        require(not any(marker in text for marker in (
-            "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
-        )), "Native boot log reports save or flush failure")
+        require_clean_native_stop(text)
         lines = normalized(text)
         ready = [i for i, line in enumerate(lines) if SERVER_READY.match(line)]
         offers = [(i, m) for i, line in enumerate(lines) if (m := SERVER_PACK.fullmatch(line))]
