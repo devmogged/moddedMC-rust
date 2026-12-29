@@ -508,8 +508,10 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     galena_gauntlet::tick(world);
     gummy_bear::publish_ready(world);
     relicheirus::publish_ready(world);
+    gum_worm::retire_absent_links(world);
     atlatitan::stomp::publish_ready(world);
     terrain_actor::settle_ready(world);
+    confection_oven::expire_ready(world);
     barrels::ginger::publish_ready(world);
     magnet::tick(world, tick, events);
     tesla_bulb::on_changes(world, events);
