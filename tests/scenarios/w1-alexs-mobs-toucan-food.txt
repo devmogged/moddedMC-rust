@@ -24,10 +24,21 @@ await-cmd 5 following entity data: 1f$ && data get entity @e[tag=toucan_food_pro
 cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with minecraft:apple[minecraft:custom_data={ToucanProbe:37}] 2
 wait 1
+cmd tick freeze
+await-cmd 5 ^Completed overworld game time 101: \d+ tick\(s\)$ && tick query completed 101
 bot use-entity minecraft:cat 1030.5 185 1028.5 main
 await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
 await-cmd 5 following entity data: 37$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".ToucanProbe
+# EntityToucan.tick consumes the fruit on the eleventh held tick.
+cmd tick step 10
+await 5 ^Stepping 10 tick\(s\)$
+await-cmd 5 ^Completed overworld game time 102: \d+ tick\(s\)$ && tick query completed 102
+await-cmd 5 ^Cat has the following entity data: 1f$ && data get entity @e[tag=toucan_food_probe,limit=1] Health
+await-cmd 5 ^Test passed && execute if data entity @e[tag=toucan_food_probe,limit=1] equipment.mainhand{id:"minecraft:apple",count:1,components:{"minecraft:custom_data":{ToucanProbe:37}}}
+cmd tick step 1
+await 5 ^Stepping 1 tick\(s\)$
 await-cmd 10 following entity data: 5f$ && data get entity @e[tag=toucan_food_probe,limit=1] Health
-reject (?i)panic|panicked|\[bot\] error
+await-cmd 5 ^Test passed && execute if entity @e[tag=toucan_food_probe] unless data entity @e[tag=toucan_food_probe,limit=1] equipment.mainhand
+reject-log (?i)panic|panicked|\[bot\] error
 bot quit
 stop

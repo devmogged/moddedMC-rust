@@ -17,12 +17,16 @@ await 20 ^\[bot\] expect block ok 1025 104 1027
 cmd tick freeze
 await 10 The game is frozen
 cmd setblock 1025 105 1027 minecraft:water
-cmd summon minecraft:cod 1025.5 105 1027.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:4f,data:{moddedmc:{mob:"alexsmobs:comb_jelly"}}}
+# The raw cod carrier caps Health at 3 before capture. Spawn the registered species.
+cmd summon alexsmobs:comb_jelly 1025.5 105 1027.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:4f}
 cmd tick sprint 5t
 await 30 commands\.tick\.sprint\.report
 # Start the transfer between two ticks so there is no intervening path update.
 cmd data modify entity @e[type=alexsmobs:comb_jelly,limit=1] data."alexsmobs:comb_jelly".state set value '{"variant":2,"scale":1.125,"pitch":61.0,"land_progress":4,"target":[75.0,64.0,75.0]}'
 await-cmd 5 variant\\?":2,.*scale\\?":1\.125,.*pitch\\?":61\.0,.*land_progress\\?":4,.*target\\?":\[75 && data get entity @e[type=alexsmobs:comb_jelly,limit=1] data."alexsmobs:comb_jelly".state
+await-cmd 5 value of attribute Max Health for entity .* is 6(?:\.0+)?$ && attribute @e[type=alexsmobs:comb_jelly,limit=1] minecraft:max_health get
+await-cmd 5 value of attribute .* is 0\.20000000298023224$ && attribute @e[type=alexsmobs:comb_jelly,limit=1] minecraft:movement_speed base get
+await-cmd 5 following entity data: 4(\.0)?f$ && data get entity @e[type=alexsmobs:comb_jelly,limit=1] Health
 cmd gamemode survival tester
 bot hotbar 0
 cmd item replace entity tester hotbar.0 with minecraft:water_bucket
@@ -34,6 +38,7 @@ bot use-entity cod 1025.5 105 1027.5 main
 await-cmd 10 following entity data: "alexsmobs:comb_jelly_bucket" && data get entity tester Inventory[{Slot:0b}].id
 await-cmd 10 ^Test passed && execute unless entity @e[type=alexsmobs:comb_jelly]
 await-cmd 5 variant\\?":2,.*scale\\?":1\.125,.*pitch\\?":61\.0,.*land_progress\\?":4,.*target\\?":\[75 && data get entity tester Inventory[{Slot:0b}].components."minecraft:bucket_entity_data"."moddedmc:fish_state".state
+await-cmd 5 following entity data: 4(\.0)?f$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:bucket_entity_data".Health
 cmd setblock 1025 105 1027 minecraft:air
 cmd tick unfreeze
 reject (?i)panicked|trapped|failed to register|\[bot\] error
@@ -45,6 +50,7 @@ await 20 \[bot\] joined as tester
 bot hotbar 0
 await-cmd 10 following entity data: "alexsmobs:comb_jelly_bucket" && data get entity tester Inventory[{Slot:0b}].id
 await-cmd 5 variant\\?":2,.*scale\\?":1\.125,.*pitch\\?":61\.0,.*land_progress\\?":4,.*target\\?":\[75 && data get entity tester Inventory[{Slot:0b}].components."minecraft:bucket_entity_data"."moddedmc:fish_state".state
+await-cmd 5 following entity data: 4(\.0)?f$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:bucket_entity_data".Health
 cmd tick freeze
 await 10 The game is frozen
 bot look 0 39
@@ -52,6 +58,8 @@ bot use-item main
 await-cmd 10 following entity data: "minecraft:bucket" && data get entity tester Inventory[{Slot:0b}].id
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:comb_jelly]
 await-cmd 5 variant\\?":2,.*scale\\?":1\.125,.*pitch\\?":0\.0,.*land_progress\\?":0,.*target\\?":null && data get entity @e[type=alexsmobs:comb_jelly,limit=1] data."alexsmobs:comb_jelly".state
+await-cmd 5 value of attribute Max Health for entity .* is 6(?:\.0+)?$ && attribute @e[type=alexsmobs:comb_jelly,limit=1] minecraft:max_health get
+await-cmd 5 value of attribute .* is 0\.20000000298023224$ && attribute @e[type=alexsmobs:comb_jelly,limit=1] minecraft:movement_speed base get
 await-cmd 5 following entity data: 4(\.0)?f$ && data get entity @e[type=alexsmobs:comb_jelly,limit=1] Health
 await-cmd 5 following entity data: 1b$ && data get entity @e[type=alexsmobs:comb_jelly,limit=1] FromBucket
 cmd tick unfreeze

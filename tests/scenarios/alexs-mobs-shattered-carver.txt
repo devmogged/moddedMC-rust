@@ -6,9 +6,9 @@ botstart tester
 await 30 \[bot\] joined as tester
 cmd gamerule minecraft:spawn_mobs false
 cmd gamemode survival tester
-cmd tp tester 1024.5 105 1024.5 0 90
 cmd forceload add 1023 1023 1024 1024
-await 30 Marked chunk|already marked
+await 30 ^Marked 4 chunks in minecraft:overworld from \[63, 63\] to \[64, 64\] to be force loaded$
+await-cmd 30 ^Test passed && execute if loaded 1023 104 1023 if loaded 1024 104 1023 if loaded 1023 104 1024 if loaded 1024 104 1024
 cmd setblock 1024 104 1024 minecraft:stone
 cmd fill 1024 105 1024 1024 108 1024 minecraft:air
 cmd setblock 1023 104 1023 minecraft:gold_block
@@ -16,7 +16,9 @@ cmd setblock 1023 -64 1023 minecraft:gold_block
 cmd setblock 1022 -64 1023 minecraft:iron_block
 await-cmd 10 ^Test passed && execute if block 1023 104 1023 minecraft:gold_block
 await-cmd 10 ^Test passed && execute if block 1023 -64 1023 minecraft:gold_block
+cmd tp tester 1024.5 105 1024.5 0 90
 cmd item replace entity tester hotbar.0 with alexsmobs:shattered_dimensional_carver
+await-cmd 5 following entity data: "alexsmobs:shattered_dimensional_carver"$ && data get entity tester Inventory[{Slot:0b}].id
 bot hotbar 0
 bot look 0 90
 bot use-item main

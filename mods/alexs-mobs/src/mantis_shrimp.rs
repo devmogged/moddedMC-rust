@@ -91,7 +91,20 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state_cached(mob)
+        crate::load_mob_state_cached_custom(mob, |mob| {
+            let data = mobs::require().ok().and_then(|m| m.state(mob));
+            match data.as_deref() {
+                Some([]) => {
+                    // Save the initial moisture and random variant before the cache
+                    // suppresses unchanged writes for NoAI or hydrated shrimp.
+                    let initial = Self::default();
+                    initial.save(mob);
+                    initial
+                }
+                Some(bytes) => serde_json::from_slice(bytes).unwrap_or_default(),
+                None => Self::default(),
+            }
+        })
     }
     fn save(&self, mob: Entity<'_>) -> bool {
         crate::save_mob_state_cached(mob, self)

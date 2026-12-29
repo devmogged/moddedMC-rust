@@ -266,10 +266,16 @@ pub fn bottle_place(ctx: &mut UseOnBlock<'_>) -> UseResult {
     if !faces.into_iter().any(|face| place(ctx.world, pos, face)) {
         return UseResult::Fail;
     }
-    if !ctx.creative {
+    // give publishes the held stack. Only empty the last bottle first so
+    // its slot is available. Hand sync applies a partial shrink on return.
+    let last = !ctx.creative && ctx.stack.count() == 1;
+    if last {
         ctx.stack.shrink(1);
     }
     ctx.give(&empty);
+    if !ctx.creative && !last {
+        ctx.stack.shrink(1);
+    }
     // ItemStinkBottle.java:18–28 delegates to BlockItem.place; the
     // residue uses SoundType.FROGSPAWN (BlockSkunkSpray.java:39–41).
     let center = [
@@ -323,10 +329,11 @@ pub fn bottle_collect(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     if !replace(ctx.world, ctx.position, ctx.state, next) {
         return BlockUseResult::Fail;
     }
+    // BlockSkunkSpray.use offers the filled bottle before consuming glass.
+    ctx.give(&full);
     if !ctx.creative {
         ctx.stack.shrink(1);
     }
-    ctx.give(&full);
     BlockUseResult::Success
 }
 fn next_age(age: u8) -> Option<u8> {
