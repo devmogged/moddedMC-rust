@@ -371,6 +371,10 @@ fn play_zap(world: World<'_>, p: Pos, sound: &str, volume: f32) {
     }
 }
 
+// Piston-ignored marker armor stands are still living entities. The coil's
+// original living and armor checks remain authoritative.
+const DISCHARGE_ENTITY_EXCLUDE: u32 = entities::ENTITY_NON_LIVING;
+
 fn discharge(world: World<'_>, p: Pos, face: u8) {
     let (Some(api), Some(equipment)) = (ENTITIES.get(), EQUIPMENT.get()) else {
         return;
@@ -382,15 +386,7 @@ fn discharge(world: World<'_>, p: Pos, face: u8) {
     let min = origin.map(|n| n - range);
     let max = origin.map(|n| n + 1.0 + range);
     let mut zapped = false;
-    for id in api.entities_matching(
-        world,
-        min,
-        max,
-        -1,
-        moddedmc_api::entities::ENTITY_HANGING
-            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
-            | moddedmc_api::entities::ENTITY_NON_LIVING,
-    ) {
+    for id in api.entities_matching(world, min, max, -1, DISCHARGE_ENTITY_EXCLUDE) {
         api.with_entity(world, id, |e| {
             let Some(v) = e.view() else { return };
             let player = v.kind & ENTITY_PLAYER != 0;
@@ -618,6 +614,29 @@ fn live_coil(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn discharge_prefilter_only_excludes_nonliving_entities() {
+        use moddedmc_api::entities::{
+            ENTITY_ALIVE, ENTITY_HANGING, ENTITY_IS_PLAYER, ENTITY_NON_LIVING, ENTITY_PUSH_IGNORED,
+        };
+
+        for flags in [
+            ENTITY_ALIVE,
+            ENTITY_ALIVE | ENTITY_IS_PLAYER,
+            // A living marker armor stand ignores piston pushes.
+            ENTITY_ALIVE | ENTITY_PUSH_IGNORED,
+        ] {
+            assert_eq!(flags & DISCHARGE_ENTITY_EXCLUDE, 0);
+        }
+        for flags in [
+            ENTITY_ALIVE | ENTITY_NON_LIVING,
+            ENTITY_ALIVE | ENTITY_HANGING | ENTITY_NON_LIVING,
+            ENTITY_ALIVE | ENTITY_PUSH_IGNORED | ENTITY_NON_LIVING,
+        ] {
+            assert_ne!(flags & DISCHARGE_ENTITY_EXCLUDE, 0);
+        }
+    }
 
     #[test]
     fn projection_refuses_empty_changed_state_and_reincarnated_coil() {
