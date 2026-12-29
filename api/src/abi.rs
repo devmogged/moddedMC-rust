@@ -5367,12 +5367,18 @@ pub struct GroundEntitiesV1 {
     pub on_tick_below: unsafe extern "C" fn(Reg, Str, i32, GroundVoidFn) -> i32,
     /// Register a pre-tick observer for a staged item below an exclusive Y limit.
     pub on_item_tick: unsafe extern "C" fn(Reg, Str, f64, GroundItemTickFn) -> i32,
+    /// Register a pure fire-immunity query for an owned staged item.
+    pub on_item_fire_immunity: unsafe extern "C" fn(Reg, Str, GroundItemFireImmunityFn) -> i32,
 }
 
 pub type GroundVoidFn = unsafe extern "C" fn(WorldRef, EntityRef) -> bool;
 
 /// Live world and item, item registry key, position and nullable thrower UUID.
 pub type GroundItemTickFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, Vec3, *const [u8; 16]);
+
+/// Borrowed world, registered item key and exact canonical saved stack.
+/// Must not mutate world, item or archive; true grants only this native fire query.
+pub type GroundItemFireImmunityFn = unsafe extern "C" fn(WorldRef, Str, Str) -> bool;
 
 pub const CARRIED_ITEM_TICKS: &str = "moddedmc:carried_item_ticks";
 

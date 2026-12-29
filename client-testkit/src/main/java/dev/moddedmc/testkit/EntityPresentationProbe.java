@@ -4,16 +4,19 @@ import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.ItemEntityRenderer;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.FelineRenderState;
 import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
+import net.minecraft.client.renderer.entity.state.ItemEntityRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.entity.state.WolfRenderState;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
 import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Map;
@@ -25,6 +28,7 @@ public final class EntityPresentationProbe {
     private static EntityRenderState extracted;
     private static Object renderer;
     private static boolean bodySubmitted;
+    private static boolean itemFlameSubmitted;
     private static final ArrayList<String> layers = new ArrayList<>();
     private static JsonObject pending, completed;
     private static String error;
@@ -39,6 +43,7 @@ public final class EntityPresentationProbe {
         target = null;
         extracted = null;
         renderer = null;
+        itemFlameSubmitted = false;
         layers.clear();
         pending = completed = null;
         error = null;
@@ -50,6 +55,7 @@ public final class EntityPresentationProbe {
         extracted = state;
         renderer = dispatcher.getRenderer(entity);
         bodySubmitted = false;
+        itemFlameSubmitted = false;
         layers.clear();
     }
 
@@ -61,9 +67,29 @@ public final class EntityPresentationProbe {
         if (state == extracted) layers.add(layer.getClass().getName());
     }
 
+    /** Called only after the dispatcher's real flame submission returned. */
+    public static void flameSubmitted(EntityRenderState state) {
+        if (state == extracted && target instanceof ItemEntity) itemFlameSubmitted = true;
+    }
+
     @SuppressWarnings({"rawtypes", "unchecked"})
     public static void submitted(EntityRenderState state) {
         if (target == null || extracted != state) return;
+        if (target instanceof ItemEntity item && state instanceof ItemEntityRenderState rendered
+                && renderer instanceof ItemEntityRenderer carrier) {
+            if (rendered.item.isEmpty()) {
+                error = "Requested item has no submitted render model";
+                return;
+            }
+            var pos = item.blockPosition();
+            String carrierName = carrier.getClass().getName();
+            JsonObject result = Wire.object("entity", item.getUUID().toString(), "runtime_id", item.getId(),
+                    "renderer", carrierName, "block_pos", new int[]{pos.getX(), pos.getY(), pos.getZ()},
+                    "item_model_nonempty", true, "client_tick", Observations.clientTick());
+            recordItemFire(result, rendered, itemFlameSubmitted);
+            pending = result;
+            return;
+        }
         if (!(state instanceof LivingEntityRenderState living)
                 || !(renderer instanceof LivingEntityRenderer carrier)) {
             error = "Living entity renderer required";
@@ -105,6 +131,11 @@ public final class EntityPresentationProbe {
         } catch (ReflectiveOperationException | RuntimeException e) {
             error = "Entity presentation unavailable: " + e.getClass().getSimpleName();
         }
+    }
+
+    static void recordItemFire(JsonObject result, ItemEntityRenderState state, boolean flameSubmitted) {
+        result.addProperty("display_fire_animation", state.displayFireAnimation);
+        result.addProperty("flame_submitted", flameSubmitted);
     }
 
     static void recordClientHealth(JsonObject result, float health, float maxHealth) {

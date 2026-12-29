@@ -26,6 +26,12 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         return Ok(());
     };
     crate::release_ground_routes::everlasting_drop(ground, reg, f64::INFINITY, tick_item)?;
+    if let Ok(ground) = ground.require_item_fire_immunity() {
+        for &id in crate::release_ground_routes::EVERLASTING_DROP_ITEMS {
+            // The same canonical installed-wrapper query already guards item loss.
+            ground.on_item_fire_immunity(reg, id, crate::item_explosion_immunity)?;
+        }
+    }
     NATIVE_ITEM_TICKS.store(true, Ordering::Release);
     Ok(())
 }

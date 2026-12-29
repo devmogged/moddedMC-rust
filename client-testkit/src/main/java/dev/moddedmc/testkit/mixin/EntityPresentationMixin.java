@@ -22,6 +22,15 @@ abstract class EntityPresentationMixin {
             EntityPresentationProbe.extracted((EntityRenderDispatcher)(Object)this, entity, cir.getReturnValue());
     }
 
+    @Inject(method = "submit", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitFlame(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/entity/state/EntityRenderState;Lorg/joml/Quaternionf;)V",
+            shift = At.Shift.AFTER))
+    private void testkitFlameSubmitted(EntityRenderState state, CameraRenderState camera, double x, double y,
+                                       double z, PoseStack pose, SubmitNodeCollector collector, CallbackInfo ci) {
+        if (Observations.ENABLED)
+            EntityPresentationProbe.flameSubmitted(state);
+    }
+
     @Inject(method = "submit", at = @At("RETURN"))
     private void testkitSubmitted(EntityRenderState state, CameraRenderState camera, double x, double y,
                                   double z, PoseStack pose, SubmitNodeCollector collector, CallbackInfo ci) {

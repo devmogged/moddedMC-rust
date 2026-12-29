@@ -42,7 +42,8 @@ pub use displays::{DISPLAYS_TABLE, ITEM_DISPLAY_ALTERNATIVES_TABLE};
 
 mod ground_items;
 pub use ground_items::{
-    GROUND_ENTITIES, ItemTick, ItemTickBelow, item_tick_hook, register_item_tick_below,
+    GROUND_ENTITIES, ItemTick, ItemTickBelow, item_fire_immunity_hook, item_tick_hook,
+    register_item_tick_below,
     register_item_void,
 };
 

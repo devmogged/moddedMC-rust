@@ -23,6 +23,28 @@ class EntityPresentationTest {
         assertTrue(Testkit.matchesPresentation(sample, json("{\"animation\":null}"), json("{}")));
     }
 
+    @Test void itemFireObservationKeepsExtractedFlagAndActualSubmissionIndependent() {
+        var state = new net.minecraft.client.renderer.entity.state.ItemEntityRenderState();
+        var sample = json("{}");
+        state.displayFireAnimation = true;
+        EntityPresentationProbe.recordItemFire(sample, state, false);
+        assertTrue(Testkit.matchesPresentation(sample,
+            json("{\"display_fire_animation\":true,\"flame_submitted\":false}"), json("{}")));
+        assertFalse(Testkit.matchesPresentation(sample,
+            json("{\"display_fire_animation\":true,\"flame_submitted\":true}"), json("{}")));
+
+        EntityPresentationProbe.recordItemFire(sample, state, true);
+        assertTrue(Testkit.matchesPresentation(sample,
+            json("{\"display_fire_animation\":true,\"flame_submitted\":true}"), json("{}")));
+
+        state.displayFireAnimation = false;
+        EntityPresentationProbe.recordItemFire(sample, state, false);
+        assertTrue(Testkit.matchesPresentation(sample,
+            json("{\"display_fire_animation\":false,\"flame_submitted\":false}"), json("{}")));
+        assertFalse(Testkit.matchesPresentation(json("{}"),
+            json("{\"display_fire_animation\":false,\"flame_submitted\":false}"), json("{}")));
+    }
+
     @Test void observesExactClientHealthAndMaximumIndependentlyOfRenderingFields() {
         var sample = json("{\"custom\":true,\"texture\":\"demo:textures/example.png\",\"layers\":[]}");
         EntityPresentationProbe.recordClientHealth(sample, 47.5f, 190f);

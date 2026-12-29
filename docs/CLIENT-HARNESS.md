@@ -342,7 +342,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `assert_world_mesh` | `key`, `count` (0 or 1), optional `expected` (nested object of exact submitted fields) | actual public mesh submitted in a completed world frame; `mesh` includes texture, quad count, origin, two anchors, unsigned ARGB color, lighting mode, vertices, light weights and packed light. The result includes min/max sky/block light and varying light; duplicate submissions fail a count of one. Zero is asserted only after a completed world frame. |
 | `assert_timed_block_model` | `pos`, `count` (0 or 1), optional `min_scale`, `max_scale`, and `expected` (nested object of exact submitted fields) | Actual timed block-model submission in a completed world frame. `model` includes model ID, remaining lifetime, scale, quad count, sprite IDs, full-bright and cloud tint flags, and face shades. Count zero requires a completed world frame without a submission at the target cell. |
 | `assert_renderer` | `entity` (UUID string or numeric runtime ID), optional `expected` (renderer class/resource ID) | resolved entity/renderer, missing=false; vanilla carrier alone is not custom renderer proof |
-| `entity_presentation` | `entity` (UUID or runtime ID), optional `expected` (object of exact fields), `ranges` (object of inclusive numeric [min,max] pairs) | waits for a completed world frame submitting the requested living entity; actual renderer/model/texture, custom pose, elapsed/duration ticks, animation and keyframe progress, body visibility, hurt overlay, invoked render layers, hidden parts and selected `attachment_models` (inspect screenshots for their geometry) |
+| `entity_presentation` | `entity` (UUID or runtime ID, or `{"pos":[x,y,z],"type":"minecraft:item"}` for one item in a cell), optional `expected` (object of exact fields), `ranges` (object of inclusive numeric [min,max] pairs) | waits for a completed world frame submitting the requested living entity or item. Living observations retain renderer/model/texture, pose, timeline, visibility, hurt overlay, layers, hidden parts and attachments; item observations report actual nonempty item model, extracted fire-animation flag and real flame submission, not pixel coverage. |
 | `assert_entity_effect` | `entity` (UUID or runtime ID), `effect` (namespaced registered effect), `amplifier` (-1 for absent, otherwise 0–255) | waits for the exact live entity's negotiated companion effect state; returns entity UUID, runtime ID, effect ID and amplifier. Advance ticks before an absence check; this observes transport, not shader rendering. |
 | `entity_bounds` | `entity` (UUID, signed runtime ID or `{"pos":[x,y,z],"type":"minecraft:villager"}` for one matching carrier in a block cell), optional `expected`, `ranges` as above | live client world-space `bounds` and interpolated main `outline_bounds` (each `min`/`max` XYZ), width, height, depth, eye_height, pick_radius, pickable, runtime_id, pos and debug_hitboxes. Living entities also expose body_yaw, head_yaw, scale and baby. Villagers report profession_level and zombie villagers also report converting. |
 | `assert_pick` | `expected` (object of exact target fields, or null for a miss), optional `ranges` (inclusive numeric target fields) | waits for three matching client ticks; returns camera and actual pick target |
@@ -422,7 +422,7 @@ Use that directory as `--subject-mods` for
 successfully created breaking-item particle). A missing or fallback carrier
 sprite does not satisfy the assertion.
 
-`entity_presentation` observes a living entity submitted by the normal world
+`entity_presentation` observes a living entity or dropped item submitted by the normal world
 renderer and publishes only after that frame completes. It never invokes a
 renderer on demand. Off-screen/unloaded entities or unsupported renderers
 cannot satisfy the query. `expected` matches exact top-level fields; `ranges`
@@ -439,6 +439,12 @@ selected (including outlines/translucency); `invisible`,
 `layers` lists layer submit calls actually made, not a count of emitted
 triangles; a layer may decide to emit no geometry. Custom hidden model parts
 are reported in `hidden_parts`. The probe samples one requested entity only.
+An item selected by UUID, runtime ID or unique item cell also reports its
+actual client UUID and cell. `item_model_nonempty` confirms a nonempty item
+render model reached normal submission. `display_fire_animation` reports the
+actual extracted state, while `flame_submitted` independently records the
+dispatcher returning from its flame submission call in that completed world
+frame. Neither field alone measures framebuffer pixels.
 For custom model passes, `model_passes` retains the exact object of visible
 part names, material mode and render-type match. The individual fields are
 also available as `model_pass.<pass>.<field>`, including `part_count`,

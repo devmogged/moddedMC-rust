@@ -1856,10 +1856,17 @@ public final class Testkit implements FabricClientGameTest {
         requireConnected();
         var args = r.args();
         JsonElement key = args.get("entity");
-        if (key == null || !key.isJsonPrimitive()) throw new IllegalArgumentException("Expected entity id");
-        Integer id = key.getAsJsonPrimitive().isNumber()
+        if (key == null || key.isJsonNull() || (!key.isJsonPrimitive() && !key.isJsonObject()))
+            throw new IllegalArgumentException("Expected entity id or item cell");
+        var cell = key.isJsonObject() ? key.getAsJsonObject() : null;
+        BlockPos pos = cell == null ? null : BlockPos.containing(position(cell));
+        if (cell != null && (cell.size() != 2
+                || !Identifier.parse(Wire.string(cell, "type")).toString().equals("minecraft:item")))
+            throw new IllegalArgumentException("Expected unique minecraft:item cell");
+        Integer id = key.isJsonPrimitive() && key.getAsJsonPrimitive().isNumber()
             ? Wire.integer(args, "entity", 0, Integer.MAX_VALUE) : null;
-        String uuid = id == null ? UUID.fromString(Wire.string(args, "entity")).toString() : null;
+        String uuid = cell == null && id == null
+            ? UUID.fromString(Wire.string(args, "entity")).toString() : null;
         JsonObject expected = args.has("expected") ? args.getAsJsonObject("expected") : new JsonObject();
         JsonObject ranges = args.has("ranges") ? args.getAsJsonObject("ranges") : new JsonObject();
         validateRanges(ranges);
@@ -1870,7 +1877,8 @@ public final class Testkit implements FabricClientGameTest {
                 checkActive(r);
                 if (!started) {
                     started = ctx.computeOnClient(mc -> {
-                        Entity entity = RenderProbes.entity(mc, uuid, id);
+                        Entity entity = pos == null ? RenderProbes.entity(mc, uuid, id)
+                            : mc.level == null ? null : SpatialProbes.uniqueEntityInCell(mc, pos, "minecraft:item");
                         if (entity == null) return false;
                         EntityPresentationProbe.start(entity);
                         return true;

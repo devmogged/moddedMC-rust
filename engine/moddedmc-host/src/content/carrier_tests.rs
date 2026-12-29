@@ -28,6 +28,48 @@ fn retained_dry_state_resolves_after_boot_consumes_staging_properties() -> io::R
 }
 
 #[test]
+fn owned_item_fire_immunity_staging_preserves_existing_tick_and_refuses_aliases() {
+    unsafe extern "C" fn tick(
+        _: WorldRef,
+        _: abi::EntityRef,
+        _: Str,
+        _: abi::Vec3,
+        _: *const [u8; 16],
+    ) {
+    }
+    unsafe extern "C" fn query(_: WorldRef, _: Str, _: Str) -> bool {
+        true
+    }
+
+    let mut blocks = [
+        test_registration("testmod:owned", Block::STONE.default_state, 1, false).1,
+        test_registration("testmod:alias", Block::STONE.default_state, 1, false).1,
+    ];
+    blocks[0].item_tick = Some((f64::INFINITY, tick));
+    blocks[1].item_alias = Some("minecraft:stone".into());
+
+    assert_eq!(
+        stage_item_fire_immunity(&mut [], &mut blocks, "testmod:foreign", query),
+        code::INVALID_DEFINITION
+    );
+    assert_eq!(
+        stage_item_fire_immunity(&mut [], &mut blocks, "testmod:alias", query),
+        code::INVALID_DEFINITION
+    );
+    assert_eq!(
+        stage_item_fire_immunity(&mut [], &mut blocks, "testmod:owned", query),
+        code::OK
+    );
+    assert_eq!(
+        stage_item_fire_immunity(&mut [], &mut blocks, "testmod:owned", query),
+        code::DUPLICATE_ID
+    );
+    assert!(blocks[0].item_tick.is_some());
+    assert!(blocks[0].item_fire_immunity.is_some());
+    assert!(blocks[1].item_fire_immunity.is_none());
+}
+
+#[test]
 fn overlay_registration_wakes_after_idle_and_after_last_unload() {
     use std::sync::atomic::Ordering::{AcqRel, Acquire};
 
@@ -122,6 +164,7 @@ fn test_registration(
             item_components: None,
             dispense: None,
             item_tick: None,
+            item_fire_immunity: None,
             carried_item_tick: None,
             nested_wearer: NestedWearerHooks::default(),
             states,

@@ -2185,6 +2185,7 @@ pub struct Registration {
     item_components: Option<DefaultComponents>,
     dispense: Option<DispenserAction>,
     item_tick: Option<(f64, abi::GroundItemTickFn)>,
+    item_fire_immunity: Option<abi::GroundItemFireImmunityFn>,
     carried_item_tick: Option<abi::CarriedItemTickFn>,
     nested_wearer: NestedWearerHooks,
     states: Vec<RegisteredState>,
@@ -2246,6 +2247,7 @@ pub struct ItemRegistration {
     ranged: Option<pumpkin_core::item::items::ranged_profile::RangedProfile>,
     dispense: Option<DispenserAction>,
     item_tick: Option<(f64, abi::GroundItemTickFn)>,
+    item_fire_immunity: Option<abi::GroundItemFireImmunityFn>,
     carried_item_tick: Option<abi::CarriedItemTickFn>,
     nested_wearer: NestedWearerHooks,
     fixed_potion_finish: bool,
@@ -2847,6 +2849,7 @@ struct Runtime {
     item_owners: ItemOwnerTable,
     dispenser_actions: HashMap<u16, DispenserAction>,
     item_ticks: HashMap<u16, crate::stacks::ItemTick>,
+    item_fire_immunities: HashMap<u16, abi::GroundItemFireImmunityFn>,
     fixed_potion_finish: HashSet<u16>,
     carried_item_ticks: HashMap<u16, abi::CarriedItemTickFn>,
     nested_wearers: HashMap<u16, NestedWearerHooks>,
@@ -3707,6 +3710,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         item_components: None,
         dispense: None,
         item_tick: None,
+        item_fire_immunity: None,
         carried_item_tick: None,
         nested_wearer: NestedWearerHooks::default(),
         states: registered,
@@ -5387,6 +5391,7 @@ fn set_block_item_alias(
     }
     if block.item_components.is_some()
         || block.item_tick.is_some()
+        || block.item_fire_immunity.is_some()
         || block.carried_item_tick.is_some()
         || block.nested_wearer.active()
         || block.dispense.is_some()
@@ -5749,6 +5754,7 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         ranged: None,
         dispense: None,
         item_tick: None,
+        item_fire_immunity: None,
         carried_item_tick: None,
         nested_wearer: NestedWearerHooks::default(),
         fixed_potion_finish: false,
@@ -5998,6 +6004,49 @@ pub unsafe extern "C" fn on_item_tick(
 
 pub fn item_tick(item: u16) -> Option<&'static crate::stacks::ItemTick> {
     RUNTIME.get()?.item_ticks.get(&item)
+}
+
+pub unsafe extern "C" fn on_item_fire_immunity(
+    reg: Reg,
+    item: Str,
+    callback: abi::GroundItemFireImmunityFn,
+) -> i32 {
+    if RUNTIME.get().is_some() || item.ptr.is_null() || !(1..=256).contains(&item.len) {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registrar and item ID are borrowed for this staging call.
+    let (staging, item) = unsafe { (native::staging(reg), item.str()) };
+    stage_item_fire_immunity(&mut staging.content_items, &mut staging.content, item, callback)
+}
+
+fn stage_item_fire_immunity(
+    items: &mut [ItemRegistration],
+    blocks: &mut [Registration],
+    item: &str,
+    callback: abi::GroundItemFireImmunityFn,
+) -> i32 {
+    let hook = items
+        .iter_mut()
+        .find(|entry| entry.id == item)
+        .map(|entry| &mut entry.item_fire_immunity)
+        .or_else(|| {
+            blocks
+                .iter_mut()
+                .find(|entry| entry.id == item && entry.item_alias.is_none())
+                .map(|entry| &mut entry.item_fire_immunity)
+        });
+    let Some(hook) = hook else {
+        return code::INVALID_DEFINITION;
+    };
+    if hook.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *hook = Some(callback);
+    code::OK
+}
+
+pub fn item_fire_immunity(item: u16) -> Option<abi::GroundItemFireImmunityFn> {
+    RUNTIME.get()?.item_fire_immunities.get(&item).copied()
 }
 
 pub static CARRIED_ITEM_TICKS: abi::CarriedItemTicksV1 = abi::CarriedItemTicksV1 {
@@ -9654,6 +9703,20 @@ fn open_content(path: &Path, config: Option<&mut AdvancedConfiguration>) -> io::
                 block.item_tick.take().map(|hook| (block.id.clone(), hook))
             }))
             .collect();
+    let item_fire_immunities: Vec<_> = items
+        .iter_mut()
+        .filter_map(|(_, item)| {
+            item.item_fire_immunity
+                .take()
+                .map(|hook| (item.id.clone(), hook))
+        })
+        .chain(blocks.iter_mut().filter_map(|(_, block)| {
+            block
+                .item_fire_immunity
+                .take()
+                .map(|hook| (block.id.clone(), hook))
+        }))
+        .collect();
     let carried_item_ticks: Vec<_> = items
         .iter_mut()
         .filter_map(|(_, item)| {
@@ -9807,6 +9870,7 @@ fn open_content(path: &Path, config: Option<&mut AdvancedConfiguration>) -> io::
         item_owners: ItemOwnerTable::default(),
         dispenser_actions: HashMap::new(),
         item_ticks: HashMap::new(),
+        item_fire_immunities: HashMap::new(),
         fixed_potion_finish: HashSet::new(),
         carried_item_ticks: HashMap::new(),
         nested_wearers: HashMap::new(),
@@ -9902,6 +9966,11 @@ fn open_content(path: &Path, config: Option<&mut AdvancedConfiguration>) -> io::
             item_id,
             crate::stacks::ItemTick::new(item_id, key, max_y_exclusive, callback),
         );
+    }
+    for (key, callback) in item_fire_immunities {
+        let item = Item::from_registry_key(&key)
+            .ok_or_else(|| io::Error::other("fire-immunity item missing after registration"))?;
+        runtime.item_fire_immunities.insert(item.id, callback);
     }
     for key in fixed_potions {
         let item = Item::from_registry_key(&key).ok_or_else(|| {
@@ -10044,6 +10113,7 @@ fn after_resident_fluid_update(world: &Arc<World>, pos: BlockPos, family: u16) {
 
 fn install_runtime(runtime: Runtime) -> io::Result<()> {
     let has_item_ticks = !runtime.item_ticks.is_empty();
+    let has_item_fire_immunities = !runtime.item_fire_immunities.is_empty();
     let has_carried_item_ticks = !runtime.carried_item_ticks.is_empty()
         || runtime
             .nested_wearers
@@ -10097,6 +10167,10 @@ fn install_runtime(runtime: Runtime) -> io::Result<()> {
         )
         || (has_item_ticks
             && !pumpkin_core::entity::item::install_item_tick_hooks(crate::stacks::item_tick_hook))
+        || (has_item_fire_immunities
+            && !pumpkin_core::entity::item::install_item_fire_immunity_hooks(
+                crate::stacks::item_fire_immunity_hook,
+            ))
         || (has_carried_item_ticks
             && !pumpkin_core::item::registry::install_inventory_tick_hook(
                 has_carried_item_tick,

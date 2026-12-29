@@ -94,6 +94,37 @@ unsafe extern "C" fn ground_item_tick(
     });
 }
 
+type GroundItemFireImmunity = fn(World<'_>, &[u8]) -> bool;
+static GROUND_ITEM_FIRE_IMMUNITIES: LazyLock<Mutex<HashMap<String, GroundItemFireImmunity>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+unsafe extern "C" fn ground_item_fire_immunity(
+    world: abi::WorldRef,
+    id: abi::Str,
+    stack: abi::Str,
+) -> bool {
+    guard("ground item fire immunity", false, || {
+        let Some(world) = World::borrowed(world) else {
+            return false;
+        };
+        if id.ptr.is_null()
+            || !(1..=256).contains(&id.len)
+            || stack.ptr.is_null()
+            || !(1..=MAX_STACK_BYTES).contains(&stack.len)
+        {
+            return false;
+        }
+        // SAFETY: the host borrows both byte ranges for this synchronous call.
+        let (id, stack) = unsafe { (id.str(), stack.bytes()) };
+        let callback = GROUND_ITEM_FIRE_IMMUNITIES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(id)
+            .copied();
+        callback.is_some_and(|callback| callback(world, stack))
+    })
+}
+
 /// Publish a new ground stack with an explicit finite pickup delay.
 pub fn spawn_with_pickup_delay(
     world: World<'_>,
@@ -165,6 +196,44 @@ impl GroundEntities {
             )
         })?;
         GROUND_ITEM_TICKS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(item.to_owned(), callback);
+        Ok(())
+    }
+
+    pub fn require_item_fire_immunity(self) -> Result<Self, InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::GroundEntitiesV1, on_item_fire_immunity))
+            .map(|_| self)
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:ground_entities.on_item_fire_immunity",
+                version: 1,
+            })
+    }
+
+    /// Query additional fire immunity for one owned staged item.
+    /// Read the saved stack and world only. Do not mutate the archive or live entity.
+    pub fn on_item_fire_immunity(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        callback: GroundItemFireImmunity,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::GroundEntitiesV1, on_item_fire_immunity))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        crate::content::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        // SAFETY: the checked field and registrar are live, and the ID is borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_item_fire_immunity).read())(
+                reg.reg,
+                abi::Str::new(item.as_bytes()),
+                ground_item_fire_immunity,
+            )
+        })?;
+        GROUND_ITEM_FIRE_IMMUNITIES
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(item.to_owned(), callback);

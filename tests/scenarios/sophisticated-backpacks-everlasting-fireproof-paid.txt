@@ -1,0 +1,276 @@
+# -Seed 12345
+# Ordinary carried Diamond Backpack physical Everlasting visual fire query: paid archive, distinct ordinary and raw-resistant variants, one exact live lava tick then same marked cold return.
+mods target/mods/sophisticated-backpacks.mmc
+start frozen
+await 45 sophisticated_backpacks ready
+cmd forceload add -7 -7 7 7
+await-cmd 45 ^Completed overworld game time 7141001: 0 tick\(s\)$ && tick query completed 7141001
+cmd tick sprint 40t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 7141002: 40 tick\(s\)$ && tick query completed 7141002
+await-cmd 30 \bBPEVER_AREA$ && execute if loaded -6 150 -6 if loaded 6 150 6 run say BPEVER_AREA
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd weather clear
+cmd fill -7 149 -7 7 149 7 minecraft:smooth_stone
+cmd fill -7 150 -7 7 158 7 minecraft:air
+cmd fill -4 150 -1 -2 153 1 minecraft:glass
+cmd fill -3 150 0 -3 153 0 minecraft:lava
+cmd fill -1 150 -1 1 153 1 minecraft:glass
+cmd fill 0 150 0 0 153 0 minecraft:lava
+cmd fill 2 150 -1 4 153 1 minecraft:glass
+cmd fill 3 150 0 3 153 0 minecraft:lava
+cmd setworldspawn 0 150 6
+botstart TestClient
+await 30 \[bot\] joined as TestClient
+bot physics manual
+await-cmd 30 ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity TestClient UUID
+cmd gamemode survival TestClient
+cmd tp TestClient 0.5 150 6.5 180 10
+await 30 \[bot\] teleported to .*
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:diamond_backpack[minecraft:custom_name="Fireproof Paid",minecraft:custom_data={EverlastingVisual:7141}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:everlasting_upgrade[minecraft:custom_data={EverlastingVisual:7142}]
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={EverlastingVisual:7143}] 3
+cmd item replace entity TestClient hotbar.3 with sophisticatedbackpacks:diamond_backpack[minecraft:custom_name="Ordinary Decoy",minecraft:custom_data={EverlastingVisual:7144}]
+cmd item replace entity TestClient hotbar.4 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_name="Raw Resistant",minecraft:custom_data={EverlastingVisual:7145}]
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 7141003: 52 tick\(s\)$ && tick query completed 7141003
+await-cmd 30 \bBPEVER_FUNDS$ && execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7141}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:everlasting_upgrade",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7142}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EverlastingVisual:7143}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7144}}}] if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7145}}}] unless entity @e[type=minecraft:item,x=-7,y=149,z=-7,dx=14,dy=12,dz=14] run say BPEVER_FUNDS
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar\ 0$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu\-mark\ closed$
+bot use-item main
+await 20 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 7141004: 64 tick\(s\)$ && tick query completed 7141004
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
+bot expect inventory-within 12 slot 83 minecraft:diamond 3
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 83\ minecraft:diamond\ 3$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot menu-mark
+await 20 ^\[bot\] did: menu\-mark$
+bot inventory-click 83 shift-left
+await 20 ^\[bot\] did: inventory\-click\ 83\ shift\-left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 7141005: 76 tick\(s\)$ && tick query completed 7141005
+bot expect inventory-within 12 slot 0 minecraft:diamond 3
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:diamond\ 3$
+bot expect inventory-within 12 slot 83 minecraft:air 0
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 83\ minecraft:air\ 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot menu-mark
+await 20 ^\[bot\] did: menu\-mark$
+bot inventory-click 49 left
+await 20 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 7141006: 88 tick\(s\)$ && tick query completed 7141006
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
+bot expect inventory-within 12 slot 82 sophisticatedbackpacks:everlasting_upgrade 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 82\ sophisticatedbackpacks:everlasting_upgrade\ 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot menu-mark
+await 20 ^\[bot\] did: menu\-mark$
+bot inventory-click 82 shift-left
+await 20 ^\[bot\] did: inventory\-click\ 82\ shift\-left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 7141007: 100 tick\(s\)$ && tick query completed 7141007
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:everlasting_upgrade 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ sophisticatedbackpacks:everlasting_upgrade\ 1$
+bot expect inventory-within 12 slot 82 minecraft:air 0
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 82\ minecraft:air\ 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot inventory-close
+await 20 ^\[bot\] did: inventory\-close$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu\-mark\ closed$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 7141008: 104 tick\(s\)$ && tick query completed 7141008
+await-cmd 30 \bBPEVER_INSTALLED$ && execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7141}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7144}}}] if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7145}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:everlasting_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless entity @e[type=minecraft:item,x=-7,y=149,z=-7,dx=14,dy=12,dz=14] run say BPEVER_INSTALLED
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar\ 0$
+bot drop-item
+await 20 ^\[bot\] did: drop\-item$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 7141009: 108 tick\(s\)$ && tick query completed 7141009
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7141}}}}]
+await-cmd 30 Added tag.*ev_paid && tag @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7141}}}}] add ev_paid
+await-cmd 30 \bBPEVER_DROP_PAID$ && execute if entity @e[type=minecraft:item,tag=ev_paid,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7141}}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:everlasting_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] run say BPEVER_DROP_PAID
+await-cmd 30 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ev_paid,limit=1] UUID
+bot hotbar 3
+await 20 ^\[bot\] did: hotbar\ 3$
+bot drop-item
+await 20 ^\[bot\] did: drop\-item$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 7141010: 112 tick\(s\)$ && tick query completed 7141010
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7144}}}}]
+await-cmd 30 Added tag.*ev_plain && tag @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7144}}}}] add ev_plain
+await-cmd 30 \bBPEVER_DROP_PLAIN$ && execute if entity @e[type=minecraft:item,tag=ev_plain,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7144}}}}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:everlasting_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] run say BPEVER_DROP_PLAIN
+await-cmd 30 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ev_plain,limit=1] UUID
+bot hotbar 4
+await 20 ^\[bot\] did: hotbar\ 4$
+bot drop-item
+await 20 ^\[bot\] did: drop\-item$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 7141011: 116 tick\(s\)$ && tick query completed 7141011
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7145}}}}]
+await-cmd 30 Added tag.*ev_native && tag @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7145}}}}] add ev_native
+await-cmd 30 \bBPEVER_DROP_RAW$ && execute if entity @e[type=minecraft:item,tag=ev_native,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7145}}}}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:everlasting_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] run say BPEVER_DROP_RAW
+await-cmd 30 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ev_native,limit=1] UUID
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+# Same real paid and two separate marked drops, moved only to isolated test chambers, not created or replaced.
+cmd data merge entity @e[type=minecraft:item,tag=ev_paid,limit=1] {Motion:[0d,0d,0d]}
+cmd tp @e[type=minecraft:item,tag=ev_paid,limit=1] 0.5 150.3 0.5
+cmd data merge entity @e[type=minecraft:item,tag=ev_plain,limit=1] {Motion:[0d,0d,0d]}
+cmd tp @e[type=minecraft:item,tag=ev_plain,limit=1] 3.5 150.3 0.5
+cmd data merge entity @e[type=minecraft:item,tag=ev_native,limit=1] {Motion:[0d,0d,0d]}
+cmd tp @e[type=minecraft:item,tag=ev_native,limit=1] -2.5 150.3 0.5
+await-cmd 30 \bBPEVER_PRE_SUBMERGED$ && execute if entity @e[type=minecraft:item,tag=ev_paid,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7141}}}},x=0.5,y=150.3,z=0.5,distance=..0.3] if block 0 150 0 minecraft:lava if entity @e[type=minecraft:item,tag=ev_plain,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7144}}}},x=3.5,y=150.3,z=0.5,distance=..0.3] if block 3 150 0 minecraft:lava if entity @e[type=minecraft:item,tag=ev_native,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7145}}}},x=-2.5,y=150.3,z=0.5,distance=..0.3] if block -3 150 0 minecraft:lava if data entity @e[type=minecraft:item,tag=ev_paid,limit=1] {Health:5s,Fire:0s} if data entity @e[type=minecraft:item,tag=ev_plain,limit=1] {Health:5s,Fire:-1s} if data entity @e[type=minecraft:item,tag=ev_native,limit=1] {Health:5s,Fire:-1s} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] run say BPEVER_PRE_SUBMERGED
+# Complete exactly one native tick before the vulnerable control can die. Stock observers must not advance server time.
+cmd tick sprint 1t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 7141012: 117 tick\(s\)$ && tick query completed 7141012
+await-cmd 30 \bBPEVER_FIRST_SUBMERGED$ && execute if entity @e[type=minecraft:item,tag=ev_paid,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7141}}}},x=0.5,y=150.3,z=0.5,distance=..0.3] if block 0 150 0 minecraft:lava if entity @e[type=minecraft:item,tag=ev_plain,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7144}}}},x=3.5,y=150.3,z=0.5,distance=..0.3] if block 3 150 0 minecraft:lava if entity @e[type=minecraft:item,tag=ev_native,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7145}}}},x=-2.5,y=150.3,z=0.5,distance=..0.3] if block -3 150 0 minecraft:lava if data entity @e[type=minecraft:item,tag=ev_paid,limit=1] {Health:5s,Fire:0s} if data entity @e[type=minecraft:item,tag=ev_plain,limit=1] {Health:1s,Fire:299s} if data entity @e[type=minecraft:item,tag=ev_native,limit=1] {Health:5s,Fire:-1s} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] run say BPEVER_FIRST_SUBMERGED
+await-cmd 30 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ev_paid,limit=1] UUID
+await-cmd 30 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ev_plain,limit=1] UUID
+await-cmd 30 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ev_native,limit=1] UUID
+await-cmd 45 ^Completed overworld game time 7141013: 117 tick\(s\)$ && tick query completed 7141013
+await-cmd 30 \bBPEVER_FIRST_STILL_FROZEN$ && execute if entity @e[type=minecraft:item,tag=ev_paid,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7141}}}},x=0.5,y=150.3,z=0.5,distance=..0.3] if block 0 150 0 minecraft:lava if entity @e[type=minecraft:item,tag=ev_plain,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7144}}}},x=3.5,y=150.3,z=0.5,distance=..0.3] if block 3 150 0 minecraft:lava if entity @e[type=minecraft:item,tag=ev_native,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7145}}}},x=-2.5,y=150.3,z=0.5,distance=..0.3] if block -3 150 0 minecraft:lava if data entity @e[type=minecraft:item,tag=ev_paid,limit=1] {Health:5s,Fire:0s} if data entity @e[type=minecraft:item,tag=ev_plain,limit=1] {Health:1s,Fire:299s} if data entity @e[type=minecraft:item,tag=ev_native,limit=1] {Health:5s,Fire:-1s} run say BPEVER_FIRST_STILL_FROZEN
+bot particles-clear
+await 20 ^\[bot\] did: particles\-clear$
+# Original one-in-20 random particle behavior: require a real positive observation, never exact random count.
+cmd tick sprint 240t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 7141014: 357 tick\(s\)$ && tick query completed 7141014
+bot expect particle minecraft:happy_villager near 0.5 154.3 0.5 within 4.5 count 0 offset 0 0.1 0 speed 1 1 1 within 0.0001
+await 20 ^\[bot\] expect particle ok minecraft:happy_villager .*\([1-9][0-9]* packets\)$
+await-cmd 30 \bBPEVER_RISE$ && execute if entity @e[type=minecraft:item,tag=ev_paid,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7141}}}},x=0.5,y=154.3,z=0.5,distance=..0.4] if data entity @e[type=minecraft:item,tag=ev_paid,limit=1] {NoGravity:1b,Health:5s,Fire:0s} if entity @e[type=minecraft:item,tag=ev_native,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7145}}}}] if data entity @e[type=minecraft:item,tag=ev_native,limit=1] {Health:5s,Fire:-1s} unless entity @e[tag=ev_plain] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:everlasting_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] run say BPEVER_RISE
+await-cmd 30 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ev_paid,limit=1] UUID
+await-cmd 30 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ev_native,limit=1] UUID
+cmd setblock 0 153 0 minecraft:glass
+cmd data merge entity @e[type=minecraft:item,tag=ev_native,limit=1] {Motion:[0d,0d,0d]}
+cmd tp @e[type=minecraft:item,tag=ev_native,limit=1] -2.5 150.3 5.5
+await-cmd 30 \bBPEVER_BEFORE_COLD$ && execute if entity @e[type=minecraft:item,tag=ev_paid,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7141}}}},x=0.5,y=154.3,z=0.5,distance=..0.4] if data entity @e[type=minecraft:item,tag=ev_paid,limit=1] {NoGravity:1b,Health:5s,Fire:0s} if entity @e[type=minecraft:item,tag=ev_native,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7145}}}}] if data entity @e[type=minecraft:item,tag=ev_native,limit=1] {Health:5s,Fire:-1s} unless entity @e[tag=ev_plain] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:everlasting_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if entity @e[type=minecraft:item,tag=ev_native,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7145}}}},x=-2.5,y=150.3,z=5.5,distance=..0.4] run say BPEVER_BEFORE_COLD
+await-cmd 30 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ev_paid,limit=1] UUID
+await-cmd 30 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ev_native,limit=1] UUID
+bot quit
+stop
+start frozen
+await 45 sophisticated_backpacks ready
+botstart TestClient
+await 30 \[bot\] joined as TestClient
+bot physics manual
+await-cmd 45 ^Completed overworld game time 7141015: 357 tick\(s\)$ && tick query completed 7141015
+await-cmd 30 ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity TestClient UUID
+cmd gamemode survival TestClient
+await-cmd 30 \bBPEVER_COLD$ && execute if entity @e[type=minecraft:item,tag=ev_paid,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7141}}}},x=0.5,y=154.3,z=0.5,distance=..0.4] if data entity @e[type=minecraft:item,tag=ev_paid,limit=1] {NoGravity:1b,Health:5s,Fire:0s} if entity @e[type=minecraft:item,tag=ev_native,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7145}}}}] if data entity @e[type=minecraft:item,tag=ev_native,limit=1] {Health:5s,Fire:-1s} unless entity @e[tag=ev_plain] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:everlasting_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if entity @e[type=minecraft:item,tag=ev_native,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7145}}}},x=-2.5,y=150.3,z=5.5,distance=..0.4] run say BPEVER_COLD
+await-cmd 30 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ev_paid,limit=1] UUID
+await-cmd 30 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ev_native,limit=1] UUID
+cmd tp TestClient 0.5 154 0.5 180 10
+await 30 \[bot\] teleported to .*
+cmd tick sprint 50t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 7141016: 407 tick\(s\)$ && tick query completed 7141016
+await-cmd 30 \bBPEVER_PAID_RETURN$ && execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7141}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{EverlastingVisual:7141}}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] if entity @e[type=minecraft:item,tag=ev_native,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7145}}}}] unless entity @e[tag=ev_plain] run say BPEVER_PAID_RETURN
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+cmd tp TestClient -2.5 150 5.5 180 10
+await 30 \[bot\] teleported to .*
+cmd tick sprint 50t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 7141017: 457 tick\(s\)$ && tick query completed 7141017
+await-cmd 30 \bBPEVER_BOTH_RETURN$ && execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7141}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7145}}}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless entity @e[type=minecraft:item,x=-7,y=149,z=-7,dx=14,dy=12,dz=14] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:everlasting_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] run say BPEVER_BOTH_RETURN
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar\ 0$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu\-mark\ closed$
+bot use-item main
+await 20 ^\[bot\] did: use\-item\ main$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 7141018: 469 tick\(s\)$ && tick query completed 7141018
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
+bot expect inventory-within 12 slot 0 minecraft:diamond 3
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:diamond\ 3$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot menu-mark
+await 20 ^\[bot\] did: menu\-mark$
+bot inventory-click 0 swap-6
+await 20 ^\[bot\] did: inventory\-click\ 0\ swap\-6$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 7141019: 481 tick\(s\)$ && tick query completed 7141019
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+await-cmd 30 \bBPEVER_CARGO_RETURN$ && execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EverlastingVisual:7143}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7141}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7145}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:everlasting_upgrade"}] unless entity @e[type=minecraft:item,x=-7,y=149,z=-7,dx=14,dy=12,dz=14] run say BPEVER_CARGO_RETURN
+bot menu-mark
+await 20 ^\[bot\] did: menu\-mark$
+bot inventory-click 49 left
+await 20 ^\[bot\] did: inventory\-click\ 49\ left$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 7141020: 493 tick\(s\)$ && tick query completed 7141020
+bot expect inventory-within 12 menu-after 90
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ menu\-after\ 90$
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:everlasting_upgrade 1
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ sophisticatedbackpacks:everlasting_upgrade\ 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot menu-mark
+await 20 ^\[bot\] did: menu\-mark$
+bot inventory-click 0 swap-7
+await 20 ^\[bot\] did: inventory\-click\ 0\ swap\-7$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 7141021: 505 tick\(s\)$ && tick query completed 7141021
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ slot\ 0\ minecraft:air\ 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] did: expect\ inventory\-within\ 12\ cursor\ minecraft:air\ 0$
+bot inventory-close
+await 20 ^\[bot\] did: inventory\-close$
+bot menu-mark closed
+await 20 ^\[bot\] did: menu\-mark\ closed$
+cmd tick sprint 4t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 7141022: 509 tick\(s\)$ && tick query completed 7141022
+await-cmd 30 \bBPEVER_FINAL_RETURN$ && execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7141}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7145}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EverlastingVisual:7143}}}] if data entity TestClient Inventory[{Slot:7b,id:"sophisticatedbackpacks:everlasting_upgrade",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7142}}}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",components:{"minecraft:custom_data":{EverlastingVisual:7144}}}] unless entity @e[type=minecraft:item,x=-7,y=149,z=-7,dx=14,dy=12,dz=14] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:9b}] unless data entity TestClient Inventory[{Slot:10b}] unless data entity TestClient Inventory[{Slot:11b}] unless data entity TestClient Inventory[{Slot:12b}] unless data entity TestClient Inventory[{Slot:13b}] unless data entity TestClient Inventory[{Slot:14b}] unless data entity TestClient Inventory[{Slot:15b}] unless data entity TestClient Inventory[{Slot:16b}] unless data entity TestClient Inventory[{Slot:17b}] unless data entity TestClient Inventory[{Slot:18b}] unless data entity TestClient Inventory[{Slot:19b}] unless data entity TestClient Inventory[{Slot:20b}] unless data entity TestClient Inventory[{Slot:21b}] unless data entity TestClient Inventory[{Slot:22b}] unless data entity TestClient Inventory[{Slot:23b}] unless data entity TestClient Inventory[{Slot:24b}] unless data entity TestClient Inventory[{Slot:25b}] unless data entity TestClient Inventory[{Slot:26b}] unless data entity TestClient Inventory[{Slot:27b}] unless data entity TestClient Inventory[{Slot:28b}] unless data entity TestClient Inventory[{Slot:29b}] unless data entity TestClient Inventory[{Slot:30b}] unless data entity TestClient Inventory[{Slot:31b}] unless data entity TestClient Inventory[{Slot:32b}] unless data entity TestClient Inventory[{Slot:33b}] unless data entity TestClient Inventory[{Slot:34b}] unless data entity TestClient Inventory[{Slot:35b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[{Slot:100b}] unless data entity TestClient Inventory[{Slot:101b}] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{Slot:103b}] run say BPEVER_FINAL_RETURN
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+bot quit
+stop
+start frozen
+await 45 sophisticated_backpacks ready
+botstart TestClient
+await 30 \[bot\] joined as TestClient
+bot physics manual
+await-cmd 45 ^Completed overworld game time 7141023: 509 tick\(s\)$ && tick query completed 7141023
+await-cmd 30 ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity TestClient UUID
+cmd gamemode survival TestClient
+await-cmd 30 \bBPEVER_FINAL_COLD$ && execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7141}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7145}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EverlastingVisual:7143}}}] if data entity TestClient Inventory[{Slot:7b,id:"sophisticatedbackpacks:everlasting_upgrade",count:1,components:{"minecraft:custom_data":{EverlastingVisual:7142}}}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack",components:{"minecraft:custom_data":{EverlastingVisual:7144}}}] unless entity @e[type=minecraft:item,x=-7,y=149,z=-7,dx=14,dy=12,dz=14] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:9b}] unless data entity TestClient Inventory[{Slot:10b}] unless data entity TestClient Inventory[{Slot:11b}] unless data entity TestClient Inventory[{Slot:12b}] unless data entity TestClient Inventory[{Slot:13b}] unless data entity TestClient Inventory[{Slot:14b}] unless data entity TestClient Inventory[{Slot:15b}] unless data entity TestClient Inventory[{Slot:16b}] unless data entity TestClient Inventory[{Slot:17b}] unless data entity TestClient Inventory[{Slot:18b}] unless data entity TestClient Inventory[{Slot:19b}] unless data entity TestClient Inventory[{Slot:20b}] unless data entity TestClient Inventory[{Slot:21b}] unless data entity TestClient Inventory[{Slot:22b}] unless data entity TestClient Inventory[{Slot:23b}] unless data entity TestClient Inventory[{Slot:24b}] unless data entity TestClient Inventory[{Slot:25b}] unless data entity TestClient Inventory[{Slot:26b}] unless data entity TestClient Inventory[{Slot:27b}] unless data entity TestClient Inventory[{Slot:28b}] unless data entity TestClient Inventory[{Slot:29b}] unless data entity TestClient Inventory[{Slot:30b}] unless data entity TestClient Inventory[{Slot:31b}] unless data entity TestClient Inventory[{Slot:32b}] unless data entity TestClient Inventory[{Slot:33b}] unless data entity TestClient Inventory[{Slot:34b}] unless data entity TestClient Inventory[{Slot:35b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[{Slot:100b}] unless data entity TestClient Inventory[{Slot:101b}] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{Slot:103b}] run say BPEVER_FINAL_COLD
+await-cmd 30 ^TestClient has the following entity data: \[\{Slot: -?\d+b,.*\}\]$ && data get entity TestClient Inventory
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
+bot quit
+stop

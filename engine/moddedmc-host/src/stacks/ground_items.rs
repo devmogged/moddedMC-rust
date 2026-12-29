@@ -182,6 +182,37 @@ fn dispatch_item_tick(item_id: u16, item: &ItemEntity) {
     }
 }
 
+pub fn item_fire_immunity_hook(
+    item_id: u16,
+) -> Option<pumpkin_core::entity::item::ItemFireImmunityQuery> {
+    crate::content::item_fire_immunity(item_id)?;
+    Some(dispatch_item_fire_immunity)
+}
+
+fn dispatch_item_fire_immunity(
+    world: &Arc<World>,
+    stack: &pumpkin_data::item_stack::ItemStack,
+) -> bool {
+    let Some(callback) = crate::content::item_fire_immunity(stack.item.id) else {
+        return false;
+    };
+    let Some(saved) = stack.to_nbt() else {
+        return false;
+    };
+    let bytes = Nbt::from(saved).write_canonical();
+    if bytes.is_empty() || bytes.len() > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    // SAFETY: the registered key, world and saved stack are borrowed for this query.
+    unsafe {
+        callback(
+            Arc::as_ptr(world).cast(),
+            Str::new(stack.item.registry_key.as_bytes()),
+            Str::new(&bytes),
+        )
+    }
+}
+
 #[derive(Clone)]
 pub struct ItemTickBelow {
     item: String,
@@ -250,4 +281,5 @@ pub static GROUND_ENTITIES: abi::GroundEntitiesV1 = abi::GroundEntitiesV1 {
     on_void: on_item_void,
     on_tick_below,
     on_item_tick: crate::content::on_item_tick,
+    on_item_fire_immunity: crate::content::on_item_fire_immunity,
 };
