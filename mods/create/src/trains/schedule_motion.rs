@@ -28,7 +28,8 @@ pub(super) fn advance(
     // A last bamboo tick or a new bucket can change the cap and the next step,
     // but it cannot retroactively change the current braking horizon.
     let brake_acceleration = fuel::acceleration(train, false);
-    fuel::burn(train, backwards);
+    let signed_speed = if backwards { -speed } else { speed };
+    fuel::burn(train, backwards, signed_speed);
     let top = fuel::speed_limit(train, false);
     if let Some(next) = eased(distance, speed, top) {
         return next;
