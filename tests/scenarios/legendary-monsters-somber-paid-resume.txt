@@ -124,7 +124,11 @@ bot look 180 12
 await 15 ^\[bot\] did: look 180 12$
 cmd tick freeze
 await 10 (?i)frozen
+await-cmd 15 ^Completed overworld game time 51141: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 51141
 await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+# A freeze command can acknowledge before an already-admitted game tick completes.
+# Require a fresh ready (not pending) receipt at each boundary before reading time.
+# Compare each receipt to its adjacent game time and require deltas 5,0,17,1.
 # Sole center use: native Survival payment must happen before opening advances.
 bot use 1033 120 1033 up
 await 10 ^\[bot\] block ack 3$
@@ -136,6 +140,7 @@ bot expect inventory-within 12 slot 37 legendary_monsters:somber_key 1
 await 20 ^\[bot\] expect inventory ok slot 37 legendary_monsters:somber_key 1$
 cmd tick sprint 5t
 await 30 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 15 ^Completed overworld game time 51142: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 51142
 await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
 await-cmd 20 \bsomber_paid_saved5$ && execute if block 1033 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=middle] if block 1032 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1033 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1034 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1032 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1034 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1032 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1033 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1034 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if entity @a[name=tester,gamemode=survival,nbt={SelectedItemSlot:0,Inventory:[{Slot:1b,id:"legendary_monsters:somber_key",count:1}]}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{id:"legendary_monsters:somber_key_blade"}] unless data entity tester Inventory[{id:"legendary_monsters:somber_key_ring"}] unless data entity tester Inventory[{id:"legendary_monsters:somber_trapdoor"}] run say somber_paid_saved5
 await-cmd 10 ^Found 1 matching item\(s\) on player tester$ && clear tester legendary_monsters:somber_key 0
@@ -149,6 +154,7 @@ start frozen
 botstart tester
 await 30 ^\[bot\] joined as tester at .+$
 await-cmd 60 ^Test passed(?:[.,]\s*[Cc]ount: 1)?$ && execute if loaded 1033 120 1033
+await-cmd 15 ^Completed overworld game time 51143: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 51143
 await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
 await-cmd 20 \bsomber_paid_cold_pending$ && execute if block 1033 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=middle] if block 1032 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1033 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1034 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1032 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1034 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1032 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1033 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1034 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if entity @a[name=tester,gamemode=survival,nbt={SelectedItemSlot:0,Inventory:[{Slot:1b,id:"legendary_monsters:somber_key",count:1}]}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{id:"legendary_monsters:somber_key_blade"}] unless data entity tester Inventory[{id:"legendary_monsters:somber_key_ring"}] unless data entity tester Inventory[{id:"legendary_monsters:somber_trapdoor"}] run say somber_paid_cold_pending
 await-cmd 10 ^Found 1 matching item\(s\) on player tester$ && clear tester legendary_monsters:somber_key 0
@@ -158,11 +164,13 @@ bot expect inventory-within 12 slot 37 legendary_monsters:somber_key 1
 await 20 ^\[bot\] expect inventory ok slot 37 legendary_monsters:somber_key 1$
 cmd tick sprint 17t
 await 30 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 15 ^Completed overworld game time 51144: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 51144
 await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
 await-cmd 20 \bsomber_paid_cold22$ && execute if block 1033 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=middle] if block 1032 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1033 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1034 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1032 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1034 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1032 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1033 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1034 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if entity @a[name=tester,gamemode=survival,nbt={SelectedItemSlot:0,Inventory:[{Slot:1b,id:"legendary_monsters:somber_key",count:1}]}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{id:"legendary_monsters:somber_key_blade"}] unless data entity tester Inventory[{id:"legendary_monsters:somber_key_ring"}] unless data entity tester Inventory[{id:"legendary_monsters:somber_trapdoor"}] run say somber_paid_cold22
 await-cmd 10 ^Found 1 matching item\(s\) on player tester$ && clear tester legendary_monsters:somber_key 0
 cmd tick sprint 1t
 await 30 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 15 ^Completed overworld game time 51145: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 51145
 await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
 # Diagnostic only: check every original final predicate separately at the frozen tick23 point.
 # A probe value of zero records the false predicate; the unchanged combined assertion still decides success.
