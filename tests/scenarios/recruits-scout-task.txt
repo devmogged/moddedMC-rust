@@ -37,5 +37,5 @@ await 15 Companion mission updated
 bot quit
 botselect bob
 bot quit
-reject-log (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+reject-log (?i)panic(?!les?\b)|duplicate.*uuid|\[bot\] error
 stop
