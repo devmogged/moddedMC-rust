@@ -268,6 +268,34 @@ class FactoryStrength(JavaFixture):
         self.assertNotIn(b"STONE_RESISTANCE", generated)
         self.assertNotIn(b"CABLE_RESISTANCE", generated)
 
+        # A pinned base factory from a differently declared archive must
+        # not acquire the replacement archive's identity after verification.
+        from port_jar import Release
+
+        substituted = self.root / "substituted-strength.jar"
+        with zipfile.ZipFile(path) as source, zipfile.ZipFile(substituted, "w") as archive:
+            for info in source.infolist():
+                raw = (b'[[mods]]\nmodId="other"\n' if info.filename == "META-INF/neoforge.mods.toml"
+                       else source.read(info))
+                archive.writestr(info, raw)
+        stale_digest = hashlib.sha256(substituted.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(ValueError, "source or namespace"):
+            strength.released_strength_module(substituted, rules, stale_digest)
+        verified = []
+
+        def substitute_after_release(source, *args, **kwargs):
+            self.assertEqual(source, substituted)
+            receipt = Release(source, *args, **kwargs)
+            verified.append(receipt.sha256)
+            source.write_bytes(path.read_bytes())
+            return receipt
+
+        with patch("port_jar.Release", side_effect=substitute_after_release):
+            with self.assertRaisesRegex(ValueError, "metadata bytes changed since release analysis"):
+                strength.released_strength_module(substituted, rules, stale_digest)
+        self.assertEqual(verified, [stale_digest])
+        self.assertEqual(substituted.read_bytes(), path.read_bytes())
+
         port = self.root / "demo-port"
         (port / "src").mkdir(parents=True)
         (port / "Cargo.toml").write_text('[package]\nname="demo"\nversion="1.0.0"\n', encoding="utf-8")

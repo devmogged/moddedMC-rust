@@ -39,12 +39,12 @@ STAMP = re.compile(
     r"0 local asset JAR admission/failure lines, log SHA256=([0-9a-fA-F]{64})"
 )
 
-# The exact d067 engine's save/flush failure paths can log without a
+# The exact 8619 engine's save/flush failure paths can log without a
 # nonzero process exit. Keep these storage prefixes case-sensitive.
 DISK_FAILURE = re.compile(
     r"Failed to save|Failed flushing (?:chunk data|entity data|due regions)"
     r"|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file"
-    r"|Failed to join map save task during shutdown"
+    r"|Failed to join map save task(?::| during shutdown:)"
 )
 
 FORBIDDEN = re.compile(
@@ -67,7 +67,8 @@ def verify_package_epoch(log, expected):
     if re.fullmatch(r"[0-9a-f]{64}", expected) is None:
         raise ValueError("invalid expected package digest")
     state = 0
-    loaded = summary = False
+    loaded = False
+    summary = None
     epoch = []
     for raw in log.decode("utf-8-sig").splitlines():
         line = normalized(raw)
@@ -89,9 +90,9 @@ def verify_package_epoch(log, expected):
                 raise ValueError("wrong or extra loaded package")
             loaded = True
         elif match := SUMMARY.match(line):
-            if state != 2 or summary or match[1] != "1":
+            if state != 2 or summary is not None or match[1] != "1":
                 raise ValueError("wrong actual package count")
-            summary = True
+            summary = line
         elif READY.match(line):
             if state != 2 or not loaded or not summary:
                 raise ValueError("missing or repeated readiness")
@@ -104,7 +105,7 @@ def verify_package_epoch(log, expected):
             epoch.append(line)
     if state != 4:
         raise ValueError("incomplete actual package epoch")
-    return epoch
+    return summary, epoch
 
 
 def owner_bytes(reply, pos):
@@ -126,7 +127,7 @@ def number(regex, reply):
 
 
 def verify(transcript, log, package_sha):
-    epoch = verify_package_epoch(log, package_sha)
+    startup_summary, epoch = verify_package_epoch(log, package_sha)
     expected = directives()
     seen, markers, fences, clocks, completed = [], [], [], [], []
     owners = {A: [], B: []}
@@ -134,12 +135,15 @@ def verify(transcript, log, package_sha):
     player = None
     phase = cursor = passed = terminal = 0
     pending = None
+    boot_pending = False
     packaged = []
     for raw in transcript.splitlines():
         line = normalized(raw)
         if line.startswith("FAIL:"):
             raise ValueError("failed actual scenario step")
         if line.startswith("> "):
+            if boot_pending:
+                raise ValueError("missing actual startup summary receipt")
             if pending is not None:
                 raise ValueError("missing action-owned receipt")
             directive = line[2:]
@@ -150,6 +154,7 @@ def verify(transcript, log, package_sha):
                 if phase != 0:
                     raise ValueError("repeated start")
                 phase = 1
+                boot_pending = True
             elif directive == "stop":
                 if phase != 1:
                     raise ValueError("stop outside active boot")
@@ -168,6 +173,11 @@ def verify(transcript, log, package_sha):
                 pending = None, None
             continue
         if line.startswith("ok:"):
+            if boot_pending:
+                if phase != 1 or pending is not None or line[3:].strip() != startup_summary:
+                    raise ValueError("wrong actual startup summary receipt")
+                boot_pending = False
+                continue
             if pending is None:
                 raise ValueError("unbound assertion reply")
             pattern, query = pending
@@ -228,7 +238,7 @@ def verify(transcript, log, package_sha):
             if phase != 2 or packaged != [hashlib.sha256(log).hexdigest()]:
                 raise ValueError("successful result before bound terminal/package receipt")
             passed += 1
-    if seen != expected or phase != 2 or pending is not None or terminal != 1 or passed != 1:
+    if seen != expected or phase != 2 or boot_pending or pending is not None or terminal != 1 or passed != 1:
         raise ValueError("incomplete actual scene")
     if packaged != [hashlib.sha256(log).hexdigest()] or markers != list(MARKERS) or fences != list(FENCES):
         raise ValueError("missing or mismatched package/condition/connection receipts")

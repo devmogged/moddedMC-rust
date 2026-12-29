@@ -56,6 +56,7 @@ def synthetic_receipt(*, clocks=None, completed=None, a_owners=None, b_owners=No
                 "moddedmc: loaded 1 mods in 1ms",
                 "Started server; took 1s",
             ))
+            trace.append("  ok: moddedmc: loaded 1 mods in 1ms")
         elif directive == "stop":
             raw.append("[scenario] normal-stop exit-code=0")
         elif directive.startswith("reject-log "):
@@ -208,6 +209,21 @@ class ControllerCurrentStateReceipt(unittest.TestCase):
             self.check(trace.replace(hashlib.sha256(log).hexdigest(), "f" * 64), log)
 
 
+    def test_implicit_start_receipt_is_bound_to_exact_raw_startup(self):
+        trace, log = synthetic_receipt()
+        startup = "  ok: moddedmc: loaded 1 mods in 1ms\n"
+        self.assertEqual(trace.count(startup), 1)
+        for altered in (
+            trace.replace(startup, "", 1),
+            trace.replace(startup, "  ok: moddedmc: loaded 2 mods in 1ms\n", 1),
+            trace.replace(startup, "  ok: moddedmc: loaded 1 mods in 9ms\n", 1),
+            trace.replace(startup, startup * 2, 1),
+            trace.replace(startup, "", 1).replace("> botstart tester\n", "> botstart tester\n" + startup, 1),
+        ):
+            with self.subTest(altered=altered[:200]), self.assertRaises(ValueError):
+                self.check(altered, log)
+        self.check(trace, log)
+
     def test_current_native_storage_failures_refuse_even_after_zero_exit(self):
         trace, log = synthetic_receipt()
         terminal_directives = [line for line in receipt.directives() if line.startswith("reject-log ")]
@@ -221,7 +237,8 @@ class ControllerCurrentStateReceipt(unittest.TestCase):
             "Failed syncing idle regions",
             "Failed writing Chunk to disk",
             "Failed writing region file",
-            "Failed to join map save task during shutdown",
+            "Failed to join map save task: synthetic error",
+            "Failed to join map save task during shutdown: synthetic error",
         )
         stop = b"[scenario] normal-stop exit-code=0"
         for marker in markers:
