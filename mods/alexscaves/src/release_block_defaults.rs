@@ -67,3 +67,6 @@ pub(crate) fn nuclear_siren_native_selector(values: [bool; 2]) -> &'static str {
         | usize::from(values[1] != NUCLEAR_SIREN_WATERLOGGED);
     NUCLEAR_SIREN_NATIVE_VARIANTS[index].1
 }
+
+pub(crate) const CONFECTION_OVEN_COOKSTATE_NATIVE_PROPERTIES: [&str; 3] =
+    ["cookstate=0", "cookstate=1", "cookstate=2"];

@@ -29,26 +29,7 @@ pub(super) fn register(
             let id = format!("railways:{path}");
             let name = format!("{label} Locometal {title} Ladder");
             let model = format!("railways:block/palettes/{color}/{kind}_ladder");
-            let variants = std::array::from_fn::<_, 8, _>(|index| {
-                let (facing, rotation) =
-                    [("north", 0), ("east", 90), ("south", 180), ("west", 270)][index / 2];
-                let wet = index % 2 != 0;
-                let properties = format!("facing={facing},waterlogged={wet}");
-                let physical = format!("minecraft:ladder[{properties}]");
-                (properties, physical, rotation)
-            });
-            let states = variants
-                .each_ref()
-                .map(|(properties, physical, rotation)| State {
-                    properties,
-                    physical,
-                    model: &model,
-                    rotating_model: "",
-                    x: 0,
-                    y: *rotation,
-                    orientation: [0.0, 0.0, 0.0, 1.0],
-                    shape: &[],
-                });
+            let states = State::vanilla_ladder_states(&model);
             content.add_block(
                 registry,
                 &Block {
