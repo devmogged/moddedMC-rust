@@ -9,7 +9,14 @@ to the earlier receipt.
 
 `baseline.txt` uses the exact same seed 20261120, Nether locate,
 force-loaded region, tick and 16 loaded-chunk checks as the existing
-`probe.txt`, without staging the authored override. Both are opt-in
+`probe.txt`, without staging the authored override. The baseline and
+current-version override also require explicit enabled-pack receipts:
+only vanilla (plus the native built-in `pumpkin-unit-test`), and exactly
+one additional `file/portal-probe` in the override arm. The stock
+reference receipt must retain its built-in/world annotations; a forwarded
+system-chat log prefix is optional. Unexpected,
+missing or extra packs fail the corresponding receipt; these patterns do
+not themselves prove the staged bytes were applied. Both are opt-in
 manual fixtures outside automatic run-all discovery.
 
 ## Future qualified captures
@@ -24,7 +31,7 @@ normal exits and retained checkpoint paths. Do not fetch external
 media or bypass pack admission. The historical `probe.txt` and `pack.mcmeta` (format 121)
 remain unchanged. The separate `probe-26.4.1.txt` stages the new
 `pack-26.4.1.mcmeta` (DATA129.0) and the same authored structure JSON.
-Pinned `d06740eb` `assets/game_version.json` declares that exact data
+Pinned `8619917b` `assets/game_version.json` declares that exact data
 format. Its generated `Structure::RUINED_PORTAL_NETHER` declaration
 has the same biome tag, surface-structures step, terrain adaptation,
 empty spawn overrides and eight setup fields, except the intentional
@@ -88,5 +95,6 @@ qualify the full portal, production generation or #7; both actual
 matched reports and the earlier strict material and saved comparison
 remain required. No allowances or acceptance gating are changed.
 Ordinary synthetic tests exercise the per-cell classes, zero-effect
-refusal, exact authored baseline and repeated-directory refusal
+refusal, exact authored baseline, positive/negative enabled-pack receipts
+and repeated-directory refusal
 without launching either server or opening game worlds.

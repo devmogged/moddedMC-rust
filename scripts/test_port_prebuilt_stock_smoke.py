@@ -181,6 +181,28 @@ class PrebuiltStockSmokeTests(unittest.TestCase):
             with self.subTest(bad=negatives.index(bad)), self.assertRaises(ValueError):
                 checker.verify_epochs(bad)
 
+    def test_actual_protocol_answer_capability_mask_and_archive_dependency(self):
+        http = epoch(1, "asset pack")
+        game = "assets over the game connection"
+        # Valid older subset and the current archive-bearing negotiated mode.
+        for flags in (0x20001, 0x120001, 0x1ffff7):
+            found, epochs = checker.verify_epochs(http + epoch(flags, game))
+            self.assertEqual(found, DIGEST)
+            self.assertEqual(epochs[1]["flags"], flags)
+            self.assertEqual(epochs[1]["transport"], "game")
+        # These would be masked or refused by Protocol.answer and cannot
+        # appear in the current Companion's active-capabilities message.
+        for flags, transport in (
+            (0x100001, "asset pack"),  # archive slices without game transport
+            (0x200001, "asset pack"),  # unknown bit
+            (0x320001, game),          # archive + game, but unknown bit
+        ):
+            for log in (http + epoch(flags, transport), epoch(flags, transport) + http):
+                with self.subTest(flags=flags, log=log), self.assertRaisesRegex(
+                    ValueError, "Impossible configuration answer"
+                ):
+                    checker.verify_epochs(log)
+
     def test_server_manifest_and_restarted_pack_binding(self):
         for logs, metadata, digest in (
             ([server_log(), server_log("9" * 40)], MANIFEST, DIGEST),

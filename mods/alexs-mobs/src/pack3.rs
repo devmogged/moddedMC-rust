@@ -1184,11 +1184,15 @@ fn nearby_tusked(world: World<'_>, parent: Entity<'_>) -> bool {
     };
     let [x, y, z] = view.position;
     entities
-        .entities_in(
+        .entities_matching(
             world,
             [x - 15.0, y - 7.5, z - 15.0],
             [x + 15.0, y + 7.5, z + 15.0],
             parent.id(),
+            entities::ENTITY_HANGING
+                | entities::ENTITY_PUSH_IGNORED
+                | entities::ENTITY_NON_LIVING
+                | entities::ENTITY_IS_PLAYER,
         )
         .into_iter()
         .any(|id| {
@@ -1588,11 +1592,15 @@ fn ride_parent(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     if phase == goal_phase::CAN_START {
         let nearest = entities
-            .entities_in(
+            .entities_matching(
                 world,
                 [body.min[0] - 8., body.min[1] - 4., body.min[2] - 8.],
                 [body.max[0] + 8., body.max[1] + 4., body.max[2] + 8.],
                 mob.id(),
+                entities::ENTITY_HANGING
+                    | entities::ENTITY_PUSH_IGNORED
+                    | entities::ENTITY_NON_LIVING
+                    | entities::ENTITY_IS_PLAYER,
             )
             .into_iter()
             .filter_map(|id| {
@@ -1744,11 +1752,12 @@ fn find_food(world: World<'_>, mob: Entity<'_>, kind: &str) -> Option<super::Mob
     );
     let origin = mob.view()?.position;
     let (id, uuid, _) = entities
-        .entities_in(
+        .entities_matching(
             world,
             origin.map(|v| v - 8.5),
             origin.map(|v| v + 9.5),
             mob.id(),
+            entities::ENTITY_HANGING | entities::ENTITY_PUSH_IGNORED | entities::ENTITY_IS_PLAYER,
         )
         .into_iter()
         .filter_map(|id| {

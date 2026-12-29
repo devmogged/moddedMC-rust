@@ -1,0 +1,340 @@
+# Exact selected ordinary Candy Cane Hook Far Flung and Straight Hook: five real marked held casts and paid reels, common dry level flight, raw same hook UUID, measured equal windows, cold no copy. No Sharp Cane, RNG-dispersion, visual, wall/riding or enchant acquisition claim.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd forceload add 1024 1024 1039 1055
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 35 \bCANEFLIGHT_LOADED$ && execute if loaded 1028 149 1026 if loaded 1036 149 1026 if loaded 1028 154 1042 if loaded 1036 154 1042 run say CANEFLIGHT_LOADED
+cmd fill 1028 149 1026 1036 149 1042 minecraft:smooth_stone
+cmd fill 1028 150 1026 1036 154 1042 minecraft:air
+cmd setworldspawn 1032 150 1029
+await-cmd 35 \bCANEFLIGHT_READY$ && execute if block 1032 149 1029 minecraft:smooth_stone if block 1032 150 1029 minecraft:air if block 1032 151 1029 minecraft:air if block 1032 151 1040 minecraft:air run say CANEFLIGHT_READY
+botstart hook_keeper
+await 30 \[bot\] joined as hook_keeper
+bot physics manual
+cmd gamemode survival hook_keeper
+cmd tp hook_keeper 1032.5 150 1029.5 0 0
+await 25 \[bot\] teleported to .*1032\.5.*150.*1029\.5
+bot expect pos 1032.5 150 1029.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1032 149 1029 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 149 1029 smooth_stone$
+bot physics-tick 2
+await 25 ^\[bot\] did: physics-tick 2$
+await-cmd 35 ^hook_keeper has the following entity data: \[1032\.5d,\s*150d,\s*1029\.5d\]$ && data get entity @a[name=hook_keeper,x=1032.5,y=150,z=1029.5,distance=..0.01,limit=1] Pos
+await-cmd 35 ^hook_keeper has the following entity data: \[-?0(?:\.0+)?f,\s*-?0(?:\.0+)?f\]$ && data get entity hook_keeper Rotation
+await-cmd 45 ^Completed overworld game time 99110001: [0-9]+ tick\(s\)$ && tick query completed 99110001
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCANEFLIGHT_FRESH_REAL_PAYER$ && execute if entity @a[name=hook_keeper,gamemode=survival] if data entity hook_keeper {Health:20f,DeathTime:0s} unless data entity hook_keeper Inventory[0] unless entity @e[type=alexscaves:candy_cane_hook] run say CANEFLIGHT_FRESH_REAL_PAYER
+await-cmd 35 ^hook_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_keeper UUID
+await-cmd 35 ^hook_keeper has the following entity data: \[\]$ && data get entity hook_keeper Inventory
+cmd item replace entity hook_keeper hotbar.0 with alexscaves:candy_cane_hook[minecraft:custom_data={CaneHookPaid:9911000}]
+cmd item replace entity hook_keeper hotbar.1 with alexscaves:candy_cane_hook[minecraft:custom_data={CaneHookPaid:9911001},minecraft:enchantments={"alexscaves:far_flung":1}]
+cmd item replace entity hook_keeper hotbar.2 with alexscaves:candy_cane_hook[minecraft:custom_data={CaneHookPaid:9911002},minecraft:enchantments={"alexscaves:far_flung":3}]
+cmd item replace entity hook_keeper hotbar.3 with alexscaves:candy_cane_hook[minecraft:custom_data={CaneHookPaid:9911003},minecraft:enchantments={"alexscaves:straight_hook":1}]
+cmd item replace entity hook_keeper hotbar.4 with alexscaves:candy_cane_hook[minecraft:custom_data={CaneHookPaid:9911004},minecraft:enchantments={"alexscaves:far_flung":3,"alexscaves:straight_hook":1}]
+await-cmd 35 \bCANEFLIGHT_EXACT_FUNDS$ && execute if data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000}}}] unless data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000},"minecraft:damage":1}}] if data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001},"minecraft:enchantments":{"alexscaves:far_flung":1}}}] unless data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001},"minecraft:enchantments":{"alexscaves:far_flung":1},"minecraft:damage":1}}] if data entity hook_keeper Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002},"minecraft:enchantments":{"alexscaves:far_flung":3}}}] unless data entity hook_keeper Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002},"minecraft:enchantments":{"alexscaves:far_flung":3},"minecraft:damage":1}}] if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003},"minecraft:enchantments":{"alexscaves:straight_hook":1}}}] unless data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003},"minecraft:enchantments":{"alexscaves:straight_hook":1},"minecraft:damage":1}}] if data entity hook_keeper Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1}}}] unless data entity hook_keeper Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1},"minecraft:damage":1}}] unless entity @e[type=alexscaves:candy_cane_hook] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911000}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911001}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911002}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911003}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911004}}}}] run say CANEFLIGHT_EXACT_FUNDS
+await-cmd 35 ^hook_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_keeper UUID
+await-cmd 35 ^hook_keeper has the following entity data: \[\{.*\}\]$ && data get entity hook_keeper Inventory
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar 0$
+bot look 0 0
+await 15 ^\[bot\] did: look 0 0$
+await-cmd 35 ^hook_keeper has the following entity data: \[1032\.5d,\s*150d,\s*1029\.5d\]$ && data get entity @a[name=hook_keeper,x=1032.5,y=150,z=1029.5,distance=..0.01,limit=1] Pos
+await-cmd 35 ^hook_keeper has the following entity data: \[-?0(?:\.0+)?f,\s*-?0(?:\.0+)?f\]$ && data get entity hook_keeper Rotation
+await-cmd 45 ^Completed overworld game time 99110002: [0-9]+ tick\(s\)$ && tick query completed 99110002
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCANEFLIGHT_ORDINARY_START$ && execute if data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000}}}] unless data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000},"minecraft:damage":1}}] unless entity @e[type=alexscaves:candy_cane_hook] run say CANEFLIGHT_ORDINARY_START
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 1t
+await-all 20 ^\[bot\] sound: alexscaves:candy_cane_hook_launch$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 99110003: [0-9]+ tick\(s\)$ && tick query completed 99110003
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:candy_cane_hook]
+await-cmd 35 \bCANEFLIGHT_ORDINARY_LAUNCHED$ && execute if entity @e[type=alexscaves:candy_cane_hook,x=1032.05,y=151.62,z=1030.95,distance=..0.65] if data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000,Reeling:0b}}}] unless data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000},"minecraft:damage":1}}] run say CANEFLIGHT_ORDINARY_LAUNCHED
+await-cmd 35 ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] UUID
+await-cmd 35 ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] Pos
+await-cmd 35 ^hook_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_keeper UUID
+await-cmd 35 ^hook_keeper has the following entity data: \[\{.*CaneHookPaid: 9911000, LastLaunchedHookUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\], Reeling: 0b.*\}\]$ && data get entity hook_keeper Inventory
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 99110004: [0-9]+ tick\(s\)$ && tick query completed 99110004
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:candy_cane_hook]
+await-cmd 35 \bCANEFLIGHT_ORDINARY_FLIGHT$ && execute if entity @e[type=alexscaves:candy_cane_hook,x=1032.05,y=150.732,z=1034.840,distance=..0.458] if data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000,Reeling:0b}}}] unless data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000},"minecraft:damage":1}}] run say CANEFLIGHT_ORDINARY_FLIGHT
+await-cmd 35 ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] UUID
+await-cmd 35 ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] Pos
+await-cmd 35 ^hook_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_keeper UUID
+await-cmd 35 ^hook_keeper has the following entity data: \[\{.*CaneHookPaid: 9911000, LastLaunchedHookUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\], Reeling: 0b.*\}\]$ && data get entity hook_keeper Inventory
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 1t
+await-all 20 ^\[bot\] sound: alexscaves:candy_cane_hook_reel$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 99110005: [0-9]+ tick\(s\)$ && tick query completed 99110005
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCANEFLIGHT_ORDINARY_REEL_PAID$ && execute if data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000,Reeling:1b},"minecraft:damage":1}}] run say CANEFLIGHT_ORDINARY_REEL_PAID
+cmd tick sprint 16t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 99110006: [0-9]+ tick\(s\)$ && tick query completed 99110006
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCANEFLIGHT_ORDINARY_RETURNED$ && execute unless entity @e[type=alexscaves:candy_cane_hook] if data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000},"minecraft:damage":1}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911000}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911001}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911002}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911003}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911004}}}}] run say CANEFLIGHT_ORDINARY_RETURNED
+await-cmd 35 ^hook_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_keeper UUID
+await-cmd 35 ^hook_keeper has the following entity data: \[\{.*\}\]$ && data get entity hook_keeper Inventory
+bot hotbar 1
+await 20 ^\[bot\] did: hotbar 1$
+bot look 0 0
+await 15 ^\[bot\] did: look 0 0$
+await-cmd 35 ^hook_keeper has the following entity data: \[1032\.5d,\s*150d,\s*1029\.5d\]$ && data get entity @a[name=hook_keeper,x=1032.5,y=150,z=1029.5,distance=..0.01,limit=1] Pos
+await-cmd 35 ^hook_keeper has the following entity data: \[-?0(?:\.0+)?f,\s*-?0(?:\.0+)?f\]$ && data get entity hook_keeper Rotation
+await-cmd 45 ^Completed overworld game time 99110007: [0-9]+ tick\(s\)$ && tick query completed 99110007
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCANEFLIGHT_FAR_I_START$ && execute if data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001},"minecraft:enchantments":{"alexscaves:far_flung":1}}}] unless data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001},"minecraft:enchantments":{"alexscaves:far_flung":1},"minecraft:damage":1}}] unless entity @e[type=alexscaves:candy_cane_hook] run say CANEFLIGHT_FAR_I_START
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 1t
+await-all 20 ^\[bot\] sound: alexscaves:candy_cane_hook_launch$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 99110008: [0-9]+ tick\(s\)$ && tick query completed 99110008
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:candy_cane_hook]
+await-cmd 35 \bCANEFLIGHT_FAR_I_LAUNCHED$ && execute if entity @e[type=alexscaves:candy_cane_hook,x=1032.05,y=151.62,z=1031.05,distance=..0.75] if data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001,Reeling:0b},"minecraft:enchantments":{"alexscaves:far_flung":1}}}] unless data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001},"minecraft:enchantments":{"alexscaves:far_flung":1},"minecraft:damage":1}}] run say CANEFLIGHT_FAR_I_LAUNCHED
+await-cmd 35 ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] UUID
+await-cmd 35 ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] Pos
+await-cmd 35 ^hook_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_keeper UUID
+await-cmd 35 ^hook_keeper has the following entity data: \[\{.*CaneHookPaid: 9911001, LastLaunchedHookUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\], Reeling: 0b.*\}\]$ && data get entity hook_keeper Inventory
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 99110009: [0-9]+ tick\(s\)$ && tick query completed 99110009
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:candy_cane_hook]
+await-cmd 35 \bCANEFLIGHT_FAR_I_FLIGHT$ && execute if entity @e[type=alexscaves:candy_cane_hook,x=1032.05,y=150.732,z=1035.718,distance=..0.510] if data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001,Reeling:0b},"minecraft:enchantments":{"alexscaves:far_flung":1}}}] unless data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001},"minecraft:enchantments":{"alexscaves:far_flung":1},"minecraft:damage":1}}] run say CANEFLIGHT_FAR_I_FLIGHT
+await-cmd 35 ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] UUID
+await-cmd 35 ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] Pos
+await-cmd 35 ^hook_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_keeper UUID
+await-cmd 35 ^hook_keeper has the following entity data: \[\{.*CaneHookPaid: 9911001, LastLaunchedHookUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\], Reeling: 0b.*\}\]$ && data get entity hook_keeper Inventory
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 1t
+await-all 20 ^\[bot\] sound: alexscaves:candy_cane_hook_reel$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 99110010: [0-9]+ tick\(s\)$ && tick query completed 99110010
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCANEFLIGHT_FAR_I_REEL_PAID$ && execute if data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001,Reeling:1b},"minecraft:enchantments":{"alexscaves:far_flung":1},"minecraft:damage":1}}] run say CANEFLIGHT_FAR_I_REEL_PAID
+cmd tick sprint 16t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 99110011: [0-9]+ tick\(s\)$ && tick query completed 99110011
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCANEFLIGHT_FAR_I_RETURNED$ && execute unless entity @e[type=alexscaves:candy_cane_hook] if data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001},"minecraft:enchantments":{"alexscaves:far_flung":1},"minecraft:damage":1}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911000}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911001}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911002}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911003}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911004}}}}] run say CANEFLIGHT_FAR_I_RETURNED
+await-cmd 35 ^hook_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_keeper UUID
+await-cmd 35 ^hook_keeper has the following entity data: \[\{.*\}\]$ && data get entity hook_keeper Inventory
+bot hotbar 2
+await 20 ^\[bot\] did: hotbar 2$
+bot look 0 0
+await 15 ^\[bot\] did: look 0 0$
+await-cmd 35 ^hook_keeper has the following entity data: \[1032\.5d,\s*150d,\s*1029\.5d\]$ && data get entity @a[name=hook_keeper,x=1032.5,y=150,z=1029.5,distance=..0.01,limit=1] Pos
+await-cmd 35 ^hook_keeper has the following entity data: \[-?0(?:\.0+)?f,\s*-?0(?:\.0+)?f\]$ && data get entity hook_keeper Rotation
+await-cmd 45 ^Completed overworld game time 99110012: [0-9]+ tick\(s\)$ && tick query completed 99110012
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCANEFLIGHT_FAR_III_START$ && execute if data entity hook_keeper Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002},"minecraft:enchantments":{"alexscaves:far_flung":3}}}] unless data entity hook_keeper Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002},"minecraft:enchantments":{"alexscaves:far_flung":3},"minecraft:damage":1}}] unless entity @e[type=alexscaves:candy_cane_hook] run say CANEFLIGHT_FAR_III_START
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 1t
+await-all 20 ^\[bot\] sound: alexscaves:candy_cane_hook_launch$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 99110013: [0-9]+ tick\(s\)$ && tick query completed 99110013
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:candy_cane_hook]
+await-cmd 35 \bCANEFLIGHT_FAR_III_LAUNCHED$ && execute if entity @e[type=alexscaves:candy_cane_hook,x=1032.05,y=151.62,z=1031.25,distance=..0.95] if data entity hook_keeper Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002,Reeling:0b},"minecraft:enchantments":{"alexscaves:far_flung":3}}}] unless data entity hook_keeper Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002},"minecraft:enchantments":{"alexscaves:far_flung":3},"minecraft:damage":1}}] run say CANEFLIGHT_FAR_III_LAUNCHED
+await-cmd 35 ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] UUID
+await-cmd 35 ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] Pos
+await-cmd 35 ^hook_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_keeper UUID
+await-cmd 35 ^hook_keeper has the following entity data: \[\{.*CaneHookPaid: 9911002, LastLaunchedHookUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\], Reeling: 0b.*\}\]$ && data get entity hook_keeper Inventory
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 99110014: [0-9]+ tick\(s\)$ && tick query completed 99110014
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:candy_cane_hook]
+await-cmd 35 \bCANEFLIGHT_FAR_III_FLIGHT$ && execute if entity @e[type=alexscaves:candy_cane_hook,x=1032.05,y=150.732,z=1037.475,distance=..0.620] if data entity hook_keeper Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002,Reeling:0b},"minecraft:enchantments":{"alexscaves:far_flung":3}}}] unless data entity hook_keeper Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002},"minecraft:enchantments":{"alexscaves:far_flung":3},"minecraft:damage":1}}] run say CANEFLIGHT_FAR_III_FLIGHT
+await-cmd 35 ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] UUID
+await-cmd 35 ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] Pos
+await-cmd 35 ^hook_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_keeper UUID
+await-cmd 35 ^hook_keeper has the following entity data: \[\{.*CaneHookPaid: 9911002, LastLaunchedHookUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\], Reeling: 0b.*\}\]$ && data get entity hook_keeper Inventory
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 1t
+await-all 20 ^\[bot\] sound: alexscaves:candy_cane_hook_reel$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 99110015: [0-9]+ tick\(s\)$ && tick query completed 99110015
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCANEFLIGHT_FAR_III_REEL_PAID$ && execute if data entity hook_keeper Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002,Reeling:1b},"minecraft:enchantments":{"alexscaves:far_flung":3},"minecraft:damage":1}}] run say CANEFLIGHT_FAR_III_REEL_PAID
+cmd tick sprint 16t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 99110016: [0-9]+ tick\(s\)$ && tick query completed 99110016
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCANEFLIGHT_FAR_III_RETURNED$ && execute unless entity @e[type=alexscaves:candy_cane_hook] if data entity hook_keeper Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002},"minecraft:enchantments":{"alexscaves:far_flung":3},"minecraft:damage":1}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911000}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911001}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911002}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911003}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911004}}}}] run say CANEFLIGHT_FAR_III_RETURNED
+await-cmd 35 ^hook_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_keeper UUID
+await-cmd 35 ^hook_keeper has the following entity data: \[\{.*\}\]$ && data get entity hook_keeper Inventory
+bot hotbar 3
+await 20 ^\[bot\] did: hotbar 3$
+bot look 0 0
+await 15 ^\[bot\] did: look 0 0$
+await-cmd 35 ^hook_keeper has the following entity data: \[1032\.5d,\s*150d,\s*1029\.5d\]$ && data get entity @a[name=hook_keeper,x=1032.5,y=150,z=1029.5,distance=..0.01,limit=1] Pos
+await-cmd 35 ^hook_keeper has the following entity data: \[-?0(?:\.0+)?f,\s*-?0(?:\.0+)?f\]$ && data get entity hook_keeper Rotation
+await-cmd 45 ^Completed overworld game time 99110017: [0-9]+ tick\(s\)$ && tick query completed 99110017
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCANEFLIGHT_STRAIGHT_START$ && execute if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003},"minecraft:enchantments":{"alexscaves:straight_hook":1}}}] unless data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003},"minecraft:enchantments":{"alexscaves:straight_hook":1},"minecraft:damage":1}}] unless entity @e[type=alexscaves:candy_cane_hook] run say CANEFLIGHT_STRAIGHT_START
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 1t
+await-all 20 ^\[bot\] sound: alexscaves:candy_cane_hook_launch$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 99110018: [0-9]+ tick\(s\)$ && tick query completed 99110018
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:candy_cane_hook]
+await-cmd 35 \bCANEFLIGHT_STRAIGHT_LAUNCHED$ && execute if entity @e[type=alexscaves:candy_cane_hook,x=1032.05,y=151.62,z=1030.95,distance=..0.65] if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003,Reeling:0b},"minecraft:enchantments":{"alexscaves:straight_hook":1}}}] unless data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003},"minecraft:enchantments":{"alexscaves:straight_hook":1},"minecraft:damage":1}}] run say CANEFLIGHT_STRAIGHT_LAUNCHED
+await-cmd 35 ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] UUID
+await-cmd 35 ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] Pos
+await-cmd 35 ^hook_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_keeper UUID
+await-cmd 35 ^hook_keeper has the following entity data: \[\{.*CaneHookPaid: 9911003, LastLaunchedHookUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\], Reeling: 0b.*\}\]$ && data get entity hook_keeper Inventory
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 99110019: [0-9]+ tick\(s\)$ && tick query completed 99110019
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:candy_cane_hook]
+await-cmd 35 \bCANEFLIGHT_STRAIGHT_FLIGHT$ && execute if entity @e[type=alexscaves:candy_cane_hook,x=1032.05,y=151.620,z=1034.840,distance=..0.415] if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003,Reeling:0b},"minecraft:enchantments":{"alexscaves:straight_hook":1}}}] unless data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003},"minecraft:enchantments":{"alexscaves:straight_hook":1},"minecraft:damage":1}}] run say CANEFLIGHT_STRAIGHT_FLIGHT
+await-cmd 35 ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] UUID
+await-cmd 35 ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] Pos
+await-cmd 35 ^hook_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_keeper UUID
+await-cmd 35 ^hook_keeper has the following entity data: \[\{.*CaneHookPaid: 9911003, LastLaunchedHookUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\], Reeling: 0b.*\}\]$ && data get entity hook_keeper Inventory
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 1t
+await-all 20 ^\[bot\] sound: alexscaves:candy_cane_hook_reel$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 99110020: [0-9]+ tick\(s\)$ && tick query completed 99110020
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCANEFLIGHT_STRAIGHT_REEL_PAID$ && execute if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003,Reeling:1b},"minecraft:enchantments":{"alexscaves:straight_hook":1},"minecraft:damage":1}}] run say CANEFLIGHT_STRAIGHT_REEL_PAID
+cmd tick sprint 16t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 99110021: [0-9]+ tick\(s\)$ && tick query completed 99110021
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCANEFLIGHT_STRAIGHT_RETURNED$ && execute unless entity @e[type=alexscaves:candy_cane_hook] if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003},"minecraft:enchantments":{"alexscaves:straight_hook":1},"minecraft:damage":1}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911000}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911001}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911002}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911003}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911004}}}}] run say CANEFLIGHT_STRAIGHT_RETURNED
+await-cmd 35 ^hook_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_keeper UUID
+await-cmd 35 ^hook_keeper has the following entity data: \[\{.*\}\]$ && data get entity hook_keeper Inventory
+bot hotbar 4
+await 20 ^\[bot\] did: hotbar 4$
+bot look 0 0
+await 15 ^\[bot\] did: look 0 0$
+await-cmd 35 ^hook_keeper has the following entity data: \[1032\.5d,\s*150d,\s*1029\.5d\]$ && data get entity @a[name=hook_keeper,x=1032.5,y=150,z=1029.5,distance=..0.01,limit=1] Pos
+await-cmd 35 ^hook_keeper has the following entity data: \[-?0(?:\.0+)?f,\s*-?0(?:\.0+)?f\]$ && data get entity hook_keeper Rotation
+await-cmd 45 ^Completed overworld game time 99110022: [0-9]+ tick\(s\)$ && tick query completed 99110022
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCANEFLIGHT_COMBINED_START$ && execute if data entity hook_keeper Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1}}}] unless data entity hook_keeper Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1},"minecraft:damage":1}}] unless entity @e[type=alexscaves:candy_cane_hook] run say CANEFLIGHT_COMBINED_START
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 1t
+await-all 20 ^\[bot\] sound: alexscaves:candy_cane_hook_launch$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 99110023: [0-9]+ tick\(s\)$ && tick query completed 99110023
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:candy_cane_hook]
+await-cmd 35 \bCANEFLIGHT_COMBINED_LAUNCHED$ && execute if entity @e[type=alexscaves:candy_cane_hook,x=1032.05,y=151.62,z=1031.25,distance=..0.95] if data entity hook_keeper Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004,Reeling:0b},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1}}}] unless data entity hook_keeper Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1},"minecraft:damage":1}}] run say CANEFLIGHT_COMBINED_LAUNCHED
+await-cmd 35 ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] UUID
+await-cmd 35 ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] Pos
+await-cmd 35 ^hook_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_keeper UUID
+await-cmd 35 ^hook_keeper has the following entity data: \[\{.*CaneHookPaid: 9911004, LastLaunchedHookUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\], Reeling: 0b.*\}\]$ && data get entity hook_keeper Inventory
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 99110024: [0-9]+ tick\(s\)$ && tick query completed 99110024
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:candy_cane_hook]
+await-cmd 35 \bCANEFLIGHT_COMBINED_FLIGHT$ && execute if entity @e[type=alexscaves:candy_cane_hook,x=1032.05,y=151.620,z=1037.475,distance=..0.592] if data entity hook_keeper Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004,Reeling:0b},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1}}}] unless data entity hook_keeper Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1},"minecraft:damage":1}}] run say CANEFLIGHT_COMBINED_FLIGHT
+await-cmd 35 ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] UUID
+await-cmd 35 ^(?:Interaction|entity\.minecraft\.interaction) has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] Pos
+await-cmd 35 ^hook_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_keeper UUID
+await-cmd 35 ^hook_keeper has the following entity data: \[\{.*CaneHookPaid: 9911004, LastLaunchedHookUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\], Reeling: 0b.*\}\]$ && data get entity hook_keeper Inventory
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 1t
+await-all 20 ^\[bot\] sound: alexscaves:candy_cane_hook_reel$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 99110025: [0-9]+ tick\(s\)$ && tick query completed 99110025
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCANEFLIGHT_COMBINED_REEL_PAID$ && execute if data entity hook_keeper Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004,Reeling:1b},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1},"minecraft:damage":1}}] run say CANEFLIGHT_COMBINED_REEL_PAID
+cmd tick sprint 16t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 99110026: [0-9]+ tick\(s\)$ && tick query completed 99110026
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCANEFLIGHT_COMBINED_RETURNED$ && execute unless entity @e[type=alexscaves:candy_cane_hook] if data entity hook_keeper Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1},"minecraft:damage":1}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911000}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911001}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911002}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911003}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911004}}}}] run say CANEFLIGHT_COMBINED_RETURNED
+await-cmd 35 ^hook_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_keeper UUID
+await-cmd 35 ^hook_keeper has the following entity data: \[\{.*\}\]$ && data get entity hook_keeper Inventory
+await-cmd 35 \bCANEFLIGHT_WARM_ALL_REELS$ && execute unless entity @e[type=alexscaves:candy_cane_hook] if data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000},"minecraft:damage":1}}] if data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001},"minecraft:enchantments":{"alexscaves:far_flung":1},"minecraft:damage":1}}] if data entity hook_keeper Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002},"minecraft:enchantments":{"alexscaves:far_flung":3},"minecraft:damage":1}}] if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003},"minecraft:enchantments":{"alexscaves:straight_hook":1},"minecraft:damage":1}}] if data entity hook_keeper Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1},"minecraft:damage":1}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911000}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911001}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911002}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911003}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911004}}}}] run say CANEFLIGHT_WARM_ALL_REELS
+await-cmd 35 ^hook_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_keeper UUID
+await-cmd 35 ^hook_keeper has the following entity data: \[\{.*\}\]$ && data get entity hook_keeper Inventory
+bot quit
+await 15 hook_keeper left the game
+stop
+start frozen
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 35 \bCANEFLIGHT_COLD_LOADED$ && execute if loaded 1028 149 1026 if loaded 1036 149 1026 if loaded 1028 154 1042 if loaded 1036 154 1042 run say CANEFLIGHT_COLD_LOADED
+botstart hook_keeper
+await 30 \[bot\] joined as hook_keeper
+bot physics manual
+await-cmd 45 ^Completed overworld game time 99110027: [0-9]+ tick\(s\)$ && tick query completed 99110027
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCANEFLIGHT_COLD_ALL_REAL_CUSTODY$ && execute unless entity @e[type=alexscaves:candy_cane_hook] if data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000},"minecraft:damage":1}}] if data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001},"minecraft:enchantments":{"alexscaves:far_flung":1},"minecraft:damage":1}}] if data entity hook_keeper Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002},"minecraft:enchantments":{"alexscaves:far_flung":3},"minecraft:damage":1}}] if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003},"minecraft:enchantments":{"alexscaves:straight_hook":1},"minecraft:damage":1}}] if data entity hook_keeper Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1},"minecraft:damage":1}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911000}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911001}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911002}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911003}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911004}}}}] run say CANEFLIGHT_COLD_ALL_REAL_CUSTODY
+await-cmd 35 ^hook_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_keeper UUID
+await-cmd 35 ^hook_keeper has the following entity data: \[\{.*\}\]$ && data get entity hook_keeper Inventory
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 99110028: [0-9]+ tick\(s\)$ && tick query completed 99110028
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCANEFLIGHT_COLD_NO_COPY$ && execute unless entity @e[type=alexscaves:candy_cane_hook] if data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911000},"minecraft:damage":1}}] if data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911001},"minecraft:enchantments":{"alexscaves:far_flung":1},"minecraft:damage":1}}] if data entity hook_keeper Inventory[{Slot:2b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911002},"minecraft:enchantments":{"alexscaves:far_flung":3},"minecraft:damage":1}}] if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911003},"minecraft:enchantments":{"alexscaves:straight_hook":1},"minecraft:damage":1}}] if data entity hook_keeper Inventory[{Slot:4b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{CaneHookPaid:9911004},"minecraft:enchantments":{"alexscaves:far_flung":3,"alexscaves:straight_hook":1},"minecraft:damage":1}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911000}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911001}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911002}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911003}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CaneHookPaid:9911004}}}}] run say CANEFLIGHT_COLD_NO_COPY
+await-cmd 35 ^hook_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_keeper UUID
+await-cmd 35 ^hook_keeper has the following entity data: \[\{.*\}\]$ && data get entity hook_keeper Inventory
+bot quit
+await 15 hook_keeper left the game
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error

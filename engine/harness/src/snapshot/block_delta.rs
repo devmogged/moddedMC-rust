@@ -340,6 +340,20 @@ mod tests {
         assert!(diagnostic_area("48 128 16 111 0 79").is_err());
     }
 
+    const LEGACY_PACK_EXPECT: &str = r"expect \bfile/portal-probe\b";
+    const BASELINE_PACK_EXPECT: &str = concat!(
+        r"expect ^(?:(?:\[[^\r\n]+\]: System chat: )?",
+        r"There are 1 data pack\(s\) enabled: \[vanilla \(built-in\)\]|",
+        r"There are 2 data pack\(s\) enabled: \[vanilla\], \[pumpkin-unit-test\])$",
+    );
+    const OVERRIDE_PACK_EXPECT: &str = concat!(
+        r"expect ^(?:(?:\[[^\r\n]+\]: System chat: )?",
+        r"There are 2 data pack\(s\) enabled: \[vanilla \(built-in\)\], ",
+        r"\[file/portal-probe \(world\)\]|",
+        r"There are 3 data pack\(s\) enabled: \[vanilla\], \[pumpkin-unit-test\], ",
+        r"\[file/portal-probe\])$",
+    );
+
     #[test]
     fn baseline_retains_exact_seed_and_probes_without_the_override() -> Result<(), String> {
         let baseline =
@@ -349,11 +363,13 @@ mod tests {
         crate::scenario::parse(original)?;
         let expected = original
             .lines()
-            .filter(|line| {
-                !line.starts_with('#')
-                    && !line.starts_with("datapack-file ")
-                    && *line != "cmd datapack list enabled"
-                    && *line != r"expect \bfile/portal-probe\b"
+            .filter(|line| !line.starts_with('#') && !line.starts_with("datapack-file "))
+            .map(|line| {
+                if line == LEGACY_PACK_EXPECT {
+                    BASELINE_PACK_EXPECT
+                } else {
+                    line
+                }
             })
             .collect::<Vec<_>>();
         let actual = baseline
@@ -365,17 +381,19 @@ mod tests {
     }
 
     #[test]
-    fn versioned_current_probe_only_selects_its_own_pack_metadata() -> Result<(), String> {
+    fn current_probe_pins_metadata_and_admission() -> Result<(), String> {
         let original = include_str!("../../../../tests/fixtures/ruined-portal-override/probe.txt");
         let current =
             include_str!("../../../../tests/fixtures/ruined-portal-override/probe-26.4.1.txt");
         crate::scenario::parse(current)?;
         assert_eq!(
             current,
-            original.replace(
-                "datapack-file pack.mcmeta portal-probe/pack.mcmeta",
-                "datapack-file pack-26.4.1.mcmeta portal-probe/pack.mcmeta"
-            )
+            original
+                .replace(
+                    "datapack-file pack.mcmeta portal-probe/pack.mcmeta",
+                    "datapack-file pack-26.4.1.mcmeta portal-probe/pack.mcmeta"
+                )
+                .replace(LEGACY_PACK_EXPECT, OVERRIDE_PACK_EXPECT)
         );
         let legacy_pack: serde_json::Value = serde_json::from_str(include_str!(
             "../../../../tests/fixtures/ruined-portal-override/pack.mcmeta"
@@ -395,6 +413,51 @@ mod tests {
             current_pack["pack"]["max_format"],
             serde_json::json!([129, 0])
         );
+        Ok(())
+    }
+
+    #[test]
+    fn pack_receipts_refuse_extra_missing_or_unexpected_enabled_packs()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let baseline = regex::Regex::new(
+            BASELINE_PACK_EXPECT
+                .strip_prefix("expect ")
+                .ok_or("baseline expect")?,
+        )?;
+        let overridden = regex::Regex::new(
+            OVERRIDE_PACK_EXPECT
+                .strip_prefix("expect ")
+                .ok_or("override expect")?,
+        )?;
+        let stock_base =
+            "[11:17:27] [Server thread/INFO]: System chat: There are 1 data pack(s) enabled: [vanilla (built-in)]";
+        let native_base = "There are 2 data pack(s) enabled: [vanilla], [pumpkin-unit-test]";
+        let stock_override =
+            "[11:17:27] [Server thread/INFO]: System chat: There are 2 data pack(s) enabled: [vanilla (built-in)], [file/portal-probe (world)]";
+        let native_override =
+            "There are 3 data pack(s) enabled: [vanilla], [pumpkin-unit-test], [file/portal-probe]";
+        for accepted in [stock_base, native_base] {
+            assert!(baseline.is_match(accepted));
+            assert!(!overridden.is_match(accepted));
+        }
+        for accepted in [stock_override, native_override] {
+            assert!(!baseline.is_match(accepted));
+            assert!(overridden.is_match(accepted));
+        }
+        for refused in [
+            "There are 1 data pack(s) enabled: [vanilla]",
+            "There are 2 data pack(s) enabled: [vanilla], [file/portal-probe]",
+            "[11:17:27] [Server thread/INFO]: System chat: There are 1 data pack(s) enabled: [vanilla]",
+            "There are 2 data pack(s) enabled: [vanilla], [file/unexpected]",
+            "There are 3 data pack(s) enabled: [vanilla], [file/portal-probe], [file/unexpected]",
+            "There are 4 data pack(s) enabled: [vanilla], [pumpkin-unit-test], [file/portal-probe], [file/unexpected]",
+            "There are 3 data pack(s) enabled: [vanilla], [file/portal-probe]",
+            "Failed: There are 3 data pack(s) enabled: [vanilla], [pumpkin-unit-test], [file/portal-probe]",
+            "There are 1 data pack(s) enabled: [vanilla], [file/unexpected]",
+        ] {
+            assert!(!baseline.is_match(refused), "{refused}");
+            assert!(!overridden.is_match(refused), "{refused}");
+        }
         Ok(())
     }
 

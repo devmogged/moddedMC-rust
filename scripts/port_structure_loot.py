@@ -103,6 +103,11 @@ def loot_predicate_sites(table, *, receipt=None):
         yield from conditions(entry)
         yield from functions(entry)
         kind = loot_kind(entry)
+        # Native Parser::entry rejects an unrecognized effective kind and
+        # that failure propagates to the enclosing pool/table, not a skipped entry.
+        if kind not in ("item", "dynamic", "empty", "alternatives", "group",
+                        "sequence", "tag", "loot_table"):
+            raise ValueError(f"review unsupported native loot entry kind {kind!r}")
         if kind in ("alternatives", "group", "sequence"):
             for child in entries(entry.get("children", [])):
                 yield from visit_entry(child)
@@ -110,6 +115,10 @@ def loot_predicate_sites(table, *, receipt=None):
             inline = entry.get("value", entry.get("name"))
             if isinstance(inline, dict):
                 yield from visit_table(inline)
+            elif isinstance(inline, str) and "type" not in entry:
+                # Native kind also falls back to condition/function, while
+                # the named dependency scan recognizes explicit type only.
+                raise ValueError("review implicit named loot table entry discriminator")
 
     def visit_table(value):
         if not isinstance(value, dict):
@@ -120,7 +129,11 @@ def loot_predicate_sites(table, *, receipt=None):
                 raise ValueError("invalid loot pool")
             yield from conditions(pool)
             yield from functions(pool)
-            for entry in entries(pool.get("entries", [])):
+            # Unlike the table's optional pools, the native parser requires
+            # every present pool to provide its entries array (which may be empty).
+            if "entries" not in pool:
+                raise ValueError("missing loot pool entries")
+            for entry in entries(pool["entries"]):
                 yield from visit_entry(entry)
 
     yield from visit_table(table)

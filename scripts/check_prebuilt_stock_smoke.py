@@ -192,6 +192,10 @@ def verify_epochs(log):
             # Protocol.HASHED_ASSETS=1, ZIP_ASSETS=8, GAME_PACK_ASSETS=0x20000.
             require(0 < flags < 2**31 and flags & 1 and not flags & 8,
                     "Configuration answer did not negotiate hashed assets")
+            # The current Protocol.answer logs only FLAGS-masked answers
+            # (bits 0..20); archive slices (0x100000) require GAME_PACK_ASSETS.
+            require(not flags & ~0x1fffff and (not flags & 0x100000 or flags & 0x20000),
+                    "Impossible configuration answer capability combination")
             epochs.append({"flags": flags, "manifests": []})
         elif message.startswith("Loaded verified moddedMC "):
             materialized = MATERIALIZED.fullmatch(message)

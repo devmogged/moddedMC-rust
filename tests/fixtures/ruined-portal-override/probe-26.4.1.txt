@@ -9,7 +9,7 @@ start
 cmd execute in minecraft:the_nether run seed
 expect Seed: \[20261120\]$
 cmd datapack list enabled
-expect \bfile/portal-probe\b
+expect ^(?:(?:\[[^\r\n]+\]: System chat: )?There are 2 data pack\(s\) enabled: \[vanilla \(built-in\)\], \[file/portal-probe \(world\)\]|There are 3 data pack\(s\) enabled: \[vanilla\], \[pumpkin-unit-test\], \[file/portal-probe\])$
 cmd execute in minecraft:the_nether positioned 80 64 48 run locate structure minecraft:ruined_portal_nether
 expect The nearest minecraft:ruined_portal_nether is at \[-?[0-9]+, ~, -?[0-9]+\]
 cmd execute in minecraft:the_nether run forceload add 48 16 111 79

@@ -299,7 +299,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 current.insert(event.position, now);
             }
         }
-        let mut positions: Vec<_> = current.keys().copied().collect();
+        let mut positions: Vec<_> = current.iter().map(|(&site, &next)| (site, next)).collect();
         if !events.is_empty() {
             HAS_PORTS.store(
                 index.values().any(|positions| !positions.is_empty()),
@@ -309,7 +309,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
         if positions.is_empty() {
             return;
         }
-        positions.sort_by_key(|site| (site.x, site.y, site.z));
+        positions.sort_by_key(|(site, _)| (site.x, site.y, site.z));
         let start = ((now as usize).wrapping_mul(64)) % positions.len();
         positions
             .iter()
@@ -322,13 +322,14 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
     let Ok(_guard) = OPERATIONS.try_lock() else {
         return;
     };
-    let mut states = vec![content::UNLOADED_STATE; sites.len()];
-    if !world.read(&sites, &mut states) {
+    let site_positions: Vec<Pos> = sites.iter().map(|&(site, _)| site).collect();
+    let mut states = vec![content::UNLOADED_STATE; site_positions.len()];
+    if !world.read(&site_positions, &mut states) {
         return;
     }
     let mut networks = Vec::<Network>::new();
     let mut outbound = HashMap::new();
-    for (site, block_state) in sites.into_iter().zip(states) {
+    for ((site, next_due), block_state) in sites.into_iter().zip(states) {
         if block_state == content::UNLOADED_STATE {
             continue;
         }
@@ -356,15 +357,18 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             continue;
         }
         if definition.role == Role::Relay {
-            relay::refresh_active(api, world, site, state[0], definition.id);
+            relay::refresh_active_cached(api, world, site, state[0], definition.id, &mut networks);
             continue;
         }
         if definition.role == Role::AutocrafterManager {
-            manager::refresh_active(api, world, site, state[0]);
+            manager::refresh_active_cached(api, world, site, state[0], &mut networks);
             continue;
         }
         if definition.role == Role::Interface {
-            interface::tick(api, world, site, state[0]);
+            interface::tick_cached(api, world, site, state[0], &mut networks);
+            continue;
+        }
+        if now < next_due {
             continue;
         }
         let disk_interface = if definition.role == Role::DiskInterface {
