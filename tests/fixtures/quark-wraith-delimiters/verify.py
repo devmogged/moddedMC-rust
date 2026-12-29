@@ -12,6 +12,8 @@ EXPECTED = {
 PACKAGE = re.compile(r"\[mods\] SHA256 ([0-9a-fA-F]{64}) quark\.mmc")
 BOOT = re.compile(r"\[scenario\] packaged-assets-only=1 boot=([12])")
 DATA = re.compile(r"(?:[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?\s+INFO\s+)?(.+?) has the following entity data: (.+)")
+FENCE = re.compile(r"(?:[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] (WW_[A-Z]+)")
+HEALTH = re.compile(r"(?:0|[1-9][0-9]*)(?:\.[0-9]+)?f")
 CHEST_LOG = re.compile(r"[0-9]{2}:[0-9]{2}:[0-9]{2}  INFO moddedmc: registered content block quark:trapped_[a-z0-9_]+_chest \(24 states\)")
 FAIL = re.compile(r"panicked|failed to register|\[bot\] error|moddedmc: (?:using local |cannot read local asset JAR)", re.I)
 STORAGE_FAILURES = (
@@ -92,9 +94,27 @@ def verify(raw):
         require(all(-2**31 <= n < 2**31 for n in parts), "UUID word outside i32")
         uuids.append(parts)
         saved_voice(entries[1][2])
-        after = lines[entries[1][0] + 1:end]
-        sound = "[bot] sound: entity.cow.death" if arm else "[bot] sound: entity.pig.hurt"
-        require(after.count(sound) >= (1 if arm else 2), "missing matching headless event observations")
+        actor = entries[1][1]
+        state = entries[1][0]
+        fences = [(i, m[1]) for i in range(state + 1, end) if (m := FENCE.fullmatch(lines[i]))]
+        expected = ["WW_LETHAL", "WW_GONE"] if arm else ["WW_MAGIC", "WW_DIRECT"]
+        require([name for _, name in fences] == expected, "missing or repeated action fences")
+        first, second = [i for i, _ in fences]
+        event = "[bot] sound: entity.cow.death" if arm else "[bot] sound: entity.pig.hurt"
+        sounds = [i for i in range(state + 1, end) if lines[i] == event]
+        if arm:
+            require(len(sounds) == 1 and first < sounds[0] < second, "missing distinct lethal event")
+        else:
+            hp = [(i, float(m[2][:-1])) for i in range(state + 1, end)
+                  if (m := DATA.fullmatch(lines[i])) and m[1] == actor and HEALTH.fullmatch(m[2])]
+            # The fire-immunity probe may poll, but must finish at exactly 20 before either measured hit.
+            initial = [(i, value) for i, value in hp if i < first]
+            later = [(i, value) for i, value in hp if i > first]
+            require(initial and initial[-1][1] == 20 and len(later) == len(sounds) == 2,
+                    "missing individual health or event observations")
+            (m_i, m_hp), (p_i, p_hp) = later
+            require(first < sounds[0] < m_i < second < sounds[1] < p_i
+                    and 20 > m_hp > p_hp > 0, "events not bracketed by distinct accepted hits")
     require(uuids[0] == uuids[1], "Wraith UUID changed after restart")
     return packages[0][1]
 

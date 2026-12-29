@@ -40,9 +40,12 @@ def receipt():
             f"Wraith has the following entity data: {voice()}",
         ])
         if boot == 1:
-            lines.extend(["[bot] sound: entity.pig.hurt"] * 2)
+            lines.extend(["Wraith has the following entity data: 20f", "[Server] WW_MAGIC",
+                          "[bot] sound: entity.pig.hurt", "Wraith has the following entity data: 19.5f",
+                          "[Server] WW_DIRECT", "[bot] sound: entity.pig.hurt",
+                          "Wraith has the following entity data: 19f"])
         else:
-            lines.append("[bot] sound: entity.cow.death")
+            lines.extend(["[Server] WW_LETHAL", "[bot] sound: entity.cow.death", "[Server] WW_GONE"])
         lines.append("[scenario] normal-stop exit-code=0")
     return "\n".join(lines)
 
@@ -72,6 +75,11 @@ class WraithDelimiterReceipt(unittest.TestCase):
             raw.replace("Wraith has the following entity data: [B;", "Other has the following entity data: [B;", 1),
             raw.replace("[bot] sound: entity.pig.hurt", "[bot] sound: entity.cow.hurt", 1),
             raw.replace("[bot] sound: entity.cow.death", "[bot] sound: entity.pig.death"),
+            raw.replace("19.5f", "20f"),
+            raw.replace("19f", "19.5f"),
+            raw.replace("Wraith has the following entity data: 19f", "Other has the following entity data: 19f"),
+            raw.replace("[Server] WW_MAGIC", "[bot] sound: entity.pig.hurt\n[Server] WW_MAGIC"),
+            raw.replace("[Server] WW_GONE", ""),
             raw.replace("boot=2", "boot=3"),
             raw.replace("[scenario] normal-stop exit-code=0", "[scenario] normal-stop exit-code=1", 1),
             raw.replace(SHA, "b" * 64, 1),
