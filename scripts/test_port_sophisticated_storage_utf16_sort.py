@@ -237,18 +237,30 @@ class StorageUtf16SortReceipt(unittest.TestCase):
             self.assertIsNone(command)
             self.matches(regex, "[scenario] normal-stop exit-code=0", "[scenario] normal-stop exit-code=1")
         self.assertEqual(self.steps[end + 2], r"reject-log (?i)panicked|trapped|failed to register|invalid definition|\[bot\] error")
-        self.assertEqual(self.steps[end + 3], r"reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task during shutdown)")
+        self.assertEqual(self.steps[end + 3], r"reject-log (?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task(?::| during shutdown:))")
         self.assertEqual(len(self.steps), end + 4)
         self.assertEqual(fast_scenario._trailing_reject_start(self.steps), end + 2)
         _, regex = self.assertion(end + 3)
         for error in (
-            "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
-            "Failed flushing chunk data", "Failed flushing entity data", "Failed flushing due regions",
-            "Failed syncing idle regions", "Failed writing Chunk to disk", "Failed writing region file",
-            "Failed to join map save task during shutdown",
+            "Failed to save maps: denied",
+            "Failed flushing chunk data: denied",
+            "Failed flushing entity data: denied",
+            "Failed flushing due regions: denied",
+            "Failed syncing idle regions: denied",
+            "Failed writing Chunk to disk denied",
+            "Failed writing region file: denied",
+            "Failed to join map save task: denied",
+            "Failed to join map save task during shutdown: denied",
         ):
             self.assertIsNotNone(regex.search("WARN " + error + " details"))
-        self.assertIsNone(regex.search("[scenario] normal-stop exit-code=0"))
+        for unrelated in (
+            "[scenario] normal-stop exit-code=0",
+            "Failed to flush client packet queue",
+            "Failed flushing network data",
+            "failed writing Chunk to disk",
+            "Failed to join map save tasking",
+        ):
+            self.assertIsNone(regex.search(unrelated))
 
 
 if __name__ == "__main__":
