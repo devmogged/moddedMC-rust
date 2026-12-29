@@ -11,7 +11,9 @@ use crate::{
     CONTENT,
     galena::{Material, Variant, register_block, whole_block},
     neodymium::FACES,
-    release_block_defaults::{CONFECTION_OVEN_COOKSTATE, CONFECTION_OVEN_COOKSTATE_NATIVE_PROPERTIES},
+    release_block_defaults::{
+        CONFECTION_OVEN_COOKSTATE, CONFECTION_OVEN_COOKSTATE_NATIVE_PROPERTIES,
+    },
 };
 
 const HORIZONTAL: [(&str, i16); 4] = [("north", 0), ("east", 90), ("south", 180), ("west", 270)];
