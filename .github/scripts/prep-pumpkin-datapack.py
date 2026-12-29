@@ -1,22 +1,15 @@
 #!/usr/bin/env python3
-"""Ensure engine/pumpkin/assets/datapack is populated and clamp submodule mtimes.
+"""Ensure engine/pumpkin/assets/datapack is populated before Cargo.
 
-Git checkouts give engine/pumpkin files current wall-clock mtimes, and extracting
-the vanilla datapack inside pumpkin-data/build.rs writes fresh mtimes too. Both
-defeat Cargo's mtime-based fingerprinting across cached CI builds even when the
-pumpkin submodule SHA is unchanged.
-
-Preparing assets/datapack ahead of Cargo and clamping all engine/pumpkin file
-and directory mtimes (bottom-up) to the submodule commit timestamp makes Cargo's
-path-dependency fingerprints match across runs.
+Do not backdate local source or generated assets. After restoring a Cargo cache,
+CI refreshes local inputs against its actual build references using
+ci-cache-helper.py, including this generated directory.
 """
 from __future__ import annotations
 
 import argparse
 import io
-import os
 import shutil
-import subprocess
 import zipfile
 from pathlib import Path
 
@@ -64,38 +57,6 @@ def ensure_datapack(pumpkin_dir: Path, server_jar: Path, mc_version: str) -> boo
     return True
 
 
-def clamp_mtimes(pumpkin_dir: Path, timestamp: int) -> int:
-    count = 0
-    ts = (timestamp, timestamp)
-    use_no_follow = os.utime in os.supports_follow_symlinks
-
-    def _set(path: str) -> bool:
-        try:
-            if use_no_follow:
-                os.utime(path, ts, follow_symlinks=False)
-            elif not os.path.islink(path):
-                os.utime(path, ts)
-            else:
-                return False
-            return True
-        except OSError:
-            return False
-
-    for dirpath, _dirnames, filenames in os.walk(pumpkin_dir, topdown=False):
-        rel = os.path.relpath(dirpath, pumpkin_dir)
-        parts = Path(rel).parts if rel != "." else ()
-        if ".git" in parts:
-            continue
-        for name in filenames:
-            if name == ".git":
-                continue
-            if _set(os.path.join(dirpath, name)):
-                count += 1
-        if rel != "." and _set(dirpath):
-            count += 1
-    return count
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pumpkin", required=True, type=Path)
@@ -104,14 +65,8 @@ def main() -> int:
     args = parser.parse_args()
 
     extracted = ensure_datapack(args.pumpkin, args.server_jar, args.mc_version)
-    ts_str = subprocess.check_output(
-        ["git", "-C", str(args.pumpkin), "log", "-1", "--format=%ct"],
-        text=True,
-    ).strip()
-    ts = int(ts_str)
-    clamped = clamp_mtimes(args.pumpkin, ts)
     action = "extracted" if extracted else "cached"
-    print(f"prep-pumpkin-datapack: datapack={action}, clamped {clamped} paths to mtime={ts}")
+    print(f"prep-pumpkin-datapack: datapack={action}")
     return 0
 
 

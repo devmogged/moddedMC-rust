@@ -1,0 +1,384 @@
+# packages: create.mmc farmersdelight.mmc
+# Create 6.0.10 ordinary moving Harvester preserves Farmer's Delight Rich Soil colony precursors, while collecting ordinary mushrooms.
+seed 20270123
+area 0 148 0 15 158 15
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd forceload add 0 0 15 15
+client join
+client wait_resource_pack
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamemode survival TestClient
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity TestClient Inventory[0] run say RH_ARENA
+expect \bRH_ARENA$
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 157 15 minecraft:air
+cmd fill 0 154 0 15 154 15 minecraft:smooth_stone
+cmd setblock 5 150 7 create:creative_motor[facing=up]
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is 10 tick\(s\)$
+cmd kinetics 5 150 7
+expect Speed=16
+cmd kinetics 5 150 7 0
+cmd kinetics 5 150 7
+expect Speed=0
+cmd setblock 5 151 7 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 0 151 7 4 151 7 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 6 151 7 minecraft:slime_block
+cmd setblock 6 151 8 minecraft:slime_block
+cmd setblock 6 151 6 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd item replace block 6 151 6 container.26 with minecraft:emerald[minecraft:custom_data={RichHarvest:4526}] 13
+cmd tp TestClient 9.5 150 8.5 0 0
+client wait_position {"pos":[9.5,150,8.5],"tolerance":0.02}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=9.5,y=150,z=8.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[9\.5d,\s*150d,\s*8\.5d\]$
+client assert_model {"pos":[9,149,8],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with create:mechanical_harvester[minecraft:custom_data={RichHarvest:4500}] 1
+cmd item replace entity TestClient hotbar.1 with farmersdelight:rich_soil[minecraft:custom_data={RichHarvest:4501}] 2
+cmd item replace entity TestClient hotbar.2 with minecraft:mycelium[minecraft:custom_data={RichHarvest:4502}] 2
+cmd item replace entity TestClient hotbar.3 with minecraft:red_mushroom[minecraft:custom_data={RichHarvest:4503}] 2
+cmd item replace entity TestClient hotbar.4 with minecraft:brown_mushroom[minecraft:custom_data={RichHarvest:4504}] 2
+cmd item replace entity TestClient hotbar.7 with minecraft:stick[minecraft:custom_data={RichHarvest:4507}] 1
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:0b,id:"create:mechanical_harvester",count:1,components:{"minecraft:custom_data":{RichHarvest:4500}}}] if data entity TestClient Inventory[{Slot:1b,id:"farmersdelight:rich_soil",count:2,components:{"minecraft:custom_data":{RichHarvest:4501}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:mycelium",count:2,components:{"minecraft:custom_data":{RichHarvest:4502}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[5] unless data entity TestClient Inventory[6] if data entity TestClient {SelectedItemSlot:0} if block 6 151 6 minecraft:chest[facing=north,type=single,waterlogged=false] if data block 6 151 6 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{RichHarvest:4526}}}] unless data block 6 151 6 Items[{Slot:0b}] unless data block 6 151 6 Items[{Slot:1b}] unless data block 6 151 6 Items[1] if block 6 151 8 minecraft:slime_block if block 7 151 8 minecraft:air run say RH_OFFER_HARVESTER
+expect \bRH_OFFER_HARVESTER$
+client look_at {"pos":[6.999,151.5,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[6,151,8],"face":"east"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"farmersdelight:rich_soil",count:2,components:{"minecraft:custom_data":{RichHarvest:4501}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:mycelium",count:2,components:{"minecraft:custom_data":{RichHarvest:4502}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[4] unless data entity TestClient Inventory[5] if data entity TestClient {SelectedItemSlot:0} if block 7 151 8 create:mechanical_harvester[facing=east,waterlogged=false] if block 6 151 8 minecraft:slime_block run say RH_PAID_HARVESTER
+expect \bRH_PAID_HARVESTER$
+completed-clock
+cmd time query gametime
+expect ^The game time is 10 tick\(s\)$
+cmd tp TestClient 8.5 150 10.5 0 0
+client wait_position {"pos":[8.5,150,10.5],"tolerance":0.02}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=8.5,y=150,z=10.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[8\.5d,\s*150d,\s*10\.5d\]$
+client assert_model {"pos":[8,149,10],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"farmersdelight:rich_soil",count:2,components:{"minecraft:custom_data":{RichHarvest:4501}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:mycelium",count:2,components:{"minecraft:custom_data":{RichHarvest:4502}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[4] unless data entity TestClient Inventory[5] if data entity TestClient {SelectedItemSlot:1} if block 8 149 8 minecraft:smooth_stone if block 8 150 8 minecraft:air run say RH_OFFER_SOIL_RichRed
+expect \bRH_OFFER_SOIL_RichRed$
+client look_at {"pos":[8.5,149.999,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,149,8],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"farmersdelight:rich_soil",count:1,components:{"minecraft:custom_data":{RichHarvest:4501}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:mycelium",count:2,components:{"minecraft:custom_data":{RichHarvest:4502}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[4] unless data entity TestClient Inventory[5] if data entity TestClient {SelectedItemSlot:1} if block 8 150 8 farmersdelight:rich_soil run say RH_PAID_SOIL_RichRed
+expect \bRH_PAID_SOIL_RichRed$
+completed-clock
+cmd time query gametime
+expect ^The game time is 10 tick\(s\)$
+cmd tp TestClient 10.5 150 10.5 0 0
+client wait_position {"pos":[10.5,150,10.5],"tolerance":0.02}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=10.5,y=150,z=10.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[10\.5d,\s*150d,\s*10\.5d\]$
+client assert_model {"pos":[10,149,10],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"farmersdelight:rich_soil",count:1,components:{"minecraft:custom_data":{RichHarvest:4501}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:mycelium",count:2,components:{"minecraft:custom_data":{RichHarvest:4502}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[4] unless data entity TestClient Inventory[5] if data entity TestClient {SelectedItemSlot:1} if block 10 149 8 minecraft:smooth_stone if block 10 150 8 minecraft:air run say RH_OFFER_SOIL_RichBrown
+expect \bRH_OFFER_SOIL_RichBrown$
+client look_at {"pos":[10.5,149.999,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,149,8],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:mycelium",count:2,components:{"minecraft:custom_data":{RichHarvest:4502}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[3] unless data entity TestClient Inventory[4] if data entity TestClient {SelectedItemSlot:1} if block 10 150 8 farmersdelight:rich_soil run say RH_PAID_SOIL_RichBrown
+expect \bRH_PAID_SOIL_RichBrown$
+completed-clock
+cmd time query gametime
+expect ^The game time is 10 tick\(s\)$
+cmd tp TestClient 9.5 150 10.5 0 0
+client wait_position {"pos":[9.5,150,10.5],"tolerance":0.02}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=9.5,y=150,z=10.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[9\.5d,\s*150d,\s*10\.5d\]$
+client assert_model {"pos":[9,149,10],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:mycelium",count:2,components:{"minecraft:custom_data":{RichHarvest:4502}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[3] unless data entity TestClient Inventory[4] if data entity TestClient {SelectedItemSlot:2} if block 9 149 8 minecraft:smooth_stone if block 9 150 8 minecraft:air run say RH_OFFER_SOIL_OrdRed
+expect \bRH_OFFER_SOIL_OrdRed$
+client look_at {"pos":[9.5,149.999,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[9,149,8],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:mycelium",count:1,components:{"minecraft:custom_data":{RichHarvest:4502}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[3] unless data entity TestClient Inventory[4] if data entity TestClient {SelectedItemSlot:2} if block 9 150 8 minecraft:mycelium run say RH_PAID_SOIL_OrdRed
+expect \bRH_PAID_SOIL_OrdRed$
+completed-clock
+cmd time query gametime
+expect ^The game time is 10 tick\(s\)$
+cmd tp TestClient 11.5 150 10.5 0 0
+client wait_position {"pos":[11.5,150,10.5],"tolerance":0.02}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=11.5,y=150,z=10.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[11\.5d,\s*150d,\s*10\.5d\]$
+client assert_model {"pos":[11,149,10],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:mycelium",count:1,components:{"minecraft:custom_data":{RichHarvest:4502}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[3] unless data entity TestClient Inventory[4] if data entity TestClient {SelectedItemSlot:2} if block 11 149 8 minecraft:smooth_stone if block 11 150 8 minecraft:air run say RH_OFFER_SOIL_OrdBrown
+expect \bRH_OFFER_SOIL_OrdBrown$
+client look_at {"pos":[11.5,149.999,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[11,149,8],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if data entity TestClient {SelectedItemSlot:2} if block 11 150 8 minecraft:mycelium run say RH_PAID_SOIL_OrdBrown
+expect \bRH_PAID_SOIL_OrdBrown$
+completed-clock
+cmd time query gametime
+expect ^The game time is 10 tick\(s\)$
+cmd tp TestClient 8.5 150 10.5 0 0
+client wait_position {"pos":[8.5,150,10.5],"tolerance":0.02}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=8.5,y=150,z=10.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[8\.5d,\s*150d,\s*10\.5d\]$
+client assert_model {"pos":[8,149,10],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client hotbar_select {"slot":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if data entity TestClient {SelectedItemSlot:3} if block 8 150 8 farmersdelight:rich_soil if block 8 151 8 minecraft:air run say RH_OFFER_MUSH_RichRed
+expect \bRH_OFFER_MUSH_RichRed$
+client look_at {"pos":[8.5,150.999,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,150,8],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:1,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if data entity TestClient {SelectedItemSlot:3} if block 8 150 8 farmersdelight:rich_soil if block 8 151 8 minecraft:red_mushroom run say RH_PAID_MUSH_RichRed
+expect \bRH_PAID_MUSH_RichRed$
+completed-clock
+cmd time query gametime
+expect ^The game time is 10 tick\(s\)$
+cmd tp TestClient 9.5 150 10.5 0 0
+client wait_position {"pos":[9.5,150,10.5],"tolerance":0.02}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=9.5,y=150,z=10.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[9\.5d,\s*150d,\s*10\.5d\]$
+client assert_model {"pos":[9,149,10],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client hotbar_select {"slot":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:red_mushroom",count:1,components:{"minecraft:custom_data":{RichHarvest:4503}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if data entity TestClient {SelectedItemSlot:3} if block 9 150 8 minecraft:mycelium if block 9 151 8 minecraft:air run say RH_OFFER_MUSH_OrdRed
+expect \bRH_OFFER_MUSH_OrdRed$
+client look_at {"pos":[9.5,150.999,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[9,150,8],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] if data entity TestClient {SelectedItemSlot:3} if block 9 150 8 minecraft:mycelium if block 9 151 8 minecraft:red_mushroom run say RH_PAID_MUSH_OrdRed
+expect \bRH_PAID_MUSH_OrdRed$
+completed-clock
+cmd time query gametime
+expect ^The game time is 10 tick\(s\)$
+cmd tp TestClient 10.5 150 10.5 0 0
+client wait_position {"pos":[10.5,150,10.5],"tolerance":0.02}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=10.5,y=150,z=10.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[10\.5d,\s*150d,\s*10\.5d\]$
+client assert_model {"pos":[10,149,10],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client hotbar_select {"slot":4}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:2,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] if data entity TestClient {SelectedItemSlot:4} if block 10 150 8 farmersdelight:rich_soil if block 10 151 8 minecraft:air run say RH_OFFER_MUSH_RichBrown
+expect \bRH_OFFER_MUSH_RichBrown$
+client look_at {"pos":[10.5,150.999,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,150,8],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:1,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] if data entity TestClient {SelectedItemSlot:4} if block 10 150 8 farmersdelight:rich_soil if block 10 151 8 minecraft:brown_mushroom run say RH_PAID_MUSH_RichBrown
+expect \bRH_PAID_MUSH_RichBrown$
+completed-clock
+cmd time query gametime
+expect ^The game time is 10 tick\(s\)$
+cmd tp TestClient 11.5 150 10.5 0 0
+client wait_position {"pos":[11.5,150,10.5],"tolerance":0.02}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=11.5,y=150,z=10.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[11\.5d,\s*150d,\s*10\.5d\]$
+client assert_model {"pos":[11,149,10],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client hotbar_select {"slot":4}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:brown_mushroom",count:1,components:{"minecraft:custom_data":{RichHarvest:4504}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] if data entity TestClient {SelectedItemSlot:4} if block 11 150 8 minecraft:mycelium if block 11 151 8 minecraft:air run say RH_OFFER_MUSH_OrdBrown
+expect \bRH_OFFER_MUSH_OrdBrown$
+client look_at {"pos":[11.5,150.999,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[11,150,8],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+await-state 5000
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[0] unless data entity TestClient Inventory[1] if data entity TestClient {SelectedItemSlot:4} if block 11 150 8 minecraft:mycelium if block 11 151 8 minecraft:brown_mushroom run say RH_PAID_MUSH_OrdBrown
+expect \bRH_PAID_MUSH_OrdBrown$
+completed-clock
+cmd time query gametime
+expect ^The game time is 10 tick\(s\)$
+cmd tp TestClient 11.5 150 3.5 0 0
+client wait_position {"pos":[11.5,150,3.5],"tolerance":0.02}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=11.5,y=150,z=3.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[11\.5d,\s*150d,\s*3\.5d\]$
+client assert_model {"pos":[11,149,3],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client hotbar_select {"slot":8}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[0] unless data entity TestClient Inventory[1] if data entity TestClient {SelectedItemSlot:8} if block 8 150 8 farmersdelight:rich_soil if block 9 150 8 minecraft:mycelium if block 10 150 8 farmersdelight:rich_soil if block 11 150 8 minecraft:mycelium if block 8 151 8 minecraft:red_mushroom if block 9 151 8 minecraft:red_mushroom if block 10 151 8 minecraft:brown_mushroom if block 11 151 8 minecraft:brown_mushroom if block 6 151 6 minecraft:chest[facing=north,type=single,waterlogged=false] if data block 6 151 6 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{RichHarvest:4526}}}] unless data block 6 151 6 Items[{Slot:0b}] unless data block 6 151 6 Items[{Slot:1b}] unless data block 6 151 6 Items[1] if block 5 151 7 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted] if block 7 151 8 create:mechanical_harvester[facing=east,waterlogged=false] run say RH_ALL_PREIMAGE
+expect \bRH_ALL_PREIMAGE$
+cmd data get block 6 151 6 Items
+expect ^6, 151, 6 has the following block data: \[.*\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd kinetics 5 150 7 -128
+client-step 110 wait_ticks {"ticks":110}
+completed-clock
+cmd time query gametime
+expect ^The game time is 120 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[0] unless data entity TestClient Inventory[1] if data entity TestClient {SelectedItemSlot:8} if block 5 151 7 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=extended] if block 12 151 8 create:mechanical_harvester[facing=east,waterlogged=false] if block 7 151 8 minecraft:air if block 6 151 6 minecraft:air if block 8 150 8 farmersdelight:rich_soil if block 9 150 8 minecraft:mycelium if block 10 150 8 farmersdelight:rich_soil if block 11 150 8 minecraft:mycelium if block 8 151 8 minecraft:red_mushroom if block 9 151 8 minecraft:air if block 10 151 8 minecraft:brown_mushroom if block 11 151 8 minecraft:slime_block if block 11 151 6 minecraft:chest[facing=north,type=single,waterlogged=false] if data block 11 151 6 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{RichHarvest:4526}}}] if data block 11 151 6 Items[{Slot:0b,id:"minecraft:red_mushroom",count:1}] if data block 11 151 6 Items[{Slot:1b,id:"minecraft:brown_mushroom",count:1}] if data block 11 151 6 Items[2] unless data block 11 151 6 Items[3] unless data block 11 151 6 Items[{id:"minecraft:red_mushroom"}].components."minecraft:custom_data" unless data block 11 151 6 Items[{id:"minecraft:brown_mushroom"}].components."minecraft:custom_data" run say RH_MOVED_CARGO
+expect \bRH_MOVED_CARGO$
+cmd data get block 11 151 6 Items
+expect ^11, 151, 6 has the following block data: \[.*\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client disconnect
+restart
+client join
+client wait_resource_pack
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is 120 tick\(s\)$
+client wait_position {"pos":[11.5,150,3.5],"tolerance":0.02}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=11.5,y=150,z=3.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[11\.5d,\s*150d,\s*3\.5d\]$
+client assert_model {"pos":[11,149,3],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[0] unless data entity TestClient Inventory[1] if data entity TestClient {SelectedItemSlot:8} if block 5 151 7 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=extended] if block 12 151 8 create:mechanical_harvester[facing=east,waterlogged=false] if block 7 151 8 minecraft:air if block 6 151 6 minecraft:air if block 8 150 8 farmersdelight:rich_soil if block 9 150 8 minecraft:mycelium if block 10 150 8 farmersdelight:rich_soil if block 11 150 8 minecraft:mycelium if block 8 151 8 minecraft:red_mushroom if block 9 151 8 minecraft:air if block 10 151 8 minecraft:brown_mushroom if block 11 151 8 minecraft:slime_block if block 11 151 6 minecraft:chest[facing=north,type=single,waterlogged=false] if data block 11 151 6 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{RichHarvest:4526}}}] if data block 11 151 6 Items[{Slot:0b,id:"minecraft:red_mushroom",count:1}] if data block 11 151 6 Items[{Slot:1b,id:"minecraft:brown_mushroom",count:1}] if data block 11 151 6 Items[2] unless data block 11 151 6 Items[3] unless data block 11 151 6 Items[{id:"minecraft:red_mushroom"}].components."minecraft:custom_data" unless data block 11 151 6 Items[{id:"minecraft:brown_mushroom"}].components."minecraft:custom_data" run say RH_COLD_CARGO
+expect \bRH_COLD_CARGO$
+cmd data get block 11 151 6 Items
+expect ^11, 151, 6 has the following block data: \[.*\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client hotbar_select {"slot":8}
+client look_at {"pos":[11.5,151.5,6.001]}
+client assert_pick {"expected":{"type":"block","block_pos":[11,151,6],"face":"north"}}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 132 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:red_mushroom"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:brown_mushroom"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/26/count","equals":13}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/54/count","equals":0}
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/55/count","equals":0}
+client-step 8 slot_click {"slot":0,"button":0,"mode":"swap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 140 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:red_mushroom"}
+client assert_result {"pointer":"/slots/54/count","equals":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:red_mushroom",count:1}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[1] unless data entity TestClient Inventory[2] if data entity TestClient {SelectedItemSlot:8} if block 5 151 7 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=extended] if block 12 151 8 create:mechanical_harvester[facing=east,waterlogged=false] if block 7 151 8 minecraft:air if block 6 151 6 minecraft:air if block 8 150 8 farmersdelight:rich_soil if block 9 150 8 minecraft:mycelium if block 10 150 8 farmersdelight:rich_soil if block 11 150 8 minecraft:mycelium if block 8 151 8 minecraft:red_mushroom if block 9 151 8 minecraft:air if block 10 151 8 minecraft:brown_mushroom if block 11 151 8 minecraft:slime_block if block 11 151 6 minecraft:chest[facing=north,type=single,waterlogged=false] if data block 11 151 6 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{RichHarvest:4526}}}] unless data block 11 151 6 Items[{Slot:0b}] if data block 11 151 6 Items[{Slot:1b,id:"minecraft:brown_mushroom",count:1}] if data block 11 151 6 Items[1] unless data block 11 151 6 Items[2] unless data entity TestClient Inventory[{id:"minecraft:red_mushroom"}].components."minecraft:custom_data" unless data block 11 151 6 Items[{id:"minecraft:brown_mushroom"}].components."minecraft:custom_data" run say RH_RED_RETURN
+expect \bRH_RED_RETURN$
+client-step 8 slot_click {"slot":1,"button":1,"mode":"swap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 148 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:brown_mushroom"}
+client assert_result {"pointer":"/slots/55/count","equals":1}
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/26/count","equals":13}
+client close_screen
+client read_screen {"expected_class":null}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:red_mushroom",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:brown_mushroom",count:1}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if data entity TestClient {SelectedItemSlot:8} if block 5 151 7 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=extended] if block 12 151 8 create:mechanical_harvester[facing=east,waterlogged=false] if block 7 151 8 minecraft:air if block 6 151 6 minecraft:air if block 8 150 8 farmersdelight:rich_soil if block 9 150 8 minecraft:mycelium if block 10 150 8 farmersdelight:rich_soil if block 11 150 8 minecraft:mycelium if block 8 151 8 minecraft:red_mushroom if block 9 151 8 minecraft:air if block 10 151 8 minecraft:brown_mushroom if block 11 151 8 minecraft:slime_block if block 11 151 6 minecraft:chest[facing=north,type=single,waterlogged=false] if data block 11 151 6 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{RichHarvest:4526}}}] unless data block 11 151 6 Items[{Slot:0b}] unless data block 11 151 6 Items[{Slot:1b}] unless data block 11 151 6 Items[1] unless data entity TestClient Inventory[{id:"minecraft:red_mushroom"}].components."minecraft:custom_data" unless data entity TestClient Inventory[{id:"minecraft:brown_mushroom"}].components."minecraft:custom_data" run say RH_BOTH_RETURN
+expect \bRH_BOTH_RETURN$
+cmd data get block 11 151 6 Items
+expect ^11, 151, 6 has the following block data: \[.*\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client disconnect
+restart
+client join
+client wait_resource_pack
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is 148 tick\(s\)$
+client wait_position {"pos":[11.5,150,3.5],"tolerance":0.02}
+client wait_chunks
+cmd data get entity @a[name=TestClient,x=11.5,y=150,z=3.5,distance=..0.02,limit=1] Pos
+expect ^TestClient has the following entity data: \[11\.5d,\s*150d,\s*3\.5d\]$
+client assert_model {"pos":[11,149,3],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if loaded 0 149 0 if loaded 15 149 15 unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=9,dz=15] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:red_mushroom",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:brown_mushroom",count:1}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{RichHarvest:4507}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[2] unless data entity TestClient Inventory[3] if data entity TestClient {SelectedItemSlot:8} if block 5 151 7 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=extended] if block 12 151 8 create:mechanical_harvester[facing=east,waterlogged=false] if block 7 151 8 minecraft:air if block 6 151 6 minecraft:air if block 8 150 8 farmersdelight:rich_soil if block 9 150 8 minecraft:mycelium if block 10 150 8 farmersdelight:rich_soil if block 11 150 8 minecraft:mycelium if block 8 151 8 minecraft:red_mushroom if block 9 151 8 minecraft:air if block 10 151 8 minecraft:brown_mushroom if block 11 151 8 minecraft:slime_block if block 11 151 6 minecraft:chest[facing=north,type=single,waterlogged=false] if data block 11 151 6 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{RichHarvest:4526}}}] unless data block 11 151 6 Items[{Slot:0b}] unless data block 11 151 6 Items[{Slot:1b}] unless data block 11 151 6 Items[1] unless data entity TestClient Inventory[{id:"minecraft:red_mushroom"}].components."minecraft:custom_data" unless data entity TestClient Inventory[{id:"minecraft:brown_mushroom"}].components."minecraft:custom_data" run say RH_FINAL_COLD
+expect \bRH_FINAL_COLD$
+cmd data get block 11 151 6 Items
+expect ^11, 151, 6 has the following block data: \[.*\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+stop

@@ -1222,7 +1222,16 @@ pub(crate) fn eligible_villager(
         pos[2] + radius,
     ];
     let candidates: Vec<_> = entities
-        .entities_in(world, min, max, exclude)
+        .entities_matching(
+            world,
+            min,
+            max,
+            exclude,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::entities::ENTITY_NON_LIVING
+                | moddedmc_api::entities::ENTITY_IS_PLAYER,
+        )
         .into_iter()
         .filter_map(|id| {
             entities

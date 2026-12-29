@@ -2,6 +2,58 @@ plugins {
     id 'net.fabricmc.fabric-loom' version "${loom_version}"
 }
 
+// Opt in to the original approved 26.4.1 version metadata, not the mutable
+// global version-manifest row (which can change libraries and assetIndex).
+// Loom's customMinecraftMetadata uses minecraft_info_<URL.hashCode()>.json.
+// The preseeded exact old official JSON is required before any resolution;
+// no arbitrary URL/path, generated manifest, or silent default override.
+def stockMetadataPin = providers.environmentVariable('MMC_CLIENT_MINECRAFT_METADATA_SHA256').orNull
+if (stockMetadataPin != null) {
+    def expected = '357e97fcea9159ae972397c8dcc6936b54725a203f9058f92cff145f87b4fcf2'
+    def url = 'https://piston-meta.mojang.com/v1/packages/2e78ccd27d8b41f8450ba452a9d47689ee544578/26.4.1.json'
+    def home = gradle.gradleUserHomeDir.toPath()
+    def ambient = System.getenv().keySet().any { name ->
+        name.toUpperCase(java.util.Locale.ROOT).startsWith('ORG_GRADLE_PROJECT_') ||
+            name in ['JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS', 'JAVA_OPTS', 'GRADLE_OPTS']
+    }
+    def autoDownloadKey = 'org.gradle.java.installations.auto-download'
+    def projectArgs = gradle.startParameter.getProjectProperties()
+    def exactToolchainArgs = projectArgs.size() == 1 &&
+            projectArgs.get(autoDownloadKey) == 'false' &&
+            gradle.startParameter.getSystemPropertiesArgs().get(autoDownloadKey) == 'false'
+    if (stockMetadataPin != expected || minecraft_version != '26.4.1' ||
+            System.getProperty('os.name') != 'Linux' ||
+            !(System.getProperty('os.arch') in ['amd64', 'x86_64']) ||
+            gradle.gradleVersion != '9.9.1' || System.getProperty('java.specification.version') != '25' ||
+            !home.isAbsolute() || home != home.normalize() || home.toRealPath() != home ||
+            !java.nio.file.Files.isDirectory(home, java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
+            ['gradle.properties', 'init.gradle', 'init.gradle.kts', 'init.d'].any {
+                java.nio.file.Files.exists(home.resolve(it), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+            } || ambient || !gradle.startParameter.allInitScripts.isEmpty() ||
+            !exactToolchainArgs || !gradle.startParameter.includedBuilds.isEmpty() ||
+            System.getProperties().stringPropertyNames().any { it.startsWith('org.gradle.project.') }) {
+        throw new GradleException('Use original pinned Minecraft 26.4.1 metadata in the clean Gradle/JDK context')
+    }
+    def filename = 'minecraft_info_' + Integer.toHexString(url.hashCode()) + '.json'
+    def info = home.resolve('caches/fabric-loom/26.4.1').resolve(filename)
+    def noFollow = java.nio.file.LinkOption.NOFOLLOW_LINKS
+    if (!java.nio.file.Files.isRegularFile(info, noFollow) || info.toRealPath() != info ||
+            java.nio.file.Files.getAttribute(info, 'unix:nlink', noFollow) != 1 ||
+            java.nio.file.Files.size(info) != 47944) {
+        throw new GradleException('Missing or changed original pinned Minecraft 26.4.1 metadata')
+    }
+    byte[] original = java.nio.file.Files.readAllBytes(info)
+    if (original.length != 47944 ||
+            java.security.MessageDigest.getInstance('SHA-1').digest(original).encodeHex().toString() !=
+                '2e78ccd27d8b41f8450ba452a9d47689ee544578' ||
+            java.security.MessageDigest.getInstance('SHA-256').digest(original).encodeHex().toString() != expected) {
+        throw new GradleException('Changed exact original Minecraft 26.4.1 metadata digest')
+    }
+    loom.getCustomMinecraftMetadata().set(url)
+    loom.getCustomMinecraftMetadata().disallowChanges()
+    logger.lifecycle('[stock-runtime] original-minecraft-metadata-sha256=' + expected)
+}
+
 repositories {
     // Loom adds this repository before the normal Minecraft/Maven Central fallbacks.
     // Keep Fabric's own modules and the installer mirrors used by the pinned loader;
@@ -47,6 +99,9 @@ if (companionJar.present) {
 // build scripts or compiles the source of a different client checkout.
 def prebuiltKit = providers.environmentVariable('MODDEDMC_TESTKIT_PREBUILT_JAR')
 if (prebuiltKit.present) {
+    if (stockMetadataPin != null) {
+        throw new GradleException('Original pinned Minecraft metadata requires the ordinary source-based Stock launcher')
+    }
     def runRoot = providers.environmentVariable('MODDEDMC_TESTKIT_RUN_DIR').orNull
     if (runRoot == null || projectDir.canonicalFile != new File(runRoot, 'prebuilt-client').canonicalFile ||
             file('src').exists() || !companionJar.present ||

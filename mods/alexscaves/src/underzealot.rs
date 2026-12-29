@@ -273,11 +273,12 @@ fn box_near(world: World<'_>, mob: Entity<'_>, range: f64) -> Vec<i32> {
     let (Ok(es), Some(body)) = (entities::require(), mob.body()) else {
         return Vec::new();
     };
-    es.entities_in(
+    es.entities_matching(
         world,
         body.min.map(|v| v - range),
         body.max.map(|v| v + range),
         mob.id(),
+        moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
     )
 }
 
@@ -575,10 +576,21 @@ impl StatefulGoal for FindIntruder {
         {
             return false;
         }
-        self.target = box_near(world, mob, 12.)
+        let Some(body) = mob.body() else {
+            return false;
+        };
+        let min = body.min.map(|v| v - 12.);
+        let max = body.max.map(|v| v + 12.);
+        self.target = es
+            .players(world)
             .into_iter()
+            .filter(|&id| id != mob.id())
             .filter_map(|id| {
                 es.with_entity(world, id, |player| {
+                    let other_body = player.body()?;
+                    if (0..3).any(|i| other_body.max[i] <= min[i] || other_body.min[i] >= max[i]) {
+                        return None;
+                    }
                     let view = player.view()?;
                     if view.kind & ENTITY_PLAYER == 0
                         || player.flags() & ENTITY_ALIVE == 0

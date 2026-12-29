@@ -1,0 +1,111 @@
+# Primary (not animated preview) magnet range. Matched isolated client only.
+# Screenshots are evidence to inspect, not automatic pixel or fade-timing passes.
+seed 20261229
+area -10 146 -15 10 164 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -9 149 -14 9 149 5 minecraft:smooth_stone
+cmd fill -9 150 -14 9 163 4 minecraft:air
+cmd fill -9 150 4 9 162 4 minecraft:white_concrete
+cmd setblock -3 150 0 alexscaves:azure_magnet[facing=up,powered=false]
+cmd setblock 3 150 0 alexscaves:scarlet_magnet[facing=up,powered=false]
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd tp TestClient 0.5 150 -11.5
+client camera {"pos":[0.5,150,-11.5],"yaw":0,"pitch":-12}
+cmd item replace entity TestClient hotbar.0 with minecraft:stick
+cmd item replace entity TestClient hotbar.1 with alexscaves:azure_neodymium_ingot
+cmd item replace entity TestClient weapon.offhand with minecraft:air
+client hotbar_select {"slot":0}
+client-step 15 wait_ticks {"ticks":15}
+client assert_model {"pos":[-3,150,0],"expected":"alexscaves:block/azure_magnet"}
+client assert_model {"pos":[3,150,0],"expected":"alexscaves:block/scarlet_magnet"}
+client screenshot {"name":"primary-neutral","hide_hud":true}
+# Same camera throughout these three exposures. The default ranges are five
+# cells over the Azure block and six over Scarlet. Neither includes its base.
+client hotbar_select {"slot":1}
+client-step 15 wait_ticks {"ticks":15}
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:1,Inventory:[{Slot:1b,id:"alexscaves:azure_neodymium_ingot",count:1}]}] unless data entity TestClient Inventory[{Slot:-106b}]
+expect Test passed
+client screenshot {"name":"primary-blue-hand","hide_hud":true}
+client hotbar_select {"slot":0}
+client-step 15 wait_ticks {"ticks":15}
+client screenshot {"name":"primary-deselected","hide_hud":true}
+cmd item replace entity TestClient weapon.offhand with alexscaves:scarlet_neodymium_ingot
+client-step 15 wait_ticks {"ticks":15}
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:stick",count:1},{Slot:-106b,id:"alexscaves:scarlet_neodymium_ingot",count:1}]}]
+expect Test passed
+client screenshot {"name":"primary-red-offhand","hide_hud":true}
+# Pay for a single real extension. Target the north face of the western
+# rail of the U, not the central gap. Keep the second hand empty during input.
+cmd item replace entity TestClient weapon.offhand with minecraft:air
+cmd tp TestClient -2.82 150 -2.5
+client camera {"pos":[-2.82,150,-2.5],"yaw":0,"pitch":15}
+client hotbar_select {"slot":1}
+client-step 15 wait_ticks {"ticks":15}
+client look_at {"pos":[-2.82,150.75,0.33]}
+client assert_pick {"expected":{"type":"block","block_pos":[-3,150,0],"face":"north"}}
+client-step 10 use {"ticks":1}
+cmd execute if data block -3 150 0 {ExtenderIngots:1,RetractorIngots:0}
+expect Test passed
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:1}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:-106b}]
+expect Test passed
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient weapon.offhand with alexscaves:scarlet_neodymium_ingot
+cmd tp TestClient 0.5 150 -11.5
+client camera {"pos":[0.5,150,-11.5],"yaw":0,"pitch":-12}
+client-step 15 wait_ticks {"ticks":15}
+client screenshot {"name":"primary-paid-extension","hide_hud":true}
+# Blue now extends one extra cell, to the same top as the unchanged red.
+# A power carrier change must not leave stale duplicate boxes.
+cmd setblock -4 150 0 minecraft:redstone_block
+tick 10
+cmd execute if block -3 150 0 alexscaves:azure_magnet[facing=up,powered=true]
+expect Test passed
+client-step 15 wait_ticks {"ticks":15}
+client screenshot {"name":"primary-powered","hide_hud":true}
+cmd setblock -4 150 0 minecraft:air
+tick 10
+cmd execute if block -3 150 0 alexscaves:azure_magnet[facing=up,powered=false]
+expect Test passed
+client-step 15 wait_ticks {"ticks":15}
+client screenshot {"name":"primary-unpowered","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop
+start
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd tp TestClient 0.5 150 -11.5
+client camera {"pos":[0.5,150,-11.5],"yaw":0,"pitch":-12}
+cmd execute if data block -3 150 0 {ExtenderIngots:1,RetractorIngots:0} if block 3 150 0 alexscaves:scarlet_magnet[facing=up,powered=false]
+expect Test passed
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:stick",count:1},{Slot:-106b,id:"alexscaves:scarlet_neodymium_ingot",count:1}]}] unless data entity TestClient Inventory[{Slot:1b}]
+expect Test passed
+client-step 15 wait_ticks {"ticks":15}
+client screenshot {"name":"primary-cold-pair","hide_hud":true}
+cmd setblock -3 150 0 minecraft:air
+tick 10
+cmd execute if block -3 150 0 minecraft:air if block 3 150 0 alexscaves:scarlet_magnet[facing=up,powered=false]
+expect Test passed
+client-step 15 wait_ticks {"ticks":15}
+client screenshot {"name":"primary-cold-red-only","hide_hud":true}
+cmd item replace entity TestClient weapon.offhand with minecraft:air
+client-step 15 wait_ticks {"ticks":15}
+client screenshot {"name":"primary-cold-neutral","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop
+# Compare neutral/main/deselected/offhand, then pre/post-upgrade, powered,
+# unpowered, cold, removal and final neutral images. Images with flat/no
+# range lines despite passing command checks are not a visual pass.
+# This settles endpoints only if observed: not exact five-frame interpolation,
+# the secondary dim box, model translation, dimension or chunk unload.
