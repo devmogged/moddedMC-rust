@@ -7389,8 +7389,8 @@ fn fluid_identity_by(id: &str, by_bucket: bool) -> Option<&'static FluidIdentity
 /// A registered ordinary fluid may use the existing paid machine-source
 /// journal only when its own native source is canonical and it has no
 /// transactional placement handler. Bucket-only vaporization is deliberately
-/// not this machine route; the release places a FlowingFluid directly.
-pub(crate) fn ordinary_native_machine_source(id: &str) -> Option<BlockStateId> {
+/// not this machine route; the release places a `FlowingFluid` directly.
+pub fn ordinary_native_machine_source(id: &str) -> Option<BlockStateId> {
     let identity = fluid_identity_by(id, false)?;
     let native = identity.native.as_ref()?;
     if identity.source != id
