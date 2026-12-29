@@ -354,6 +354,9 @@ impl PersonalPreset {
 
     pub(crate) fn into_value(self) -> Value {
         let mut data = Compound::new();
+        // The personal archive retains the complete saved settings metadata,
+        // even though applying its slot categories leaves live main settings alone.
+        set_search_settings(&mut data, self.search.clone());
         self.apply(&mut data, 360);
         Value::Compound(data)
     }
@@ -438,6 +441,7 @@ impl PersonalPreset {
         }
     }
 
+    /// Replace slot categories without restoring the preset's main settings.
     pub(crate) fn apply(self, data: &mut Compound, capacity: usize) {
         let memory = self
             .memory
@@ -448,7 +452,6 @@ impl PersonalPreset {
         data.insert(STRICT.into(), Value::Byte(i8::from(self.exact)));
         set_no_sort(data, self.no_sort.into_iter().filter(|&i| i < capacity));
         set_no_sort_color(data, self.no_sort_color);
-        set_search_settings(data, self.search);
     }
 }
 fn applicable_template_memory(
@@ -1418,6 +1421,66 @@ mod personal_preset_tests {
         assert_eq!(destination.get(STRICT), original.get(STRICT));
         assert_eq!(destination.get("Items"), original.get("Items"));
         assert_eq!(no_sort_slots(&destination).collect::<Vec<_>>(), [2]);
+    }
+
+    #[test]
+    fn personal_archive_keeps_search_but_apply_preserves_live_main_settings() {
+        use sophisticated_template_data::{MainSettingsContext, NoSortColor, SearchSettings};
+
+        let mut source = Compound::from([
+            (
+                KEY.into(),
+                Value::Compound(Compound::from([(
+                    "0".into(),
+                    Value::String("minecraft:diamond".into()),
+                )])),
+            ),
+            (STRICT.into(), Value::Byte(1)),
+        ]);
+        set_no_sort(&mut source, [1]);
+        set_no_sort_color(&mut source, NoSortColor::Blue);
+        let saved_search = SearchSettings {
+            phrase: "Diamond".into(),
+            context: MainSettingsContext::Container,
+            forget_in_container: true,
+        };
+        set_search_settings(&mut source, saved_search.clone());
+        let preset = PersonalPreset::capture(&source, 27);
+        let archived = preset.clone().into_value();
+        let Value::Compound(ref archived_data) = archived else {
+            panic!("personal settings archive is not a compound");
+        };
+        assert_eq!(search_settings(archived_data), saved_search);
+        let loaded = PersonalPreset::from_value(archived).unwrap();
+        assert_eq!(loaded, preset);
+        let exported = loaded.export_settings().unwrap();
+        assert_eq!(Some(exported.clone()), preset.export_settings());
+        assert!(exported.contains(r#""searchPhrase":"Diamond""#));
+        assert!(exported.contains(r#""mainSettingsContext":"container""#));
+
+        let mut destination = Compound::from([
+            ("Items".into(), Value::Int(12)),
+            (SEARCH_PHRASE.into(), Value::String("Gold".into())),
+            (MAIN_CONTEXT.into(), Value::String("player".into())),
+            (FORGET_SEARCH.into(), Value::Byte(0)),
+        ]);
+        let original = destination.clone();
+        loaded.clone().apply(&mut destination, 27);
+        for key in [SEARCH_PHRASE, MAIN_CONTEXT, FORGET_SEARCH, "Items"] {
+            assert_eq!(destination.get(key), original.get(key));
+        }
+        assert_eq!(slots(&destination), slots(&source));
+        assert_eq!(destination.get(STRICT), Some(&Value::Byte(1)));
+        assert_eq!(no_sort_slots(&destination).collect::<Vec<_>>(), [1]);
+        assert_eq!(no_sort_color(&destination), NoSortColor::Blue);
+
+        // Applying slot settings must neither add absent search fields nor
+        // normalize unrelated existing data.
+        let mut untouched = Compound::from([(FORGET_SEARCH.into(), Value::Int(7))]);
+        loaded.apply(&mut untouched, 27);
+        assert!(!untouched.contains_key(SEARCH_PHRASE));
+        assert!(!untouched.contains_key(MAIN_CONTEXT));
+        assert_eq!(untouched.get(FORGET_SEARCH), Some(&Value::Int(7)));
     }
 
     #[test]
