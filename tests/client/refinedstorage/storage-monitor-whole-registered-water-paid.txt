@@ -1,0 +1,755 @@
+# Ordinary same-world paid full registered Tank water measure and separate registered Barrel exact blank. No owned fluid participant.
+# packages: refinedstorage.mmc sophisticated-storage.mmc
+properties save-player-data=true
+seed 6672
+area 1018 98 1018 1032 107 1032
+gamerules deterministic
+start
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+cmd forceload add 1018 1018 1032 1032
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 8 tick\(s\)$
+cmd execute if loaded 1025 100 1025 if loaded 1027 100 1025 if loaded 1025 100 1027 if loaded 1022 100 1023 run say RF_MONWHOLE_ARENA_LOADED
+expect \bRF_MONWHOLE_ARENA_LOADED$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1018 99 1018 1032 99 1032 minecraft:stone
+cmd fill 1018 100 1018 1032 106 1032 minecraft:air
+cmd setworldspawn 1025 100 1021
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+cmd setblock 1026 100 1025 refinedstorage:external_storage[facing=east]
+cmd data merge block 1026 100 1025 {refinedstorage_external:{priority:10,allow:0b,insert:0b,extract:1b,signal:0b,filters:[]}}
+cmd setblock 1025 100 1026 refinedstorage:external_storage[facing=south]
+cmd data merge block 1025 100 1026 {refinedstorage_external:{priority:40,allow:0b,insert:0b,extract:1b,signal:0b,filters:[]}}
+cmd setblock 1022 100 1023 minecraft:barrel[facing=north]
+tick 16
+completed-clock
+cmd time query gametime
+expect ^The game time is 24 tick\(s\)$
+cmd execute if block 1025 100 1025 refinedstorage:creative_controller if block 1027 100 1025 minecraft:air if block 1025 100 1027 minecraft:air if block 1025 100 1024 minecraft:air unless data block 1022 100 1023 Items[0] if block 1026 100 1025 refinedstorage:external_storage[facing=east] if data block 1026 100 1025 refinedstorage_external{priority:10,extract:1b,signal:0b} if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:40,extract:1b,signal:0b} unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_EMPTY_NETWORK
+expect \bRF_MONWHOLE_EMPTY_NETWORK$
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket 1
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket 1
+cmd item replace entity TestClient hotbar.2 with minecraft:bucket[minecraft:custom_data={WholeMonitorPaid:667201}] 1
+cmd item replace entity TestClient hotbar.4 with minecraft:diamond[minecraft:custom_data={WholeMonitorActor:667202}] 1
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:tank 1
+cmd item replace entity TestClient hotbar.6 with sophisticatedstorage:barrel 1
+cmd item replace entity TestClient hotbar.7 with refinedstorage:storage_monitor 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedstorage:tank",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedstorage:barrel",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"refinedstorage:storage_monitor",count:1}] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_REAL_SUPPLY
+expect \bRF_MONWHOLE_REAL_SUPPLY$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1027.5 100 1022.5 0 25
+client wait_position {"pos":[1027.5,100,1022.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 28 tick\(s\)$
+client hotbar_select {"slot":5}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 32 tick\(s\)$
+client look_at {"pos":[1027.5,99.99,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,99,1025]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 52 tick\(s\)$
+cmd execute if block 1027 100 1025 sophisticatedstorage:tank unless data block 1027 100 1025 tankFluid unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_TANK_REAL
+expect \bRF_MONWHOLE_TANK_REAL$
+cmd tp TestClient 1025.5 100 1029.5 180 25
+client wait_position {"pos":[1025.5,100,1029.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 56 tick\(s\)$
+client hotbar_select {"slot":6}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 60 tick\(s\)$
+client look_at {"pos":[1025.5,99.99,1027.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,99,1027]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 80 tick\(s\)$
+cmd execute if block 1025 100 1027 sophisticatedstorage:barrel unless data block 1025 100 1027 Items[0] unless data entity TestClient Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_BARREL_REAL
+expect \bRF_MONWHOLE_BARREL_REAL$
+cmd tp TestClient 1025.5 100 1021.5 0 25
+client wait_position {"pos":[1025.5,100,1021.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 84 tick\(s\)$
+client hotbar_select {"slot":7}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 88 tick\(s\)$
+client look_at {"pos":[1025.5,99.99,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,99,1024]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 108 tick\(s\)$
+cmd execute if block 1025 100 1024 refinedstorage:storage_monitor[facing=north] unless data entity TestClient Inventory[{Slot:7b}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_MONITOR_REAL
+expect \bRF_MONWHOLE_MONITOR_REAL$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 112 tick\(s\)$
+client look_at {"pos":[1025.5,100.5,1024.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 132 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bucket"}
+client-step 16 slot_click {"slot":47,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 148 tick\(s\)$
+cmd execute if data block 1025 100 1024 refinedstorage_storage_monitor{fluid_edit:1b} run say RF_MONWHOLE_FLUID_EDIT
+expect \bRF_MONWHOLE_FLUID_EDIT$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 156 tick\(s\)$
+client look_at {"pos":[1025.5,100.5,1024.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 176 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/81/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:water_bucket"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 16 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 192 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 208 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client-step 16 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 224 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/81/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:water_bucket"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 232 tick\(s\)$
+cmd execute if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] unless data block 1027 100 1025 tankFluid unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_GHOST_REAL_SAMPLE_RETAINED
+expect \bRF_MONWHOLE_GHOST_REAL_SAMPLE_RETAINED$
+cmd tp TestClient 1027.5 100 1022.5 0 25
+client wait_position {"pos":[1027.5,100,1022.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 236 tick\(s\)$
+client hotbar_select {"slot":0}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 240 tick\(s\)$
+client look_at {"pos":[1027.5,100.5,1025.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1025]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 260 tick\(s\)$
+cmd execute if data block 1027 100 1025 tankFluid{id:"minecraft:water",amount:1000} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_FIRST_REAL_WATER
+expect \bRF_MONWHOLE_FIRST_REAL_WATER$
+client hotbar_select {"slot":1}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 264 tick\(s\)$
+client look_at {"pos":[1027.5,100.5,1025.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1025]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 284 tick\(s\)$
+cmd execute if data block 1027 100 1025 tankFluid{id:"minecraft:water",amount:2000} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket"}] if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_SECOND_REAL_WATER
+expect \bRF_MONWHOLE_SECOND_REAL_WATER$
+cmd tp TestClient 1025.5 100 1029.5 180 25
+client wait_position {"pos":[1025.5,100,1029.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 288 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 292 tick\(s\)$
+client look_at {"pos":[1025.5,100.5,1027.96]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1027]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 312 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/71/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/65/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/65/item","equals":"minecraft:bucket"}
+client-step 16 slot_click {"slot":65,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 328 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 344 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bucket"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 352 tick\(s\)$
+cmd execute if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] unless data entity TestClient Inventory[{Slot:2b}] if data block 1027 100 1025 tankFluid{id:"minecraft:water",amount:2000} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_REGISTERED_MARK_DEPOSITED
+expect \bRF_MONWHOLE_REGISTERED_MARK_DEPOSITED$
+cmd tp TestClient 1022.5 100 1020.5 0 25
+client wait_position {"pos":[1022.5,100,1020.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 356 tick\(s\)$
+client look_at {"pos":[1022.5,100.5,1023.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1022,100,1023]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 376 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/62/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/54/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:bucket"}
+client-step 16 slot_click {"slot":54,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 392 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 408 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bucket"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/55/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:bucket"}
+client-step 16 slot_click {"slot":55,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 424 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 440 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bucket"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 448 tick\(s\)$
+cmd execute if data block 1022 100 1023 Items[{Slot:0b,id:"minecraft:bucket",count:2}] if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] unless data block 1025 100 1027 Items[{Slot:1b}] if data block 1027 100 1025 tankFluid{id:"minecraft:water",amount:2000} unless data entity TestClient Inventory[{id:"minecraft:bucket"}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_DECOY_BLANKS_REAL
+expect \bRF_MONWHOLE_DECOY_BLANKS_REAL$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1027 100 1025
+expect \b1027, 100, 1025 has the following block data: \{.*\}$
+cmd data get block 1025 100 1027
+expect \b1025, 100, 1027 has the following block data: \{.*\}$
+cmd data get block 1022 100 1023
+expect \b1022, 100, 1023 has the following block data: \{.*\}$
+cmd data get block 1025 100 1024
+expect \b1025, 100, 1024 has the following block data: \{.*\}$
+cmd tp TestClient 1025.5 100 1021.5 0 25
+client wait_position {"pos":[1025.5,100,1021.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 452 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 456 tick\(s\)$
+client look_at {"pos":[1025.5,100.5,1024.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
+client-step 20 attack {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 476 tick\(s\)$
+cmd execute if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] unless data block 1025 100 1027 Items[{Slot:1b}] if data block 1022 100 1023 Items[{Slot:0b,id:"minecraft:bucket",count:2}] if data block 1027 100 1025 tankFluid{id:"minecraft:water",amount:2000} unless data entity TestClient Inventory[{id:"minecraft:bucket"}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} if block 1026 100 1025 refinedstorage:external_storage[facing=east] if data block 1026 100 1025 refinedstorage_external{priority:10,extract:1b,signal:0b} if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:40,extract:1b,signal:0b} unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_MARKED_ONLY_REFUSAL
+expect \bRF_MONWHOLE_MARKED_ONLY_REFUSAL$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1022.5 100 1020.5 0 25
+client wait_position {"pos":[1022.5,100,1020.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 480 tick\(s\)$
+client look_at {"pos":[1022.5,100.5,1023.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1022,100,1023]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 500 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/62/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bucket"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 516 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client-step 16 slot_click {"slot":54,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 532 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/54/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:bucket"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 540 tick\(s\)$
+cmd execute unless data block 1022 100 1023 Items[{Slot:0b}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:2}] if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] if data block 1027 100 1025 tankFluid{id:"minecraft:water",amount:2000} if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_DECOY_BLANKS_RETURNED
+expect \bRF_MONWHOLE_DECOY_BLANKS_RETURNED$
+cmd tp TestClient 1025.5 100 1029.5 180 25
+client wait_position {"pos":[1025.5,100,1029.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 544 tick\(s\)$
+client look_at {"pos":[1025.5,100.5,1027.96]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1027]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 564 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/71/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/63/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/63/item","equals":"minecraft:bucket"}
+client-step 16 slot_click {"slot":63,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 580 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 596 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:bucket"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 604 tick\(s\)$
+cmd execute if data block 1025 100 1027 Items[{Slot:1b,id:"minecraft:bucket",count:2}] if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] unless data block 1025 100 1027 Items[2] unless data block 1022 100 1023 Items[{Slot:0b}] if data block 1027 100 1025 tankFluid{id:"minecraft:water",amount:2000} unless data entity TestClient Inventory[{id:"minecraft:bucket"}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} if block 1026 100 1025 refinedstorage:external_storage[facing=east] if data block 1026 100 1025 refinedstorage_external{priority:10,extract:1b,signal:0b} if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:40,extract:1b,signal:0b} unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_TWO_REGISTERED_PLAIN_REAL
+expect \bRF_MONWHOLE_TWO_REGISTERED_PLAIN_REAL$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1027 100 1025
+expect \b1027, 100, 1025 has the following block data: \{.*\}$
+cmd data get block 1025 100 1027
+expect \b1025, 100, 1027 has the following block data: \{.*\}$
+cmd data get block 1022 100 1023
+expect \b1022, 100, 1023 has the following block data: \{.*\}$
+cmd data get block 1025 100 1024
+expect \b1025, 100, 1024 has the following block data: \{.*\}$
+cmd tp TestClient 1025.5 100 1021.5 0 25
+client wait_position {"pos":[1025.5,100,1021.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 608 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 612 tick\(s\)$
+client look_at {"pos":[1025.5,100.5,1024.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
+client-step 20 attack {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 632 tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data block 1027 100 1025 tankFluid{id:"minecraft:water",amount:1000} if data block 1025 100 1027 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] unless data block 1022 100 1023 Items[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] unless data entity TestClient Inventory[{Slot:8b}] if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} if block 1026 100 1025 refinedstorage:external_storage[facing=east] if data block 1026 100 1025 refinedstorage_external{priority:10,extract:1b,signal:0b} if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:40,extract:1b,signal:0b} unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_FREE_DESTINATION_PAID_ONE
+expect \bRF_MONWHOLE_FREE_DESTINATION_PAID_ONE$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1027 100 1025
+expect \b1027, 100, 1025 has the following block data: \{.*\}$
+cmd data get block 1025 100 1027
+expect \b1025, 100, 1027 has the following block data: \{.*\}$
+cmd data get block 1022 100 1023
+expect \b1022, 100, 1023 has the following block data: \{.*\}$
+cmd data get block 1025 100 1024
+expect \b1025, 100, 1024 has the following block data: \{.*\}$
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 632 tick\(s\)$
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data block 1027 100 1025 tankFluid{id:"minecraft:water",amount:1000} if data block 1025 100 1027 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] unless data block 1022 100 1023 Items[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] unless data entity TestClient Inventory[{Slot:8b}] if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} if block 1026 100 1025 refinedstorage:external_storage[facing=east] if data block 1026 100 1025 refinedstorage_external{priority:10,extract:1b,signal:0b} if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:40,extract:1b,signal:0b} unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_FIRST_COLD_PAID
+expect \bRF_MONWHOLE_FIRST_COLD_PAID$
+cmd data get block 1027 100 1025
+expect \b1027, 100, 1025 has the following block data: \{.*\}$
+cmd data get block 1025 100 1027
+expect \b1025, 100, 1027 has the following block data: \{.*\}$
+cmd data get block 1022 100 1023
+expect \b1022, 100, 1023 has the following block data: \{.*\}$
+cmd data get block 1025 100 1024
+expect \b1025, 100, 1024 has the following block data: \{.*\}$
+# Deliberately fill each remaining actual player slot; no bucket/water material is introduced.
+cmd item replace entity TestClient hotbar.1 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667301}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667302}] 1
+cmd item replace entity TestClient hotbar.3 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667303}] 1
+cmd item replace entity TestClient hotbar.5 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667305}] 1
+cmd item replace entity TestClient hotbar.6 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667306}] 1
+cmd item replace entity TestClient hotbar.7 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667307}] 1
+cmd item replace entity TestClient hotbar.8 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667308}] 1
+cmd item replace entity TestClient inventory.0 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667309}] 1
+cmd item replace entity TestClient inventory.1 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667310}] 1
+cmd item replace entity TestClient inventory.2 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667311}] 1
+cmd item replace entity TestClient inventory.3 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667312}] 1
+cmd item replace entity TestClient inventory.4 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667313}] 1
+cmd item replace entity TestClient inventory.5 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667314}] 1
+cmd item replace entity TestClient inventory.6 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667315}] 1
+cmd item replace entity TestClient inventory.7 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667316}] 1
+cmd item replace entity TestClient inventory.8 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667317}] 1
+cmd item replace entity TestClient inventory.9 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667318}] 1
+cmd item replace entity TestClient inventory.10 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667319}] 1
+cmd item replace entity TestClient inventory.11 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667320}] 1
+cmd item replace entity TestClient inventory.12 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667321}] 1
+cmd item replace entity TestClient inventory.13 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667322}] 1
+cmd item replace entity TestClient inventory.14 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667323}] 1
+cmd item replace entity TestClient inventory.15 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667324}] 1
+cmd item replace entity TestClient inventory.16 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667325}] 1
+cmd item replace entity TestClient inventory.17 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667326}] 1
+cmd item replace entity TestClient inventory.18 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667327}] 1
+cmd item replace entity TestClient inventory.19 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667328}] 1
+cmd item replace entity TestClient inventory.20 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667329}] 1
+cmd item replace entity TestClient inventory.21 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667330}] 1
+cmd item replace entity TestClient inventory.22 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667331}] 1
+cmd item replace entity TestClient inventory.23 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667332}] 1
+cmd item replace entity TestClient inventory.24 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667333}] 1
+cmd item replace entity TestClient inventory.25 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667334}] 1
+cmd item replace entity TestClient inventory.26 with minecraft:stone[minecraft:custom_data={WholeMonitorBallast:667335}] 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667301}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667302}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667303}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667305}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667306}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667307}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667308}}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667309}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667310}}}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667311}}}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667312}}}] if data entity TestClient Inventory[{Slot:13b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667313}}}] if data entity TestClient Inventory[{Slot:14b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667314}}}] if data entity TestClient Inventory[{Slot:15b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667315}}}] if data entity TestClient Inventory[{Slot:16b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667316}}}] if data entity TestClient Inventory[{Slot:17b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667317}}}] if data entity TestClient Inventory[{Slot:18b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667318}}}] if data entity TestClient Inventory[{Slot:19b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667319}}}] if data entity TestClient Inventory[{Slot:20b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667320}}}] if data entity TestClient Inventory[{Slot:21b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667321}}}] if data entity TestClient Inventory[{Slot:22b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667322}}}] if data entity TestClient Inventory[{Slot:23b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667323}}}] if data entity TestClient Inventory[{Slot:24b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667324}}}] if data entity TestClient Inventory[{Slot:25b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667325}}}] if data entity TestClient Inventory[{Slot:26b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667326}}}] if data entity TestClient Inventory[{Slot:27b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667327}}}] if data entity TestClient Inventory[{Slot:28b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667328}}}] if data entity TestClient Inventory[{Slot:29b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667329}}}] if data entity TestClient Inventory[{Slot:30b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667330}}}] if data entity TestClient Inventory[{Slot:31b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667331}}}] if data entity TestClient Inventory[{Slot:32b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667332}}}] if data entity TestClient Inventory[{Slot:33b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667333}}}] if data entity TestClient Inventory[{Slot:34b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667334}}}] if data entity TestClient Inventory[{Slot:35b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667335}}}] if data block 1027 100 1025 tankFluid{id:"minecraft:water",amount:1000} if data block 1025 100 1027 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] unless data block 1022 100 1023 Items[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_FULL_PAYER_PREIMAGE
+expect \bRF_MONWHOLE_FULL_PAYER_PREIMAGE$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1025.5 100 1021.5 0 25
+client wait_position {"pos":[1025.5,100,1021.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 636 tick\(s\)$
+client hotbar_select {"slot":8}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 640 tick\(s\)$
+client look_at {"pos":[1025.5,100.5,1024.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
+client-step 20 attack {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 660 tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667301}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667302}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667303}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667305}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667306}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667307}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667308}}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667309}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667310}}}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667311}}}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667312}}}] if data entity TestClient Inventory[{Slot:13b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667313}}}] if data entity TestClient Inventory[{Slot:14b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667314}}}] if data entity TestClient Inventory[{Slot:15b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667315}}}] if data entity TestClient Inventory[{Slot:16b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667316}}}] if data entity TestClient Inventory[{Slot:17b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667317}}}] if data entity TestClient Inventory[{Slot:18b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667318}}}] if data entity TestClient Inventory[{Slot:19b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667319}}}] if data entity TestClient Inventory[{Slot:20b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667320}}}] if data entity TestClient Inventory[{Slot:21b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667321}}}] if data entity TestClient Inventory[{Slot:22b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667322}}}] if data entity TestClient Inventory[{Slot:23b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667323}}}] if data entity TestClient Inventory[{Slot:24b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667324}}}] if data entity TestClient Inventory[{Slot:25b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667325}}}] if data entity TestClient Inventory[{Slot:26b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667326}}}] if data entity TestClient Inventory[{Slot:27b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667327}}}] if data entity TestClient Inventory[{Slot:28b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667328}}}] if data entity TestClient Inventory[{Slot:29b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667329}}}] if data entity TestClient Inventory[{Slot:30b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667330}}}] if data entity TestClient Inventory[{Slot:31b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667331}}}] if data entity TestClient Inventory[{Slot:32b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667332}}}] if data entity TestClient Inventory[{Slot:33b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667333}}}] if data entity TestClient Inventory[{Slot:34b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667334}}}] if data entity TestClient Inventory[{Slot:35b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667335}}}] unless data block 1027 100 1025 tankFluid unless data block 1025 100 1027 Items[{Slot:1b}] if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] unless data block 1022 100 1023 Items[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} if block 1026 100 1025 refinedstorage:external_storage[facing=east] if data block 1026 100 1025 refinedstorage_external{priority:10,extract:1b,signal:0b} if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:40,extract:1b,signal:0b} if entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14,nbt={Item:{id:"minecraft:water_bucket",count:1}}] run say RF_MONWHOLE_OVERFLOW_PAID_ONE
+expect \bRF_MONWHOLE_OVERFLOW_PAID_ONE$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1027 100 1025
+expect \b1027, 100, 1025 has the following block data: \{.*\}$
+cmd data get block 1025 100 1027
+expect \b1025, 100, 1027 has the following block data: \{.*\}$
+cmd data get block 1022 100 1023
+expect \b1022, 100, 1023 has the following block data: \{.*\}$
+cmd data get block 1025 100 1024
+expect \b1025, 100, 1024 has the following block data: \{.*\}$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}}]
+expect ^Test passed[.,]\s*count:\s*1$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}},limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}},limit=1] Item
+expect has the following entity data: \{.*\}$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}},limit=1] Pos
+expect has the following entity data: \[.*\]$
+client disconnect
+restart
+completed-clock
+cmd time query gametime
+expect ^The game time is 660 tick\(s\)$
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667301}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667302}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667303}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667305}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667306}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667307}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667308}}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667309}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667310}}}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667311}}}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667312}}}] if data entity TestClient Inventory[{Slot:13b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667313}}}] if data entity TestClient Inventory[{Slot:14b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667314}}}] if data entity TestClient Inventory[{Slot:15b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667315}}}] if data entity TestClient Inventory[{Slot:16b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667316}}}] if data entity TestClient Inventory[{Slot:17b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667317}}}] if data entity TestClient Inventory[{Slot:18b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667318}}}] if data entity TestClient Inventory[{Slot:19b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667319}}}] if data entity TestClient Inventory[{Slot:20b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667320}}}] if data entity TestClient Inventory[{Slot:21b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667321}}}] if data entity TestClient Inventory[{Slot:22b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667322}}}] if data entity TestClient Inventory[{Slot:23b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667323}}}] if data entity TestClient Inventory[{Slot:24b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667324}}}] if data entity TestClient Inventory[{Slot:25b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667325}}}] if data entity TestClient Inventory[{Slot:26b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667326}}}] if data entity TestClient Inventory[{Slot:27b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667327}}}] if data entity TestClient Inventory[{Slot:28b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667328}}}] if data entity TestClient Inventory[{Slot:29b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667329}}}] if data entity TestClient Inventory[{Slot:30b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667330}}}] if data entity TestClient Inventory[{Slot:31b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667331}}}] if data entity TestClient Inventory[{Slot:32b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667332}}}] if data entity TestClient Inventory[{Slot:33b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667333}}}] if data entity TestClient Inventory[{Slot:34b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667334}}}] if data entity TestClient Inventory[{Slot:35b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667335}}}] unless data block 1027 100 1025 tankFluid unless data block 1025 100 1027 Items[{Slot:1b}] if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] unless data block 1022 100 1023 Items[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} if block 1026 100 1025 refinedstorage:external_storage[facing=east] if data block 1026 100 1025 refinedstorage_external{priority:10,extract:1b,signal:0b} if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:40,extract:1b,signal:0b} if entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14,nbt={Item:{id:"minecraft:water_bucket",count:1}}] run say RF_MONWHOLE_SECOND_COLD_OVERFLOW
+expect \bRF_MONWHOLE_SECOND_COLD_OVERFLOW$
+cmd data get block 1027 100 1025
+expect \b1027, 100, 1025 has the following block data: \{.*\}$
+cmd data get block 1025 100 1027
+expect \b1025, 100, 1027 has the following block data: \{.*\}$
+cmd data get block 1022 100 1023
+expect \b1022, 100, 1023 has the following block data: \{.*\}$
+cmd data get block 1025 100 1024
+expect \b1025, 100, 1024 has the following block data: \{.*\}$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}}]
+expect ^Test passed[.,]\s*count:\s*1$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}},limit=1] UUID
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}},limit=1] Item
+expect has the following entity data: \{.*\}$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}},limit=1] Pos
+expect has the following entity data: \[.*\]$
+cmd tp TestClient 1022.5 100 1020.5 0 25
+client wait_position {"pos":[1022.5,100,1020.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 664 tick\(s\)$
+client hotbar_select {"slot":4}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 668 tick\(s\)$
+client look_at {"pos":[1022.5,100.5,1023.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1022,100,1023]}
+client-step 20 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 688 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/62/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/62/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/62/item","equals":"minecraft:stone"}
+client-step 16 slot_click {"slot":62,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 704 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:stone"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 720 tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+tick 8
+completed-clock
+cmd time query gametime
+expect ^The game time is 728 tick\(s\)$
+cmd execute if data block 1022 100 1023 Items[{Slot:0b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667308}}}] unless data entity TestClient Inventory[{Slot:8b}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667301}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667302}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667303}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667305}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667306}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667307}}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667309}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667310}}}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667311}}}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667312}}}] if data entity TestClient Inventory[{Slot:13b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667313}}}] if data entity TestClient Inventory[{Slot:14b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667314}}}] if data entity TestClient Inventory[{Slot:15b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667315}}}] if data entity TestClient Inventory[{Slot:16b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667316}}}] if data entity TestClient Inventory[{Slot:17b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667317}}}] if data entity TestClient Inventory[{Slot:18b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667318}}}] if data entity TestClient Inventory[{Slot:19b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667319}}}] if data entity TestClient Inventory[{Slot:20b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667320}}}] if data entity TestClient Inventory[{Slot:21b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667321}}}] if data entity TestClient Inventory[{Slot:22b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667322}}}] if data entity TestClient Inventory[{Slot:23b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667323}}}] if data entity TestClient Inventory[{Slot:24b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667324}}}] if data entity TestClient Inventory[{Slot:25b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667325}}}] if data entity TestClient Inventory[{Slot:26b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667326}}}] if data entity TestClient Inventory[{Slot:27b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667327}}}] if data entity TestClient Inventory[{Slot:28b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667328}}}] if data entity TestClient Inventory[{Slot:29b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667329}}}] if data entity TestClient Inventory[{Slot:30b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667330}}}] if data entity TestClient Inventory[{Slot:31b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667331}}}] if data entity TestClient Inventory[{Slot:32b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667332}}}] if data entity TestClient Inventory[{Slot:33b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667333}}}] if data entity TestClient Inventory[{Slot:34b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667334}}}] if data entity TestClient Inventory[{Slot:35b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667335}}}] unless data block 1027 100 1025 tankFluid if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] unless data block 1025 100 1027 Items[{Slot:1b}] if entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14,nbt={Item:{id:"minecraft:water_bucket",count:1}}] run say RF_MONWHOLE_ONE_REAL_RECIPIENT_SLOT_FREED
+expect \bRF_MONWHOLE_ONE_REAL_RECIPIENT_SLOT_FREED$
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}},sort=nearest,limit=1]
+client wait_chunks
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is 768 tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:8b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667301}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667302}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667303}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667305}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667306}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667307}}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667309}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667310}}}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667311}}}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667312}}}] if data entity TestClient Inventory[{Slot:13b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667313}}}] if data entity TestClient Inventory[{Slot:14b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667314}}}] if data entity TestClient Inventory[{Slot:15b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667315}}}] if data entity TestClient Inventory[{Slot:16b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667316}}}] if data entity TestClient Inventory[{Slot:17b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667317}}}] if data entity TestClient Inventory[{Slot:18b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667318}}}] if data entity TestClient Inventory[{Slot:19b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667319}}}] if data entity TestClient Inventory[{Slot:20b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667320}}}] if data entity TestClient Inventory[{Slot:21b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667321}}}] if data entity TestClient Inventory[{Slot:22b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667322}}}] if data entity TestClient Inventory[{Slot:23b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667323}}}] if data entity TestClient Inventory[{Slot:24b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667324}}}] if data entity TestClient Inventory[{Slot:25b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667325}}}] if data entity TestClient Inventory[{Slot:26b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667326}}}] if data entity TestClient Inventory[{Slot:27b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667327}}}] if data entity TestClient Inventory[{Slot:28b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667328}}}] if data entity TestClient Inventory[{Slot:29b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667329}}}] if data entity TestClient Inventory[{Slot:30b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667330}}}] if data entity TestClient Inventory[{Slot:31b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667331}}}] if data entity TestClient Inventory[{Slot:32b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667332}}}] if data entity TestClient Inventory[{Slot:33b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667333}}}] if data entity TestClient Inventory[{Slot:34b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667334}}}] if data entity TestClient Inventory[{Slot:35b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667335}}}] if data block 1022 100 1023 Items[{Slot:0b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667308}}}] unless data block 1027 100 1025 tankFluid if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] unless data block 1025 100 1027 Items[{Slot:1b}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} if block 1026 100 1025 refinedstorage:external_storage[facing=east] if data block 1026 100 1025 refinedstorage_external{priority:10,extract:1b,signal:0b} if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:40,extract:1b,signal:0b} unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_ACTUAL_DROPPED_RESULT_COLLECTED
+expect \bRF_MONWHOLE_ACTUAL_DROPPED_RESULT_COLLECTED$
+cmd clear TestClient minecraft:water_bucket 0
+expect Found 2 matching item
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1027 100 1025
+expect \b1027, 100, 1025 has the following block data: \{.*\}$
+cmd data get block 1025 100 1027
+expect \b1025, 100, 1027 has the following block data: \{.*\}$
+cmd data get block 1022 100 1023
+expect \b1022, 100, 1023 has the following block data: \{.*\}$
+cmd data get block 1025 100 1024
+expect \b1025, 100, 1024 has the following block data: \{.*\}$
+cmd tp TestClient 1025.5 100 1021.5 0 25
+client wait_position {"pos":[1025.5,100,1021.5],"tolerance":0.01}
+client wait_chunks
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 772 tick\(s\)$
+client hotbar_select {"slot":4}
+tick 4
+completed-clock
+cmd time query gametime
+expect ^The game time is 776 tick\(s\)$
+client look_at {"pos":[1025.5,100.5,1024.04]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
+client-step 20 attack {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 796 tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:8b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WholeMonitorActor:667202}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667301}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667302}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667303}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667305}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667306}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667307}}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667309}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667310}}}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667311}}}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667312}}}] if data entity TestClient Inventory[{Slot:13b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667313}}}] if data entity TestClient Inventory[{Slot:14b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667314}}}] if data entity TestClient Inventory[{Slot:15b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667315}}}] if data entity TestClient Inventory[{Slot:16b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667316}}}] if data entity TestClient Inventory[{Slot:17b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667317}}}] if data entity TestClient Inventory[{Slot:18b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667318}}}] if data entity TestClient Inventory[{Slot:19b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667319}}}] if data entity TestClient Inventory[{Slot:20b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667320}}}] if data entity TestClient Inventory[{Slot:21b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667321}}}] if data entity TestClient Inventory[{Slot:22b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667322}}}] if data entity TestClient Inventory[{Slot:23b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667323}}}] if data entity TestClient Inventory[{Slot:24b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667324}}}] if data entity TestClient Inventory[{Slot:25b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667325}}}] if data entity TestClient Inventory[{Slot:26b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667326}}}] if data entity TestClient Inventory[{Slot:27b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667327}}}] if data entity TestClient Inventory[{Slot:28b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667328}}}] if data entity TestClient Inventory[{Slot:29b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667329}}}] if data entity TestClient Inventory[{Slot:30b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667330}}}] if data entity TestClient Inventory[{Slot:31b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667331}}}] if data entity TestClient Inventory[{Slot:32b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667332}}}] if data entity TestClient Inventory[{Slot:33b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667333}}}] if data entity TestClient Inventory[{Slot:34b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667334}}}] if data entity TestClient Inventory[{Slot:35b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667335}}}] if data block 1022 100 1023 Items[{Slot:0b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{WholeMonitorBallast:667308}}}] unless data block 1027 100 1025 tankFluid if data block 1025 100 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{WholeMonitorPaid:667201}}}] unless data block 1025 100 1027 Items[{Slot:1b}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] if data block 1025 100 1024 refinedstorage_storage_monitor{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b} if block 1026 100 1025 refinedstorage:external_storage[facing=east] if data block 1026 100 1025 refinedstorage_external{priority:10,extract:1b,signal:0b} if block 1025 100 1026 refinedstorage:external_storage[facing=south] if data block 1025 100 1026 refinedstorage_external{priority:40,extract:1b,signal:0b} unless entity @e[type=minecraft:item,x=1019,y=98,z=1019,dx=14,dy=8,dz=14] run say RF_MONWHOLE_EMPTY_MEASURE_NO_COPY
+expect \bRF_MONWHOLE_EMPTY_MEASURE_NO_COPY$
+cmd clear TestClient minecraft:water_bucket 0
+expect Found 2 matching item
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1027 100 1025
+expect \b1027, 100, 1025 has the following block data: \{.*\}$
+cmd data get block 1025 100 1027
+expect \b1025, 100, 1027 has the following block data: \{.*\}$
+cmd data get block 1022 100 1023
+expect \b1022, 100, 1023 has the following block data: \{.*\}$
+cmd data get block 1025 100 1024
+expect \b1025, 100, 1024 has the following block data: \{.*\}$
+client assert_no_render_errors
+client disconnect
+stop
