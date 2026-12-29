@@ -683,6 +683,28 @@ def _selected_worktree_binary_path(path: str) -> bool:
                              r"(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.png", path) is not None))
 
 
+def _selected_worktree_target_scope(plan: dict) -> None:
+    """Allow only a standalone reviewed engine/API source target of old C."""
+    roles = plan["roles"]
+    if (not isinstance(roles, dict) or set(roles) != {"control", "target"}
+            or any(not isinstance(roles[name], dict) for name in roles)):
+        raise ValueError("selected target requires only exact control and target roles")
+    control, target = roles["control"], roles["target"]
+    changes = target.get("change_paths")
+    prefixes = ("api/src/", "engine/moddedmc-host/src/",
+                "engine/moddedmc-bot/src/", "engine/harness/src/")
+    if (not isinstance(control.get("head"), str)
+            or target.get("parents") != [control["head"]]
+            or not isinstance(changes, list) or not changes
+            or any(not isinstance(path, str) or not path.startswith(prefixes)
+                   or not path.endswith(".rs")
+                   or any(part.startswith(".") for part in path.split("/"))
+                   for path in changes)
+            or plan["product_roots"] != [] or plan["control_overrides"] != []
+            or plan["witnesses"] != {} or plan["binary_rows"] != []):
+        raise ValueError("selected target requires a direct Rust source-only control child")
+
+
 def _selected_worktree_rows(plan: dict) -> tuple[list[dict], list[dict]]:
     """Bind prior thin selection and independently sized rows, not observed W."""
     import port_delta as delta
@@ -695,6 +717,8 @@ def _selected_worktree_rows(plan: dict) -> tuple[list[dict], list[dict]]:
             or type(plan["version"]) is not int or plan["version"] != 1
             or plan["repo"] != _PUBLIC_SOURCE_REPO):
         raise ValueError("expected explicit reviewed selected worktree plan")
+    if plan["source_role"] == "target":
+        _selected_worktree_target_scope(plan)
     rows, thin, sizes, binary, nested, configs = [], [], {}, [], [], []
     raw = plan["selected_rows"]
     if not isinstance(raw, list) or not 1 <= len(raw) <= 8192:
@@ -725,7 +749,7 @@ def _selected_worktree_rows(plan: dict) -> tuple[list[dict], list[dict]]:
         if delta._cofit_git_text_path(path):
             nested.append(item)
         if path == "engine/.cargo/config.toml":
-            if (plan["source_role"] != "control" or mode != "100644"
+            if (plan["source_role"] not in ("control", "target") or mode != "100644"
                     or oid != "e4b166d943c7c90ccdb0668857ae745c17775884" or size != 162):
                 raise ValueError("unapproved selected common engine Cargo configuration")
             configs.append(sized)
@@ -737,7 +761,8 @@ def _selected_worktree_rows(plan: dict) -> tuple[list[dict], list[dict]]:
     # Git-text domain validators. The nested names alone grant no membership.
     if plan["git_text_rows"] != nested:
         raise ValueError("selected nested Git text controls require their separate exact subset")
-    if plan["source_config_rows"] != configs:
+    if (plan["source_config_rows"] != configs
+            or (plan["source_role"] == "target" and len(configs) != 1)):
         raise ValueError("selected engine Cargo configuration requires its separate exact row")
     # The only additional non-C dot path is the explicitly pinned engine
     # workspace Cargo configuration; don't widen the existing cofit grammar.
@@ -781,8 +806,10 @@ def _selected_worktree_roles(root: Path, plan: dict, *, provision: bool) -> dict
     if (not isinstance(roles, dict) or not isinstance(source_role, str)
             or not {"control", source_role} <= roles.keys()
             or not roles.keys() <= _SELECTED_WORKTREE_ROLES
-            or source_role not in {"control", "product", "strict", "client"}):
+            or source_role not in {"control", "target", "product", "strict", "client"}):
         raise ValueError("selected worktree requires separate exact source roles")
+    if source_role == "target":
+        _selected_worktree_target_scope(plan)
     heads = set()
     for name, role in roles.items():
         if (not isinstance(role, dict) or set(role) != {"head", "rootTree", "parents", "change_paths"}
@@ -908,16 +935,22 @@ def materialize_selected_worktree(root: Path, destination: Path, plan: dict,
     roles = role_result["roles"]
     source = roles[plan["source_role"]]
     head = source["head"]
+    if plan["source_role"] == "target":
+        # The selected engine config must also be the exact tracked old-C
+        # member, not an executable configuration introduced by the target.
+        configs = [row for row in rows if row["path"] == "engine/.cargo/config.toml"]
+        _public_source_membership(root, control, configs)
     if plan["git_text_rows"]:
         delta._cofit_git_text_controls(root, head, plan["git_text_rows"])
     for group in _selected_worktree_batches(rows):
         _public_source_membership(root, source, group)
-    # If a product/strict/client role is actually selected, all of its
+    # If a target/product/strict/client role is actually selected, all of its
     # reviewed extant changed paths must be materialized, not hidden behind
     # sparse flags. Exact reviewed deletions can of course be absent.
     chosen = plan["source_role"]
     chain = (["product", "strict", "client"] if chosen == "client" else
-             ["product", "strict"] if chosen == "strict" else ["product"] if chosen == "product" else [])
+             ["product", "strict"] if chosen == "strict" else
+             [chosen] if chosen in ("target", "product") else [])
     for name in chain:
         if name not in roles:
             continue

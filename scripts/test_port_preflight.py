@@ -81,6 +81,133 @@ class SelectedWorktreeTests(unittest.TestCase):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 port_preflight._selected_worktree_rows(self._row_plan([row]))
 
+    def test_selected_standalone_real_holo_bot_monitor_targets_only(self):
+        config = dict(path="engine/.cargo/config.toml", mode="100644",
+                      oid="e4b166d943c7c90ccdb0668857ae745c17775884", bytes=162)
+        control = dict(head="315f324a156e35c3c06831c638caa9a215326388",
+                       rootTree="c5e48bd5433fed726991769da5226ac61b2d0d3f",
+                       parents=["8810c291eb9f96c8046706e5f56ecd00e7828a28"], change_paths=[])
+        # Exact public metadata subsets from the three isolated old-C target
+        # commits, all direct single children; no project execution here.
+        cases = json.loads(r'''[{"name":"holo","head":"c64b055214ecd2519267a92bb39eb468197b19e2","tree":"09be0642a119fb598c423b13136e517a1528974c","rows":[{"path":"api/src/abi.rs","mode":"100644","oid":"603d2d6e094d406667823b9bdc6e2b2d19d6ff0d","bytes":636769,"sha256":"7e3e6e72298ddeef1b106453f3b6759899383ba65da1a22d8fbb1b403bfd02e2"},{"path":"api/src/mobs.rs","mode":"100644","oid":"3bdd33b451cc72b38a60ed778108ee4250079996","bytes":192043,"sha256":"cde7f45323133bf3fe8d2084b70f6104313a209ee11623e8b385c2bddc86c448"},{"path":"engine/moddedmc-host/src/interfaces.rs","mode":"100644","oid":"2fad38bdb5c84590c92b2e872edabc784349aa5f","bytes":121168,"sha256":"d6bc2d9b6a84b7b8431c487784d8587f63e760adcfc8270165de38cedec7141d"},{"path":"engine/moddedmc-host/src/mobs.rs","mode":"100644","oid":"eda3c8090270bc239b30cb5b378f36f298930bda","bytes":231128,"sha256":"e4ab622dcb896aa057cd5a00072d5632f9b1fc9c011bab52aad134119f4c0c7c"}]},{"name":"bot","head":"ca545b6ecfc679c1ad7fab03720dc1db08f78f2f","tree":"895099c794193f62968cf6de8bb1e869d95b0799","rows":[{"path":"engine/moddedmc-bot/src/actions.rs","mode":"100644","oid":"df2c1ac96fc002db3c637635d15e398cca941d81","bytes":54025,"sha256":"eac19e0fa0e61e8de62f8e6293e771c7360599599a3f61111e15df6727f310ce"},{"path":"engine/moddedmc-bot/src/inventory.rs","mode":"100644","oid":"d5a9b02b8a8be097148324de827e0bce0121ae10","bytes":29193,"sha256":"605bc3e536489030b473c8df0d77cb4f97f3a1cc644f79b95c80ae2788732e8d"},{"path":"engine/moddedmc-bot/src/main.rs","mode":"100644","oid":"b6a21c36feba581a9f47bbcd6b9e2424d791cb9b","bytes":47845,"sha256":"69282937f147ff721c59c0c21b3c6bdde4daedbfe5b3a25728ddd76bbaa4b389"},{"path":"engine/moddedmc-bot/src/movement.rs","mode":"100644","oid":"a9d1918a3290470cf5318258bcddf845150298b0","bytes":37863,"sha256":"ce2a46991fb3ad4eb636ce5733dca6402526922daaf46381197f8ce716957540"}]},{"name":"monitor","head":"ada6f4f69cae3a523e5ce4ffd1e8780c024cdedf","tree":"8e604e4a0f516ec2eb1db9bce58c5820a94290a2","rows":[{"path":"api/src/containers.rs","mode":"100644","oid":"4884e1095c28ea9433111519ab960ff381e424b0","bytes":159419,"sha256":"075591b25464cda9ecd34aec802b2c6133ac765ce53408624433f69c0856e60b"},{"path":"engine/moddedmc-host/src/containers/mixed/player_bucket_provider.rs","mode":"100644","oid":"1ddf1a8d3ccbcb8252cad20d73cb7ea63c9341b6","bytes":13626,"sha256":"df9398eda49cb786716fd3c6d2443c644a6c155765e008fa5297c00c347878e1"}]}]''')
+        for case in cases:
+            with self.subTest(target=case["name"]):
+                rows = sorted(case["rows"] + [config], key=lambda r: r["path"])
+                plan = self._row_plan(rows)
+                target = dict(head=case["head"], rootTree=case["tree"],
+                              parents=[control["head"]],
+                              change_paths=[r["path"] for r in case["rows"]])
+                plan.update(source_role="target", roles={"control": control, "target": target},
+                            source_config_rows=[config])
+                self.assertEqual(len(port_preflight._selected_worktree_rows(plan)[0]), len(rows))
+                for bad in (
+                    dict(plan, source_role="product", roles={"control": control, "product": target}),
+                    dict(plan, roles={"control": control, "target": target, "product": target}),
+                    dict(plan, roles={"control": control, "target": dict(target, parents=[])}),
+                    dict(plan, roles={"control": control, "target": dict(target, change_paths=[
+                        "engine/.cargo/config.toml"])}),
+                    dict(plan, roles={"control": control, "target": dict(target, change_paths=[
+                        "mods/create/src/lib.rs"])}),
+                    dict(plan, roles={"control": control, "target": dict(target, change_paths=[
+                        "api/src/../unsafe.rs"])}),
+                    dict(plan, product_roots=["mods/create"]),
+                    dict(plan, control_overrides=[config]),
+                    dict(plan, witnesses={"target": []}),
+                    dict(plan, source_config_rows=[]),
+                ):
+                    with self.assertRaises(ValueError):
+                        port_preflight._selected_worktree_rows(bad)
+
+    @unittest.skipUnless(os.name == "posix", "selected source materialization currently uses POSIX modes")
+    def test_standalone_target_materializes_unchanged_config_and_all_target_changes(self):
+        import port_delta as delta
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve() / "public-source"
+            root.mkdir()
+
+            def git(*args):
+                return subprocess.check_output(["git", "-C", str(root), *args]).decode().strip()
+
+            def put(path, body):
+                file = root / path
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(body)
+
+            git("init", "-q")
+            git("config", "user.name", "Source fixture")
+            git("config", "user.email", "source-fixture@example.invalid")
+            for name in sorted(delta._COFIT_CONTROL_ROOTS):
+                body = (b"[submodule \"engine/pumpkin\"]\n\tpath=engine/pumpkin\n"
+                        b"\turl=https://example.invalid/owner.git\n") if name == ".gitmodules" else b"# fixture\n"
+                put(name, body)
+            put("scripts/source.py", b"# old control\n")
+            put("scripts/test_extra.py", b"# unchanged extra script\n")
+            config = "engine/.cargo/config.toml"
+            # Exact independently reviewed old app engine configuration.
+            put(config, b'# One build cache for the engine workspace and the Pumpkin submodule. Separate target dirs\n'
+                        b'# per workspace each grew to tens of GB.\n[build]\ntarget-dir = "target"\n')
+            put("api/src/abi.rs", b"// old api\n")
+            put("engine/moddedmc-host/src/mobs.rs", b"// old host\n")
+            put("mods/other/src/unselected.rs", b"// intentionally not selected\n")
+            git("add", ".")
+            git("commit", "-qm", "initial fixture")
+            owner = git("rev-parse", "HEAD")
+            git("update-index", "--add", "--cacheinfo", f"160000,{owner},engine/pumpkin")
+            git("commit", "-qm", "control fixture")
+            control = git("rev-parse", "HEAD")
+            control_tree = git("rev-parse", "HEAD^{tree}")
+            control_paths = sorted(delta._COFIT_CONTROL_ROOTS | {"scripts/source.py"})
+            old = delta._public_tree_entries(root, control, control_paths)
+            custody = dict(head=control, tree=control_tree,
+                           rows=[[p, old[p][2], old[p][3], hashlib.sha256((root / p).read_bytes()).hexdigest()]
+                                 for p in control_paths])
+            control_domain = delta._cofit_control_domains([
+                dict(path=p, mode=old[p][0], blob=old[p][2], bytes=old[p][3])
+                for p in control_paths])["control_full"]["digests"]["git_content_oid_size_tsv"]["sha256"]
+            changed = ["api/src/abi.rs", "engine/moddedmc-host/src/mobs.rs"]
+            for p in changed:
+                put(p, b"// new exact target\n")
+            git("add", "--", *changed)
+            git("commit", "-qm", "standalone target")
+            head, tree = git("rev-parse", "HEAD"), git("rev-parse", "HEAD^{tree}")
+            selected = sorted(set(control_paths) | set(changed) | {config, "scripts/test_extra.py"})
+            entries = delta._public_tree_entries(root, head, selected)
+            rows = [dict(path=p, mode=entries[p][0], oid=entries[p][2], bytes=entries[p][3],
+                         sha256=hashlib.sha256((root / p).read_bytes()).hexdigest()) for p in selected]
+            config_row = next(r for r in rows if r["path"] == config)
+            self.assertEqual(config_row["oid"], "e4b166d943c7c90ccdb0668857ae745c17775884")
+            scope = dict(source_role="target", roles={
+                "control": dict(head=control, rootTree=control_tree, parents=[owner], change_paths=[]),
+                "target": dict(head=head, rootTree=tree, parents=[control], change_paths=changed),
+            }, source_config_rows=[{k: config_row[k] for k in ("path", "mode", "oid", "bytes")}],
+                control_metadata_sha256=control_domain, extra_scripts=["scripts/test_extra.py"],
+                gitlinks=[dict(path="engine/pumpkin", oid=owner)])
+
+            incomplete = self._row_plan([r for r in rows if r["path"] != changed[-1]])
+            incomplete.update(scope)
+            refused = root.parent / "wt-omitted-target"
+            with self.assertRaisesRegex(ValueError, "omits an extant reviewed role change"):
+                port_preflight.materialize_selected_worktree(root, refused, incomplete, custody)
+            self.assertFalse(refused.exists())
+            plan = self._row_plan(rows)
+            plan.update(scope)
+            destination = root.parent / "wt-standalone-target"
+            report = port_preflight.materialize_selected_worktree(root, destination, plan, custody)
+            self.assertEqual(report["source_role"], "target")
+            self.assertEqual(report["head"], head)
+            self.assertEqual(report["rootTree"], tree)
+            self.assertEqual(report["selected_rows"], len(rows))
+            self.assertTrue(report["sparse_git_status_clean"])
+            self.assertFalse(report["owner_checkout_ready"])
+            self.assertFalse(report["admission"])
+            self.assertEqual((destination / config).read_bytes(), (root / config).read_bytes())
+            self.assertFalse(any((destination / "engine/pumpkin").iterdir()))
+            self.assertFalse((destination / "mods/other/src/unselected.rs").exists())
+            for p in changed:
+                self.assertEqual((destination / p).read_bytes(), (root / p).read_bytes())
+
     @unittest.skipUnless(os.name == "posix", "selected source materialization currently uses POSIX modes")
     def test_selected_worktree_materializes_only_reviewed_files_and_exact_index(self):
         import port_delta as delta
