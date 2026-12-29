@@ -96,7 +96,13 @@ impl StatefulGoal for Courtship {
         let mut closest = 8.;
         self.mate = 0;
         self.elapsed = 0;
-        for id in entities.entities_in(world, min, max, mob.id()) {
+        for id in entities.entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
+        ) {
             entities.with_entity(world, id, |other| {
                 if mobs.kind(other) == kind
                     && ready(mobs, other)

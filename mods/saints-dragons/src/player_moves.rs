@@ -520,7 +520,15 @@ fn sword_action(world: World<'_>, player: Entity<'_>) {
         let max = std::array::from_fn(|i| body.max[i] + delta[i].max(0.0) + 1.0);
         let eye = [view.position[0], body.max[1] - 0.18, view.position[2]];
         let targets: Vec<_> = entities
-            .entities_in(world, min, max, player.id())
+            .entities_matching(
+                world,
+                min,
+                max,
+                player.id(),
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                    | moddedmc_api::entities::ENTITY_NON_LIVING,
+            )
             .into_iter()
             .filter(|&id| {
                 entities
@@ -614,7 +622,15 @@ fn chain(world: World<'_>, player: Entity<'_>, first: Entity<'_>) {
     let mut damage = 10.0;
     for jump in 0..5 {
         let nearest = entities
-            .entities_in(world, add(at, [-8.0; 3]), add(at, [8.0; 3]), player.id())
+            .entities_matching(
+                world,
+                add(at, [-8.0; 3]),
+                add(at, [8.0; 3]),
+                player.id(),
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                    | moddedmc_api::entities::ENTITY_NON_LIVING,
+            )
             .into_iter()
             .filter(|id| !seen.contains(id))
             .filter_map(|id| {
@@ -726,7 +742,15 @@ fn shockwave(world: World<'_>, player: Entity<'_>, at: [f64; 3]) {
         ..EntityBody::default()
     });
     let (min, max) = shockwave_bounds(body, radius);
-    for id in entities.entities_in(world, min, max, player.id()) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        player.id(),
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::entities::ENTITY_NON_LIVING,
+    ) {
         entities.with_entity(world, id, |target| {
             let Some(view) = target.view() else { return };
             if !sword_target(player, target)

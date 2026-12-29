@@ -30,7 +30,7 @@ const MAX_MOISTURE: i32 = 60000;
 const CARRIER_AIR: i32 = 300;
 const FRYABLE: &str = "alexsmobs:shrimp_rice_fryables";
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 struct Work {
     target: Option<[i32; 3]>,
     delay: u32,
@@ -40,7 +40,7 @@ struct Work {
     max_stay: i32,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 struct State {
     owner: Option<[u8; 16]>,
     command: u8,
@@ -91,10 +91,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        crate::save_mob_state(mob, self)
+        crate::save_mob_state_cached(mob, self)
     }
     fn bucket(&self) -> bool {
         self.held.as_deref().and_then(items::item).as_deref() == Some("minecraft:water_bucket")
@@ -1033,7 +1033,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             if phase == goal_phase::CAN_START && !s.can_start_temptation() {
                 return false;
             }
-            let near = items::nearest(world, mob, 10., |p| LURE.attracts(p));
+            let near = items::nearest_player(world, mob, 10., |p| LURE.attracts(p));
             match phase {
                 goal_phase::CAN_START | goal_phase::CONTINUE => near.is_some(),
                 goal_phase::TICK => {

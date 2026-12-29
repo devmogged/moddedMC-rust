@@ -2,6 +2,7 @@
   "native": {
     "namespace": "alexscaves",
     "abi": 2,
+    "registration_glue": true,
     "rows": [
       {
         "field": "com/github/alexmodguy/alexscaves/server/block/fluid/ACFluidRegistry#ACID_FLUID_SOURCE",

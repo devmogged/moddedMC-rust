@@ -618,7 +618,9 @@ class ModalProxyAndRouterTests(unittest.TestCase):
             (repo / "target").mkdir()
             (repo / "target" / "huge.bin").write_bytes(b"0" * 1024)
 
+            identity = port_queue._worktree_identity(repo, plan_sha256=None)
             delta = port_delta.pack_delta(repo)
+            self.assertEqual((delta["base_commit"], delta["input_sig"]), identity)
             untracked_paths = [e["path"] for e in delta["untracked"]]
             self.assertIn("new_helper.py", untracked_paths)
             self.assertNotIn(".env.local", untracked_paths)
@@ -803,6 +805,192 @@ class ModalProxyAndRouterTests(unittest.TestCase):
                   mock.patch.object(Path, "open", autospec=True, side_effect=only_ordinary)):
                 self.assertEqual(port_delta.snapshot_receipt_mtimes(root), snap)
                 self.assertEqual(port_delta.collect_receipts_with_stats(root, snap), ([], 0))
+
+    def test_exact_receipt_reads_only_independently_pinned_complete_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            directory = root / "external-readback" / "stages"
+            directory.mkdir(parents=True)
+            empty = directory / "cargo-version.stderr"
+            empty.touch()
+            large = directory / "source-receipt.json"
+            body = (b"0123456789abcdef" * 64_000)[:1_015_989]
+            large.write_bytes(body)
+            self.assertEqual(len(body), 1_015_989)
+
+            def read(path, expected, bound):
+                return port_delta.read_exact_receipt(
+                    root, path.relative_to(root).as_posix(),
+                    expected_bytes=len(expected),
+                    expected_sha256=hashlib.sha256(expected).hexdigest(),
+                    max_bytes=bound,
+                )
+
+            self.assertEqual(read(empty, b"", 0), b"")
+            self.assertEqual(read(large, body, len(body)), body)
+            with self.assertRaisesRegex(ValueError, "invalid exact receipt byte/hash pin"):
+                read(large, body, 1_000_000)
+            with self.assertRaisesRegex(ValueError, "content pin mismatch"):
+                read(large, b"A" * len(body), len(body))
+            with self.assertRaisesRegex(ValueError, "pinned-size"):
+                read(large, body[:-1], len(body))
+            with self.assertRaisesRegex(ValueError, "content pin mismatch"):
+                port_delta.read_exact_receipt(
+                    root, empty.relative_to(root).as_posix(),
+                    expected_bytes=0, expected_sha256="0" * 64, max_bytes=0,
+                )
+
+            rel = empty.relative_to(root).as_posix()
+            for n, digest, bound in (
+                (-1, hashlib.sha256(b"").hexdigest(), 0),
+                (False, hashlib.sha256(b"").hexdigest(), 0),
+                (0, "invalid", 0),
+                (0, hashlib.sha256(b"").hexdigest(), False),
+                (0, hashlib.sha256(b"").hexdigest(), port_delta.DEFAULT_MAX_RECEIPT_BYTES + 1),
+            ):
+                with self.subTest(n=n, digest=digest, bound=bound):
+                    with self.assertRaisesRegex(ValueError, "invalid exact receipt byte/hash pin"):
+                        port_delta.read_exact_receipt(
+                            root, rel, expected_bytes=n,
+                            expected_sha256=digest, max_bytes=bound,
+                        )
+
+    def test_exact_receipt_rejects_unsafe_paths_and_stable_aliases_before_open(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            root = base / "root"
+            root.mkdir()
+            actual = root / "ordinary"
+            actual.mkdir()
+            leaf = actual / "receipt.json"
+            leaf.write_bytes(b"{}")
+            outside = base / "outside"
+            outside.mkdir()
+            foreign = outside / "receipt.json"
+            foreign.write_bytes(b"{}")
+
+            def read(relative, *, selected_root=root):
+                return port_delta.read_exact_receipt(
+                    selected_root, relative, expected_bytes=2,
+                    expected_sha256=hashlib.sha256(b"{}").hexdigest(), max_bytes=2,
+                )
+
+            with mock.patch.object(port_delta.os, "open", side_effect=AssertionError("unexpected open")):
+                for relative in (
+                    "ordinary/../ordinary/receipt.json", "/absolute", "ordinary//receipt.json",
+                    "ordinary/./receipt.json", "ordinary\\receipt.json", "ordinary/receipt.json.",
+                    "ordinary/receipt.json ", "ordinary/receipt.json\0",
+                    "ordinary/missing.json", "ordinary",
+                ):
+                    with self.subTest(relative=relative), self.assertRaises(ValueError):
+                        read(relative)
+                with self.assertRaises(ValueError):
+                    read("ordinary/receipt.json", selected_root=Path("."))
+                if hasattr(os, "mkfifo"):
+                    os.mkfifo(root / "fifo")
+                    with self.assertRaises(ValueError):
+                        read("fifo")
+
+            alias = root / "hardlink.json"
+            try:
+                os.link(foreign, alias)
+            except (OSError, NotImplementedError):
+                alias = None
+            leaf_alias, directory_alias = root / "symlink.json", root / "linked-directory"
+            try:
+                leaf_alias.symlink_to(foreign)
+                directory_alias.symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                pass
+            with mock.patch.object(port_delta.os, "open", side_effect=AssertionError("unexpected open")):
+                if alias is not None:
+                    with self.assertRaises(ValueError):
+                        read(alias.name)
+                if leaf_alias.is_symlink():
+                    with self.assertRaises(ValueError):
+                        read(leaf_alias.name)
+                if directory_alias.is_symlink():
+                    with self.assertRaises(ValueError):
+                        read("linked-directory/receipt.json")
+                    with self.assertRaises(ValueError):
+                        read("receipt.json", selected_root=directory_alias)
+            self.assertEqual(read("ordinary/receipt.json"), b"{}")
+            self.assertEqual(foreign.read_bytes(), b"{}")
+
+    def test_exact_receipt_rejects_different_opened_descriptor_before_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            selected, other = root / "selected.json", root / "other.json"
+            selected.write_bytes(b"{}")
+            other.write_bytes(b"{}")
+            original_open = os.open
+
+            def substitute(path, flags):
+                self.assertEqual(path, selected)
+                return original_open(other, flags)
+
+            with (
+                mock.patch.object(port_delta.os, "open", side_effect=substitute),
+                self.assertRaisesRegex(ValueError, "identity changed before read"),
+            ):
+                port_delta.read_exact_receipt(
+                    root, selected.name, expected_bytes=2,
+                    expected_sha256=hashlib.sha256(b"{}").hexdigest(), max_bytes=2,
+                )
+
+    def test_exact_receipt_windows_ctime_uses_stable_per_api_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            leaf = root / "pinned.stdout"
+            body = b"actual receipt\n"
+            leaf.write_bytes(body)
+            path_lstat = port_delta._receipt_lstat
+            fd_stat = os.fstat
+            birth, change = 1798542225252607900, 1798542225253198100
+
+            def observed(info, ctime, birthtime, shift=0):
+                return mock.Mock(
+                    st_dev=info.st_dev, st_ino=info.st_ino + shift,
+                    st_mode=info.st_mode, st_nlink=info.st_nlink,
+                    st_size=info.st_size, st_mtime_ns=info.st_mtime_ns,
+                    st_ctime_ns=ctime, st_birthtime_ns=birthtime,
+                )
+
+            def read(windows, *, path_times=(birth, birth), fd_times=(change, change),
+                     fd_birth=birth, path_birth=birth, shift=0):
+                path_calls, fd_calls = iter(path_times), iter(fd_times)
+
+                def path_info(path):
+                    info = path_lstat(path)
+                    if path != leaf:
+                        return info
+                    return observed(info, next(path_calls), path_birth)
+
+                def fd_info(fd):
+                    return observed(fd_stat(fd), next(fd_calls), fd_birth, shift)
+
+                with (
+                    mock.patch.object(port_delta, "_RECEIPT_WINDOWS", windows),
+                    mock.patch.object(port_delta, "_receipt_lstat", side_effect=path_info),
+                    mock.patch.object(port_delta.os, "fstat", side_effect=fd_info),
+                ):
+                    return port_delta.read_exact_receipt(
+                        root, leaf.name, expected_bytes=len(body),
+                        expected_sha256=hashlib.sha256(body).hexdigest(), max_bytes=len(body),
+                    )
+
+            self.assertEqual(read(True), body)
+            for windows, kwargs, message in (
+                (False, {}, "identity changed before read"),
+                (True, {"fd_birth": birth + 1}, "identity changed before read"),
+                (True, {"path_birth": None, "fd_birth": None}, "identity changed before read"),
+                (True, {"path_times": (birth + 1, birth + 1)}, "identity changed before read"),
+                (True, {"shift": 1}, "identity changed before read"),
+                (True, {"fd_times": (change, change + 1)}, "identity changed during read"),
+                (True, {"path_times": (birth, birth + 1)}, "path identity changed during read"),
+            ):
+                with self.subTest(windows=windows, kwargs=kwargs), self.assertRaisesRegex(ValueError, message):
+                    read(windows, **kwargs)
 
     def test_receipt_collection_reads_only_the_admitted_descriptor_bytes(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -2031,6 +2219,316 @@ class ModalProxyAndRouterTests(unittest.TestCase):
             with mock.patch.object(modal_proxy, "is_laptop_host", return_value=True):
                 with self.assertRaisesRegex(port_backends.BackendUnavailableError, "laptop heavy compute is disabled"):
                     router.choose("build", local_slots_free=True)
+
+
+    def test_prebuilt_delta_uses_real_producer_schema(self):
+        # Mirror pack_delta's exact v1 keys and bounded synthetic payloads;
+        # no Git checkout, provider or real command is needed.
+        def encoded(data):
+            return base64.b64encode(gzip.compress(data, compresslevel=6)).decode("ascii")
+
+        def diff_row(data):
+            return {
+                "diff_sha256": hashlib.sha256(data).hexdigest(),
+                "diff_bytes": len(data),
+                "diff_gz_b64": encoded(data) if data else "",
+            }
+
+        def entry(path, data):
+            return {
+                "path": path,
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "data_b64": encoded(data),
+            }
+
+        def payload(*, diff=b"", files=(), plans=(), subdiff=b""):
+            result = {
+                "schema": 1,
+                "base_commit": "a" * 40,
+                "input_sig": "b" * 24,
+                **diff_row(diff),
+                "untracked": [
+                    {**entry(path, data), "executable": False} for path, data in files
+                ],
+                "staged_plans": [entry(path, data) for path, data in plans],
+                "skipped_untracked_count": 0,
+                "submodules": {"engine/pumpkin": "c" * 40},
+                "submodule_diffs": {"engine/pumpkin": diff_row(subdiff)} if subdiff else {},
+                "uncompressed_bytes": len(diff) + len(subdiff)
+                    + sum(len(data) for _, data in (*files, *plans)),
+            }
+            result["wire_bytes"] = len(json.dumps(result, separators=(",", ":")).encode("utf-8"))
+            return result
+
+        clean = payload()
+        self.assertFalse(modal_worker.delta_touches_rust_sources(clean))
+        self.assertFalse(modal_worker.delta_touches_rust_sources(
+            payload(plans=[("cache/reviewed.json", b"{}")]),
+        ))
+        self.assertFalse(modal_worker.delta_touches_rust_sources(
+            {**clean, "skipped_untracked_count": 1},
+        ))
+
+        tracked_diff = (
+            b"diff --git a/src/lib.rs b/src/lib.rs\n"
+            b"--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -1 +1 @@\n-// old\n+// new\n"
+        )
+        self.assertFalse(modal_worker.delta_touches_rust_sources(
+            {**clean, "submodules": {}},
+        ))
+        for label, dirty in (
+            ("tracked", payload(diff=tracked_diff)),
+            ("untracked", payload(files=[("src/new.rs", b"// inert")])),
+            ("engine", payload(subdiff=tracked_diff)),
+            ("unknown-patch", payload(diff=tracked_diff.replace(b"src/lib.rs", b"docs/notes.txt"))),
+            ("absent", None),
+            ("legacy-fields", {"files": {"tests/example.txt": "x"}}),
+            ("wrong-schema", {**clean, "schema": 2}),
+            ("unknown-field", {**clean, "new_source_delta": []}),
+            ("missing-diff", {k: v for k, v in clean.items() if k != "diff_bytes"}),
+            ("missing-untracked", {k: v for k, v in clean.items() if k != "untracked"}),
+            ("missing-submodule-diffs", {k: v for k, v in clean.items() if k != "submodule_diffs"}),
+            ("inconsistent-compressed", {**clean, "diff_gz_b64": encoded(b"inert")}),
+            ("inconsistent-hash", {**clean, "diff_sha256": "d" * 64}),
+            ("malformed-count", {**clean, "diff_bytes": False}),
+            ("unknown-untracked", {**clean, "untracked": None}),
+            ("unknown-submodule-diffs", {**clean, "submodule_diffs": None}),
+        ):
+            with self.subTest(label=label):
+                self.assertTrue(modal_worker.delta_touches_rust_sources(dirty))
+
+    def test_parallel_native_routing_warm_scaledown_and_prebuilt_binary_staging(self):
+        self.assertEqual(modal_proxy.select_modal_function_name("stock"), "run_stock_job")
+        self.assertEqual(modal_proxy.select_modal_function_name("native"), "run_native_job")
+        self.assertEqual(modal_proxy.select_modal_function_name("build"), "run_build_or_native")
+        self.assertEqual(modal_proxy.select_modal_function_name(None), "run_build_or_native")
+
+        runner_src = modal_proxy.build_modal_invoke_runner("moddedmc-worker", "run_native_job")
+        compile(runner_src, "<modal-runner>", "exec")
+        self.assertIn("fn.hydrate()", runner_src)
+        self.assertIn("modal.exception.NotFoundError", runner_src)
+        self.assertGreater(runner_src.index("res = fn.remote(payload)"), runner_src.index("run_build_or_native"))
+
+        self.assertEqual(modal_worker.DEFAULT_NATIVE_MAX_CONTAINERS, 4)
+        self.assertGreaterEqual(modal_worker.DEFAULT_BUILD_SCALEDOWN_S, 10)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cargo_cache = root / "cargo-cache"
+            pack_dir = cargo_cache / "target" / "pack"
+            pack_dir.mkdir(parents=True)
+            for name in ("pack-dev", "moddedmc-bot", "moddedmc-harness"):
+                (pack_dir / name).write_bytes(b"ELF-prebuilt-" + name.encode("ascii"))
+            (pack_dir / "unrelated-file").write_bytes(b"ignore")
+
+            # Unverified cache (no manifest) refuses staging by filename alone.
+            eph_unverified = root / "eph-unverified"
+            modal_worker.build_remote_env(
+                {}, cargo_cache_dir=cargo_cache, stock_assets_dir=root / "stock",
+                cpus=4, ephemeral_target_dir=eph_unverified, expected_base_commit="abc123",
+            )
+            self.assertFalse((eph_unverified / "pack" / "pack-dev").exists())
+
+            # Write verified manifest; wrong commit or dirty Rust delta still refuses staging.
+            modal_worker.write_prebuilt_manifest(cargo_cache, base_commit="abc123", submodules={"engine/pumpkin": "eng999"})
+            for sub_name, commit, dirty in (("wrong-commit", "def456", False), ("dirty", "abc123", True)):
+                eph = root / f"eph-{sub_name}"
+                modal_worker.build_remote_env(
+                    {}, cargo_cache_dir=cargo_cache, stock_assets_dir=root / "stock",
+                    cpus=4, ephemeral_target_dir=eph, expected_base_commit=commit,
+                    expected_submodules={"engine/pumpkin": "eng999"}, delta_invalidates_rust=dirty,
+                )
+                self.assertFalse((eph / "pack" / "pack-dev").exists())
+
+            # Matching commit + clean delta stages verified binaries only.
+            eph_ok = root / "eph-ok"
+            env = modal_worker.build_remote_env(
+                {}, cargo_cache_dir=cargo_cache, stock_assets_dir=root / "stock",
+                cpus=4, ephemeral_target_dir=eph_ok, expected_base_commit="abc123",
+                expected_submodules={"engine/pumpkin": "eng999"},
+            )
+            self.assertEqual(env["CARGO_TARGET_DIR"], str(eph_ok))
+            for name in ("pack-dev", "moddedmc-bot", "moddedmc-harness"):
+                self.assertEqual((eph_ok / "pack" / name).read_bytes(), b"ELF-prebuilt-" + name.encode("ascii"))
+            self.assertFalse((eph_ok / "pack" / "unrelated-file").exists())
+
+            # Tampered binary fails sha256 check and is skipped.
+            (pack_dir / "pack-dev").write_bytes(b"TAMPERED")
+            eph_tampered = root / "eph-tampered"
+            modal_worker.build_remote_env(
+                {}, cargo_cache_dir=cargo_cache, stock_assets_dir=root / "stock",
+                cpus=4, ephemeral_target_dir=eph_tampered, expected_base_commit="abc123",
+                expected_submodules={"engine/pumpkin": "eng999"},
+            )
+            self.assertFalse((eph_tampered / "pack" / "pack-dev").exists())
+            self.assertTrue((eph_tampered / "pack" / "moddedmc-bot").exists())
+
+class ScopedPhaseProgressTests(unittest.IsolatedAsyncioTestCase):
+    class Stream:
+        def __init__(self, chunks, *, hang=False, fail=False, close_fail=False):
+            self.chunks = chunks
+            self.hang = hang
+            self.fail = fail
+            self.close_fail = close_fail
+            self.closed = False
+            self.iterated = False
+
+        async def __aiter__(self):
+            import asyncio
+
+            self.iterated = True
+            for chunk in self.chunks:
+                yield chunk
+            if self.fail:
+                raise RuntimeError("unrelated-private-output")
+            if self.hang:
+                await asyncio.Event().wait()
+
+        async def aclose(self):
+            self.closed = True
+            if self.close_fail:
+                raise RuntimeError("unrelated-private-close-error")
+
+    def setUp(self):
+        self.authority = {
+            "job": "mmc-backlog-demo", "sandbox": "sb-01DEMO", "process": "ex-01demo",
+            "intent_sha256": "a" * 64, "phases": ("source", "strict", "pack"),
+        }
+
+    @staticmethod
+    def frame(**row):
+        return "MMC_SCOPED_PHASE_V1 " + json.dumps(row) + "\n"
+
+    def start(self, name):
+        return self.frame(event="start", name=name)
+
+    def complete(self, name, **updates):
+        row = dict(
+            event="completed", name=name, rc=0, seconds=1.25,
+            stdout={"bytes": 11, "sha256": "b" * 64},
+            stderr={"bytes": 0, "sha256": hashlib.sha256(b"").hexdigest()},
+        )
+        row.update(updates)
+        return self.frame(**row)
+
+    async def read(self, stream, timeout=1):
+        return await port_delta.read_scoped_phase_progress(
+            stream, **self.authority, timeout_seconds=timeout,
+        )
+
+    async def test_split_whole_frames_only_retain_metadata_and_ordered_observed_subset(self):
+        # The actual SDK can split anywhere, including the prefix and JSON.
+        # Old stage JSON or other output may contain commands; never return it.
+        sequence = (
+            '{"name":"source","argv":["unrelated-private-output"]}\n'
+            + ("not-a-frame" * 500) + "\n"
+            + self.start("source") + self.complete("source")
+            + self.start("pack") + self.complete("pack")[:-1]
+        )
+        stream = self.Stream([sequence[i:i + 29] for i in range(0, len(sequence), 29)])
+        report = await self.read(stream)
+        self.assertEqual(report["observation"], "eof")
+        self.assertTrue(stream.closed and report["reader_closed"])
+        expected = [
+            "phase-progress-001-start.json", "phase-progress-001-completed.json",
+            "phase-progress-003-start.json",
+        ]
+        self.assertEqual([name for name, _ in report["receipts"]], expected)
+        started, complete, active = [row for _, row in report["receipts"]]
+        self.assertEqual(started["phase"], "source")
+        self.assertEqual(complete["rc"], 0)
+        self.assertEqual(complete["seconds"], 1.25)
+        self.assertEqual(complete["stdout"], {"bytes": 11, "sha256": "b" * 64})
+        self.assertEqual(complete["stderr"], {"bytes": 0, "sha256": hashlib.sha256(b"").hexdigest()})
+        self.assertEqual(active["phase"], "pack")
+        self.assertNotIn("rc", active)
+        for row in (started, complete, active, report):
+            self.assertTrue(row["diagnostic_only"])
+            self.assertFalse(row["raw_logs_durably_verified"])
+            self.assertFalse(row["terminal_verified"])
+            self.assertFalse(row["qualification"])
+        for row in (started, complete, active):
+            for key in ("job", "sandbox", "process", "intent_sha256"):
+                self.assertEqual(row[key], self.authority[key])
+        self.assertNotIn("unrelated-private-output", repr(report))
+        self.assertNotIn("not-a-frame", repr(report))
+
+    async def test_timeout_keeps_observed_completed_and_started_receipts(self):
+        stream = self.Stream([self.start("source"), self.complete("source"),
+                              self.start("strict"), self.complete("strict")[:42]], hang=True)
+        report = await self.read(stream, timeout=0.02)
+        self.assertEqual(report["observation"], "read-timeout")
+        self.assertTrue(stream.closed and report["reader_closed"])
+        self.assertEqual([name for name, _ in report["receipts"]], [
+            "phase-progress-001-start.json", "phase-progress-001-completed.json",
+            "phase-progress-002-start.json",
+        ])
+        self.assertFalse(report["terminal_verified"])
+
+    async def test_malformed_duplicate_or_unreviewed_frames_fail_closed(self):
+        prefix = self.start("source") + self.complete("source")
+        for bad in (
+            self.start("source"), self.complete("strict"), self.start("unknown"),
+            self.start("../escape"), self.frame(event="start", name="strict", argv=["secret"]),
+            'MMC_SCOPED_PHASE_V1 {"event":"start","name":"strict","name":"pack"}\n',
+            self.start("strict") + self.start("pack"),
+            self.start("strict") + self.complete("strict", rc=True),
+            self.start("strict") + self.complete("strict", seconds=float("nan")),
+            self.start("strict") + self.complete("strict", stderr={"bytes": 0, "sha256": "c" * 64}),
+            self.start("strict") + self.complete("strict", stdout={"bytes": -1, "sha256": "c" * 64}),
+            self.start("strict") + self.complete("strict", stdout={"bytes": 1, "sha256": "D" * 64}),
+            "MMC_SCOPED_PHASE_V1 " + "x" * 1024 + "\n",
+        ):
+            with self.subTest(bad=bad[:50]):
+                stream = self.Stream([prefix, bad])
+                report = await self.read(stream)
+                self.assertEqual(report["observation"], "invalid-frame")
+                self.assertTrue(report["reader_closed"])
+                observed = [name for name, _ in report["receipts"]]
+                self.assertEqual(observed[:2], [
+                    "phase-progress-001-start.json", "phase-progress-001-completed.json",
+                ])
+                self.assertNotIn("phase-progress-002-completed.json", observed)
+                self.assertNotIn("phase-progress-003-completed.json", observed)
+                self.assertNotIn("secret", repr(report))
+
+    async def test_total_byte_limit_and_errors_preserve_only_observed_metadata(self):
+        initial = self.start("source") + self.complete("source")
+        stream = self.Stream([initial, "x" * (256 << 10)])
+        report = await self.read(stream)
+        self.assertEqual(report["observation"], "byte-limit")
+        self.assertEqual(len(report["receipts"]), 2)
+        self.assertTrue(report["reader_closed"])
+        stream = self.Stream([initial, *[""] * 4096])
+        report = await self.read(stream)
+        self.assertEqual(report["observation"], "chunk-limit")
+        self.assertEqual(len(report["receipts"]), 2)
+        self.assertTrue(report["reader_closed"])
+        stream = self.Stream([initial], fail=True, close_fail=True)
+        report = await self.read(stream)
+        self.assertEqual(report["observation"], "stream-error")
+        self.assertEqual(len(report["receipts"]), 2)
+        self.assertTrue(stream.closed)
+        self.assertFalse(report["reader_closed"])
+        self.assertNotIn("unrelated-private-", repr(report))
+
+    async def test_invalid_authority_never_reads_stream(self):
+        for key, value in (
+            ("job", "../out"), ("sandbox", "other"), ("process", "other"),
+            ("intent_sha256", "A" * 64), ("phases", ("source", "source")),
+            ("phases", ("source", "bad/phase")), ("phases", ()),
+        ):
+            stream = self.Stream([])
+            with self.subTest(key=key, value=value):
+                with self.assertRaisesRegex(ValueError, "invalid scoped phase authority"):
+                    await port_delta.read_scoped_phase_progress(
+                        stream, **(self.authority | {key: value}), timeout_seconds=1,
+                    )
+                self.assertFalse(stream.iterated)
+        stream = self.Stream([])
+        with self.assertRaisesRegex(ValueError, "invalid scoped phase status timeout"):
+            await self.read(stream, timeout=4)
+        self.assertFalse(stream.iterated)
 
 
 if __name__ == "__main__":
