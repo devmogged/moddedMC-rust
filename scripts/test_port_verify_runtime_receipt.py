@@ -740,7 +740,7 @@ class LinuxCommonRestoreTest(unittest.TestCase):
                           "manifest_sha256": self.pin(manifest)[1], "artifacts": artifacts},
             **authority}
         if current:
-            external_obj["candidate"].update(archive=name, independent_restore_verified=True,
+            external_obj["candidate"].update(archive=archive.name, independent_restore_verified=True,
                                              sidecar_bytes=self.pin(side)[0], sidecar_sha256=self.pin(side)[1])
             external_obj["manifest"] = dict(zip(("bytes", "sha256"), self.pin(manifest)))
             external_obj["terminal"] = dict(zip(("bytes", "sha256"), profile["terminal"]))
