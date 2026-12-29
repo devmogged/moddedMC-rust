@@ -119,6 +119,63 @@ def _public_rows_sha(rows: list[dict[str, Any]]) -> str:
     return hashlib.sha256(json.dumps(rows, separators=(",", ":"), ensure_ascii=True).encode()).hexdigest()
 
 
+def cofit_git_row_digests(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Encode explicit mod Git-row pins in named legacy cofit digest domains.
+
+    These are row encodings only: neither selection, Git membership nor any
+    actual blob body is verified here. Callers compare expected rows to a
+    separate inventory of independently verified actual content OIDs/sizes.
+    """
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 8192:
+        raise ValueError("cofit inventory requires 1..8192 explicit mod Git rows")
+    if not isinstance(rows[0], dict):
+        raise ValueError("invalid cofit Git row")
+    common = {"path", "mode", "bytes"}
+    # The normal public source rows use git_blob; older crate inventories use
+    # blob. Accept either one complete schema, never mixed or duplicate aliases.
+    oid_key = "git_blob" if set(rows[0]) == common | {"git_blob"} else "blob"
+    seen, pins, canonical, total = set(), {}, [], 0
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != common | {oid_key}:
+            raise ValueError("invalid or mixed cofit Git row schema")
+        path, mode, oid, size = (row[key] for key in ("path", "mode", oid_key, "bytes"))
+        if (not isinstance(path, str) or len(path) > 512
+                or not re.fullmatch(r"mods/[a-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*", path)
+                or any(part.startswith(".") for part in path.split("/"))
+                or path.lower() in seen or mode != "100644"
+                or not isinstance(oid, str) or not re.fullmatch(r"[0-9a-f]{40}", oid)
+                or type(size) is not int or not 0 <= size <= DEFAULT_MAX_FILE_BYTES):
+            raise ValueError("unsafe, duplicate or oversized cofit Git row")
+        if pins.setdefault(oid, size) != size:
+            raise ValueError("conflicting cofit Git blob size")
+        seen.add(path.lower())
+        total += size
+        if total > DEFAULT_MAX_DELTA_BYTES:
+            raise ValueError("cofit inventory exceeds bounded selected blob bytes")
+        canonical.append(dict(path=path, mode=mode, blob=oid, bytes=size))
+    canonical.sort(key=lambda row: row["path"])
+
+    def pin(raw: bytes) -> dict[str, Any]:
+        return dict(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+
+    # Keep historical formats explicit; the order, literal "blob", size,
+    # tabs/LF and JSON field names/order are intentionally different.
+    metadata_tsv = "".join(
+        f'{r["mode"]}\tblob\t{r["blob"]}\t{r["bytes"]}\t{r["path"]}\n'
+        for r in canonical).encode("ascii")
+    content_tsv = "".join(
+        f'{r["path"]}\t{r["mode"]}\t{r["blob"]}\t{r["bytes"]}\n'
+        for r in canonical).encode("ascii")
+    thin = [{k: r[k] for k in ("path", "mode", "blob")} for r in canonical]
+    return dict(rows=len(canonical), blob_bytes=total, input_oid_field=oid_key,
+                git_membership_verified=False, content_verified=False, digests={
+        "git_tree_metadata_tsv": pin(metadata_tsv),
+        "git_content_oid_size_tsv": pin(content_tsv),
+        "crate_path_mode_blob_json": pin(json.dumps(thin, separators=(",", ":"), ensure_ascii=True).encode("ascii")),
+        "crate_path_mode_blob_size_json": pin(json.dumps(canonical, separators=(",", ":"), ensure_ascii=True).encode("ascii")),
+    })
+
+
 _PUBLIC_ROOT_FILES = frozenset(("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/config.toml", "LICENSE"))
 _PUBLIC_MEMBER = re.compile(r"(?:api|host|agent|packer|recompiler/fabric-host|(?:mods|shared)/[a-z0-9_.-]+)")
 _PUBLIC_INCLUDE = re.compile(r"\b(include|include_str|include_bytes)\b")

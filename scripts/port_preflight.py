@@ -348,6 +348,69 @@ def _public_source_rows(plan: dict) -> list[dict]:
     return rows
 
 
+def canonical_public_source_draft(candidate: dict) -> bytes:
+    """Sort an explicitly selected candidate into the exact standard plan.
+
+    This does not create review authority: the existing independently pinned
+    strict preflight must still verify its commit, tree, path and blob bodies.
+    """
+    if (not isinstance(candidate, dict) or set(candidate) != {"version", "repo", "head", "rootTree", "rows"}
+            or not isinstance(candidate["rows"], list) or not 1 <= len(candidate["rows"]) <= 128):
+        raise ValueError("expected explicit public source draft candidate")
+    keys = ("path", "mode", "git_blob", "bytes", "sha256")
+    if any(not isinstance(row, dict) or set(row) != set(keys) or not isinstance(row["path"], str)
+           or len(row["path"]) > 512 for row in candidate["rows"]):
+        raise ValueError("invalid explicit public source draft row")
+    rows = [{key: row[key] for key in keys}
+            for row in sorted(candidate["rows"], key=lambda row: row["path"])]
+    if len({row["path"].lower() for row in rows}) != len(rows):
+        raise ValueError("duplicate or case-aliased public source draft path")
+    plan = dict(version=candidate["version"], repo=candidate["repo"], head=candidate["head"],
+                rootTree=candidate["rootTree"], rows=rows)
+    _public_source_rows(plan)
+    return json.dumps(plan, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+
+
+def write_public_source_draft(candidate_path: Path, candidate_sha256: str, output: Path, *,
+                              inventory_path: Path | None = None,
+                              inventory_sha256: str | None = None) -> dict[str, Any]:
+    """Publish only a new explicit draft file; no Git, fetch, or admission."""
+    import port_delta as delta
+    from port_jar import write_files
+
+    if (not isinstance(candidate_sha256, str) or not _PUBLIC_SOURCE_SHA.fullmatch(candidate_sha256)
+            or (inventory_path is None) != (inventory_sha256 is None)
+            or inventory_sha256 is not None and (not isinstance(inventory_sha256, str)
+                or not _PUBLIC_SOURCE_SHA.fullmatch(inventory_sha256))):
+        raise ValueError("draft inputs require explicit raw JSON SHA-256 pins")
+    candidate_path = safe_path(candidate_path.absolute())
+    output = safe_path(output.absolute())
+    if (candidate_path.suffix.lower() != ".json" or output.suffix.lower() != ".json"
+            or not candidate_path.is_file() or not safe_path(output.parent, directory=True).is_dir()
+            or output.exists()):
+        raise ValueError("draft requires a regular JSON candidate and a new JSON output in an existing directory")
+    candidate, input_digest = cohort.read_pinned_json(candidate_path, candidate_sha256)
+    raw = canonical_public_source_draft(candidate)
+    paths = [row["path"] for row in candidate["rows"]]
+    report = dict(ok=True, draft=True, admission=False, git_membership_verified=False,
+                  content_verified=False, provisioned=False, candidate_raw_sha256=input_digest,
+                  canonical_plan_raw_sha256=hashlib.sha256(raw).hexdigest(), canonical_plan_bytes=len(raw),
+                  rows=len(paths), rows_reordered=paths != sorted(paths), output=str(output))
+    if inventory_path is not None:
+        inventory_path = safe_path(inventory_path.absolute())
+        if inventory_path.suffix.lower() != ".json" or not inventory_path.is_file():
+            raise ValueError("cofit inventory requires one pinned regular JSON row array")
+        inventory, inventory_digest = cohort.read_pinned_json(inventory_path, inventory_sha256)
+        report["expected_cofit_inventory"] = dict(input_raw_sha256=inventory_digest,
+                                                  **delta.cofit_git_row_digests(inventory))
+    # All validation precedes publication. Existing atomic missing-only
+    # writer cannot overwrite a concurrently created different file.
+    write_files({output: raw}, missing_only=True)
+    _, readback = cohort.read_pinned_json(safe_path(output), report["canonical_plan_raw_sha256"])
+    report["canonical_plan_raw_sha256"] = readback
+    return report
+
+
 def _public_source_headers(root: Path, oids: list[str]) -> dict[str, tuple[str, int] | None]:
     """Read only selected original object headers. A partial store can stop at one absent OID."""
     import port_delta as delta
@@ -829,11 +892,35 @@ def main(argv: list[str] | None = None) -> int:
                         help="Read one independently reviewed public donor JSON plan by exact SHA-256")
     parser.add_argument("--provision-public-source", action="store_true",
                         help="Explicitly fetch only exact missing approved public donor objects")
+    parser.add_argument("--draft-public-source-plan", type=Path,
+                        help="Write a new canonical draft from explicitly selected donor rows; not admission")
+    parser.add_argument("--draft-input-sha256", help="Exact raw candidate JSON SHA-256 for draft authoring")
+    parser.add_argument("--cofit-inventory", type=Path,
+                        help="Optional separate explicitly selected mod Git row inventory for named draft digest domains")
+    parser.add_argument("--cofit-inventory-sha256", help="Exact raw inventory JSON SHA-256 for draft authoring")
     parser.add_argument("--stock-controls", action="store_true",
                         help="Read-only original Stock source-control preflight for explicit named scenarios")
     parser.add_argument("--stock-control-revision",
                         help="Exact already reviewed local Git commit for the compatible Stock controls")
     args = parser.parse_args(argv)
+    draft_inputs = (args.draft_public_source_plan, args.draft_input_sha256,
+                    args.cofit_inventory, args.cofit_inventory_sha256)
+    if any(value is not None for value in draft_inputs):
+        if (args.draft_public_source_plan is None or args.draft_input_sha256 is None or len(args.targets) != 1
+                or args.root is not None or args.harness is not None or args.check_pins
+                or args.stock_controls or args.stock_control_revision is not None
+                or args.public_source_plan_sha256 is not None or args.provision_public_source):
+            parser.error("draft authoring requires one candidate, --draft-input-sha256, and --draft-public-source-plan; "
+                         "no strict preflight or provision flags")
+        try:
+            report = write_public_source_draft(args.targets[0], args.draft_input_sha256, args.draft_public_source_plan,
+                                               inventory_path=args.cofit_inventory,
+                                               inventory_sha256=args.cofit_inventory_sha256)
+        except (OSError, ValueError) as exc:
+            report = dict(ok=False, draft=True, admission=False, git_membership_verified=False,
+                          content_verified=False, provisioned=False, error=str(exc)[:400])
+        print(json.dumps(report, indent=2))
+        return 0 if report["ok"] else 1
     if args.stock_controls or args.stock_control_revision is not None:
         if (not args.stock_controls or args.root is None or not args.stock_control_revision
                 or args.targets or args.harness is not None or args.check_pins
