@@ -1,7 +1,7 @@
 //! Wild silverbacks charge and pound their chest at players staring at them.
 use moddedmc_api::{
     content::World,
-    entities::{self, ENTITY_NON_LIVING, Entity},
+    entities::{self, Entity},
     mob_ai::{self, goal_phase},
     mobs,
 };
@@ -66,24 +66,6 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
-fn looker_candidates(
-    min: [f64; 3],
-    max: [f64; 3],
-    query: impl FnOnce([f64; 3], [f64; 3], u32) -> Vec<i32>,
-) -> Vec<i32> {
-    if (0..3).any(|axis| !min[axis].is_finite() || !max[axis].is_finite() || min[axis] > max[axis])
-    {
-        return Vec::new();
-    }
-    let min = min.map(|value| value - 20.);
-    let max = max.map(|value| value + 20.);
-    if min.into_iter().chain(max).any(|value| !value.is_finite()) {
-        return Vec::new();
-    }
-    // The original queries Player.class; all native players are living.
-    query(min, max, ENTITY_NON_LIVING)
-}
-
 pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Ok(ai), Ok(entities), Ok(mobs), Some(now), Some(view), Some(body)) = (
         mob_ai::require(),
@@ -116,16 +98,21 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         };
         let mut eyes = view.position;
         eyes[1] += eye_height;
-        let candidates = looker_candidates(body.min, body.max, |min, max, exclude| {
-            entities.entities_matching(world, min, max, mob.id(), exclude)
-        });
+        let min = body.min.map(|v| v - 20.);
+        let max = body.max.map(|v| v + 20.);
         let candidate =
-            candidates
+            entities
+                .players(world)
                 .into_iter()
                 .filter_map(|id| {
+                    if id == mob.id() {
+                        return None;
+                    }
                     entities
                         .with_entity(world, id, |player| {
-                            if player.registry_id() != "minecraft:player"
+                            let pb = player.body()?;
+                            if !(0..3).all(|i| pb.max[i] > min[i] && pb.min[i] < max[i])
+                                || player.registry_id() != "minecraft:player"
                                 || mobs.game_mode(player) == Some(3)
                             {
                                 return None;
@@ -189,32 +176,4 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
     }
     true
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn looker_census_keeps_the_existing_body_envelope_and_late_candidates() {
-        let candidates = looker_candidates([-4., 12., 6.], [-2., 15., 8.], |min, max, exclude| {
-            assert_eq!(min, [-24., -8., -14.]);
-            assert_eq!(max, [18., 35., 28.]);
-            assert_eq!(exclude, ENTITY_NON_LIVING);
-            (0..300).collect()
-        });
-        assert_eq!(candidates.len(), 300);
-        assert_eq!(candidates[299], 299);
-    }
-
-    #[test]
-    fn looker_census_refuses_invalid_body_without_querying() {
-        for (min, max) in [
-            ([f64::NAN, 0., 0.], [1., 1., 1.]),
-            ([0., 0., 0.], [1., f64::INFINITY, 1.]),
-            ([2., 0., 0.], [1., 1., 1.]),
-        ] {
-            assert!(looker_candidates(min, max, |_, _, _| panic!("invalid bounds")).is_empty());
-        }
-    }
 }

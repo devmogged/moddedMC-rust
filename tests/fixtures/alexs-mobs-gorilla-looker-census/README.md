@@ -1,11 +1,8 @@
 # Alex's Mobs Gorilla looker census readiness
 
-This authored **unrun** fixture supplements the held crowded Player census
-draft. Production code and all earlier evidence remain unchanged. Only
-the existing fictional game's candidate discovery is observed: no
-movement, target attack, chest animation, GUI, or broad behavior parity
-is measured here. Actual matched old/candidate A/B and wider acceptance
-remain held.
+This fixture exercises the existing Gorilla looker on main. [PR #5862](https://github.com/devmogged/moddedMC-rust/pull/5862) replaced the old capped entity census with the world's players plus a strict three-axis body intersection test. The SDK resizes the player list until it fits. Do not restore the older broad living-entity scan from #5643: it would undo that optimization.
+
+The three scenes are not live evidence yet. They observe only candidate selection and saved selection across a clean restart, not pursuit, chest animation, graphical appearance or overall mod parity. Keep the legacy control and the new implementation on separate matched builds.
 
 Three independent fresh private worlds use the same matched package:
 a baseline with no ordinary crowd, 257 live NoAI chickens in the
@@ -18,9 +15,7 @@ own body inflated by 20. The current engine's chicken has max health
 tagged chickens, all 257 healthy NoAI in the strict inner volume, and
 258 total ordinary actors including the Gorilla; each other arm
 requires no crowd and exactly one ordinary actor. Both pre/post arms also
-require exactly four connected players, excluding any unplanned candidate. The actual host
-query visits ordinary entities before players. The existing old cap
-therefore can omit all otherwise eligible players in the crowded arm.
+require exactly four connected players, excluding any unplanned candidate. The legacy host query visited ordinary entities before players. Its 256-entity cap could therefore omit every player in the crowded arm. The player-only implementation on main does not enumerate the chickens.
 
 The isolated loaded arena is dry and clear. Natural spawns are disabled.
 A fresh precondition refuses any unrelated ordinary actor in the entire
@@ -86,9 +81,7 @@ not new cold selection, natural navigation, animation, or AI cadence.
 
 ## Future verification (authorized isolated matched runtime only)
 
-Prepare exact held candidate and separately exact parent build,
-with private matching pack-dev host/bot and Alex's Mobs packages and
-engine gitlink pinned for each. Do not substitute a previously cached
+For the historical A/B, use the complete trees of #5862 (`430e91d892f548d18e737b82260b8a3e0ecded08`) and its first parent (`93e3f895201d19f186261c76bde0bc4efc844a3d`). Each arm needs its own matched pack-dev host, bot, Alex's Mobs package and pinned engine. To qualify a later main, record its exact SHA and gitlink and run fresh; the old receipt cannot stand in for that result. Do not substitute a previously cached
 older preview, fetch external media, change normal profile/launcher,
 or expose public tunnels. Use three *distinct fresh* owned directories
 per build and actually free game/pack port pairs. If the clean arena
@@ -117,4 +110,4 @@ retained isolated worlds. The sample ports are not reservations.
 Synthetic tests use invented logs and inspect the authored scene
 only. No actual native census, original runtime, owner/selection
 behavior, cold selection, movement or broader Alex's Mobs acceptance
-is established by adding these files. This draft remains held.
+is established by adding these files. Actual old/new trial results remain outstanding.

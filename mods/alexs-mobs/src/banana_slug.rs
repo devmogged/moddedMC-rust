@@ -299,7 +299,8 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase == goal_phase::CAN_START && !State::load(mob).can_start_temptation() {
         return false;
     }
-    let at = items::nearest(world, mob, 10., |player| LURE.attracts(player)).map(|(_, at)| at);
+    let at =
+        items::nearest_player(world, mob, 10., |player| LURE.attracts(player)).map(|(_, at)| at);
     if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
         return at.is_some();
     }

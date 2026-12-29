@@ -32,9 +32,9 @@
         "resources/data/createaddition/fluid_transfer_sound/seed_oil.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
       },
       "rules": {
-        "fluids-rules.json": "c29e8cc2f4bca2ee027004fe16db00cad14d6f7de31cb3213716b568bffc3d6d"
+        "fluids-rules.json": "90c82e9505e4d74fe7332f449fbbb97136f4afaf6333b5ed948d6a392df3a9c4"
       },
-      "sha256": "78d232bd1f14be532f8c0c766c08a083212e914d4ad67c2afaf394e37667268b"
+      "sha256": "08a69fe4181c1322aef4ba9a4f1fd3d9a05179a6fe4c897ba15e79e1afe56326"
     },
     "layouts": {
       "path": "src/release_layouts.rs",

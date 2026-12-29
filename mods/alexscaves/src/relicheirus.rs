@@ -120,7 +120,13 @@ impl StatefulGoal for AcquirePrey {
         let min = std::array::from_fn(|axis| body.min[axis] - extents[axis]);
         let max = std::array::from_fn(|axis| body.max[axis] + extents[axis]);
         let mut closest = range * range;
-        for id in entities.entities_in(world, min, max, mob.id()) {
+        for id in entities.entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
+        ) {
             entities.with_entity(world, id, |candidate| {
                 let Some(view) = candidate.view() else { return };
                 let distance = distance_sq(pose.position, view.position);

@@ -1,5 +1,5 @@
 //! Exact ordinary Iron Shulker Compression with Stonecutter or Crafting custody.
-//! This is layout admission only; the live placed Crafting editor has its own
+//! Layout admission is distinct from each live placed workstation's own
 //! exact paid-pair gate. A carried grant is local to quick_stash, not an editor
 //! or linked/packed bank authority.
 
@@ -116,6 +116,17 @@ pub(crate) fn paid_crafting_pair(storage: &Storage, data: &Compound) -> bool {
         && stack_upgrades::installed(data)
             .iter()
             .any(|entry| matches!(entry, Value::Compound(upgrade) if is_crafting(upgrade)))
+}
+
+// Existing passive Stonecutter custody deliberately remains broader than
+// active editor admission. Validate the local owned state before granting it.
+pub(crate) fn paid_stonecutter_pair(storage: &Storage, data: &Compound) -> bool {
+    paid_pair(storage, data)
+        && stack_upgrades::installed(data).iter().any(|entry| {
+            matches!(entry, Value::Compound(upgrade)
+                if is_stonecutter(upgrade)
+                    && crate::workstation::valid_local_stonecutter_wrapper(upgrade))
+        })
 }
 
 #[cfg(test)]
@@ -288,6 +299,84 @@ mod tests {
                 crate::filters::make_compound(custom, "sophisticatedstorage:crafting").unwrap();
             grid.insert("input1".into(), Value::String("invalid".into()));
             assert!(!paid_pair(storage, &data));
+        }
+    }
+
+    #[test]
+    fn exact_stonecutter_pair_grants_only_valid_local_editor_state() {
+        let storage = storage();
+        for reverse in [false, true] {
+            let valid = pair(reverse);
+            assert!(paid_stonecutter_pair(storage, &valid));
+            assert!(!paid_crafting_pair(storage, &valid));
+            let mut new = valid.clone();
+            let Some(Value::List(upgrades)) = new.get_mut("UpgradeItems") else {
+                unreachable!()
+            };
+            let Value::Compound(stone) = &mut upgrades[1] else {
+                unreachable!()
+            };
+            stone.remove("components");
+            assert!(paid_stonecutter_pair(storage, &new));
+            for invalid in [
+                "opaque",
+                "tombstone",
+                "other",
+                "input",
+                "selection",
+                "origin",
+                "flag",
+            ] {
+                let mut data = valid.clone();
+                let Some(Value::List(upgrades)) = data.get_mut("UpgradeItems") else {
+                    unreachable!()
+                };
+                let Value::Compound(stone) = &mut upgrades[1] else {
+                    unreachable!()
+                };
+                let components = crate::filters::make_compound(stone, "components").unwrap();
+                match invalid {
+                    "opaque" => {
+                        components.insert("minecraft:container".into(), Value::List(vec![]));
+                    }
+                    "tombstone" => {
+                        components.insert(
+                            "!minecraft:custom_data".into(),
+                            Value::Compound(Compound::new()),
+                        );
+                    }
+                    _ => {
+                        let custom =
+                            crate::filters::make_compound(components, "minecraft:custom_data")
+                                .unwrap();
+                        if invalid == "other" {
+                            custom.insert(
+                                "sophisticatedstorage:crafting".into(),
+                                Value::Compound(Compound::new()),
+                            );
+                        } else {
+                            let state = crate::filters::make_compound(
+                                custom,
+                                "sophisticatedstorage:stonecutter",
+                            )
+                            .unwrap();
+                            let (key, value) = match invalid {
+                                "input" => ("input", Value::String("invalid".into())),
+                                "selection" => ("selected", Value::String("invalid".into())),
+                                "origin" => ("selected_from", Value::Int(1)),
+                                "flag" => ("refill", Value::Byte(2)),
+                                _ => unreachable!(),
+                            };
+                            state.insert(key.into(), value);
+                        }
+                    }
+                }
+                assert!(paid_pair(storage, &data)); // Do not change passive custody.
+                assert!(!paid_stonecutter_pair(storage, &data));
+            }
+            let mut unrelated = valid;
+            unrelated.insert("controllerPos".into(), Value::Int(1));
+            assert!(!paid_stonecutter_pair(storage, &unrelated));
         }
     }
 
