@@ -1219,6 +1219,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   - [Blaze smithing](../tests/scenarios/cei-blaze-smithing.txt) covers the bastion template, duplication, Enchanter and Forger. [Classic](../tests/scenarios/cei-classic-smithing.txt) requires its config for the handbook and smithing recipe. The [dependency alone](../tests/scenarios/create-dragons-plus-template-disabled.txt) leaves template loot and copying disabled.
   - [Fluid Hatch](../tests/scenarios/cei-fluid-hatch.txt) covers Survival crafting from copper and an item drain, horizontal placement, filtering, bucket and bottle transfers across a restart, then applying an experience block without changing the attached tank. The [recovery fixture](../tests/fixtures/create-fluid-hatch.toml) checks the held stack, tank, inventory and overflow together.
   - The hatch still lacks portable interface and hose transfers. Sneaking with a held item can bypass the block callback.
+- [ ] Ordinary registered Dragons Plus dye buckets exchange exactly one full plain bucket with a fully retracted Hose Pulley or a dock-stalled ordinary Bearing Portable Fluid Interface through a Fluid Hatch, including exact returned container, wrong-fluid and insufficient-space refusal, and warm/cold paid custody.
 - [ ] Client parity. [Static machine bodies](../tests/client/cei-overflow-lighting.txt) retained their baked models and responded to room lighting with New Age installed.
 
 ## Create Recycle Everything
