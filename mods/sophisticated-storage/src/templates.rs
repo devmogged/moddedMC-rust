@@ -223,6 +223,18 @@ fn lookup<'a>(book: &'a Presets, key: &Choice) -> Option<&'a PersonalPreset> {
     }
 }
 
+fn pack_template_visible(
+    template: &sophisticated_template_data::Template,
+    display_target: bool,
+    capacity: usize,
+) -> bool {
+    template.has_slot_settings()
+        || (display_target
+            && template.item_display.as_ref().is_some_and(|display| {
+                crate::ordinary_display::supported(display, capacity)
+            }))
+}
+
 fn selected(
     world: World<'_>,
     view: View,
@@ -235,7 +247,12 @@ fn selected(
     } = key
     {
         let template = sophisticated_template_data::get(*generation, *index)?;
-        template.has_slot_settings().then_some(())?;
+        pack_template_visible(
+            &template,
+            crate::ordinary_display::target(world, view),
+            inventory.capacity(),
+        )
+        .then_some(())?;
         PersonalPreset::from_datapack(world, view, inventory, &template)
     } else {
         lookup(book, key)?.matching_target(world, view, inventory)
@@ -303,11 +320,12 @@ fn draw(
         Panel::List(list) => {
             let offset = list.saturating_mul(NAMED);
             let pack = sophisticated_template_data::current();
+            let display_target = crate::ordinary_display::target(world, active.target);
             let total = book.named.len()
                 + pack.as_ref().map_or(0, |(_, entries)| {
                     entries
                         .iter()
-                        .filter(|entry| entry.template.has_slot_settings())
+                        .filter(|entry| pack_template_visible(&entry.template, display_target, capacity))
                         .count()
                 });
             active.more = total.saturating_sub(offset) > NAMED;
@@ -350,7 +368,7 @@ fn draw(
                     entries
                         .iter()
                         .enumerate()
-                        .filter(|(_, entry)| entry.template.has_slot_settings())
+                        .filter(|(_, entry)| pack_template_visible(&entry.template, display_target, capacity))
                         .map(|(index, entry)| Choice::Pack {
                             generation: *generation,
                             index,
@@ -459,6 +477,16 @@ fn draw(
                     };
                     stacks[slot] = no_sort_sample(&raw, Some(color), role);
                     continue;
+                } else if preset.displays(i) {
+                    let sample = inventory
+                        .preview(i)
+                        .and_then(|(_, raw)| fastnbt::from_bytes::<crate::inventory::Compound>(&raw).ok())
+                        .or_else(|| memory::sample(inventory.entity_data(), i));
+                    let item = sample
+                        .as_ref()
+                        .and_then(crate::filters::item_id)
+                        .unwrap_or("minecraft:item_frame");
+                    control_stack(item, "Displayed on front")?
                 } else {
                     control_stack("minecraft:gray_stained_glass_pane", "Clear slot settings")?
                 };
@@ -693,7 +721,8 @@ pub(crate) fn action(
             } = key
             {
                 let template = sophisticated_template_data::get(generation, index)?;
-                preset.apply_datapack(inv.entity_data_mut(), &template);
+                let capacity = inv.capacity();
+                preset.apply_datapack(inv.entity_data_mut(), &template, capacity);
             } else {
                 let capacity = inv.capacity();
                 preset.apply(inv.entity_data_mut(), capacity);
@@ -704,6 +733,7 @@ pub(crate) fn action(
                 crate::compression::memory_templates(world, &inv)?;
             }
             container.commit(world, inv).then_some(())?;
+            crate::ordinary_display::template_changed(world, target.position);
             crate::pages::schedule_refresh(world, target.position);
             return memory::open(world, player, target);
         }
