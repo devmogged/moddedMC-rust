@@ -164,6 +164,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     crate::tremorsaurus_hunt::require()?;
     crate::tremorsaurus_taming::require()?;
     crate::grottoceratops::require(content)?;
+    crate::vallumraptor::require()?;
     crate::release_spawns::require(content)?;
     crate::nucleeper::require(content)?;
     crate::worldgen::abyssal_ruins::require_guardian_spawns(content)?;
@@ -230,7 +231,8 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::worldgen::gingerbread_town::register_population(registry, natural_spawn)?;
     crate::barrels::ginger::register(registry)?;
     // Discard the ravager's default goals; the Tremorsaurus has its own targeting.
-    crate::release_goals::register_replacements(registry)
+    crate::release_goals::register_replacements(registry)?;
+    crate::vallumraptor::register(registry)
 }
 
 fn natural_spawn(world: World<'_>, check: &mobs::SpawnCheck<'_>) -> bool {

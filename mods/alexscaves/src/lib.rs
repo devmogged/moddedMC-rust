@@ -169,6 +169,7 @@ mod tripodfish_perch;
 mod underzealot;
 mod vesper;
 mod vessels;
+mod vallumraptor;
 mod volcanic_core;
 mod watcher;
 mod weapon_enchantments;
