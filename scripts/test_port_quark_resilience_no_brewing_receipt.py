@@ -1,6 +1,7 @@
 """Synthetic receipt and static scene checks for Quark Resilience; never run a game."""
 from pathlib import Path
 import json
+import re
 import runpy
 import tempfile
 import unittest
@@ -75,6 +76,29 @@ class ResilienceNoBrewingReceipt(unittest.TestCase):
         ):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 verify(bad)
+
+    def test_only_exact_chest_registration_escapes_both_failure_guards(self):
+        prefix = "12:34:56  INFO moddedmc: registered content block quark:"
+        chest = prefix + "trapped_acacia_chest (24 states)"
+        scene_guard = [line.removeprefix("reject-log ") for line in SCENE.read_text().splitlines()
+                       if line.startswith("reject-log ") and "trapped" in line]
+        self.assertEqual(len(scene_guard), 1)
+        check_scene = re.compile(scene_guard[0])
+        self.assertIsNone(check_scene.search(chest))
+        self.assertEqual(verify(synthetic_log() + "\n" + chest)["shellRefusals"], 2)
+        for bad in (
+            "engine trapped", "ENGINE TRAPPED", "ERROR quoted: " + chest,
+            "12:00:00 ERROR " + chest, " " + chest, chest + " ", chest + " trapped",
+            chest.replace("INFO", "info"), chest.replace("INFO", "ERROR"),
+            chest.replace("acacia", "Acacia"), chest.replace("quark:", "other:"),
+            chest.replace("24 states", "2 states"), chest.replace("_chest ", "_chestplate "),
+            chest + " [bot] error", chest.replace("acacia", "panicked"),
+            "related mod failed to register", "carrier slots exhausted",
+        ):
+            with self.subTest(line=bad):
+                self.assertIsNotNone(check_scene.search(bad))
+                with self.assertRaisesRegex(ValueError, "server, bot or stop failure"):
+                    verify(synthetic_log() + "\n" + bad)
 
     def test_all_native_stop_failures_rejected_in_either_epoch(self):
         normal = "[scenario] normal-stop exit-code=0"

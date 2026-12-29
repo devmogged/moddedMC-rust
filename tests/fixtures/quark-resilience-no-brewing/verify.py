@@ -20,7 +20,9 @@ UNKNOWN_ITEM = re.compile(PREFIX + r"Unknown item '([^']+)'$")
 STAGES = ("BASE", "SHELL", "ACTIVE", "COLD", "COLD_SHELL", "CLEAR")
 MARKERS = tuple(f"QCR_{stage}_{edge}" for stage in STAGES for edge in ("BEGIN", "END"))
 FORBIDDEN = re.compile(
-    r"panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error",
+    r"panicked|"
+    r"^(?!(?-i:[0-9]{2}:[0-9]{2}:[0-9]{2}  INFO moddedmc: registered content block quark:trapped_[a-z0-9_]+_chest \(24 states\))$).*trapped|"
+    r"failed to register|carrier slots exhausted|\[bot\] error",
     re.IGNORECASE,
 )
 STOP_FAILURES = (
@@ -34,9 +36,10 @@ def require(condition: bool, message: str) -> None:
 
 
 def verify(log: str) -> dict[str, object]:
-    lines = [line.strip() for line in log.lstrip("\ufeff").splitlines()]
+    raw_lines = log.lstrip("\ufeff").splitlines()
     require(not any(FORBIDDEN.search(line) or any(bad in line for bad in STOP_FAILURES)
-                    for line in lines), "server, bot or stop failure")
+                    for line in raw_lines), "server, bot or stop failure")
+    lines = [line.strip() for line in raw_lines]
     packages, boots, ready, stops, markers = [], [], [], [], []
     for i, line in enumerate(lines):
         if match := PACKAGE.fullmatch(line):
