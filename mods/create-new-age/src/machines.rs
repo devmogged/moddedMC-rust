@@ -490,6 +490,7 @@ struct Machine {
     restore: bool,
     stress: f32,
     next_scan: u64,
+    verified_tick: Option<u64>,
     coil: GeneratorCoil,
     last_output: i32,
     brush_energy: i64,
@@ -504,6 +505,7 @@ impl Machine {
             restore,
             stress,
             next_scan: time + 20,
+            verified_tick: None,
             coil: GeneratorCoil::default(),
             last_output: match tag.get("lastOutput") {
                 Some(Value::Int(v)) => *v,
@@ -645,9 +647,11 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
         }) {
             // A previous sample is not a source for this tick. Invalidate it
             // before checking any brush. Events reattach the replacement.
+            machine.verified_tick = None;
             machine.coil.take_generated_energy();
             continue;
         }
+        machine.verified_tick = Some(time);
         if !machine.registered {
             machine.registered = kinetics.register(
                 world,
@@ -698,16 +702,11 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
             let mut next = pos;
             while left > 0 {
                 next = relative(next, direction);
-                let Some(coil) = machines
-                    .get(&next)
-                    .filter(|m| m.kind == Kind::Coil(face_axis(direction)) && m.registered)
-                    .filter(|m| {
-                        world.entity_snapshot(next).is_some_and(|current| {
-                            current.incarnation == m.incarnation
-                                && kind(content, current.state) == Some(m.kind)
-                        })
-                    })
-                else {
+                let Some(coil) = machines.get(&next).filter(|m| {
+                    m.kind == Kind::Coil(face_axis(direction))
+                        && m.registered
+                        && m.verified_tick == Some(time)
+                }) else {
                     break;
                 };
                 let generated = coil.coil.available_energy();
@@ -724,18 +723,27 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
             claim_output(content, world, pos, brush, output)
         });
     }
+    let active_brushes: Vec<Pos> = brushes
+        .into_iter()
+        .filter_map(|(pos, _)| {
+            machines
+                .get(&pos)
+                .filter(|m| m.brush_energy > 0)
+                .map(|_| pos)
+        })
+        .collect();
     HAS_WORLDS.store(
         worlds.values().any(|entries| !entries.is_empty()),
         Ordering::Release,
     );
     // Foreign callbacks must never run under the producer-cache mutex.
     drop(worlds);
-    for &(pos, _) in &brushes {
+    for &pos in &active_brushes {
         push_brush(content, world, pos);
     }
     // NetworkTicker pulls from extraction-capable supporting blocks after
     // normal generation/push. Reuse the same per-tick wire budgets.
-    for (pos, _) in brushes {
+    for pos in active_brushes {
         for (direction, facing) in FACES.into_iter().enumerate() {
             let available = extract_brush(content, world, pos, i64::MAX, true);
             if available <= 0 {
