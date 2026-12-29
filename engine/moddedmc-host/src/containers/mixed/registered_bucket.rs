@@ -3,7 +3,7 @@
 use std::cell::Cell;
 
 use moddedmc_api::abi::{self, PlayerRef, Str, WorldRef};
-use pumpkin_core::{entity::EntityBase, world::World};
+use pumpkin_core::world::World;
 use pumpkin_data::{BlockDirection, item::Item, item_stack::ItemStack};
 use pumpkin_nbt::{Nbt, compound::NbtCompound};
 use pumpkin_util::{GameMode, math::position::BlockPos};

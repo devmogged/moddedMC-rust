@@ -382,6 +382,30 @@ pub(super) fn inventory_gates<'a>(
     Some((source_gate, destination_gate))
 }
 
+fn inventory_transfer_mode(
+    target: &crate::containers::MenuTarget<'_>,
+    remote: bool,
+    device: bool,
+    player_end: &crate::containers::PlayerEnd,
+) -> Option<(bool, bool, bool)> {
+    let requires_active_survival = target.charged_cells().is_some()
+        || matches!(
+            target,
+            crate::containers::MenuTarget::RelayedCatalogue { .. }
+        );
+    let ordinary_pair = matches!(target, crate::containers::MenuTarget::LinkedItemPair { .. });
+    let local_registered_water = matches!(
+        target,
+        crate::containers::MenuTarget::LocalRegisteredCatalogueWater { .. }
+    );
+    if local_registered_water
+        && (remote || device || !matches!(player_end, crate::containers::PlayerEnd::Cursor))
+    {
+        return None;
+    }
+    Some((requires_active_survival, ordinary_pair, local_registered_water))
+}
+
 fn settle_inventory<const REMOTE: bool>(
     world: &World,
     player: &Player,
@@ -395,23 +419,11 @@ fn settle_inventory<const REMOTE: bool>(
     let Some((server, destination, remote)) = withdrawal_worlds::<REMOTE>(world, player) else {
         return false;
     };
-    let requires_active_survival = target.charged_cells().is_some()
-        || matches!(
-            target,
-            crate::containers::MenuTarget::RelayedCatalogue { .. }
-        );
-    let ordinary_pair = matches!(target, crate::containers::MenuTarget::LinkedItemPair { .. });
-    let local_registered_water = matches!(
-        target,
-        crate::containers::MenuTarget::LocalRegisteredCatalogueWater { .. }
-    );
-    if local_registered_water
-        && (remote
-            || device.is_some()
-            || !matches!(player_end, crate::containers::PlayerEnd::Cursor))
-    {
+    let Some((requires_active_survival, ordinary_pair, local_registered_water)) =
+        inventory_transfer_mode(&target, remote, device.is_some(), player_end)
+    else {
         return false;
-    }
+    };
     // A block use lends a detached hand. Compare it before committing and
     // mirror the debit so the caller cannot restore the pre-transfer stack.
     let Ok(staged @ (TransactionAccess::Live | TransactionAccess::Block(_))) =
