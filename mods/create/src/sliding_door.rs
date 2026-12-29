@@ -8,7 +8,7 @@ use std::{
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     block_physics::BlockPhysics,
-    content::{Block, BlockMaterial, CollisionBox, Content, ShapeBox, State},
+    content::{Block, BlockMaterial, CollisionBox, Content, ShapeBox, State, VanillaDoorSelectors},
     services::create_doors::Door,
 };
 
@@ -108,13 +108,13 @@ impl Variant {
         }
     }
 
-    fn physical(self) -> String {
-        let facing = ["north", "east", "south", "west"][self.direction];
-        let half = if self.upper { "upper" } else { "lower" };
-        let hinge = if self.right { "right" } else { "left" };
-        format!(
-            "facing={facing},half={half},hinge={hinge},open={},powered={}",
-            self.open, self.powered
+    fn selectors(self) -> VanillaDoorSelectors {
+        VanillaDoorSelectors::for_state(
+            self.direction,
+            self.upper,
+            self.right,
+            self.open,
+            self.powered,
         )
     }
 
@@ -161,7 +161,7 @@ fn add_block_states(
     addon: bool,
 ) {
     for (state, windowed) in variants(addon).filter(|(state, _)| !state.upper) {
-        let props = properties(state, &state.physical(), windowed);
+        let props = properties(state, state.selectors().properties, windowed);
         if let Some(id) = content.state(&format!("{block}[{props}]")) {
             states.sliding_doors.insert(
                 id,
@@ -379,9 +379,9 @@ fn register_block(
 ) -> Result<(), RegistrationError> {
     let models: Vec<_> = variants(windows)
         .map(|(state, windowed)| {
-            let physical = state.physical();
-            let props = properties(state, &physical, windowed);
-            let physical = format!("minecraft:iron_door[{physical}]");
+            let selectors = state.selectors();
+            let props = properties(state, selectors.properties, windowed);
+            let physical = selectors.iron_physical;
             let model_half = if state.upper { "top" } else { "bottom" };
             let model = if state.special_model() {
                 "moddedmc:block/empty".to_owned()
@@ -424,4 +424,42 @@ fn register_block(
         },
         None,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{properties, variants};
+
+    #[test]
+    fn sliding_and_addon_door_selectors_keep_visible_and_windowed_ordinals() {
+        for windows in [false, true] {
+            let per_state = 1 + usize::from(windows);
+            for (ordinal, (state, windowed)) in variants(windows).enumerate() {
+                let index = ordinal / per_state;
+                let facing = ["north", "east", "south", "west"][index / 32];
+                let half = if index & 8 != 0 { "upper" } else { "lower" };
+                let hinge = if index & 16 != 0 { "right" } else { "left" };
+                let open = index & 4 != 0;
+                let powered = index & 2 != 0;
+                let visible = index & 1 == 0;
+                let physical =
+                    format!("facing={facing},half={half},hinge={hinge},open={open},powered={powered}");
+                let mut expected = format!("{physical},visible={visible}");
+                if windows {
+                    expected.push_str(if ordinal % per_state != 0 {
+                        ",windowed=true"
+                    } else {
+                        ",windowed=false"
+                    });
+                }
+                let selectors = state.selectors();
+                assert_eq!(selectors.properties, physical);
+                assert_eq!(
+                    selectors.iron_physical,
+                    format!("minecraft:iron_door[{physical}]")
+                );
+                assert_eq!(properties(state, selectors.properties, windowed), expected);
+            }
+        }
+    }
 }
