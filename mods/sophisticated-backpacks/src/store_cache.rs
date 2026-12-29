@@ -126,6 +126,28 @@ pub(super) fn read_shared(world: World<'_>) -> Option<Arc<Store>> {
     with_cached_entry(world, |store, _| Arc::clone(store))
 }
 
+pub(super) fn decode_cached(world: World<'_>, bytes: &[u8]) -> Option<Arc<Store>> {
+    if let Ok(cache) = STORE_CACHE.lock()
+        && let Some(entry) = cache.get(&world.id())
+        && entry.bytes == bytes
+    {
+        return Some(Arc::clone(&entry.store));
+    }
+    let store = Arc::new(Store::decode(bytes)?);
+    let flags = compute_store_flags(&store);
+    if let Ok(mut cache) = STORE_CACHE.lock() {
+        cache.insert(
+            world.id(),
+            CachedStore {
+                bytes: bytes.to_vec(),
+                store: Arc::clone(&store),
+                flags,
+            },
+        );
+    }
+    Some(store)
+}
+
 pub(super) fn read(world: World<'_>) -> Option<Store> {
     with_cached_store(world, Clone::clone)
 }

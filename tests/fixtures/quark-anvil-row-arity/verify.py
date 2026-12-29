@@ -25,7 +25,13 @@ FORBIDDEN = re.compile(
     r"moddedmc: (?:using local |cannot read local asset JAR)|"
     r"panicked|failed to register|failed to commit|\[bot\] error", re.IGNORECASE
 )
-STOP_FAILURE = re.compile(r"Failed to save|Failed to flush|Failed to write chunk|Failed to write region")
+# The native process can log an unsuccessful save or sync and still exit 0.
+STOP_FAILURE = re.compile(
+    r"Failed to save|Failed to flush|Failed to write chunk|Failed to write region|"
+    r"Failed to join map save task:|Failed to join map save task during shutdown:|"
+    r"Failed flushing chunk data:|Failed flushing entity data:|Failed flushing due regions:|"
+    r"Failed syncing idle regions:|Failed writing Chunk to disk |Failed writing region file:"
+)
 CONFIG = {
     "repairItemChanges": [
         "diamond_pickaxe=emerald,minecraft:amethyst_shard=invalid",

@@ -10,7 +10,9 @@ use moddedmc_api::{
         self, Block, BlockUpdate, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox,
         State, World,
     },
-    entities::{ENTITY_ALIVE, ENTITY_ITEM, Entity},
+    entities::{
+        ENTITY_ALIVE, ENTITY_HANGING, ENTITY_IS_PLAYER, ENTITY_ITEM, ENTITY_PUSH_IGNORED, Entity,
+    },
     interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
     multi_entity_cas::Participant,
 };
@@ -827,7 +829,13 @@ fn collect_loose_item(
     let (Some(&entities), Some(&stacks)) = (ENTITIES.get(), STACKS.get()) else {
         return;
     };
-    for id in entities.entities_in(world, min, max, 0) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        0,
+        ENTITY_HANGING | ENTITY_PUSH_IGNORED | ENTITY_IS_PLAYER,
+    ) {
         let accepted = entities.with_entity(world, id, |entity| {
             let Some(view) = entity.view() else {
                 return false;

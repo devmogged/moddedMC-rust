@@ -29,8 +29,8 @@ if str(_THIS_DIR) not in sys.path:
 import port_stock_inputs
 from port_jar import safe_path
 
-DEFAULT_GRADLES_SUBPATH = Path("/content/mmc-public-pilot/inputs/stock-gradle-home")
 DEFAULT_PILOT_DIR = Path("/content/mmc-public-pilot")
+DEFAULT_GRADLES_SUBPATH = DEFAULT_PILOT_DIR / "cache" / "stock-gradle-home"
 _PROFILE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
@@ -382,7 +382,7 @@ def prune_stale_worktrees(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--gradle-home", type=Path, default=DEFAULT_GRADLES_SUBPATH,
                         help="Private Gradle home for pinned Minecraft 26.4.1 stock assets")
     parser.add_argument("--modal-volume", default=port_stock_inputs.DEFAULT_MODAL_STOCK_VOLUME,
@@ -392,13 +392,135 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--modal-remote-path", default=port_stock_inputs.DEFAULT_MODAL_STOCK_REMOTE_PATH)
     parser.add_argument("--routing-policy", default="colab_first_then_modal",
                         choices=("colab_first_then_modal", "modal_heavy_burst"))
-    parser.add_argument("--skip-stock", action="store_true", help="Only restore Modal config + SDK")
+    runtime = parser.add_mutually_exclusive_group()
+    runtime.add_argument("--runtime-archive", type=Path, help="separate reviewed private runtime-code tar")
+    runtime.add_argument("--runtime-remote-path", help="separate runtime-code tar in the explicit private Modal volume")
+    parser.add_argument("--runtime-archive-sha256", help="required separate SHA-256 pin of the runtime-code tar")
+    parser.add_argument("--runtime-manifest-sha256", help="required independent SHA-256 pin of its reviewed manifest")
+    parser.add_argument("--runtime-archive-bytes", type=int, help="required exact byte count for remote runtime-code tar")
+    parser.add_argument("--runtime-modal-workspace", help="explicit expected hydrated workspace for remote runtime recovery")
+    parser.add_argument("--runtime-ready-receipt-sha256", help="exact SHA-256 pin of the canonical remote runtime READY receipt")
+    parser.add_argument("--runtime-ready-receipt-bytes", type=int, help="exact byte count of the canonical remote runtime READY receipt")
+    parser.add_argument("--stock-code-inputs", nargs="+", choices=tuple(port_stock_inputs.STOCK_CODE_INPUTS),
+                        help="Restore separately pinned original code-input archives, not a runtime cache")
+    parser.add_argument("--stock-code-input-dir", type=Path,
+                        help="Explicit private directory for selected Stock code-input archives")
+    parser.add_argument("--stock-code-modal-workspace",
+                        help="Explicit expected hydrated Modal workspace for selected code inputs")
+    parser.add_argument("--backup-stock-code-inputs", action="store_true",
+                        help="Nonoverwriting backup of selected verified local code inputs")
+    parser.add_argument("--skip-stock", action="store_true", help="Skip game asset recovery")
     parser.add_argument("--skip-pip", action="store_true", help="Skip pip check/install of modal SDK")
     parser.add_argument("--prune-worktrees", action="store_true", help="Audit stale clean wt-* worktrees")
     parser.add_argument("--apply-prune", action="store_true", help="Actually remove stale clean wt-* worktrees")
     parser.add_argument("--pilot-dir", type=Path, default=DEFAULT_PILOT_DIR)
     parser.add_argument("--min-age-hours", type=float, default=12.0)
     args = parser.parse_args(argv)
+    runtime_requested = any(value is not None for value in (
+        args.runtime_archive, args.runtime_remote_path, args.runtime_archive_sha256,
+        args.runtime_manifest_sha256, args.runtime_archive_bytes, args.runtime_modal_workspace,
+        args.runtime_ready_receipt_sha256, args.runtime_ready_receipt_bytes))
+    if runtime_requested:
+        if (not args.skip_stock or not args.skip_pip or args.prune_worktrees or args.apply_prune
+                or args.stock_code_inputs or args.stock_code_input_dir or args.stock_code_modal_workspace
+                or args.backup_stock_code_inputs):
+            parser.error("runtime-code recovery is separate; use --skip-stock --skip-pip without code-input transfer or pruning")
+        if args.runtime_archive is None and args.runtime_remote_path is None:
+            parser.error("runtime-code recovery requires an explicit archive source")
+        try:
+            port_stock_inputs._runtime_pin(args.runtime_archive_sha256)
+            port_stock_inputs._runtime_manifest_pin(args.runtime_manifest_sha256)
+            asset_sha = os.environ.get("MMC_STOCK_ASSETS_SHA256", "").strip()
+            if not port_stock_inputs._SHA256_RE.fullmatch(asset_sha):
+                raise ValueError("runtime recovery requires the separate explicit game asset archive SHA-256")
+            if args.runtime_archive_bytes is not None:
+                port_stock_inputs._runtime_archive_size(args.runtime_archive_bytes)
+            if args.runtime_remote_path is not None:
+                if args.runtime_manifest_sha256 != port_stock_inputs._RUNTIME_PROOF_MANIFEST_SHA:
+                    raise ValueError("remote runtime recovery requires the independently verified original manifest")
+                port_stock_inputs._runtime_modal_request(
+                    args.modal_volume, args.modal_profile, args.runtime_remote_path, args.runtime_modal_workspace)
+                port_stock_inputs._runtime_archive_size(args.runtime_archive_bytes)
+                port_stock_inputs._runtime_ready_pin(args.runtime_ready_receipt_bytes, args.runtime_ready_receipt_sha256)
+                if args.runtime_remote_path == args.modal_remote_path:
+                    raise ValueError("runtime and game asset archives must be separate")
+            elif any(value is not None for value in (args.runtime_modal_workspace, args.runtime_ready_receipt_sha256,
+                                                       args.runtime_ready_receipt_bytes)):
+                raise ValueError("runtime Modal workspace and READY receipt require a separate remote runtime archive")
+        except ValueError as exc:
+            parser.error(str(exc))
+        # Existing asset recovery is a separate explicit operation. Verify
+        # the actual pinned client, index and objects before installing any
+        # runtime metadata. Never restore general credentials, write a
+        # routing policy, install packages, or overwrite a game asset here.
+        report: dict[str, Any] = {}
+        try:
+            home = port_stock_inputs._runtime_private_home(args.gradle_home)
+            report["asset_verification"] = port_stock_inputs.verify(home)
+            game = report["asset_verification"]
+            if (not game["client_verified"] or not game["index_verified"] or game["objects_expected"] != 5404
+                    or game["objects_verified"] != 5404 or game["missing"] or game["changed"]):
+                raise ValueError("runtime recovery requires the original complete 5,404 asset objects")
+            if args.runtime_remote_path is not None:
+                report["runtime_recovery"] = port_stock_inputs.restore_runtime_archive(
+                    home, expected_sha256=args.runtime_archive_sha256,
+                    expected_manifest_sha256=args.runtime_manifest_sha256,
+                    expected_bytes=args.runtime_archive_bytes, modal_volume=args.modal_volume,
+                    modal_profile=args.modal_profile, modal_remote_path=args.runtime_remote_path,
+                    modal_workspace=args.runtime_modal_workspace,
+                    expected_ready_bytes=args.runtime_ready_receipt_bytes,
+                    expected_ready_sha256=args.runtime_ready_receipt_sha256)
+            else:
+                kwargs = {"expected_bytes": args.runtime_archive_bytes} if args.runtime_archive_bytes is not None else {}
+                report["runtime_recovery"] = port_stock_inputs.restore_runtime_archive(
+                    home, expected_sha256=args.runtime_archive_sha256,
+                    expected_manifest_sha256=args.runtime_manifest_sha256,
+                    archive_path=args.runtime_archive, **kwargs)
+        except (ValueError, RuntimeError) as exc:
+            report["runtime_recovery"] = {"error": str(exc), "offline_verified": False}
+        except OSError:
+            report["runtime_recovery"] = {"error": "runtime-code archive IO failed", "offline_verified": False}
+        report["ok"] = (report["runtime_recovery"].get("status") == "restored" and
+                        report["runtime_recovery"].get("manifest_sha256") == args.runtime_manifest_sha256 and
+                        (args.runtime_remote_path is None or
+                         (report["runtime_recovery"].get("remote_identity_verified") is True and
+                          report["runtime_recovery"].get("remote_named_pair_readback_verified") is True and
+                          report["runtime_recovery"].get("remote_ready_receipt_verified") is True and
+                          report["runtime_recovery"].get("remote_ready_receipt_sha256") == args.runtime_ready_receipt_sha256)) and
+                        report["runtime_recovery"].get("offline_verified") is False)
+        report["runtime_ready"] = False
+        print(json.dumps(report, indent=2))
+        return 0 if report["ok"] else 1
+    if args.stock_code_inputs:
+        if not (args.stock_code_input_dir and args.modal_profile and args.stock_code_modal_workspace):
+            parser.error("Stock code inputs require explicit --stock-code-input-dir, --modal-profile and --stock-code-modal-workspace")
+        if len(set(args.stock_code_inputs)) != len(args.stock_code_inputs):
+            parser.error("select each Stock code input once")
+        if not args.skip_stock or not args.skip_pip or args.prune_worktrees or args.apply_prune:
+            parser.error("Stock code input transfer is separate; use --skip-stock --skip-pip without pruning")
+        # The code-only operation uses the already authorized explicit profile.
+        # Do not restore a general credential file, write a routing policy,
+        # change the game asset cache, or prune worktrees as a side effect.
+        code_report: dict[str, Any] = {}
+        try:
+            code_report["stock_code_inputs"] = port_stock_inputs.stock_code_inputs(
+                args.stock_code_input_dir, args.stock_code_inputs, volume=args.modal_volume,
+                profile=args.modal_profile, workspace=args.stock_code_modal_workspace,
+                backup=args.backup_stock_code_inputs,
+            )
+        except (ValueError, RuntimeError) as exc:
+            code_report["stock_code_inputs"] = {"error": str(exc), "runtime_ready": False}
+        except OSError:
+            code_report["stock_code_inputs"] = {"error": "Stock code input IO failed", "runtime_ready": False}
+        code = code_report["stock_code_inputs"]
+        rows = code.get("inputs", [])
+        ok = (code.get("identity_verified") is True and len(rows) == len(args.stock_code_inputs)
+              and all(row["status"] in ("verified_local", "restored", "backed_up") for row in rows))
+        code_report["ok"] = ok
+        print(json.dumps(code_report, indent=2))
+        return 0 if ok else 1
+    elif args.stock_code_input_dir or args.stock_code_modal_workspace or args.backup_stock_code_inputs:
+        parser.error("select --stock-code-inputs explicitly")
 
     report: dict[str, Any] = {}
     modal_cfg = restore_modal_config(routing_policy=args.routing_policy)

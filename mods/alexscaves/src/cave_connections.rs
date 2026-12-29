@@ -2,7 +2,7 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     abi::{CollisionBox, UNLOADED_STATE},
     block_physics::{BlockPhysics, PistonReaction, StatePredicates},
-    content::{Content, NeighborShape, World, placement},
+    content::{Content, NeighborShape, VanillaConnectionSelectors, World, placement},
     items, tags,
 };
 
@@ -107,14 +107,11 @@ impl Kind {
                 mask & 4 != 0
             )
         } else {
-            format!(
-                "east={},north={},south={},waterlogged={},west={}",
-                mask & 2 != 0,
-                mask & 1 != 0,
-                mask & 4 != 0,
-                liquid == 1,
-                mask & 8 != 0
+            VanillaConnectionSelectors::for_mask(
+                usize::from(mask & 15) | (usize::from(liquid == 1) << 4),
             )
+            .canonical_properties
+            .to_owned()
         }
     }
 
@@ -183,7 +180,11 @@ pub(crate) fn register(
             for liquid in 0..=if kind == Kind::Rebar { 2 } else { 1 } {
                 let props = kind.properties(mask, liquid);
                 let physical = if kind == Kind::Fence {
-                    format!("minecraft:oak_fence[{props}]")
+                    VanillaConnectionSelectors::for_mask(
+                        usize::from(mask & 15) | (usize::from(liquid == 1) << 4),
+                    )
+                    .oak_fence_physical
+                    .to_owned()
                 } else if kind == Kind::Pole && liquid == 0 {
                     "minecraft:short_grass".to_owned()
                 } else {

@@ -1,0 +1,527 @@
+# Ordinary paid unlinked Barrel settings: actual empty-cursor graphical Memory and No Sort left/right sweeps.
+# packages: sophisticated-storage.mmc
+properties save-player-data=true
+seed 26621
+area 0 148 0 15 159 15
+gamerules deterministic
+start
+cmd forceload add 0 0 15 15
+completed-clock
+tick 5
+completed-clock
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 run say SWEEP_LOADED
+expect \bSWEEP_LOADED$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 1
+cmd execute if block 4 149 4 minecraft:smooth_stone if block 4 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SWEEP_ARENA_READY
+expect \bSWEEP_ARENA_READY$
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 150 1.5 0 25
+client wait_position {"pos":[4.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:barrel 1
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond[minecraft:custom_data={SettingsSweep:6621}] 3
+cmd item replace entity TestClient hotbar.2 with minecraft:emerald[minecraft:custom_data={SettingsSweep:6622}] 4
+cmd item replace entity TestClient hotbar.3 with minecraft:gold_ingot[minecraft:custom_data={SettingsSweep:6623}] 5
+cmd item replace entity TestClient hotbar.4 with minecraft:iron_nugget[minecraft:custom_data={SettingsSweep:6624}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:barrel",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] unless data entity TestClient Inventory[{Slot:8b}] if block 4 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say SWEEP_REAL_SURVIVAL_FUNDING
+expect \bSWEEP_REAL_SURVIVAL_FUNDING$
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,149.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,4]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 24 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 Items[0] unless data block 4 150 4 "sophisticatedstorage:memorySlots" unless data block 4 150 4 "sophisticatedstorage:noSortSlots" if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] run say SWEEP_REAL_BARREL_PAID
+expect \bSWEEP_REAL_BARREL_PAID$
+client hotbar_select {"slot":7}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/64/count","equals":3}
+client-step 20 slot_click {"slot":64,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/64/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] unless data block 4 150 4 Items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] run say SWEEP_CARGO_1_PAID
+expect \bSWEEP_CARGO_1_PAID$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/65/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/65/count","equals":4}
+client-step 20 slot_click {"slot":65,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":4}
+client assert_result {"pointer":"/slots/65/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/65/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] unless data block 4 150 4 Items[2] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] run say SWEEP_CARGO_2_PAID
+expect \bSWEEP_CARGO_2_PAID$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/66/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/66/count","equals":5}
+client-step 20 slot_click {"slot":66,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":5}
+client assert_result {"pointer":"/slots/66/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/66/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[3] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] run say SWEEP_CARGO_3_PAID
+expect \bSWEEP_CARGO_3_PAID$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[3] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] run say SWEEP_THREE_REAL_STACKS
+expect \bSWEEP_THREE_REAL_STACKS$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/33/count","equals":1}
+client assert_result {"pointer":"/slots/33/tooltip/0","equals":"Upgrade Settings (shift-click for Slot Memory)"}
+client-step 20 slot_click {"slot":33,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":true,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/active","equals":true}
+client assert_result {"pointer":"/slots/0/pos","equals":[8,18]}
+client assert_result {"pointer":"/slots/1/index","equals":1}
+client assert_result {"pointer":"/slots/1/active","equals":true}
+client assert_result {"pointer":"/slots/1/pos","equals":[26,18]}
+client assert_result {"pointer":"/slots/2/index","equals":2}
+client assert_result {"pointer":"/slots/2/active","equals":true}
+client assert_result {"pointer":"/slots/2/pos","equals":[44,18]}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Left-click to remember slot"}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Left-click to remember slot"}
+client assert_result {"pointer":"/slots/2/tooltip/0","equals":"Left-click to remember slot"}
+client-step 24 screen_click {"slot":0,"button":0,"drag_to":[-54,-85]}
+client assert_result {"pointer":"/handled","equals":true}
+completed-clock
+client-step 24 wait_ticks {"ticks":12}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":true,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/active","equals":true}
+client assert_result {"pointer":"/slots/0/pos","equals":[8,18]}
+client assert_result {"pointer":"/slots/1/index","equals":1}
+client assert_result {"pointer":"/slots/1/active","equals":true}
+client assert_result {"pointer":"/slots/1/pos","equals":[26,18]}
+client assert_result {"pointer":"/slots/2/index","equals":2}
+client assert_result {"pointer":"/slots/2/active","equals":true}
+client assert_result {"pointer":"/slots/2/pos","equals":[44,18]}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Remembered (right-click to clear)"}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Remembered (right-click to clear)"}
+client assert_result {"pointer":"/slots/2/tooltip/0","equals":"Left-click to remember slot"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[3] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond","1":"minecraft:emerald"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 4 150 4 "sophisticatedstorage:noSortSlots" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_MEMORY_LEFT_ONLY_TWO
+expect \bSWEEP_MEMORY_LEFT_ONLY_TWO$
+client-step 24 screen_click {"slot":2,"button":0}
+completed-clock
+client assert_result {"pointer":"/handled","equals":true}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[3] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond","1":"minecraft:emerald","2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_MEMORY_SINGLE_THIRD
+expect \bSWEEP_MEMORY_SINGLE_THIRD$
+client-step 24 screen_click {"slot":0,"button":0,"drag_to":[-54,-85]}
+client assert_result {"pointer":"/handled","equals":true}
+completed-clock
+client-step 24 wait_ticks {"ticks":12}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[3] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond","1":"minecraft:emerald","2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_MEMORY_LEFT_IDEMPOTENT
+expect \bSWEEP_MEMORY_LEFT_IDEMPOTENT$
+client-step 20 slot_click {"slot":53,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 Items[{Slot:0b}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[2] if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"0":"minecraft:diamond","1":"minecraft:emerald","2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_REAL_DIAMOND_REFUNDED
+expect \bSWEEP_REAL_DIAMOND_REFUNDED$
+cmd clear TestClient minecraft:diamond 0
+expect Found 3 matching item
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/33/count","equals":1}
+client assert_result {"pointer":"/slots/33/tooltip/0","equals":"Upgrade Settings (shift-click for Slot Memory)"}
+client-step 20 slot_click {"slot":33,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":true,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/active","equals":true}
+client assert_result {"pointer":"/slots/0/pos","equals":[8,18]}
+client assert_result {"pointer":"/slots/1/index","equals":1}
+client assert_result {"pointer":"/slots/1/active","equals":true}
+client assert_result {"pointer":"/slots/1/pos","equals":[26,18]}
+client assert_result {"pointer":"/slots/2/index","equals":2}
+client assert_result {"pointer":"/slots/2/active","equals":true}
+client assert_result {"pointer":"/slots/2/pos","equals":[44,18]}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Remembered (right-click to clear)"}
+client-step 24 screen_click {"slot":0,"button":1,"drag_to":[-54,-85]}
+client assert_result {"pointer":"/handled","equals":true}
+completed-clock
+client-step 24 wait_ticks {"ticks":12}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":true,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/active","equals":true}
+client assert_result {"pointer":"/slots/0/pos","equals":[8,18]}
+client assert_result {"pointer":"/slots/1/index","equals":1}
+client assert_result {"pointer":"/slots/1/active","equals":true}
+client assert_result {"pointer":"/slots/1/pos","equals":[26,18]}
+client assert_result {"pointer":"/slots/2/index","equals":2}
+client assert_result {"pointer":"/slots/2/active","equals":true}
+client assert_result {"pointer":"/slots/2/pos","equals":[44,18]}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Left-click to remember slot"}
+client assert_result {"pointer":"/slots/2/tooltip/0","equals":"Remembered (right-click to clear)"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 Items[{Slot:0b}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[2] if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_MEMORY_RIGHT_EMPTY_AND_OCCUPIED
+expect \bSWEEP_MEMORY_RIGHT_EMPTY_AND_OCCUPIED$
+client-step 20 slot_click {"slot":48,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"No Sort Settings"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":true,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"No Sort Settings"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/active","equals":true}
+client assert_result {"pointer":"/slots/0/pos","equals":[8,18]}
+client assert_result {"pointer":"/slots/1/index","equals":1}
+client assert_result {"pointer":"/slots/1/active","equals":true}
+client assert_result {"pointer":"/slots/1/pos","equals":[26,18]}
+client assert_result {"pointer":"/slots/2/index","equals":2}
+client assert_result {"pointer":"/slots/2/active","equals":true}
+client assert_result {"pointer":"/slots/2/pos","equals":[44,18]}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Click to keep this empty slot in place"}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Click to keep this slot in place"}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:lime_dye"}
+client-step 24 screen_click {"slot":0,"button":0,"drag_to":[-54,-85]}
+client assert_result {"pointer":"/handled","equals":true}
+completed-clock
+client-step 24 wait_ticks {"ticks":12}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":true,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"No Sort Settings"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/active","equals":true}
+client assert_result {"pointer":"/slots/0/pos","equals":[8,18]}
+client assert_result {"pointer":"/slots/1/index","equals":1}
+client assert_result {"pointer":"/slots/1/active","equals":true}
+client assert_result {"pointer":"/slots/1/pos","equals":[26,18]}
+client assert_result {"pointer":"/slots/2/index","equals":2}
+client assert_result {"pointer":"/slots/2/active","equals":true}
+client assert_result {"pointer":"/slots/2/pos","equals":[44,18]}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 Items[{Slot:0b}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[2] if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;0,1]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_NOSORT_LEFT_EMPTY_AND_OCCUPIED
+expect \bSWEEP_NOSORT_LEFT_EMPTY_AND_OCCUPIED$
+cmd data get block 4 150 4 "sophisticatedstorage:noSortSlots"
+expect \b4, 150, 4 has the following block data: \[I;\s*0,\s*1\]$
+client-step 24 screen_click {"slot":2,"button":0}
+completed-clock
+client assert_result {"pointer":"/handled","equals":true}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 Items[{Slot:0b}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[2] if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;0,1,2]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_NOSORT_SINGLE_THIRD
+expect \bSWEEP_NOSORT_SINGLE_THIRD$
+cmd data get block 4 150 4 "sophisticatedstorage:noSortSlots"
+expect \b4, 150, 4 has the following block data: \[I;\s*0,\s*1,\s*2\]$
+client-step 24 screen_click {"slot":0,"button":0,"drag_to":[-54,-85]}
+client assert_result {"pointer":"/handled","equals":true}
+completed-clock
+client-step 24 wait_ticks {"ticks":12}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 Items[{Slot:0b}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[2] if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;0,1,2]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_NOSORT_LEFT_IDEMPOTENT
+expect \bSWEEP_NOSORT_LEFT_IDEMPOTENT$
+cmd data get block 4 150 4 "sophisticatedstorage:noSortSlots"
+expect \b4, 150, 4 has the following block data: \[I;\s*0,\s*1,\s*2\]$
+client-step 24 screen_click {"slot":0,"button":1,"drag_to":[-54,-85]}
+client assert_result {"pointer":"/handled","equals":true}
+completed-clock
+client-step 24 wait_ticks {"ticks":12}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":true,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"No Sort Settings"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/active","equals":true}
+client assert_result {"pointer":"/slots/0/pos","equals":[8,18]}
+client assert_result {"pointer":"/slots/1/index","equals":1}
+client assert_result {"pointer":"/slots/1/active","equals":true}
+client assert_result {"pointer":"/slots/1/pos","equals":[26,18]}
+client assert_result {"pointer":"/slots/2/index","equals":2}
+client assert_result {"pointer":"/slots/2/active","equals":true}
+client assert_result {"pointer":"/slots/2/pos","equals":[44,18]}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:lime_dye"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 Items[{Slot:0b}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[2] if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;2]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_NOSORT_RIGHT_ONLY_TWO
+expect \bSWEEP_NOSORT_RIGHT_ONLY_TWO$
+cmd data get block 4 150 4 "sophisticatedstorage:noSortSlots"
+expect \b4, 150, 4 has the following block data: \[I;\s*2\]$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:iron_nugget"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 20 slot_click {"slot":85,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/85/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_nugget"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 24 screen_click {"slot":0,"button":0,"drag_to":[-54,-85]}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_nugget"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 20 slot_click {"slot":85,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:iron_nugget"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 Items[{Slot:0b}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[2] if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;2]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_OCCUPIED_CURSOR_NO_GHOST_PAYMENT
+expect \bSWEEP_OCCUPIED_CURSOR_NO_GHOST_PAYMENT$
+cmd data get block 4 150 4 "sophisticatedstorage:noSortSlots"
+expect \b4, 150, 4 has the following block data: \[I;\s*2\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 Items[{Slot:0b}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[2] if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;2]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_WARM_REAL_CUSTODY_AND_SETTINGS
+expect \bSWEEP_WARM_REAL_CUSTODY_AND_SETTINGS$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+client close_screen
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+restart
+completed-clock
+cmd execute if loaded 4 150 4 if block 4 150 4 sophisticatedstorage:barrel[facing=north] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;2]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_COLD_BLOCK_READY
+expect \bSWEEP_COLD_BLOCK_READY$
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 150 1.5 0 25
+client wait_position {"pos":[4.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 Items[{Slot:0b}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[2] if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;2]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_COLD_TYPED_PAYER_BANK_EXACT
+expect \bSWEEP_COLD_TYPED_PAYER_BANK_EXACT$
+cmd data get block 4 150 4 "sophisticatedstorage:noSortSlots"
+expect \b4, 150, 4 has the following block data: \[I;\s*2\]$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+client hotbar_select {"slot":7}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":4}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":5}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/33/count","equals":1}
+client assert_result {"pointer":"/slots/33/tooltip/0","equals":"Upgrade Settings (shift-click for Slot Memory)"}
+client-step 20 slot_click {"slot":33,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":true,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/active","equals":true}
+client assert_result {"pointer":"/slots/0/pos","equals":[8,18]}
+client assert_result {"pointer":"/slots/1/index","equals":1}
+client assert_result {"pointer":"/slots/1/active","equals":true}
+client assert_result {"pointer":"/slots/1/pos","equals":[26,18]}
+client assert_result {"pointer":"/slots/2/index","equals":2}
+client assert_result {"pointer":"/slots/2/active","equals":true}
+client assert_result {"pointer":"/slots/2/pos","equals":[44,18]}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Left-click to remember slot"}
+client assert_result {"pointer":"/slots/2/tooltip/0","equals":"Remembered (right-click to clear)"}
+client-step 20 slot_click {"slot":48,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"No Sort Settings"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":true,"include_tooltips":true}
+client assert_result {"pointer":"/title","equals":"No Sort Settings"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/active","equals":true}
+client assert_result {"pointer":"/slots/0/pos","equals":[8,18]}
+client assert_result {"pointer":"/slots/1/index","equals":1}
+client assert_result {"pointer":"/slots/1/active","equals":true}
+client assert_result {"pointer":"/slots/1/pos","equals":[26,18]}
+client assert_result {"pointer":"/slots/2/index","equals":2}
+client assert_result {"pointer":"/slots/2/active","equals":true}
+client assert_result {"pointer":"/slots/2/pos","equals":[44,18]}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:lime_dye"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 controllerPos unless data block 4 150 4 UpgradeItems[0] unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data block 4 150 4 Items[{Slot:0b}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{SettingsSweep:6622}}}] if data block 4 150 4 Items[{Slot:2b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{SettingsSweep:6623}}}] unless data block 4 150 4 Items[2] if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{SettingsSweep:6621}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{SettingsSweep:6624}}}] if data block 4 150 4 {"sophisticatedstorage:memorySlots":{"2":"minecraft:gold_ingot"}} unless data block 4 150 4 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."4" if data block 4 150 4 {"sophisticatedstorage:noSortSlots":[I;2]} unless data block 4 150 4 "sophisticatedstorage:noSortColor" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."5" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."6" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."7" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."8" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."9" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."10" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."11" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."12" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."13" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."14" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."15" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."16" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."17" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."18" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."19" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."20" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."21" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."22" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."23" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."24" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."25" unless data block 4 150 4 "sophisticatedstorage:memorySlots"."26" run say SWEEP_COLD_VISIBLE_AND_NO_COPY
+expect \bSWEEP_COLD_VISIBLE_AND_NO_COPY$
+cmd data get block 4 150 4 "sophisticatedstorage:noSortSlots"
+expect \b4, 150, 4 has the following block data: \[I;\s*2\]$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

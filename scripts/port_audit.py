@@ -35,7 +35,8 @@ PREVIEWS = ("modules-preview", "initial-modules-preview", "render-locked-json-se
             "render-locked-native-machine-owner-unions-preview", "render-locked-native-armor-components-preview")
 LINK_ERRORS = ("NoSuchMethodError", "NoSuchFieldError", "NoClassDefFoundError", "AbstractMethodError",
                "IncompatibleClassChangeError", "UnsupportedClassVersionError", "IllegalAccessError")
-LAUNCH_ERRORS = (*LINK_ERRORS, "OutOfMemoryError")
+JAVA_LAUNCH_ERRORS = (*LINK_ERRORS, "OutOfMemoryError")
+LAUNCH_ERRORS = (*JAVA_LAUNCH_ERRORS, "MissingEGL", "MissingFlite")
 MODES_EXTRA = ("prepare-native-run", "prepare-stock-run", "next", "slice", "method", "callers", "checks",
                "intake", "intake-plan", "stock-inputs", *PREVIEWS)
 MEASURES = {
@@ -51,6 +52,9 @@ HINTS = {
     "client-memory": "Inspect JVM heap and process memory pressure in the failed client run.",
     "disconnect": "Check launcher.log and client exit before interpreting the last step as a gameplay failure.",
     "readiness": "Inspect launcher.log and the client exit before retrying. No gameplay assertion ran at this boot.",
+    "registration": "Inspect the actual registration failure and any exact observed duplicate block ID in the current boot. Check both registration owners before retrying; code 2 alone does not identify the registry or cause.",
+    "stock-graphics": "The retained first-boot launcher reports a failed forced OpenGL EGL load. Verify the exact EGL/Mesa dependency and real authenticated Xvfb software-renderer context before retrying; do not widen the readiness timeout.",
+    "stock-narrator": "The exact strict render assertion and retained launcher report failed native Flite loading. Verify the signed versioned runtime library and actual Linux Narrator initialization before repeating Stock; keep the strict render assertion.",
     "reply-timeout": "Check the client thread, launcher and last reply before changing the deadline.",
     "inventory": "Compare the observed slot, count and menu generation with the previous action.",
     "terrain": "Check visible sections, missing chunks and the camera before adjusting a timeout.",
@@ -175,8 +179,18 @@ def module_exit(rows, write):
 
 
 def failure_group(detail, status):
+    signal = detail.get("launcher_signal") if isinstance(detail, dict) else detail
+    if signal == "MissingEGL":
+        return "stock-graphics"
+    if signal == "MissingFlite":
+        return "stock-narrator"
     if isinstance(detail, FileNotFoundError):
         return "artifact"
+    reason = detail.get("reason", "") if isinstance(detail, dict) else detail
+    if isinstance(reason, str) and re.match(
+        r"(?:FAIL: )?moddedmc: [a-z0-9][a-z0-9_.-]{0,63} failed to register \(code -?[0-9]{1,10}\)", reason
+    ):
+        return "registration"
     if isinstance(detail, dict):
         detail = " ".join(str(detail.get(field, "")) for field in ("launcher_signal", "reason", "step", "replies"))
     text = str(detail).lower()
@@ -186,7 +200,7 @@ def failure_group(detail, status):
         ("stock-inputs", ("stock game inputs incomplete", "offline gradle cache is missing", "stock wrapper is missing")),
         ("client-memory", ("outofmemoryerror",)),
         ("linkage", tuple(name.lower() for name in LINK_ERRORS)),
-        ("readiness", ("client launcher exited before readiness",)),
+        ("readiness", ("client launcher exited before readiness", "client readiness deadline exceeded")),
         ("disconnect", ("client disconnected before replying",)),
         ("reply-timeout", ("client reply deadline exceeded",)),
         ("claimed", ("already claimed",)),

@@ -340,29 +340,45 @@ pub fn canonical_chest_state(
     })
 }
 
-/// Add a physical cable component to this dimension. Several receivers may
-/// enter the same component. A node counts just once against the shared limit.
-pub fn extend(
+/// Add a physical cable component to this dimension, probing up to 6 unvisited
+/// neighbors per BFS node in a single batch call.
+pub fn extend_batched(
     segment: &mut Segment,
-    mut probe: impl FnMut(Pos) -> Option<Node>,
+    mut probe_batch: impl FnMut(&[Pos], &mut Vec<Option<Node>>),
     start: Pos,
     remaining: &mut usize,
 ) -> Result<(), Error> {
     if segment.nodes.contains_key(&start) {
         return Ok(());
     }
-    let first = probe(start).ok_or(Error::MissingTerminal)?;
+    let mut batch_out = Vec::with_capacity(6);
+    probe_batch(&[start], &mut batch_out);
+    let first = batch_out
+        .first()
+        .copied()
+        .flatten()
+        .ok_or(Error::MissingTerminal)?;
     *remaining = remaining.checked_sub(1).ok_or(Error::TooLarge)?;
     segment.nodes.insert(start, first);
     let mut queue = VecDeque::from([start]);
+    let mut to_probe = [start; 6];
     while let Some(pos) = queue.pop_front() {
+        let mut len = 0usize;
         for face in 0..6 {
             let Some(next) = neighbor(pos, face) else {
                 continue;
             };
-            if !segment.nodes.contains_key(&next)
-                && let Some(node) = probe(next)
-            {
+            if !segment.nodes.contains_key(&next) {
+                to_probe[len] = next;
+                len += 1;
+            }
+        }
+        if len == 0 {
+            continue;
+        }
+        probe_batch(&to_probe[..len], &mut batch_out);
+        for (&next, probed) in to_probe[..len].iter().zip(batch_out.iter().copied()) {
+            if let Some(node) = probed {
                 *remaining = remaining.checked_sub(1).ok_or(Error::TooLarge)?;
                 segment.nodes.insert(next, node);
                 queue.push_back(next);

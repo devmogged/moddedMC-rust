@@ -113,8 +113,13 @@ class QuarkAnvilRowArityReceiptTests(unittest.TestCase):
 
     def test_reject_native_stop_failure_in_either_boot(self):
         good = synthetic_log()
-        for failure in ("Failed to save", "Failed to flush",
-                        "Failed to write chunk", "Failed to write region"):
+        for failure in (
+            "Failed to save", "Failed to flush", "Failed to write chunk", "Failed to write region",
+            "Failed to join map save task:", "Failed to join map save task during shutdown:",
+            "Failed flushing chunk data:", "Failed flushing entity data:",
+            "Failed flushing due regions:", "Failed syncing idle regions:",
+            "Failed writing Chunk to disk ", "Failed writing region file:",
+        ):
             for stop_index in (0, 1):
                 parts = good.split("[scenario] normal-stop exit-code=0")
                 parts[stop_index] += f"12:00:59 ERROR {failure} fixture\n"

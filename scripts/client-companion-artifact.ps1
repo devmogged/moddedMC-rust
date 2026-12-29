@@ -7,8 +7,8 @@ function Get-CompanionTextHash([string]$Text) {
     } finally { $sha.Dispose() }
 }
 
-function Get-CompanionFileHash([string]$Path) {
-    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+function Get-CompanionFileHash([string]$Path, [ValidateSet('SHA256','SHA1')][string]$Algorithm = 'SHA256') {
+    return (Get-FileHash -LiteralPath $Path -Algorithm $Algorithm).Hash.ToLowerInvariant()
 }
 
 function Get-OptionalCompanionItem([string]$Path) {
@@ -89,7 +89,102 @@ function Test-CompanionStockDistributionContext([string]$CompanionDir, [string]$
     return $true
 }
 
+# The explicit code-only fallback is part of the build context. Validate the
+# exact pair before any cache hit, and again after an actual Gradle build.
+function Assert-CompanionLocalMavenPair([string]$Root, [object[]]$Pins) {
+    if (-not [IO.Path]::IsPathFullyQualified($Root) -or
+            [IO.Path]::GetFullPath($Root) -cne $Root) {
+        throw 'PF-EMI mirror must be a canonical local directory.'
+    }
+    for ($ancestor = [IO.DirectoryInfo]$Root; $null -ne $ancestor; $ancestor = $ancestor.Parent) {
+        Assert-CompanionPlainItem $ancestor.FullName $true
+    }
+    $cursor = $Root
+    foreach ($part in @('maven', 'modrinth', 'pf-emi', 'GMv7pih4')) {
+        $children = @(Get-ChildItem -LiteralPath $cursor -Force | Select-Object -First 2)
+        $cursor = Join-Path $cursor $part
+        if ($children.Count -ne 1 -or $children[0].Name -cne $part) {
+            throw 'Unexpected PF-EMI mirror directory.'
+        }
+        Assert-CompanionPlainItem $cursor $true
+    }
+    $children = @(Get-ChildItem -LiteralPath $cursor -Force | Select-Object -First 3)
+    if ($Pins.Count -ne 2 -or $children.Count -ne $Pins.Count) {
+        throw 'Incomplete or unexpected PF-EMI mirror files.'
+    }
+    foreach ($pin in $Pins) {
+        $file = Join-Path $cursor $pin.Name
+        Assert-CompanionPlainItem $file $false -ExclusiveArtifact
+        if ((Get-Item -LiteralPath $file -Force).Length -ne $pin.Size -or
+                (Get-CompanionFileHash $file) -cne $pin.Sha256 -or
+                (Get-Item -LiteralPath $file -Force).Length -ne $pin.Size) {
+            throw 'Changed PF-EMI mirror file.'
+        }
+    }
+}
+
+function Get-CompanionPfEmiMirrorContext([string]$CompanionDir, [bool]$Offline) {
+    $repo = [Environment]::GetEnvironmentVariable('MMC_CLIENT_PF_EMI_REPO')
+    $pin = [Environment]::GetEnvironmentVariable('MMC_CLIENT_PF_EMI_SHA256')
+    if ($null -eq $repo -and $null -eq $pin) { return $null }
+    $expected = '5988a0eda799d8eb1f20830c8e941572942ad5af7928ce976ec42c731fe8d0d3'
+    if (-not $Offline -or -not $IsLinux -or
+            ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture).ToString() -cne 'X64' -or
+            -not $repo -or $pin -cne $expected) {
+        throw 'Use the exact pinned PF-EMI compile mirror with offline stock.'
+    }
+    $propsPath = Join-Path $CompanionDir 'gradle.properties'
+    Assert-CompanionPlainItem $propsPath $false
+    $props = @(Get-Content -LiteralPath $propsPath)
+    if ((Get-CompanionProjectProperty $props 'minecraft_version') -cne '26.4.1') {
+        throw 'PF-EMI mirror requires Minecraft 26.4.1.'
+    }
+    $pins = @(
+        [pscustomobject]@{ Name = 'pf-emi-GMv7pih4.jar'; Size = 1185688; Sha256 = '9063d11443b11ac63a06640729b49090ee291973fd42f9499636827264ba99a2' },
+        [pscustomobject]@{ Name = 'pf-emi-GMv7pih4.pom'; Size = 482; Sha256 = 'b52499442e628b7912d607303a0646da1040509e1aee07cc02a61150b554606b' }
+    )
+    $rows = (($pins | ForEach-Object { "maven/modrinth/pf-emi/GMv7pih4/$($_.Name) $($_.Size) $($_.Sha256)" }) -join [char]10) + [char]10
+    if ((Get-CompanionTextHash $rows) -cne $expected) { throw 'Changed reviewed PF-EMI mirror manifest.' }
+    Assert-CompanionLocalMavenPair $repo $pins
+    return [ordered]@{ path = $repo; sha256 = $pin }
+}
+
+function Get-CompanionMinecraftMetadataContext([string]$CompanionDir, [string]$GradleHome, [bool]$Offline) {
+    $pin = [Environment]::GetEnvironmentVariable('MMC_CLIENT_MINECRAFT_METADATA_SHA256')
+    if ($null -eq $pin) { return $null }
+    $expected = '357e97fcea9159ae972397c8dcc6936b54725a203f9058f92cff145f87b4fcf2'
+    if (-not $Offline -or -not $IsLinux -or
+            ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture).ToString() -cne 'X64' -or
+            $pin -cne $expected -or -not [IO.Path]::IsPathRooted($GradleHome)) {
+        throw 'Use the exact original pinned Minecraft 26.4.1 metadata with offline stock.'
+    }
+    $propsPath = Join-Path $CompanionDir 'gradle.properties'
+    Assert-CompanionPlainItem $propsPath $false
+    if ((Get-CompanionProjectProperty @(Get-Content -LiteralPath $propsPath) 'minecraft_version') -cne '26.4.1') {
+        throw 'Original Minecraft metadata requires Minecraft 26.4.1.'
+    }
+    $ancestor = [IO.DirectoryInfo]::new($GradleHome)
+    while ($null -ne $ancestor) {
+        Assert-CompanionPlainItem $ancestor.FullName $true
+        $ancestor = $ancestor.Parent
+    }
+    $cursor = $GradleHome
+    foreach ($part in @('caches', 'fabric-loom', '26.4.1')) {
+        $cursor = Join-Path $cursor $part
+        Assert-CompanionPlainItem $cursor $true
+    }
+    $info = Join-Path $cursor 'minecraft_info_c4676b62.json'
+    Assert-CompanionPlainItem $info $false -ExclusiveArtifact
+    if ((Get-Item -LiteralPath $info).Length -ne 47944 -or
+            (Get-CompanionFileHash $info 'SHA1') -cne '2e78ccd27d8b41f8450ba452a9d47689ee544578' -or
+            (Get-CompanionFileHash $info) -cne $expected) {
+        throw 'Missing or changed original pinned Minecraft 26.4.1 metadata.'
+    }
+    return [ordered]@{ sha256 = $pin; sha1 = '2e78ccd27d8b41f8450ba452a9d47689ee544578'; bytes = 47944 }
+}
+
 function Get-CompanionBuildContext([string]$CompanionDir, [string]$JavaHome, [string]$JavaVersion, [bool]$Offline) {
+    $pfEmiMirror = Get-CompanionPfEmiMirrorContext $CompanionDir $Offline
     $gradleHome = $env:GRADLE_USER_HOME
     if (-not $gradleHome) {
         $gradleHome = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.gradle'
@@ -123,6 +218,13 @@ function Get-CompanionBuildContext([string]$CompanionDir, [string]$JavaHome, [st
             }
         } catch { $cacheable = $false } # uncertainty is never a cache hit
     }
+    if ($null -ne $pfEmiMirror -and -not $cacheable) {
+        throw 'PF-EMI mirror requires the clean pinned Companion Gradle/JDK context.'
+    }
+    $stockMetadata = Get-CompanionMinecraftMetadataContext $CompanionDir $gradleHome $Offline
+    if ($null -ne $stockMetadata -and -not $cacheable) {
+        throw 'Original Minecraft metadata requires the clean pinned Companion Gradle/JDK context.'
+    }
     # The elapsed prefix of these HotSpot container diagnostics varies across
     # otherwise identical java -version invocations. Keep both diagnostic
     # bodies, every path and all version/JVM text in the opaque context key.
@@ -131,15 +233,18 @@ function Get-CompanionBuildContext([string]$CompanionDir, [string]$JavaHome, [st
     ), '[elapsed]'
     # The context key is opaque; an overridden JVM's version output can include
     # its options, and neither those options nor home paths belong in a report.
-    $key = Get-CompanionTextHash (([ordered]@{
+    $identity = [ordered]@{
         schema = 1
         java_home = [IO.Path]::GetFullPath($JavaHome)
         java_version = $versionIdentity
         gradle_home = $gradleHome
         offline = $Offline
         cacheable = $cacheable
-    } | ConvertTo-Json -Compress))
-    return [pscustomobject]@{ Key = $key; Cacheable = $cacheable }
+    }
+    if ($null -ne $pfEmiMirror) { $identity["pf_emi_mirror"] = $pfEmiMirror }
+    if ($null -ne $stockMetadata) { $identity["original_minecraft_metadata"] = $stockMetadata }
+    $key = Get-CompanionTextHash ($identity | ConvertTo-Json -Compress)
+    return [pscustomobject]@{ Key = $key; Cacheable = $cacheable; PfEmiMirror = $pfEmiMirror; OriginalMinecraftMetadata = $stockMetadata }
 }
 
 function Get-CompanionInputFingerprint([string]$CompanionDir, [string]$ContextKey) {
@@ -252,6 +357,22 @@ function Get-CompanionArtifactPaths([string]$CompanionDir, $Expected) {
     return [pscustomobject]@{ Jar = $jar; Receipt = $receipt }
 }
 
+# ZipArchiveEntry.Length is directory metadata, not an independent read limit.
+function Read-CompanionZipMetadata([IO.Stream]$Stream) {
+    $bytes = [byte[]]::new(128KB + 1)
+    $count = 0
+    while ($count -lt $bytes.Length) {
+        $read = $Stream.Read($bytes, $count, $bytes.Length - $count)
+        if ($read -eq 0) { break }
+        $count += $read
+    }
+    if ($count -gt 128KB) { throw 'Companion Fabric metadata expands beyond 128 KiB.' }
+    # Retain the original StreamReader's default encoding/BOM behavior.
+    $reader = [IO.StreamReader]::new([IO.MemoryStream]::new($bytes, 0, $count, $false))
+    try { return $reader.ReadToEnd() }
+    finally { $reader.Dispose() }
+}
+
 function Get-CompanionArtifactRecord([string]$JarPath, [string]$InputSha, $Expected) {
     Assert-CompanionPlainItem $JarPath $false -ExclusiveArtifact
     $hash = Get-CompanionFileHash $JarPath
@@ -265,10 +386,13 @@ function Get-CompanionArtifactRecord([string]$JarPath, [string]$InputSha, $Expec
                 $classes[0].FullName -cne 'dev/moddedmc/companion/Companion.class' -or $classes[0].Length -le 0) {
             throw 'Companion JAR is missing unique Fabric metadata or its client entrypoint class.'
         }
-        $reader = [IO.StreamReader]::new($entries[0].Open())
-        try { $metadata = $reader.ReadToEnd() | ConvertFrom-Json }
-        finally { $reader.Dispose() }
-        if ($metadata.id -cne $Expected.id -or $metadata.version -cne $Expected.version -or
+        $stream = $entries[0].Open()
+        try { $metadata = Read-CompanionZipMetadata $stream | ConvertFrom-Json }
+        finally { $stream.Dispose() }
+        if ($metadata.id -isnot [string] -or $metadata.version -isnot [string] -or
+                $metadata.depends.minecraft -isnot [string] -or $metadata.depends.fabricloader -isnot [string] -or
+                $metadata.depends.java -isnot [string] -or
+                $metadata.id -cne $Expected.id -or $metadata.version -cne $Expected.version -or
                 $metadata.depends.minecraft -cne $Expected.minecraft -or
                 $metadata.depends.fabricloader -cne $Expected.loader -or
                 $metadata.depends.java -cne $Expected.java -or

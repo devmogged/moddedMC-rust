@@ -50,7 +50,8 @@ python tests/fixtures/quark-anvil-row-arity/verify.py run/quark-anvil-row-arity-
 Use an actually unused port, not automatically the example. The separate
 checker requires exact copied configuration bytes, complete ordered raw
 inventory/XP/damage receipts, both successful normal stops and equal package
-SHA-256. The checker cannot observe the bot's preview/output-click assertions
+SHA-256. It rejects the pinned engine's known save, flush, write, sync and
+map-task errors even if the process exits 0. The checker cannot observe the bot's preview/output-click assertions
 itself, and cannot prove the matching host/bot executable identities or that
 the original Java client was tested. Retain independent actual scenario PASS,
 full raw log, matched artifact hashes and complete process exit evidence.
