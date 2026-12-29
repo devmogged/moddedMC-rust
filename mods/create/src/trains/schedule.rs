@@ -1499,6 +1499,12 @@ fn is_zero_u16(value: &u16) -> bool {
     *value == 0
 }
 
+/// Navigation.tick does not leave an ordinary current station when its
+/// blocking signal is closer than the released pre-departure lookahead.
+fn waits_to_leave_station(docked: bool, signal_distance: Option<f64>) -> bool {
+    docked && signal_distance.is_some_and(|distance| distance < 4.5)
+}
+
 /// Half of the released Train.getNavigationPenalty belongs to each endpoint.
 /// A penalty ranks routes, never replaces the signal plan's admission.
 fn navigation_penalty(
@@ -1802,6 +1808,16 @@ mod traffic_tests {
             200. + 400. + 100.
         );
         assert_eq!(full, 50);
+    }
+
+    #[test]
+    fn a_current_station_holds_only_for_a_nearby_blocking_signal() {
+        assert!(waits_to_leave_station(true, Some(0.0)));
+        assert!(waits_to_leave_station(true, Some(4.499)));
+        assert!(!waits_to_leave_station(true, Some(4.5)));
+        assert!(!waits_to_leave_station(true, Some(5.0)));
+        assert!(!waits_to_leave_station(true, None));
+        assert!(!waits_to_leave_station(false, Some(1.0)));
     }
 
     #[test]
@@ -2943,22 +2959,25 @@ impl ScheduleRunner {
             (left - SIGNAL_CLEARANCE).max(0.0)
         };
         let stop = destination_limit.min(red).min(buffer);
+        let waiting_at_dock = !waypoint
+            && train.portable_definition().is_none()
+            && waits_to_leave_station(dock.is_some(), approach.block);
         let fuel_before = train.fuel_ticks;
-        self.speed = super::schedule_motion::advance(
-            train,
-            self.speed,
-            stop,
-            turn,
-            braking,
-            route.backwards,
-        );
+        self.speed = if waiting_at_dock {
+            0.0
+        } else {
+            super::schedule_motion::advance(train, self.speed, stop, turn, braking, route.backwards)
+        };
         let fuel_changed = train.fuel_ticks != fuel_before;
         // The station listener ends this physical travelling-point step at
         // the actual waypoint, without using it as a braking target.
         let step = self.speed.min(stop).min(left);
         let schedule = train.schedule.as_mut().expect("active schedule");
-        let waiting_at_signal =
-            red <= SIGNAL_STOP_EPSILON && red <= buffer && red <= destination_limit && step == 0.0;
+        let waiting_at_signal = waiting_at_dock
+            || (red <= SIGNAL_STOP_EPSILON
+                && red <= buffer
+                && red <= destination_limit
+                && step == 0.0);
         let wait_changed = schedule.update_signal_wait(
             waiting_at_signal,
             parked.clock,
