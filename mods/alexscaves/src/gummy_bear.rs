@@ -125,6 +125,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     interaction::require_mob_hand_transaction()?.require_entity_edits()?;
     mobs::require()?.require_extension(MobsExtension::Taming)?;
     mobs::require()?.require_extension(MobsExtension::AgeAndBreeding)?;
+    mobs::require()?.require_extension(MobsExtension::LogicalBreeding)?;
     mobs::require_lifecycle()?;
     mobs::require_physics()?;
     mob_ai::require_stateful_goals()?;
@@ -150,6 +151,11 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         Some(crate::mob_catalog::tick),
         None,
     )?;
+    // The released ordinary BreedGoal is priority five. Keep the existing
+    // sleep/scratch and combat controls ahead of it.
+    mobs::require()
+        .map_err(missing)?
+        .add_breeding_goal(registry, ID, 5, 1.0)?;
     let goals = mob_ai::require_stateful_goals().map_err(missing)?;
     goals.add::<Sleep>(
         registry,
@@ -171,7 +177,30 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     )
 }
 
-pub(crate) fn feed(ctx: &UseMob<'_>) -> UseResult {
+fn offer_breeding_fish(ctx: &mut UseMob<'_>) -> Option<UseResult> {
+    let (Some(bear), Some(player), Ok(native)) = (ctx.mob, ctx.player, mobs::require()) else {
+        return None;
+    };
+    let bytes = ctx.stack.read()?;
+    let held: BTreeMap<String, Value> = fastnbt::from_bytes(&bytes).ok()?;
+    let Some(Value::String(item)) = held.get("id") else {
+        return None;
+    };
+    let matches = crate::candy_spawns::gummy_food(bear, item)?;
+    // Validate the released color before native age, love and real payment.
+    // A different color or unavailable native feeding is an ordinary pass,
+    // as is the carrier Polar Bear's own non-food interaction.
+    if matches && native.feed_breeding(bear, player, &mut ctx.stack) {
+        Some(UseResult::Success)
+    } else {
+        Some(UseResult::Pass)
+    }
+}
+
+pub(crate) fn feed(ctx: &mut UseMob<'_>) -> UseResult {
+    if let Some(result) = offer_breeding_fish(ctx) {
+        return result;
+    }
     let result = (|| {
         let bear = ctx.mob?;
         let mobs = mobs::require().ok()?;
