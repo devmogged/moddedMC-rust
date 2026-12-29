@@ -580,6 +580,20 @@ fn reconcile(
     );
 }
 
+// Cached sampling rejects stale entries cheaply, but kinetic registration can
+// change other cells before a brush claims their generated energy.
+fn coil_claim_is_current(
+    machine: &Machine,
+    axis: u8,
+    time: u64,
+    observe: impl FnOnce() -> Option<(u64, Kind)>,
+) -> bool {
+    machine.kind == Kind::Coil(axis)
+        && machine.registered
+        && machine.verified_tick == Some(time)
+        && observe() == Some((machine.incarnation, machine.kind))
+}
+
 fn claim_output(
     content: Content,
     world: World<'_>,
@@ -703,9 +717,10 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
             while left > 0 {
                 next = relative(next, direction);
                 let Some(coil) = machines.get(&next).filter(|m| {
-                    m.kind == Kind::Coil(face_axis(direction))
-                        && m.registered
-                        && m.verified_tick == Some(time)
+                    coil_claim_is_current(m, face_axis(direction), time, || {
+                        let current = world.entity_snapshot(next)?;
+                        Some((current.incarnation, kind(content, current.state)?))
+                    })
                 }) else {
                     break;
                 };
@@ -843,6 +858,37 @@ fn push_brush(content: Content, world: World<'_>, source: Pos) {
 #[cfg(test)]
 mod claim_tests {
     use super::*;
+
+    #[test]
+    fn coil_claim_requires_current_identity_after_verified_sample() {
+        let mut coil = Machine::new(Kind::Coil(0), 17, &Tag::new(), false, 0.0, 0);
+        coil.registered = true;
+        coil.verified_tick = Some(7);
+        let current = || Some((17, Kind::Coil(0)));
+        assert!(coil_claim_is_current(&coil, 0, 7, current));
+        for observed in [
+            None,
+            Some((18, Kind::Coil(0))),
+            Some((17, Kind::Coil(1))),
+            Some((17, Kind::Brush(0))),
+        ] {
+            assert!(!coil_claim_is_current(&coil, 0, 7, || observed));
+        }
+
+        let queried = std::cell::Cell::new(false);
+        let observe = || {
+            queried.set(true);
+            current()
+        };
+        assert!(!coil_claim_is_current(&coil, 1, 7, observe));
+        assert!(!coil_claim_is_current(&coil, 0, 8, observe));
+        coil.verified_tick = None;
+        assert!(!coil_claim_is_current(&coil, 0, 7, observe));
+        coil.verified_tick = Some(7);
+        coil.registered = false;
+        assert!(!coil_claim_is_current(&coil, 0, 7, observe));
+        assert!(!queried.get());
+    }
 
     #[test]
     fn refused_brush_does_not_take_shared_coil_or_change_its_own_reserve() {
