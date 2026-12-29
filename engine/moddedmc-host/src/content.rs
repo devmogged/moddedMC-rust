@@ -3594,7 +3594,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         return code::INVALID_DEFINITION;
     }
     if block_id_exists(staging, id) {
-        return code::DUPLICATE_ID;
+        return staging.duplicate_content_block.reject(id);
     }
     let mut registered: Vec<RegisteredState> = Vec::with_capacity(states.len());
     for state in states {
