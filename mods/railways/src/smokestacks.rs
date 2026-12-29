@@ -168,8 +168,13 @@ fn moving_smoke(world: World<'_>, motion: Movement<'_>) {
 
 struct SmokeTick;
 
+const MAX_SMOKE_STATE_CACHE: usize = 4096;
+
 type SmokeStateCache = std::collections::HashMap<u32, Option<(Box<str>, Box<str>)>>;
 static ENABLED_SMOKE_STATES: std::sync::LazyLock<std::sync::Mutex<SmokeStateCache>> =
+    std::sync::LazyLock::new(Default::default);
+type SmokeExtensionCache = std::collections::HashMap<u32, Option<(Box<str>, bool)>>;
+static SMOKE_EXTENSION_STATES: std::sync::LazyLock<std::sync::Mutex<SmokeExtensionCache>> =
     std::sync::LazyLock::new(Default::default);
 
 impl ScheduledBlock for SmokeTick {
@@ -181,15 +186,20 @@ impl ScheduledBlock for SmokeTick {
             let mut cache = ENABLED_SMOKE_STATES
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            cache
-                .entry(state)
-                .or_insert_with(|| {
-                    let selector = content.describe_state(state)?;
+            if let Some(entry) = cache.get(&state) {
+                entry.clone()
+            } else {
+                let value = content.describe_state(state).and_then(|selector| {
                     let (id, properties) = split(&selector)?;
                     (property(properties, "enabled") == Some("true"))
                         .then(|| (id.into(), properties.into()))
-                })
-                .clone()
+                });
+                if cache.len() >= MAX_SMOKE_STATE_CACHE {
+                    cache.clear();
+                }
+                cache.insert(state, value.clone());
+                value
+            }
         };
         if let Some((id, properties)) = cached {
             let pulse = RNG.hash_one((pos, world.game_time()));
@@ -306,29 +316,41 @@ fn update_height(world: World<'_>, content: Content, position: Pos, id: &str, pr
     }
 }
 
+fn extension_info(content: Content, state: u32) -> Option<(Box<str>, bool)> {
+    let mut cache = SMOKE_EXTENSION_STATES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(entry) = cache.get(&state) {
+        return entry.clone();
+    }
+    let value = content.describe_state(state).and_then(|selector| {
+        let (extension, props) = split(&selector)?;
+        let base = extension.strip_suffix(EXTENSION)?;
+        Some((Box::from(base), property(props, "part") == Some("single")))
+    });
+    if cache.len() >= MAX_SMOKE_STATE_CACHE {
+        cache.clear();
+    }
+    cache.insert(state, value.clone());
+    value
+}
+
 fn height_offset(world: World<'_>, content: Content, pos: Pos, id: &str, props: &str) -> f64 {
     let mut height = match property(props, "part") {
         Some("double" | "segment") => 0.5,
         _ => return 0.0,
     };
     for index in 1..=MAX_EXTENSIONS {
-        let Some(selector) = vertical(pos, index)
+        let Some((base, single)) = vertical(pos, index)
             .and_then(|pos| state_at(world, pos))
-            .and_then(|state| content.describe_state(state))
+            .and_then(|state| extension_info(content, state))
         else {
             break;
         };
-        let Some((extension, props)) = split(&selector) else {
-            break;
-        };
-        if extension.strip_suffix(EXTENSION) != Some(id) {
+        if base.as_ref() != id {
             break;
         }
-        height += if property(props, "part") == Some("single") {
-            0.5
-        } else {
-            1.0
-        };
+        height += if single { 0.5 } else { 1.0 };
     }
     height
 }
