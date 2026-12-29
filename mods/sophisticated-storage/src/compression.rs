@@ -2065,6 +2065,107 @@ pub(crate) fn quote_transfer_offer(
     quote_input(world, inventory, base_limit, incoming, false)
 }
 
+/// The direct hand Controller route can promote the zero denomination of a
+/// single paid Compression range on the primary of a loaded reciprocal pair.
+/// The existing Container decoder owns reciprocal identity and the caller
+/// pays both physical preimages with its existing player CAS.
+pub(crate) fn admits_paired_intrinsic(
+    container: &crate::double_chests::Container,
+    inventory: &Inventory,
+) -> bool {
+    let Some((_, secondary)) = &container.other else {
+        return false;
+    };
+    container.shared_bank().is_none()
+        && container.snapshot.incarnation != 0
+        && secondary.incarnation != 0
+        && fastnbt::from_bytes::<Compound>(&secondary.nbt)
+            .ok()
+            .is_some_and(|side| {
+                paired_intrinsic_layout(
+                    container.storage,
+                    inventory,
+                    container.primary_slots(),
+                    &side,
+                )
+            })
+}
+
+fn paired_intrinsic_layout(
+    storage: &crate::blocks::Storage,
+    inventory: &Inventory,
+    primary_slots: usize,
+    secondary: &Compound,
+) -> bool {
+    let primary = inventory.entity_data();
+    let ordinary = |data: &Compound| {
+        !crate::packing::is_packed(data)
+            && !crate::linked_storage::is_marked(data)
+            && !crate::linked_storage::is_pair_primary(data)
+            && !crate::linked_storage::belongs_to_pair(data)
+            && !data.contains_key("controllerPos")
+            && matches!(data.get("locked"), None | Some(Value::Byte(0)))
+            && !data.contains_key("lockedSlots")
+    };
+    if storage.family != crate::blocks::Family::Chest
+        || storage.is_limited()
+        || !ordinary(primary)
+        || !ordinary(secondary)
+        || has_mode(secondary)
+        || primary_slots != crate::upgrade_slots::inventory_count(storage, primary)
+        || inventory.capacity()
+            != primary_slots + crate::upgrade_slots::inventory_count(storage, secondary)
+    {
+        return false;
+    }
+    let Some(Value::List(raw)) = primary.get("UpgradeItems") else {
+        return false;
+    };
+    let [Value::Compound(paid_raw)] = raw.as_slice() else {
+        return false;
+    };
+    // Unlike the ordinary legacy decoder, this new narrow route needs the
+    // actual saved singleton and its explicit paid physical upgrade slot.
+    if paid_raw.get("count") != Some(&Value::Int(1))
+        || !matches!(paid_raw.get("Slot"), Some(Value::Byte(slot)) if *slot >= 0)
+        || !is_upgrade(paid_raw)
+        || !match secondary.get("UpgradeItems") {
+            None => true,
+            Some(Value::List(upgrades)) => upgrades.is_empty(),
+            _ => false,
+        }
+    {
+        return false;
+    }
+    let Some(primary_upgrades) =
+        stack_upgrades::movable_slots(primary, crate::upgrade_slots::count(storage, primary))
+    else {
+        return false;
+    };
+    let Some(secondary_upgrades) =
+        stack_upgrades::movable_slots(secondary, crate::upgrade_slots::count(storage, secondary))
+    else {
+        return false;
+    };
+    let mut paid = primary_upgrades.iter().flatten();
+    if !paid.next().is_some_and(is_upgrade)
+        || paid.next().is_some()
+        || secondary_upgrades.iter().any(Option::is_some)
+    {
+        return false;
+    }
+    live_layout(inventory).is_some_and(|layout| {
+        let [part] = layout.0.as_slice() else {
+            return false;
+        };
+        part.start == 0
+            && part.range().end <= primary_slots
+            && inventory
+                .page_stacks(part.range())
+                .is_some_and(|bank| bank.iter().any(Option::is_some))
+    })
+}
+
 /// An established compression family contributes intrinsic item filters even
 /// when an accessible denomination has a zero calculated amount. Quote only
 /// that exact anchored rung, never an unrelated empty range or ordinary slot.
@@ -2689,6 +2790,124 @@ mod tests {
 
     fn config_width(input: &[u8]) -> Option<usize> {
         Config::parse(input).map(|config| config.width)
+    }
+
+    #[test]
+    fn paired_intrinsic_admission_needs_one_owned_primary_compression_range() {
+        let storage = crate::blocks::STORAGE
+            .iter()
+            .find(|storage| storage.id == "sophisticatedstorage:copper_chest")
+            .unwrap();
+        let mut primary = Compound::new();
+        let mut upgrade = template(STORAGE_UPGRADE, 1);
+        upgrade.insert(
+            "components".into(),
+            fastnbt::nbt!({"minecraft:custom_data": {"PairedIntrinsic": 1i32}}),
+        );
+        let mut upgrades = vec![None; crate::upgrade_slots::count(storage, &primary)];
+        upgrades[0] = Some(upgrade);
+        stack_upgrades::write_slots(&mut primary, upgrades);
+        partitions::Layout(vec![partitions::Part {
+            owner: 0,
+            start: 0,
+            len: 5,
+        }])
+        .save(&mut primary);
+        let mut anchor = template("minecraft:ice", 1);
+        anchor.insert("Slot".into(), Value::Byte(2));
+        primary.insert("Items".into(), Value::List(vec![Value::Compound(anchor)]));
+        let secondary = Compound::new();
+        let read = |data: &Compound| {
+            Inventory::read_storage(&fastnbt::to_bytes(data).unwrap(), storage).unwrap()
+        };
+        let primary_slots = read(&primary).capacity();
+        let paired = |main: &Compound, side: &Compound| {
+            let mut inventory = read(main);
+            inventory.append(read(side));
+            inventory
+        };
+        let live = paired(&primary, &secondary);
+        assert!(paired_intrinsic_layout(
+            storage,
+            &live,
+            primary_slots,
+            &secondary
+        ));
+        assert!(!paired_intrinsic_layout(
+            storage,
+            &read(&primary),
+            primary_slots,
+            &secondary
+        ));
+        assert!(!paired_intrinsic_layout(
+            storage,
+            &live,
+            primary_slots - 1,
+            &secondary
+        ));
+        let mut unformed = primary.clone();
+        unformed.remove("Items");
+        assert!(!paired_intrinsic_layout(
+            storage,
+            &paired(&unformed, &secondary),
+            primary_slots,
+            &secondary,
+        ));
+        for marker in [
+            "locked",
+            "lockedSlots",
+            "controllerPos",
+            "sophisticatedstorage:shared_bank",
+        ] {
+            let mut other = secondary.clone();
+            other.insert(marker.into(), Value::Byte(1));
+            assert!(!paired_intrinsic_layout(
+                storage,
+                &paired(&primary, &other),
+                primary_slots,
+                &other
+            ));
+            let mut main = primary.clone();
+            main.insert(marker.into(), Value::Byte(1));
+            assert!(!paired_intrinsic_layout(
+                storage,
+                &paired(&main, &secondary),
+                primary_slots,
+                &secondary
+            ));
+        }
+        for field in ["Slot", "count"] {
+            let mut malformed = primary.clone();
+            let Some(Value::List(upgrades)) = malformed.get_mut("UpgradeItems") else {
+                panic!("test must contain the physically paid wrapper");
+            };
+            let Value::Compound(paid) = &mut upgrades[0] else {
+                panic!("test must contain a singleton wrapper");
+            };
+            paid.remove(field);
+            assert!(!paired_intrinsic_layout(
+                storage,
+                &paired(&malformed, &secondary),
+                primary_slots,
+                &secondary,
+            ));
+        }
+        let mut other = secondary.clone();
+        other.insert("UpgradeItems".into(), Value::Byte(1));
+        assert!(!paired_intrinsic_layout(
+            storage,
+            &paired(&primary, &other),
+            primary_slots,
+            &other
+        ));
+        let mut other = secondary.clone();
+        stack_upgrades::write_slots(&mut other, vec![Some(template(STORAGE_UPGRADE, 1))]);
+        assert!(!paired_intrinsic_layout(
+            storage,
+            &paired(&primary, &other),
+            primary_slots,
+            &other
+        ));
     }
 
     #[test]

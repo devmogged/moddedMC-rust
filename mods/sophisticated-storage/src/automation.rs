@@ -594,7 +594,208 @@ fn controller_page(
     Some(base.min(MAX_SPARSE_ITEM_OUTPUT_SLOTS))
 }
 
+// The new exact native path is separate from every existing automatic
+// route. It witnesses a direct Controller, one reciprocal ordinary pair
+// and one direct empty installed-filter competitor. No linked archive,
+// connector-only path, generic provider or Void disposition is admitted.
+fn paired_intrinsic_hopper(offer: &Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> Option<u32> {
+    let world = offer.world;
+    let api = API.get()?;
+    if !controller::is_controller(offer.state) || offer.face != 1 {
+        return None;
+    }
+    if !offer.simulate {
+        let request = hopper?;
+        let description = api.content.describe_state(request.hopper_state)?;
+        let (name, properties) = description.strip_suffix(']')?.split_once('[')?;
+        if request.position != offer.position
+            || request.state != offer.state
+            || request.face != offer.face
+            || request.hopper != controller::relative(offer.position, 1)
+            || request.output_slot.is_some()
+            || request.item != offer.stack
+            || name != "minecraft:hopper"
+            || !properties
+                .split(',')
+                .any(|property| property == "facing=down")
+            || !properties
+                .split(',')
+                .any(|property| property == "enabled=true")
+        {
+            return None;
+        }
+    }
+    let service = containers::require_ticking_mixed_item_transfer().ok()?;
+    let (origin, root) = storage_io::root(world, offer.position, offer.state)?;
+    let root_data: Compound = fastnbt::from_bytes(&root.nbt).ok()?;
+    if origin != offer.position
+        || root.incarnation == 0
+        || !match root_data.get("linkedBlocks") {
+            None => true,
+            Some(fastnbt::Value::IntArray(links)) => links.is_empty(),
+            _ => false,
+        }
+    {
+        return None;
+    }
+    // Do not scan an ordinary non-paired Controller twice for the new path.
+    if !(0..6).any(|face| {
+        world
+            .block_state(controller::relative(origin, face))
+            .is_some_and(|state| {
+                storage(state).is_some_and(|storage| storage.family == crate::blocks::Family::Chest)
+                    && crate::double_chests::is_double(state)
+            })
+    }) {
+        return None;
+    }
+    let direct = |pos| (0..6).any(|face| controller::relative(origin, face) == pos);
+    let members = controller::network(world, origin, &root.nbt);
+    let [first, second] = members.as_slice() else {
+        return None;
+    };
+    let first = Container::load(world, *first)?;
+    let second = Container::load(world, *second)?;
+    let (pair, decoy) = match (first.other.is_some(), second.other.is_some()) {
+        (true, false) => (first, second),
+        (false, true) => (second, first),
+        _ => return None,
+    };
+    let (_, side) = pair.other.as_ref()?;
+    if !direct(pair.position)
+        || !direct(decoy.position)
+        || pair.position == decoy.position
+        || controller::automatic::owner(world, &pair.snapshot.nbt) != Some(origin)
+        || controller::automatic::owner(world, &side.nbt) != Some(origin)
+        || controller::automatic::owner(world, &decoy.snapshot.nbt) != Some(origin)
+        || decoy.storage.family != crate::blocks::Family::Barrel
+        || decoy.storage.is_limited()
+        || decoy.shared_bank().is_some()
+        || decoy.snapshot.incarnation == 0
+        || crate::linked_storage::has_marker(&decoy.snapshot.nbt)
+        || crate::packing::is_packed_bytes(&decoy.snapshot.nbt)
+    {
+        return None;
+    }
+
+    let offered: Compound = fastnbt::from_bytes(offer.stack).ok()?;
+    let item = filters::item_id(&offered)?;
+    let info = api.stacks.info(offer.stack)?;
+    if info.count != 1 {
+        return None;
+    }
+    let mut other = decoy.inventory()?;
+    let data = other.entity_data();
+    let Some(fastnbt::Value::List(upgrades)) = data.get("UpgradeItems") else {
+        return None;
+    };
+    let [fastnbt::Value::Compound(filter)] = upgrades.as_slice() else {
+        return None;
+    };
+    let movable = crate::stack_upgrades::movable_slots(
+        data,
+        crate::upgrade_slots::count(decoy.storage, data),
+    )?;
+    if movable.iter().flatten().count() != 1
+        || filters::item_id(filter) != Some(filters::ADVANCED_FILTER)
+        || filter.get("count") != Some(&fastnbt::Value::Int(1))
+        || !matches!(filter.get("Slot"), Some(fastnbt::Value::Byte(slot)) if *slot >= 0)
+        || !matches!(data.get("locked"), None | Some(fastnbt::Value::Byte(0)))
+        || data.contains_key("lockedSlots")
+        || crate::locking::is_locked(data)
+        || crate::locking::reserves_slots(data)
+        || controller::rank(&other, offer.stack, &offered, item) != controller::Route::Any
+        || filters::admission(&other, offer.stack, Transfer::Input) != filters::Admission::Filtered
+        || other
+            .page_stacks(0..other.capacity())?
+            .iter()
+            .any(Option::is_some)
+        || !shulkers::accepts(decoy.storage, offer.stack)
+    {
+        return None;
+    }
+    let limit = stack_limit(
+        crate::stack_upgrades::base_limit(decoy.storage, data),
+        offer.stack,
+        info.max_count,
+    );
+    if !matches!(
+        voiding::insert(&mut other, decoy.storage, offer.stack, limit),
+        Some(Insertion::Stored(_))
+    ) {
+        return None;
+    }
+
+    let inventory = pair.inventory()?;
+    let base_limit = crate::stack_upgrades::base_limit(pair.storage, inventory.entity_data());
+    if controller::rank(&inventory, offer.stack, &offered, item) != controller::Route::Any
+        || compression::has_projected_stock(world, &inventory, base_limit, offer.stack)
+    {
+        return None;
+    }
+    let (trial, slot, remainder) = controller::quote_paired_intrinsic_hopper(
+        world,
+        &pair,
+        &inventory,
+        base_limit,
+        offer.stack,
+    )?;
+    if !remainder.is_empty() {
+        return None;
+    }
+    if offer.simulate {
+        return Some(1);
+    }
+    let request = hopper?;
+    let committed = persist_inventory(world, &pair, trial, slot, |inventory| {
+        pair.commit_with(inventory, |cells| {
+            use moddedmc_api::multi_entity_cas::Participant;
+            let [primary, secondary] = cells else {
+                return false;
+            };
+            service.compare_at(
+                world,
+                request.hopper,
+                containers::NO_FACE,
+                request.hopper_slot,
+                request.hopper_state,
+                request.expected,
+                request.item,
+                false,
+                &[
+                    Participant {
+                        position: primary.position,
+                        expected: primary.expected,
+                        replacement: primary.replacement,
+                    },
+                    Participant {
+                        position: secondary.position,
+                        expected: secondary.expected,
+                        replacement: secondary.replacement,
+                    },
+                    Participant {
+                        position: origin,
+                        expected: &root,
+                        replacement: &root.nbt,
+                    },
+                    Participant {
+                        position: decoy.position,
+                        expected: &decoy.snapshot,
+                        replacement: &decoy.snapshot.nbt,
+                    },
+                ],
+            )
+        })
+    });
+    // Once the exact new route was selected, rejection cannot fund a second
+    // candidate or invoke the legacy settlement with these paid images.
+    Some(u32::from(committed.unwrap_or(false)))
+}
+
 fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
+    if let Some(result) = paired_intrinsic_hopper(&offer, hopper) {
+        return result;
+    }
     let insert = || {
         let stack: Compound = fastnbt::from_bytes(offer.stack).ok()?;
         let fastnbt::Value::String(id) = stack.get("id")? else {
